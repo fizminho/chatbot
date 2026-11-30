@@ -87,7 +87,7 @@ describe("high-watermark ATR chandelier", () => {
   it("rejects invalid input and supports a new position", () => {
     expect(() => run({ atrMultiplier: 0 })).toThrow();
     const fresh = run({ previous: null, close: 110, atr14: 2, technicalStop: 100 });
-    expect(fresh.resetReason).toBeNull();
+    expect(fresh.resetReason).toBe("new_position");
     expect(fresh.state?.highestClose).toBe(110);
     expect(fresh.effectiveStop).toBe(105);
   });
