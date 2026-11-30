@@ -34,6 +34,8 @@ describe("display-only USD/MYR conversion", () => {
   });
 
   it("fetches Yahoo USD/MYR daily close and caches it for one hour", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-01T12:00:00.000Z"));
     const values = new Map<string, string>();
     let ttl = 0;
     const cache: KVNamespace = {
@@ -55,6 +57,7 @@ describe("display-only USD/MYR conversion", () => {
     expect(second.source).toBe("cache");
     expect(ttl).toBe(3600);
     expect(fetcher).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 
   it("rejects a Yahoo quote that is not denominated in MYR", async () => {
