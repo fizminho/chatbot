@@ -1,0 +1,97 @@
+import type { KVNamespace } from "../types";
+import type { Candle } from "../calc/indicators";
+
+export interface DatedCandle extends Candle { timestamp: number }
+export interface YahooDailyData {
+  symbol: string;
+  currency: string | null;
+  exchangeTimezone: string | null;
+  regularMarketPrice: number | null;
+  regularMarketTime: number | null;
+  candles: DatedCandle[];
+  source: "yahoo" | "cache";
+  fetchedAt: string;
+}
+
+interface YahooChartResponse {
+  chart?: {
+    error?: { code?: string; description?: string } | null;
+    result?: Array<{
+      meta?: { currency?: string; exchangeTimezoneName?: string; regularMarketPrice?: number; regularMarketTime?: number };
+      timestamp?: number[];
+      indicators?: { quote?: Array<{ high?: Array<number|null>; low?: Array<number|null>; close?: Array<number|null> }> };
+    }> | null;
+  };
+}
+
+const CACHE_TTL_SECONDS = 900;
+const MAX_CANDLES = 260;
+
+function validSymbol(symbol: string): boolean {
+  return /^[A-Z0-9.^=_-]{1,32}$/.test(symbol);
+}
+
+export async function getYahooDailyData(
+  rawSymbol: string,
+  cache?: KVNamespace,
+  fetcher: typeof fetch = fetch,
+): Promise<YahooDailyData> {
+  const symbol = rawSymbol.trim().toUpperCase();
+  if (!validSymbol(symbol)) throw new Error("Invalid Yahoo Finance symbol.");
+  const cacheKey = `market:yahoo:daily:v1:${symbol}`;
+  if (cache) {
+    const cached = await cache.get(cacheKey);
+    if (cached) {
+      try {
+        const parsed = JSON.parse(cached) as YahooDailyData;
+        if (parsed.symbol === symbol && Array.isArray(parsed.candles) && parsed.candles.length) {
+          return { ...parsed, source: "cache" };
+        }
+      } catch {
+        // Ignore malformed cache entries and refresh from Yahoo.
+      }
+    }
+  }
+
+  const url = new URL(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}`);
+  url.searchParams.set("range", "6mo");
+  url.searchParams.set("interval", "1d");
+  url.searchParams.set("events", "div,splits");
+  const response = await fetcher(url.toString(), {
+    headers: { "Accept": "application/json", "User-Agent": "Mozilla/5.0 SembangPortfolio/1.0" },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error(`Yahoo Finance returned HTTP ${response.status}.`);
+  const payload = await response.json() as YahooChartResponse;
+  const result = payload.chart?.result?.[0];
+  if (payload.chart?.error || !result) {
+    throw new Error(payload.chart?.error?.description || `No Yahoo Finance data found for ${symbol}.`);
+  }
+  const timestamps = result.timestamp ?? [];
+  const quote = result.indicators?.quote?.[0];
+  if (!quote?.high || !quote.low || !quote.close) throw new Error(`Yahoo Finance returned incomplete OHLC data for ${symbol}.`);
+
+  const candles: DatedCandle[] = [];
+  for (let i = 0; i < timestamps.length; i++) {
+    const high = quote.high[i], low = quote.low[i], close = quote.close[i];
+    if (high === null || low === null || close === null ||
+        !Number.isFinite(high) || !Number.isFinite(low) || !Number.isFinite(close) ||
+        high <= 0 || low <= 0 || close <= 0 || high < low) continue;
+    candles.push({ timestamp: timestamps[i], high, low, close });
+  }
+  const limited = candles.slice(-MAX_CANDLES);
+  if (!limited.length) throw new Error(`Yahoo Finance returned no usable daily candles for ${symbol}.`);
+
+  const data: YahooDailyData = {
+    symbol,
+    currency: result.meta?.currency ?? null,
+    exchangeTimezone: result.meta?.exchangeTimezoneName ?? null,
+    regularMarketPrice: Number.isFinite(result.meta?.regularMarketPrice) ? result.meta!.regularMarketPrice! : null,
+    regularMarketTime: Number.isFinite(result.meta?.regularMarketTime) ? result.meta!.regularMarketTime! : null,
+    candles: limited,
+    source: "yahoo",
+    fetchedAt: new Date().toISOString(),
+  };
+  if (cache) await cache.put(cacheKey, JSON.stringify(data), { expirationTtl: CACHE_TTL_SECONDS });
+  return data;
+}
