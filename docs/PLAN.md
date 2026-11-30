@@ -45,7 +45,7 @@
 **Implementation rule:** preserve every existing [x] completion mark. Do not rewrite or refactor working code merely to match the original design sketch. Make the smallest additive change that satisfies the next acceptance criterion. Update this docs/PLAN.md in the same work item whenever a feature is completed, including tests and deployment/verification status. CI validation and production deployment are separate facts.
 
 ### Ordered backlog
-1. **Five-position import acceptance test:** run the original SPUS, NVDA, 0482, 0480 and Maybank MMF fixture. Confirm holdings, currencies, quantities, average costs, cash/MMF treatment and report output. Change working import logic only if the test exposes a reproducible defect.
+1. **Five-position import acceptance test:** parser and D1-upsert contract are now covered by a five-row synthetic regression test. The real portfolio acceptance test remains pending until the original SPUS and Maybank MMF quantities and all five average costs are available; do not use synthetic values against production. Then confirm actual holdings, currencies, quantities, average costs, cash/MMF treatment and report output. Change working import logic only if the test exposes a reproducible defect.
 2. **compute_report orchestrator:** implement deterministic report orchestration in code, native currency only. Return separate USD and MYR totals, positions, cash/MMF allocation, brackets, management states and stop-level risk. No FX in this phase.
 3. **Gemini prose generation:** compute the report first, then send the user question and computed JSON in ONE model call. Gemini writes prose only, with no arithmetic. Do not start with a multi-step tool loop. Keep function calling for future narrow questions only. Verify the current model identifier and generateContent schema against official Gemini documentation. Retain a numeric guard that logs numbers in prose not present in report JSON. On 429/5xx or invalid responses, return the deterministic report template.
 4. **Stale-data metadata:** add source and as_of per ticker, stale flag, freshness line and educational disclaimer. Initial threshold approximately three calendar days, interpreted with exchange sessions and holidays. Bursa and US must not share one simplistic holiday rule.
@@ -382,7 +382,7 @@ bindings: DB (D1), CACHE (KV)
 - [x] Ticker mapping `.BMS → .KL`
 - [x] Input validation and command error handling
 
-**Status:** Core command flow and buy/sell accounting are implemented. AAPL position creation, 10-share buy, 3-share sale and resulting 7-share holding were user-tested; transaction replay produced USD 58.70 realised gain. The original five-position import scenario remains an outstanding acceptance test.
+**Status:** Core command flow and buy/sell accounting are implemented. AAPL position creation, 10-share buy, 3-share sale and resulting 7-share holding were user-tested; transaction replay produced USD 58.70 realised gain. A five-position synthetic import contract test now verifies CSV parsing, Bursa symbol mapping, MMF null-symbol handling and five D1 upsert bindings. The real five-position portfolio acceptance test remains pending because historical context does not contain SPUS/MMF quantities or average costs; known historical quantities are 0480.KL 1,000, 0482 2,100 and NVDA 100, but their average costs are also unavailable.
 
 ### Phase 3 — Market data
 - [x] Yahoo chart fetch (1y daily) for US and `.KL` symbols, with User-Agent header, timeout and error handling
@@ -492,6 +492,14 @@ bindings: DB (D1), CACHE (KV)
 - [ ] Confirm Python reference outputs against fixtures; Worker remains independent of pandas/pandas-ta/TA-Lib
 - [ ] Verify current official Bursa Malaysia tick-size bands and effective date; add tests at every price-band boundary
 - [ ] Keep optional backtesting.py parameter comparison outside Worker/runtime and outside v1 acceptance gates
+
+
+#### Import acceptance test progress (1 December 2026)
+- [x] Add five-row synthetic /import regression covering SPUS, NVDA, 0482, 0480 and Maybank MMF.
+- [x] Verify parser output, .BMS to .KL mapping, MMF Yahoo symbol nulling, and five generated D1 upsert statements/bindings using a mocked D1 adapter.
+- [ ] Run the actual user-portfolio import and /holdings + /report acceptance. Do not substitute test values for live portfolio quantities or costs.
+- **Known historical quantities:** 0480.KL 1,000 MYR; 0482 2,100 MYR; NVDA 100 USD. Average costs for these three, plus SPUS and Maybank MMF quantities/costs, were not recoverable from prior records.
+- **Test fixture warning:** the new regression test deliberately uses synthetic quantities/costs for missing fields and is not evidence that the user's real portfolio has been imported or reconciled.
 
 ### Phase 4.10 — Report orchestrator (next implementation milestone)
 - [ ] Implement deterministic compute_report orchestration in code, native currency only
