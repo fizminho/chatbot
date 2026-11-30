@@ -65,7 +65,7 @@ function extractOutputText(data: unknown): string | null {
         }
       }
     }
-    const text = parts.join("\\n").trim();
+    const text = parts.join("\n").trim();
     return text || null;
   }
   return null;
@@ -73,7 +73,7 @@ function extractOutputText(data: unknown): string | null {
 
 function numericTokens(value: string): Set<string> {
   const out = new Set<string>();
-  const pattern = /(?<![A-Za-z])[-+]?\\d[\\d,]*(?:\\.\\d+)?%?/g;
+  const pattern = /(?<![A-Za-z])[-+]?\d[\d,]*(?:\.\d+)?%?/g;
   for (const match of value.matchAll(pattern)) {
     const token = match[0].replace(/,/g, "").replace(/%$/, "");
     const number = Number(token);
@@ -89,7 +89,7 @@ function numericTokens(value: string): Set<string> {
 /** Returns numeric claims in model prose that cannot be found in the computed report JSON. */
 export function unsupportedNumericClaims(text: string, report: ComputedReport): string[] {
   const allowed = numericTokens(JSON.stringify(report));
-  return [...new Set([...text.matchAll(/(?<![A-Za-z])[-+]?\\d[\\d,]*(?:\\.\\d+)?%?/g)]
+  return [...new Set([...text.matchAll(/(?<![A-Za-z])[-+]?\d[\d,]*(?:\.\d+)?%?/g)]
     .map(match => match[0])
     .filter(raw => {
       const normalized = raw.replace(/,/g, "").replace(/%$/, "");
@@ -106,7 +106,7 @@ function parseRetryAfterMs(response: Response, body: string): number {
     const date = Date.parse(header);
     if (Number.isFinite(date)) return Math.min(MAX_RETRY_AFTER_MS, Math.max(0, date - Date.now()));
   }
-  const match = body.match(/"retryDelay"\\s*:\\s*"([\\d.]+)s"/i);
+  const match = body.match(/"retryDelay"\s*:\s*"([\d.]+)s"/i);
   return match ? Math.min(MAX_RETRY_AFTER_MS, Math.max(0, Number(match[1]) * 1000)) : 0;
 }
 
