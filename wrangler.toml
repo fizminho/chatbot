@@ -1,0 +1,24 @@
+name = "portfolio-bracket-advisor"
+main = "src/index.ts"
+compatibility_date = "2026-11-30"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+[vars]
+APP_ENV = "production"
+
+# Provision project-specific resources, then uncomment and replace IDs.
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "chatbot-db"
+# database_id = "REPLACE_WITH_THIS_PROJECTS_D1_DATABASE_ID"
+# migrations_dir = "migrations"
+# [[kv_namespaces]]
+# binding = "CACHE"
+# id = "REPLACE_WITH_THIS_PROJECTS_KV_NAMESPACE_ID"
+# Set ACCESS_TEAM_DOMAIN and ACCESS_AUD as Worker variables in Cloudflare.
+# Never reuse KitaNotes resource IDs or commit secrets.
