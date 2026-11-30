@@ -93,6 +93,6 @@ Model selection can be overridden only with names in the allowlist using Worker 
 1. Create or use an API key in [Google AI Studio](https://aistudio.google.com/api-keys).
 2. In Cloudflare, open **Workers & Pages → sembang → Settings → Variables and Secrets**.
 3. Add a secret named `GEMINI_API_KEY` and paste the key directly into Cloudflare. Do not put it in GitHub, `wrangler.toml`, chat messages or source code.
-4. Save the secret and allow the Worker to redeploy/restart. The deployment workflow applies D1 migration `0004_gemini_request_limits.sql` automatically.
+4. Save the secret and allow the Worker to redeploy/restart. The historical migration `0004_gemini_request_limits.sql` is retained for migration-history safety, but its quota table is no longer used by the application.
 
 The approved models are intended to stay within the free-tier model set. Google's free-tier terms currently state that submitted content may be used to improve Google products. Portfolio values and holdings are sent to Google only after the owner configures this secret. Check Google's current [pricing and data-use terms](https://ai.google.dev/gemini-api/docs/pricing) before enabling it.
