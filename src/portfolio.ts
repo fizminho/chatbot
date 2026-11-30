@@ -7,7 +7,7 @@ import {calculateBracket, type BracketResult} from "./calc/brackets";
 import {advisePosition, type ManagementAdvice} from "./calc/management";
 import {compareMonitoringSnapshots, type MonitoringSnapshot} from "./calc/monitoring-history";
 import {calculatePortfolioRisk} from "./calc/portfolio-risk";
-import {getYahooDailyData} from "./data/yahoo";
+import {getYahooDailyData, yahooCandleDate} from "./data/yahoo";
 import type {KVNamespace} from "./types";
 import type {VolClass} from "./commands";
 interface Holding{ticker:string;yahoo_symbol:string|null;name:string;asset_type:string;currency:string;qty:number;avg_cost:number;manual_price:number|null;vol_class:string}
@@ -42,7 +42,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
      const high52Week=data.candles.length>=200?Math.max(...data.candles.map(c=>c.high)):null;
      const bracket=calculateBracket({assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency,last:latest.close,averageCost:h.avg_cost,volatilityClass:h.vol_class,atr14:indicators.atr14,swingLow20:indicators.swing20.low,bollingerUpper20:indicators.bollinger20.upper,sma30:indicators.sma[30],high52Week});
      bracketByTicker.set(h.ticker,bracket);
-     marketData.set(h.ticker,{source:data.source,date:new Date(latest.timestamp*1000).toISOString().slice(0,10),indicators,bracket});
+     marketData.set(h.ticker,{source:data.source,date:yahooCandleDate(latest.timestamp,data.exchangeTimezone),indicators,bracket});
     }
    }catch(error){
     failures.push(h.ticker+": "+(error instanceof Error?error.message:"market data unavailable"));
