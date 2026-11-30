@@ -515,10 +515,12 @@ bindings: DB (D1), CACHE (KV)
 **Completed 1 December 2026:** Added pure `src/calc/report.ts` composition and wired `/report` to use its structured result. Market fetching and D1 snapshot persistence remain at the Worker boundary; existing indicator, bracket, transaction replay, history and risk formulas were retained. The returned object includes per-position portfolio values, source and candle date, indicators, bracket, read-only management advice, native-currency summaries, concentration flags, stop-level risk and completeness counts. Added `test/report.test.ts` plus independent standard-library `python/report_reference.py` and tests. README updated. GitHub Actions run `46469703039` passed on commit `6e415a03b80e28cf610d4871e31c390380457f12` (npm audit, TypeScript build, Vitest, Python unittest, Wrangler dry-run). This is CI validation only; Cloudflare production deployment was not independently verified.
 
 ### Phase 5.1 — Stale-data and freshness metadata
-- [ ] Record source and as_of per ticker in report output
-- [ ] Flag candles older than approximately three calendar days, with exchange-aware trading-session/holiday interpretation
-- [ ] Keep Bursa and US freshness rules distinct
-- [ ] Add report-level freshness line and educational disclaimer
+- [x] Record source, as_of and exchange timezone per ticker in report output
+- [x] Flag stale candles using exchange-local completed weekday sessions; two missed sessions trigger a stale flag, weekends excluded and one weekday holiday tolerated
+- [x] Assess Bursa and US freshness independently using each Yahoo exchange timezone
+- [x] Add report-level freshness line, per-ticker freshness table and educational disclaimer
+
+**Completed 1 December 2026:** Added pure `src/calc/freshness.ts` and integrated freshness metadata into `computeReport` and the `/report` output. Each market position now shows source, exchange-local candle date, exchange timezone, calendar age, missed weekday sessions and freshness status. Manual fallback/unavailable data is marked unknown rather than fresh; MMFs are not treated as exchange-traded equity candles. A report-level stale/unknown summary and educational disclaimer are included. The heuristic counts weekdays after the last candle through the current exchange-local day only after 18:00 local time, excludes weekends, and uses a two-missed-session threshold to tolerate one weekday holiday. It does not have an authoritative holiday calendar and explicitly documents that limitation. Added TypeScript and independent Python standard-library tests for US/Bursa timezone examples, weekend handling, one weekday holiday tolerance and undated data. README updated. Validation is pending for this commit; no Cloudflare production deployment is claimed.
 
 ### Phase 7.1 — Automatic monitoring snapshots
 - [ ] Add one daily Cron Trigger, idempotent per ticker/candle
