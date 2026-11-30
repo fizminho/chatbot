@@ -335,7 +335,7 @@ bindings: DB (D1), CACHE (KV)
 ### Phase 4 — Calculation engine (pure functions)
 - [x] Indicators (SMA/EMA 10, 20, 30, 60; Wilder RSI(14); Bollinger(20, 2σ); Wilder ATR(14); 20-bar high/low; composite signal)
 - [ ] Portfolio math with FX conversion; weights sum to 100%
-- [x] Deterministic bracket rules (ATR stop, capped max loss, resistance-aware TP1/TP2, reward/risk flags, native tick rounding)
+- [x] Deterministic bracket rules (ATR stop, capped max loss, resistance-aware TP1/TP2, reward/risk flags, native tick rounding, separate 50% unrealised-gain lock floor)
 - [ ] Worst-case loss calculation
 - [ ] `compute_report` orchestrator returning one JSON object
 - [x] Vitest fixtures for rising/flat markets, insufficient history, malformed candles, ATR gaps and bracket edge cases; Python standard-library reference checks
