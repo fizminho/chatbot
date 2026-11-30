@@ -581,3 +581,6 @@ Completed 1 December 2026: Updated the public chat interface in three files. `pu
 - [x] Document timezone, exchange-holiday limitations and the 12-symbol Yahoo refresh cap
 
 Implemented 1 December 2026. The Worker now handles Cloudflare scheduled events and runs the existing `/report` pipeline directly. This records only valid, dated Yahoo candles and updates the existing trailing-state/history tables; the unique `(ticker, as_of_date)` key prevents duplicate rows when exchanges are closed and the same candle is seen again. The schedule is 00:30 UTC on weekdays, equivalent to 08:30 Malaysia time. No chat messages, Gemini calls or trades are triggered. The current free-budget guard refreshes at most 12 eligible Yahoo symbols per invocation, so positions beyond that cap are not automatically refreshed by a single run. Tests and Wrangler dry-run are running in GitHub Actions; production activation still depends on the Cloudflare Workers Builds deployment and has not yet been confirmed.
+
+
+**Cron syntax note:** Cloudflare numbers weekdays with Sunday = 1 and Saturday = 7, so the schedule deliberately uses `mon-fri` rather than a numeric `1-5` range. This avoids accidentally running Sunday through Thursday.
