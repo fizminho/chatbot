@@ -78,3 +78,19 @@ Position lifecycle rules:
 - The multiplier is stored per position and defaults to 2.5; no user-facing tuning command is exposed in this phase.
 
 This is a reference risk level, not an order. The Worker never places trades or changes position quantities.
+
+
+## Optional Gemini portfolio commentary
+
+Free-text chat messages run the deterministic portfolio report first, then make one prose-only request to Google's Gemini Interactions API. The selected model is `gemini-3.8-flash`; no function-calling tools, Google Search grounding or arithmetic tools are enabled. Gemini receives the user question and the computed report JSON, and is instructed to explain only values already present in that report. A numeric-claim guard logs model-output numbers that are not represented in the computed report JSON.
+
+Gemini is optional. Without a configured key, slash commands and `/report` continue to work and free-text chat explains how to enable commentary. When Gemini returns an HTTP error (including quota/rate-limit errors), times out or returns invalid output, the chat displays the deterministic report instead. Gemini calls are limited to 10 per user per hour in KV, in addition to the existing chat limit.
+
+### Configure the key
+
+1. Create or use an API key in [Google AI Studio](https://aistudio.google.com/api-keys).
+2. In Cloudflare, open **Workers & Pages → sembang → Settings → Variables and Secrets**.
+3. Add a secret named `GEMINI_API_KEY` and paste the key directly into Cloudflare. Do not put it in GitHub, `wrangler.toml`, chat messages or source code.
+4. Save the secret and allow the Worker to redeploy/restart. No D1 migration is needed for Gemini.
+
+The model is deliberately fixed to `gemini-3.8-flash` to avoid accidentally selecting a paid model. Google's free-tier terms currently state that submitted content may be used to improve Google products. Portfolio values and holdings are therefore sent to Google only after the owner configures this secret. Check Google's current [pricing and data-use terms](https://ai.google.dev/gemini-api/docs/pricing) before enabling it.
