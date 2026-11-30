@@ -604,7 +604,7 @@ Implemented 1 December 2026. The Worker now handles Cloudflare scheduled events 
 
 Implemented 1 December 2026. Added `src/data/fx.ts` and a configurable cache TTL in the existing Yahoo fetcher. The USD/MYR pair is Yahoo `MYR=X`, confirmed as USD/MYR quoted in MYR per USD. The FX quote is cached for 3,600 seconds under a cache key that includes the requested TTL; ordinary equity/ETF Yahoo cache remains 900 seconds. Freshness compares the quote's exchange-local candle date against the current date in the same exchange timezone. Added a pure display-conversion helper, TypeScript tests for conversion, incomplete inputs, quote validation, three-calendar-day freshness and cache TTL, plus a Python standard-library reference and tests. A follow-up corrected the ISO date validation pattern, made freshness timezone-aware and isolated the FX cache key from the standard 15-minute key. `src/portfolio.ts` adds an indicative combined MYR section only when both USD and MYR totals are complete and the rate is valid. This value is not fed back into `computeReport`, brackets, portfolio weights, concentration or stop-risk. README and this plan updated. Production deployment is not yet independently verified.
 
-**Validation:** final code and documentation validation is pending for the review corrections below. No production D1 writes or migrations are required for this phase.
+**Validation:** code validation passed on commit `c4bc4323ca64fc6ff26dacbc3961d84d6473d2f0` (GitHub Actions run `46484092544`): npm audit, TypeScript build, browser JavaScript syntax check, all Vitest tests, all Python reference tests and Wrangler deploy dry-run succeeded. The subsequent documentation-only commit `b09cd5f945146901afd154d18a894956f0c19f06` has its own workflow run pending at the time of this update. No production D1 writes or migrations are required for this phase.
 
 
 **Final validation record:** the final documentation commit is recorded above; its GitHub Actions run is the source of truth for TypeScript build, Vitest, Python reference tests and Wrangler dry-run. Cloudflare production deployment and a live FX fetch from the Worker remain separate and unverified.
@@ -617,7 +617,8 @@ Implemented 1 December 2026. Added `src/data/fx.ts` and a configurable cache TTL
 - [x] Isolate non-default Yahoo cache TTLs in separate cache keys so a 15-minute cache entry cannot be mistaken for the one-hour FX cache.
 - [x] Add tests for timezone-boundary freshness, invalid timezone and the dedicated 3,600-second cache key.
 - [x] Reconcile README and older plan sections, including Phase 7.1 Cron and Phase 8 FX checklist states, with the implemented code.
-- [ ] Final GitHub Actions validation of the review corrections.
+- [x] Final code validation of the review corrections (run `46484092544`, commit `c4bc4323ca64fc6ff26dacbc3961d84d6473d2f0`).
+- [ ] Documentation-only follow-up CI for latest plan commit `b09cd5f945146901afd154d18a894956f0c19f06`.
 - [ ] Independently verify Cloudflare production deployment, live FX retrieval and first scheduled Cron event.
 
 **Review findings addressed:** the earlier report intro claimed that no FX conversion occurred, despite the later display-only section. The README also said the report did not combine USD and MYR. The original Phase 7.1 and Phase 8 checklists remained unchecked despite later implementation records. These contradictions are now corrected. The review also found that FX freshness was compared against UTC even though the candle date was formatted in Yahoo's exchange timezone; the comparison now uses that same timezone. Finally, the Yahoo cache key now includes non-default TTL values, keeping the one-hour FX entry distinct from the ordinary 15-minute market-data key.
