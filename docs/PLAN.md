@@ -110,7 +110,7 @@ Cloudflare Worker (TypeScript)
    │      Optional narrow-question function calls may be added later
    ├─ D1: holdings, transactions, settings, chat_messages
    ├─ KV: market-data cache, rate-limit counters
-   └─ Cron Trigger (optional): refresh cache
+   └─ Cron Trigger: weekday monitoring snapshots through the deterministic report pipeline
 ```
 
 ### Stack
@@ -403,7 +403,7 @@ bindings: DB (D1), CACHE (KV)
 
 ### Phase 4 — Calculation engine (pure functions)
 - [x] Indicators (SMA/EMA 10, 20, 30, 60; Wilder RSI(14); Bollinger(20, 2σ); Wilder ATR(14); 20-bar high/low; composite signal)
-- [ ] Portfolio math with FX conversion; weights sum to 100%
+- [ ] Base-currency portfolio math/weights with FX conversion; current position weights and risk remain native-currency. The separate display-only combined MYR estimate is implemented in Phase 8.
 - [x] Deterministic bracket rules (ATR stop, capped max loss, resistance-aware TP1/TP2, reward/risk flags, native tick rounding, separate 50% unrealised-gain lock floor)
 - [x] Native-currency worst-case loss at all current equity/ETF stops, with incomplete-data safeguards
 - [x] `compute_report` orchestrator returning one JSON object
@@ -456,7 +456,7 @@ bindings: DB (D1), CACHE (KV)
 **Done when:** simulated Yahoo failure, Gemini 429, and bad user input all produce a graceful message.
 
 ### Phase 7 — Optional extras (after v1 is stable)
-- [ ] One daily Cron Trigger for idempotent monitoring snapshots; reuse `/report` snapshot logic (alerts are separate)
+- [x] One weekday Cron Trigger for idempotent monitoring snapshots; reuses `/report` snapshot logic (alerts remain separate; see Phase 7.1)
 - [ ] "What if all stops trigger" scenario command
 - [ ] Simple position-sizing helper (risk-per-trade %)
 - [ ] Moomoo bridge (OpenD + small API behind Cloudflare Tunnel) as an alternate `get_portfolio` source, with fallback to D1
@@ -551,7 +551,7 @@ bindings: DB (D1), CACHE (KV)
 - [x] Add one weekday Cloudflare Cron Trigger at 00:30 UTC, idempotent per ticker/candle
 - [x] Reuse the existing `/report` calculation and snapshot persistence pipeline
 - [x] Record only valid dated Yahoo candles; repeated same-candle runs update the existing ticker/date row
-- [x] Verify Cloudflare production deployment separately from GitHub CI (verification remains pending)
+- [ ] Verify Cloudflare production deployment separately from GitHub CI
 
 **Implemented:** see Phase 6.2 above. CI validation passed on code commit `49a24b9edd2246938341600f6ffdd45fe499a872`; production deployment and first live Cron event remain unverified.
 
