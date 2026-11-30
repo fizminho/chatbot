@@ -395,3 +395,12 @@ bindings: DB (D1), CACHE (KV)
 - Mixed currencies: always convert explicitly; never sum MYR and USD directly.
 - Do not let the LLM round, convert or re-derive numbers.
 - This is educational output, not licensed investment advice.
+
+
+### Phase 4.6 — Position monitoring history
+- [x] Add D1 daily snapshot table with a unique ticker/date key and index
+- [x] Persist one snapshot per ticker per daily candle; repeated reports are idempotent
+- [x] Show the latest five daily snapshots with status, close, stop, TP1, TP2 and gain-lock floor
+- [x] Detect status transitions, close percentage changes, stop tightening/loosening and target changes
+- [x] Add TypeScript and Python reference tests
+- [x] Keep the feature read-only; no order placement or holding mutation
