@@ -39,6 +39,7 @@ export interface CurrencySummary {
   cash: number;
   investedValue: number;
   totalValue: number | null;
+  cashWeightPct: number | null;
   costBasis: number;
   unrealizedPnl: number | null;
   realizedPnlKnown: number;
@@ -153,6 +154,7 @@ export function calculatePortfolio(
       cash: roundMoney(currencyCash),
       investedValue: roundMoney(investedValue),
       totalValue: totalValue === null ? null : roundMoney(totalValue),
+      cashWeightPct: totalValue === null || totalValue <= 0 ? null : roundMoney((currencyCash / totalValue) * 100),
       costBasis: roundMoney(costBasis),
       unrealizedPnl: unrealizedPnl === null ? null : roundMoney(unrealizedPnl),
       realizedPnlKnown: roundMoney(matching.reduce((sum, p) => sum + (p.realizedPnl ?? 0), 0)),
