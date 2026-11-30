@@ -10,7 +10,7 @@ run_worker_first = true
 
 [vars]
 APP_ENV = "production"
-ACCESS_AUD = "59422a6e50100573ded537ee5a6074a7af9e6802ff175c0d709d653f1ab10987"
+ACCESS_AUD = "8b9ae507cbbdae43062660317740277f0e3156688adce7eab8a07ef747fcf54d"
 ACCESS_TEAM_DOMAIN = "sewalahnet.cloudflareaccess.com"
 
 [[d1_databases]]
