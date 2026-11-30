@@ -28,7 +28,7 @@ describe("Cloudflare daily portfolio snapshot trigger", () => {
     let task: Promise<unknown> | undefined;
 
     worker.scheduled(
-      { cron: "30 0 * * 1-5", scheduledTime },
+      { cron: "30 0 * * mon-fri", scheduledTime },
       { DB: db } as Env,
       { waitUntil(promise) { task = promise; } },
     );
@@ -47,7 +47,7 @@ describe("Cloudflare daily portfolio snapshot trigger", () => {
   it("fails visibly when the D1 binding is missing", async () => {
     let task: Promise<unknown> | undefined;
     worker.scheduled(
-      { cron: "30 0 * * 1-5", scheduledTime: Date.UTC(2026, 11, 1, 0, 30) },
+      { cron: "30 0 * * mon-fri", scheduledTime: Date.UTC(2026, 11, 1, 0, 30) },
       {} as Env,
       { waitUntil(promise) { task = promise; } },
     );
