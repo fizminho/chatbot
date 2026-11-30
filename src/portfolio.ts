@@ -66,7 +66,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  // Persist one immutable daily snapshot per ticker/date. Re-running /report on the same
  // candle is idempotent; a new daily candle creates the next history point.
  const recordedAt=new Date().toISOString();
- await db.batch(rows.map(h=>{
+ if(rows.length) await db.batch(rows.map(h=>{
   const md=marketData.get(h.ticker);
   const b=bracketByTicker.get(h.ticker)!;
   const a=managementByTicker.get(h.ticker)!;
