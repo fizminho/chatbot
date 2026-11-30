@@ -20,7 +20,7 @@ def update_trailing(data, previous=None):
     if previous and as_of < previous["last_candle_date"]:
         return {"state": previous, "reset_reason": None, "effective_stop": previous["trailing_stop"], "candidate_chandelier": None, "changed": False}
 
-    reset_reason = None
+    reset_reason = "new_position" if previous is None else None
     highest = close
     watermark_date = as_of
     prior_stop = None
