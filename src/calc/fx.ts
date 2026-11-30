@@ -26,12 +26,21 @@ export function calculateCombinedMyrDisplay(
 }
 
 /** Daily FX quotes older than three calendar days are withheld from the combined estimate. */
-export function isFxRateFresh(asOf: string, now = new Date(), maxAgeCalendarDays = 3): boolean {
+export function isFxRateFresh(asOf: string, now = new Date(), maxAgeCalendarDays = 3, timeZone = "UTC"): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf) || !Number.isInteger(maxAgeCalendarDays) || maxAgeCalendarDays < 0) return false;
   const [year, month, day] = asOf.split("-").map(Number);
   const quoteDay = Date.UTC(year, month - 1, day);
   if (new Date(quoteDay).toISOString().slice(0, 10) !== asOf) return false;
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  let todayText: string;
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+    const part = (type: string) => parts.find(item => item.type === type)?.value ?? "";
+    todayText = `${part("year")}-${part("month")}-${part("day")}`;
+  } catch {
+    return false;
+  }
+  const [todayYear, todayMonth, todayDate] = todayText.split("-").map(Number);
+  const today = Date.UTC(todayYear, todayMonth - 1, todayDate);
   const ageDays = Math.floor((today - quoteDay) / 86400000);
   return ageDays >= 0 && ageDays <= maxAgeCalendarDays;
 }
