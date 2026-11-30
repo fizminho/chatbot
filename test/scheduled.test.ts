@@ -1,0 +1,56 @@
+import { describe, expect, it, vi } from "vitest";
+import worker from "../src/index";
+import type { D1Database, D1PreparedStatement, Env } from "../src/types";
+
+function emptyDatabase() {
+  const queries: string[] = [];
+  const db = {
+    prepare(sql: string) {
+      queries.push(sql);
+      const statement = {
+        bind() { return statement; },
+        async first() { return null; },
+        async all() { return { results: [] }; },
+        async run() { return { success: true, meta: { changes: 0 } }; },
+      };
+      return statement;
+    },
+    async batch(_statements: D1PreparedStatement[]) { return []; },
+  } as unknown as D1Database;
+  return { db, queries };
+}
+
+describe("Cloudflare daily portfolio snapshot trigger", () => {
+  it("runs the deterministic report pipeline in the scheduled event without chat or Gemini", async () => {
+    const { db, queries } = emptyDatabase();
+    const scheduledTime = Date.UTC(2026, 11, 1, 0, 30);
+    const log = vi.spyOn(console, "info").mockImplementation(() => {});
+    let task: Promise<unknown> | undefined;
+
+    worker.scheduled(
+      { cron: "30 0 * * 1-5", scheduledTime },
+      { DB: db } as Env,
+      { waitUntil(promise) { task = promise; } },
+    );
+
+    expect(task).toBeDefined();
+    await task;
+    expect(queries.some(sql => sql.includes("FROM holdings"))).toBe(true);
+    expect(queries.some(sql => sql.includes("FROM transactions"))).toBe(true);
+    expect(queries.some(sql => sql.includes("FROM settings"))).toBe(true);
+    expect(log).toHaveBeenCalledWith("Daily portfolio monitoring snapshot completed", {
+      scheduledAt: "2026-12-01T00:30:00.000Z",
+    });
+    log.mockRestore();
+  });
+
+  it("fails visibly when the D1 binding is missing", async () => {
+    let task: Promise<unknown> | undefined;
+    worker.scheduled(
+      { cron: "30 0 * * 1-5", scheduledTime: Date.UTC(2026, 11, 1, 0, 30) },
+      {} as Env,
+      { waitUntil(promise) { task = promise; } },
+    );
+    await expect(task).rejects.toThrow("D1 binding is unavailable");
+  });
+});
