@@ -3,7 +3,7 @@
 **Target:** 100% Cloudflare free tier + Gemini API free tier. The Worker itself is the chatbot: it serves the chat web page and the `/api/chat` endpoint. No Telegram. No Moomoo link in v1 (holdings are entered manually).
 **For:** an implementing agent. Follow phases in order. Tick each checklist item. Do not skip acceptance tests.
 
-> **New UI workstream:** The full portfolio management workspace is planned separately in [`docs/UI_IMPROVEMENT_PLAN.md`](./UI_IMPROVEMENT_PLAN.md). UI-0 audit is complete and UI-1's mobile-first app shell, authenticated dashboard API, Overview, Holdings and Analysis read views are implemented. TP/SL charting, transaction CRUD, Activity API and deeper analysis remain in later phases. Existing calculation features remain intact; no production portfolio mutation has been performed.
+> **New UI workstream:** The full portfolio management workspace is planned separately in [`docs/UI_IMPROVEMENT_PLAN.md`](./UI_IMPROVEMENT_PLAN.md). UI-0 audit is complete. UI-1's mobile-first app shell, authenticated dashboard API, Overview, Holdings and Analysis read views are implemented. UI-2's position detail chart, daily candles, TP/SL overlays, level toggles, range selection and monitoring-history view are implemented. Transaction CRUD, Activity API and deeper analysis remain in later phases. Existing calculation features remain intact; no production portfolio mutation has been performed.
 
 
 > **Implementation status: 1 December 2026**
@@ -632,8 +632,9 @@ Implemented 1 December 2026. Added `src/data/fx.ts` and a configurable cache TTL
 ## Portfolio workspace UI workstream
 
 - Mobile-first requirements are mandatory and documented in docs/UI_IMPROVEMENT_PLAN.md. The phone layout is the primary design baseline, including bottom navigation, 44px touch targets, safe-area handling, stacked holding cards, full-screen detail, touch-readable charts and iOS-friendly forms.
-- UI-0 data/API/security audit completed. UI-1 implementation now exposes GET /api/dashboard from the shared deterministic report pipeline and renders Overview, Holdings, Analysis and Assistant sections. Activity remains a placeholder; TP/SL chart and CRUD are not yet implemented.
+- UI-0 data/API/security audit completed. UI-1 exposes GET /api/dashboard from the shared deterministic report pipeline and renders Overview, Holdings, Analysis and Assistant sections. UI-2 adds GET /api/positions/:ticker/chart and a touch-friendly daily close chart with average cost, technical/effective stop, trailing stop, gain-lock and TP1/TP2 overlays plus dated history. Activity remains a placeholder; CRUD is not yet implemented.
 - Dashboard reads require Cloudflare Access JWT authentication and return Cache-Control: no-store. The dashboard route intentionally does not require an Origin header for GET; future mutation routes must retain same-origin validation.
 - No D1 schema migration, live portfolio mutation, production import or deployment verification is included in UI-1.
 - UI-1 validation passed on commit `0a58fb67655f79b5057080749183646db6a617a7` (GitHub Actions run `46489555516`): npm audit, TypeScript build, public JavaScript syntax check, Vitest, Python reference tests and Wrangler deploy dry-run. Cloudflare production deployment and iPhone visual QA remain unverified.
-- Continue with UI-1 validation and iPhone visual review before UI-2 position detail/TP-SL chart implementation. Update both this plan and docs/UI_IMPROVEMENT_PLAN.md after each completed phase.
+- UI-2 position chart validation passed on commit `e8168c18d574b5114af1932d4d9e34d7419f32a6` (GitHub Actions run `46490344437`): npm audit, TypeScript build, public JavaScript syntax check, Vitest (including position-chart API tests), Python reference tests and Wrangler deploy dry-run. Manual iPhone chart QA and production deployment remain unverified.
+- Continue with manual iPhone visual review, then UI-3 safe CRUD and Activity API implementation. Update both this plan and docs/UI_IMPROVEMENT_PLAN.md after each completed phase.
