@@ -23,7 +23,7 @@
 > ### Partially complete
 > - Portfolio management commands are implemented. The supplied five-position fixture is now covered by exact parser, D1-upsert binding, mocked `/holdings` output and MMF `/nav` tests; production D1 import and a live `/report` reconciliation have not been run.
 > - Portfolio report works in native currency. Cross-currency conversion and a single consolidated base-currency portfolio total are not implemented.
-> - Market data uses the latest available Yahoo daily close, not a live intraday quote. A 15-minute cache is used; a comprehensive stale-data policy/indicator is still pending.
+> - Market data uses the latest available Yahoo daily close, not a live intraday quote. A 15-minute cache is used; exchange-aware stale-data detection is implemented, with the documented limitation that the weekday heuristic does not use an authoritative exchange-holiday calendar.
 > - Monitoring history is captured when `/report` runs. It is not yet captured automatically in the background.
 > - The web chat and command interface work, but the original mobile UI polish, Markdown table rendering, quick-action chips, typing indicator and full chat-history experience are not all complete.
 >
@@ -390,19 +390,19 @@ bindings: DB (D1), CACHE (KV)
 - [x] Parse daily OHLC, drop null/invalid bars; missing-data errors are isolated per holding
 - [x] KV cache with 15-minute TTL
 - [x] Fallback to `manual_price` when Yahoo has no data
-- [ ] Detect stale data explicitly and add FX `USDMYR` (or `MYR=X`) with cache
+- [x] Detect stale data explicitly with exchange-aware freshness metadata\n- [ ] Add FX `USDMYR` (or `MYR=X`) with cache
 
-**Partially complete:** `/report` retrieves the latest available daily close and requests one year of daily OHLC history, retaining up to 260 valid candles, cached for 15 minutes. A request refreshes at most 12 symbols to stay within the free Worker request budget. FX and explicit stale-data detection remain pending. The report uses the latest available daily close, not an intraday quote; a complete stale-data policy remains pending.
+**Partially complete:** `/report` retrieves the latest available daily close and requests one year of daily OHLC history, retaining up to 260 valid candles, cached for 15 minutes. A request refreshes at most 12 symbols to stay within the free Worker request budget. FX conversion remains pending. Exchange-aware stale-data detection is implemented; the report uses the latest available daily close, not an intraday quote.
 
 ### Phase 4 — Calculation engine (pure functions)
 - [x] Indicators (SMA/EMA 10, 20, 30, 60; Wilder RSI(14); Bollinger(20, 2σ); Wilder ATR(14); 20-bar high/low; composite signal)
 - [ ] Portfolio math with FX conversion; weights sum to 100%
 - [x] Deterministic bracket rules (ATR stop, capped max loss, resistance-aware TP1/TP2, reward/risk flags, native tick rounding, separate 50% unrealised-gain lock floor)
 - [x] Native-currency worst-case loss at all current equity/ETF stops, with incomplete-data safeguards
-- [ ] `compute_report` orchestrator returning one JSON object
+- [x] `compute_report` orchestrator returning one JSON object
 - [x] Vitest fixtures for rising/flat markets, insufficient history, malformed candles, ATR gaps and bracket edge cases; Python standard-library reference checks
 
-**Partially complete:** native-currency valuation, position weights, concentration review and stop-level worst-case loss are implemented and tested separately for USD and MYR. FX conversion, beta-based concentration screening and the full base-currency report orchestrator remain pending. Native-currency brackets and risk summaries are shown per position/currency.
+**Partially complete:** native-currency valuation, position weights, concentration review and stop-level worst-case loss are implemented and tested separately for USD and MYR. FX conversion and beta-based concentration screening remain pending; the deterministic native-currency report orchestrator is implemented. Native-currency brackets and risk summaries are shown per position/currency.
 
 ### Phase 4.5 — Position management advisor
 - [x] Deterministic read-only position states: stop breached/watch, TP1/TP2 reached, protect gains, review weak reward/risk, monitor
@@ -426,8 +426,8 @@ bindings: DB (D1), CACHE (KV)
 - [ ] Structured logging (no secrets, no full portfolio dumps)
 - [ ] Optional: SSE streaming of the final answer
 - [x] Timeout and error handling for Yahoo market-data fetches (review other fetches individually before claiming universal coverage)
-- [ ] Per-ticker source and `as_of`, stale-data flag (about 3 calendar days with exchange-aware holiday/session handling), report freshness line
-- [ ] Educational disclaimer line present
+- [x] Per-ticker source and `as_of`, stale-data flag with exchange-aware session handling, report freshness line
+- [x] Educational disclaimer line present
 - [x] README with setup steps, current capabilities and command list
 
 **Done when:** simulated Yahoo failure, Gemini 429, and bad user input all produce a graceful message.
