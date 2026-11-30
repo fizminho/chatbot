@@ -18,9 +18,14 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const marketData=new Map<string,{source:string;date:string;indicators:ReturnType<typeof calculateIndicators>}>();
  const priceByTicker=new Map<string,number|null>();
  const failures:string[]=[];
+ const yahooEligible=rows.filter(h=>h.asset_type!=="mmf"&&h.yahoo_symbol);
+ const refreshSymbols=new Set(yahooEligible.slice(0,12).map(h=>h.ticker));
  await Promise.all(rows.map(async h=>{
   let price=h.manual_price;
-  if(h.asset_type!=="mmf"&&h.yahoo_symbol){
+  if(h.asset_type!=="mmf"&&h.yahoo_symbol&&!refreshSymbols.has(h.ticker)){
+   failures.push(h.ticker+": skipped to stay within the free Worker request budget");
+  }
+  if(h.asset_type!=="mmf"&&h.yahoo_symbol&&refreshSymbols.has(h.ticker)){
    try{
     const data=await getYahooDailyData(h.yahoo_symbol,cache);
     const latest=data.candles[data.candles.length-1];
