@@ -20,7 +20,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  case"report":{
  const holdings=await db.prepare("SELECT ticker,yahoo_symbol,asset_type,currency,qty,avg_cost,manual_price,vol_class FROM holdings ORDER BY ticker").all<{ticker:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR";qty:number;avg_cost:number;manual_price:number|null;vol_class:VolClass}>();
  const rows=holdings.results??[];
- const marketData=new Map<string,{source:string;date:string;indicators:ReturnType<typeof calculateIndicators>;bracket:BracketResult}>();
+ const marketData=new Map<string,{source:string;date:string;exchangeTimezone:string|null;indicators:ReturnType<typeof calculateIndicators>;bracket:BracketResult}>();
  const bracketByTicker=new Map<string,BracketResult>();
  const managementByTicker=new Map<string,ManagementAdvice>();
  const priceByTicker=new Map<string,number|null>();
@@ -42,7 +42,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
      const high52Week=data.candles.length>=200?Math.max(...data.candles.map(c=>c.high)):null;
      const bracket=calculateBracket({assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency,last:latest.close,averageCost:h.avg_cost,volatilityClass:h.vol_class,atr14:indicators.atr14,swingLow20:indicators.swing20.low,bollingerUpper20:indicators.bollinger20.upper,sma30:indicators.sma[30],high52Week});
      bracketByTicker.set(h.ticker,bracket);
-     marketData.set(h.ticker,{source:data.source,date:yahooCandleDate(latest.timestamp,data.exchangeTimezone),indicators,bracket});
+     marketData.set(h.ticker,{source:data.source,date:yahooCandleDate(latest.timestamp,data.exchangeTimezone),exchangeTimezone:data.exchangeTimezone,indicators,bracket});
     }
    }catch(error){
     failures.push(h.ticker+": "+(error instanceof Error?error.message:"market data unavailable"));
@@ -88,6 +88,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     assetType:h.asset_type as "equity"|"etf"|"mmf",
     source:market?(market.source==="cache"?"cache":"yahoo"):priceByTicker.get(h.ticker)!==null?"manual":"unavailable",
     asOf:market?.date??null,
+    exchangeTimezone:market?.exchangeTimezone??null,
     bracket:bracketByTicker.get(h.ticker)!,
     indicators:market?.indicators??null,
    };
@@ -101,7 +102,12 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const report={positions:computedReport.positions.map(position=>position.portfolio),currencies:computedReport.currencies};
  const risk={currencies:computedReport.risk};
  for(const position of computedReport.positions) managementByTicker.set(position.portfolio.ticker,position.management);
- const lines=["## Portfolio calculation (native currency)","","Prices use the latest available Yahoo Finance daily close, cached for 15 minutes. Manual prices are used when available if Yahoo data cannot be retrieved, but manual fallback values are not treated as dated market observations for history. Brackets and portfolio weights are calculated in each currency separately; USD and MYR remain separate and no FX conversion is performed.","","### Positions","","Ticker | CCY | Qty | Avg cost | Cost basis | Price | Market value | Unrealised P/L | Realised P/L | Weight of currency portfolio","--- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---:"];
+ const freshnessLabel=computedReport.freshness.status==="stale"?"STALE DATA":computedReport.freshness.status==="fresh"?"Fresh market data":"Freshness unknown";
+ const freshnessDetails=computedReport.positions.filter(p=>p.assetType!=="mmf").map(p=>p.portfolio.ticker+": "+p.freshness.status+(p.asOf?" (as of "+p.asOf+", "+p.freshness.ageCalendarDays+" calendar days, "+p.freshness.missedTradingSessions+" completed weekday sessions missed)":" (no dated Yahoo candle)")).join("; ");
+ const lines=["## Portfolio calculation (native currency)","","**Market-data freshness: "+freshnessLabel+".** "+freshnessDetails,"","Prices use the latest available Yahoo Finance daily close, cached for 15 minutes. Manual prices are used when available if Yahoo data cannot be retrieved, but manual fallback values are undated and are not treated as dated market observations for history. Freshness is assessed in each exchange timezone; two or more completed weekday sessions without a newer candle trigger a stale flag. Weekends are excluded and the threshold tolerates one weekday holiday, but the feed does not include an authoritative exchange-holiday calendar. Brackets and portfolio weights are calculated in each currency separately; USD and MYR remain separate and no FX conversion is performed.","","### Market-data freshness","","Ticker | Source | As of | Exchange timezone | Age (calendar days) | Missed weekday sessions | Status","--- | --- | --- | --- | ---: | ---: | ---";
+ for(const p of computedReport.positions){if(p.assetType==="mmf")continue;lines.push(p.portfolio.ticker+" | "+p.source+" | "+(p.asOf??"N/A")+" | "+(p.freshness.exchangeTimezone??"Unknown")+" | "+(p.freshness.ageCalendarDays??"N/A")+" | "+(p.freshness.missedTradingSessions??"N/A")+" | "+p.freshness.status);}
+ if(computedReport.positions.some(p=>p.assetType!=="mmf"&&p.freshness.status==="unknown"))lines.push("- Undated or unavailable market observations cannot be confirmed fresh; manual fallback prices are shown as undated.");
+ lines.push("","","### Positions","","Ticker | CCY | Qty | Avg cost | Cost basis | Price | Market value | Unrealised P/L | Realised P/L | Weight of currency portfolio","--- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---:"];
  for(const p of report.positions) lines.push(p.ticker+" | "+p.currency+" | "+p.quantity+" | "+p.averageCost.toFixed(4)+" | "+p.costBasis.toFixed(2)+" | "+(p.marketPrice===null?"N/A":p.marketPrice.toFixed(4))+" | "+(p.marketValue===null?"N/A":p.marketValue.toFixed(2))+" | "+(p.unrealizedPnl===null?"N/A":p.unrealizedPnl.toFixed(2))+" | "+(p.realizedHistoryComplete?(p.realizedPnl??0).toFixed(2):"History incomplete")+" | "+(p.weightPct===null?"N/A":p.weightPct.toFixed(2)+"%"));
  for(const c of report.currencies){
   if(c.cash>0) lines.push("Cash | "+c.currency+" | - | - | - | - | "+c.cash.toFixed(2)+" | - | - | "+(c.cashWeightPct===null?"N/A":c.cashWeightPct.toFixed(2)+"%"));
@@ -141,7 +147,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const pct=c.worstCaseLossPct===null?"N/A":c.worstCaseLossPct.toFixed(2)+"%";
   lines.push("- **"+c.currency+":** Portfolio value "+total+"; estimated loss at stops "+loss+"; "+pct+" of portfolio value; "+c.coveredPositions+"/"+c.eligiblePositions+" positions covered"+(c.incompleteTickers.length?"; missing brackets: "+c.incompleteTickers.join(", "):"")+".");
  }
- lines.push("","A stop above average cost contributes a gain at that stop, not a loss. MMFs are excluded as cash-equivalents. A currency result is withheld if any equity/ETF position lacks a valid stop or the currency portfolio value is incomplete.");
+ lines.push("","A stop above average cost contributes a gain at that stop, not a loss. MMFs are excluded as cash-equivalents. A currency result is withheld if any equity/ETF position lacks a valid stop or the currency portfolio value is incomplete.","","Educational reference only, not licensed investment advice. Market data may be delayed, incomplete or stale; verify current prices and exchange sessions before acting.");
  lines.push("","","### Position management advisor (read-only)","","Based on the latest available daily close and the current bracket. These are review prompts, not trade instructions; no orders or holdings are changed.","","Ticker | Status | ATR distance to stop | Advisor view","--- | --- | ---: | ---");
  for(const h of rows){
   const a=managementByTicker.get(h.ticker)!;
