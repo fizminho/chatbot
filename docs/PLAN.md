@@ -3,6 +3,8 @@
 **Target:** 100% Cloudflare free tier + Gemini API free tier. The Worker itself is the chatbot: it serves the chat web page and the `/api/chat` endpoint. No Telegram. No Moomoo link in v1 (holdings are entered manually).
 **For:** an implementing agent. Follow phases in order. Tick each checklist item. Do not skip acceptance tests.
 
+> **New UI workstream:** The full portfolio management workspace is planned separately in [`docs/UI_IMPROVEMENT_PLAN.md`](./UI_IMPROVEMENT_PLAN.md). This is a planning document only; no UI/API/CRUD implementation or production portfolio mutation has been performed. The new workstream starts with UI-0 contract and data audit, then proceeds through dashboard, holdings/TP-SL charts, safe CRUD and analysis. Existing completed calculation features remain intact.
+
 
 > **Implementation status: 1 December 2026**
 >
