@@ -1,0 +1,135 @@
+export interface Candle {
+  high: number;
+  low: number;
+  close: number;
+}
+
+export interface IndicatorSnapshot {
+  asOfClose: number | null;
+  sma: { 10: number | null; 20: number | null; 30: number | null; 60: number | null };
+  ema: { 10: number | null; 20: number | null; 30: number | null; 60: number | null };
+  rsi14: number | null;
+  bollinger20: { middle: number | null; upper: number | null; lower: number | null };
+  atr14: number | null;
+  atrPct: number | null;
+  swing20: { low: number | null; high: number | null };
+  signal: { bullishCount: number; bearishCount: number; label: "Positive" | "Neutral" | "Negative" | null };
+  barsAvailable: number;
+}
+
+function validate(candles: Candle[]): void {
+  for (let i = 0; i < candles.length; i++) {
+    const c = candles[i];
+    if (![c.high, c.low, c.close].every(Number.isFinite) ||
+        c.low <= 0 || c.high <= 0 || c.close <= 0 || c.high < c.low) {
+      throw new Error(`Invalid OHLC candle at index ${i}`);
+    }
+  }
+}
+
+function sma(values: number[], period: number): number | null {
+  if (values.length < period) return null;
+  const sample = values.slice(-period);
+  return sample.reduce((sum, value) => sum + value, 0) / period;
+}
+
+function ema(values: number[], period: number): number | null {
+  if (values.length < period) return null;
+  let current = values.slice(0, period).reduce((sum, value) => sum + value, 0) / period;
+  const alpha = 2 / (period + 1);
+  for (let i = period; i < values.length; i++) current = (values[i] * alpha) + (current * (1 - alpha));
+  return current;
+}
+
+function rsiWilder(values: number[], period = 14): number | null {
+  if (values.length <= period) return null;
+  let gain = 0;
+  let loss = 0;
+  for (let i = 1; i <= period; i++) {
+    const change = values[i] - values[i - 1];
+    gain += Math.max(change, 0);
+    loss += Math.max(-change, 0);
+  }
+  let averageGain = gain / period;
+  let averageLoss = loss / period;
+  for (let i = period + 1; i < values.length; i++) {
+    const change = values[i] - values[i - 1];
+    averageGain = ((averageGain * (period - 1)) + Math.max(change, 0)) / period;
+    averageLoss = ((averageLoss * (period - 1)) + Math.max(-change, 0)) / period;
+  }
+  if (averageLoss === 0) return averageGain === 0 ? 50 : 100;
+  if (averageGain === 0) return 0;
+  return 100 - (100 / (1 + (averageGain / averageLoss)));
+}
+
+function atrWilder(candles: Candle[], period = 14): number | null {
+  if (candles.length < period) return null;
+  const ranges = candles.map((c, i) => {
+    if (i === 0) return c.high - c.low;
+    const previousClose = candles[i - 1].close;
+    return Math.max(c.high - c.low, Math.abs(c.high - previousClose), Math.abs(c.low - previousClose));
+  });
+  let current = ranges.slice(0, period).reduce((sum, value) => sum + value, 0) / period;
+  for (let i = period; i < ranges.length; i++) current = ((current * (period - 1)) + ranges[i]) / period;
+  return current;
+}
+
+function bollinger(values: number[], period = 20, deviations = 2) {
+  if (values.length < period) return { middle: null, upper: null, lower: null };
+  const sample = values.slice(-period);
+  const mean = sample.reduce((sum, value) => sum + value, 0) / period;
+  const variance = sample.reduce((sum, value) => sum + ((value - mean) ** 2), 0) / period;
+  const width = deviations * Math.sqrt(variance);
+  return { middle: mean, upper: mean + width, lower: mean - width };
+}
+
+/** Input candles must be ordered oldest to newest. Missing lookback data returns null. */
+export function calculateIndicators(candles: Candle[]): IndicatorSnapshot {
+  validate(candles);
+  const closes = candles.map(c => c.close);
+  const last = closes.length ? closes[closes.length - 1] : null;
+  const smaValues = { 10: sma(closes, 10), 20: sma(closes, 20), 30: sma(closes, 30), 60: sma(closes, 60) };
+  const emaValues = { 10: ema(closes, 10), 20: ema(closes, 20), 30: ema(closes, 30), 60: ema(closes, 60) };
+  const bands = bollinger(closes);
+  const atr = atrWilder(candles);
+  const swingBars = candles.slice(-20);
+  const swingLow = swingBars.length === 20 ? Math.min(...swingBars.map(c => c.low)) : null;
+  const swingHigh = swingBars.length === 20 ? Math.max(...swingBars.map(c => c.high)) : null;
+
+  let bullishCount = 0;
+  let bearishCount = 0;
+  if (last !== null) {
+    const rsi = rsiWilder(closes);
+    if (rsi !== null) {
+      if (rsi < 30) bullishCount++;
+      if (rsi > 70) bearishCount++;
+    }
+    if (smaValues[20] !== null) {
+      if (last > smaValues[20]) bullishCount++;
+      else if (last < smaValues[20]) bearishCount++;
+    }
+    if (smaValues[60] !== null) {
+      if (last > smaValues[60]) bullishCount++;
+      else if (last < smaValues[60]) bearishCount++;
+    }
+    if (bands.lower !== null && last < bands.lower) bullishCount++;
+    if (bands.upper !== null && last > bands.upper) bearishCount++;
+  }
+  const hasSignalInputs = last !== null && (
+    rsiWilder(closes) !== null || smaValues[20] !== null || smaValues[60] !== null || bands.lower !== null
+  );
+  const label = !hasSignalInputs ? null : bullishCount > bearishCount ? "Positive" : bearishCount > bullishCount ? "Negative" : "Neutral";
+
+  return {
+    asOfClose: last,
+    sma: smaValues,
+    ema: emaValues,
+    rsi14: rsiWilder(closes),
+    bollinger20: bands,
+    atr14: atr,
+    atrPct: atr === null || last === null || last === 0 ? null : (atr / last) * 100,
+    swing20: { low: swingLow, high: swingHigh },
+    signal: { bullishCount, bearishCount, label },
+    barsAvailable: candles.length,
+  };
+}
