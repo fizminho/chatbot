@@ -30,6 +30,74 @@ async function requireAccess(request:Request,env:Env):Promise<{subject:string}|R
 async function rateLimit(env:Env,subject:string):Promise<Response|null>{if(!env.CACHE)return json({error:"rate_limit_storage_not_configured"},503);const bucket=Math.floor(Date.now()/3600000),key=`rate:${subject}:${bucket}`,count=Number(await env.CACHE.get(key)??"0");if(!Number.isFinite(count)||count>=RATE_LIMIT_PER_HOUR)return json({error:"rate_limit_exceeded"},429);await env.CACHE.put(key,String(count+1),{expirationTtl:3600});return null}
 async function chat(request:Request,env:Env):Promise<Response>{if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);const user=await requireAccess(request,env);if(user instanceof Response)return user;if(!env.DB)return json({error:"database_not_configured"},503);const limited=await rateLimit(env,user.subject);if(limited)return limited;let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}const payload=parseChatPayload(body);if(!payload)return json({error:"invalid_request",message:"Message must contain 1 to 4000 characters and session_id must be a UUID."},400);const sessionId=payload.session_id??crypto.randomUUID(),ts=new Date().toISOString();let reply:string;let replySource="commands";try{if(payload.message.startsWith("/"))reply=await executeCommand(env.DB,parseCommand(payload.message),env.CACHE);else if(!env.GEMINI_API_KEY){replySource="configuration";reply="Gemini is not configured yet. Add GEMINI_API_KEY as a Cloudflare Worker secret to enable portfolio questions. You can still use /report and the other commands.";}else {replySource="gemini";reply=await executeCommand(env.DB,{kind:"report"},env.CACHE,async(report,fallback)=>{const result=await generatePortfolioAdvice(payload.message,report,env.GEMINI_API_KEY,fetch,{primaryModel:env.GEMINI_MODEL,fallbackModels:env.GEMINI_MODEL_FALLBACKS});if(result.ok&&result.text)return result.text;replySource="report_fallback";const retry=result.retryAfterMs?" Provider retry window: about "+Math.ceil(result.retryAfterMs/60000)+" minute(s).":"";return fallback+"\n\nGemini commentary is unavailable ("+(result.reason??"unknown error")+", "+(result.attemptedModels?.length??0)+" free model(s) attempted)."+retry+" The deterministic report is shown instead.";})} }catch(error){reply=error instanceof CommandInputError?error.message:"The command could not be completed. Check the input and try again."}try{await saveMessage(env.DB,sessionId,"user",payload.message,ts);await saveMessage(env.DB,sessionId,"assistant",reply,new Date().toISOString())}catch{return json({error:"message_persistence_failed"},500)}return json({reply,session_id:sessionId,meta:{source:replySource,as_of:ts}})}
 
+async function createPosition(request:Request,env:Env):Promise<Response>{
+ if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
+ const user=await requireAccess(request,env);if(user instanceof Response)return user;
+ if(!env.DB)return json({error:"database_not_configured"},503);
+ let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}
+ if(!body||typeof body!=="object"||Array.isArray(body))return json({error:"invalid_request"},400);
+ const input=body as Record<string,unknown>;
+ const ticker=typeof input.ticker==="string"?input.ticker.trim().toUpperCase():"";
+ const name=typeof input.name==="string"?input.name.trim():"";
+ const assetType=input.assetType,currency=input.currency;
+ if(!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)||!name||name.length>120||!["equity","etf","mmf"].includes(String(assetType))||!["USD","MYR"].includes(String(currency)))return json({error:"invalid_request",message:"Enter a valid ticker, name, asset type and currency."},400);
+ let yahooSymbol:string|null=null;
+ if(assetType!=="mmf"){const raw=typeof input.yahooSymbol==="string"&&input.yahooSymbol.trim()?input.yahooSymbol.trim().toUpperCase():ticker;if(!/^[A-Z0-9.^=_-]{1,32}$/.test(raw))return json({error:"invalid_yahoo_symbol"},400);yahooSymbol=raw.replace(/\\.BMS$/,".KL")}
+ try{const message=await executeCommand(env.DB,{kind:"newpos",ticker,yahooSymbol,assetType:assetType as "equity"|"etf"|"mmf",currency:currency as "USD"|"MYR",name},env.CACHE);return json({message,ticker},201)}
+ catch(error){return json({error:"position_create_failed",message:error instanceof CommandInputError?error.message:"The position could not be created."},400)}
+}
+async function tradePosition(request:Request,env:Env,ticker:string):Promise<Response>{
+ if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
+ const user=await requireAccess(request,env);if(user instanceof Response)return user;
+ if(!env.DB)return json({error:"database_not_configured"},503);
+ const normalized=ticker.toUpperCase();if(!/^[A-Z0-9.^_-]{1,24}$/.test(normalized))return json({error:"invalid_ticker"},400);
+ let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}
+ if(!body||typeof body!=="object"||Array.isArray(body))return json({error:"invalid_request"},400);
+ const input=body as Record<string,unknown>,side=input.side,qty=Number(input.quantity),price=Number(input.price),fee=Number(input.fee??0);
+ if(!["buy","sell"].includes(String(side))||!Number.isFinite(qty)||qty<=0||!Number.isFinite(price)||price<=0||!Number.isFinite(fee)||fee<0)return json({error:"invalid_trade",message:"Enter a valid buy/sell action, positive quantity and price, and a non-negative fee."},400);
+ try{const kind=side==="buy"?"add":"sell";const message=await executeCommand(env.DB,{kind,ticker:normalized,qty,price,fee},env.CACHE);return json({message,ticker:normalized,side},201)}
+ catch(error){return json({error:"trade_failed",message:error instanceof CommandInputError?error.message:"The transaction could not be recorded."},400)}
+}
+async function updatePositionNav(request:Request,env:Env,ticker:string):Promise<Response>{
+ if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
+ const user=await requireAccess(request,env);if(user instanceof Response)return user;
+ if(!env.DB)return json({error:"database_not_configured"},503);
+ let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}
+ const price=body&&typeof body==="object"&&!Array.isArray(body)?Number((body as Record<string,unknown>).price):NaN;
+ if(!Number.isFinite(price)||price<=0)return json({error:"invalid_nav"},400);
+ try{return json({message:await executeCommand(env.DB,{kind:"nav",ticker:ticker.toUpperCase(),price},env.CACHE),ticker:ticker.toUpperCase()})}catch(error){return json({error:"nav_update_failed",message:error instanceof CommandInputError?error.message:"The NAV could not be updated."},400)}
+}
+async function updateCashBalance(request:Request,env:Env,currency:string):Promise<Response>{
+ if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
+ const user=await requireAccess(request,env);if(user instanceof Response)return user;
+ if(!env.DB)return json({error:"database_not_configured"},503);
+ if(!["USD","MYR"].includes(currency))return json({error:"invalid_currency"},400);
+ let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}
+ const amount=body&&typeof body==="object"&&!Array.isArray(body)?Number((body as Record<string,unknown>).amount):NaN;
+ if(!Number.isFinite(amount)||amount<0)return json({error:"invalid_cash_amount"},400);
+ try{return json({message:await executeCommand(env.DB,{kind:"cash",currency:currency as "USD"|"MYR",amount},env.CACHE),currency,amount})}catch{return json({error:"cash_update_failed",message:"The cash balance could not be updated."},400)}
+}
+async function updatePositionMetadata(request:Request,env:Env,ticker:string):Promise<Response>{
+ if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
+ const user=await requireAccess(request,env);if(user instanceof Response)return user;
+ if(!env.DB)return json({error:"database_not_configured"},503);
+ const normalized=ticker.toUpperCase();if(!/^[A-Z0-9.^_-]{1,24}$/.test(normalized))return json({error:"invalid_ticker"},400);
+ let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}
+ if(!body||typeof body!=="object"||Array.isArray(body))return json({error:"invalid_request"},400);
+ const input=body as Record<string,unknown>,sets:string[]=[],values:unknown[]=[];
+ if(input.name!==undefined){if(typeof input.name!=="string"||!input.name.trim()||input.name.trim().length>120)return json({error:"invalid_name"},400);sets.push("name=?");values.push(input.name.trim())}
+ if(input.yahooSymbol!==undefined){if(input.yahooSymbol!==null&&(typeof input.yahooSymbol!=="string"||! /^[A-Z0-9.^=_-]{1,32}$/i.test(input.yahooSymbol.trim())))return json({error:"invalid_yahoo_symbol"},400);sets.push("yahoo_symbol=?");values.push(typeof input.yahooSymbol==="string"?input.yahooSymbol.trim().toUpperCase().replace(/\\.BMS$/,".KL"):null)}
+ if(input.volClass!==undefined){if(!["low","normal","high"].includes(String(input.volClass)))return json({error:"invalid_volatility_class"},400);sets.push("vol_class=?");values.push(input.volClass)}
+ if(!sets.length)return json({error:"no_changes"},400);
+ try{values.push(new Date().toISOString(),normalized);const result=await env.DB.prepare("UPDATE holdings SET "+sets.join(",")+",updated_at=? WHERE ticker=?").bind(...values).run();if((result.meta?.changes??0)!==1)return json({error:"position_not_found"},404);return json({message:"Position details updated.",ticker:normalized})}catch{return json({error:"position_update_failed"},500)}
+}
+async function activity(request:Request,env:Env):Promise<Response>{
+ const user=await requireAccess(request,env);if(user instanceof Response)return user;
+ if(!env.DB)return json({error:"database_not_configured"},503);
+ const url=new URL(request.url),rawLimit=Number(url.searchParams.get("limit")??"50"),limit=Number.isInteger(rawLimit)?Math.max(1,Math.min(100,rawLimit)):50;
+ const beforeRaw=url.searchParams.get("before"),before=beforeRaw===null?null:Number(beforeRaw);if(before!==null&&(!Number.isInteger(before)||before<=0))return json({error:"invalid_cursor"},400);
+ try{const result=before===null?await env.DB.prepare("SELECT id,ticker,side,qty,price,fee,ts FROM transactions ORDER BY id DESC LIMIT ?").bind(limit).all<{id:number;ticker:string;side:"buy"|"sell";qty:number;price:number;fee:number;ts:string}>():await env.DB.prepare("SELECT id,ticker,side,qty,price,fee,ts FROM transactions WHERE id<? ORDER BY id DESC LIMIT ?").bind(before,limit).all<{id:number;ticker:string;side:"buy"|"sell";qty:number;price:number;fee:number;ts:string}>();const transactions=result.results??[];return json({transactions,nextCursor:transactions.length===limit?transactions[transactions.length-1].id:null})}catch{return json({error:"activity_unavailable"},500)}
+}
 async function dashboard(request:Request,env:Env):Promise<Response>{
  const user=await requireAccess(request,env);
  if(user instanceof Response)return user;
@@ -130,4 +198,4 @@ async function positionChart(request:Request,env:Env,ticker:string):Promise<Resp
  }
 }
 async function history(request:Request,env:Env):Promise<Response>{const user=await requireAccess(request,env);if(user instanceof Response)return user;if(!env.DB)return json({error:"database_not_configured"},503);const id=new URL(request.url).searchParams.get("session_id");if(!id||!isValidSessionId(id))return json({error:"invalid_session_id"},400);try{return json({messages:await getRecentMessages(env.DB,id)})}catch{return json({error:"history_unavailable"},500)}}
-export default{async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="GET"&&u.pathname==="/health")return json({status:"ok",version:env.APP_VERSION??"dev"});if(request.method==="POST"&&u.pathname==="/api/chat")return chat(request,env);if(request.method==="GET"&&u.pathname==="/api/history")return history(request,env);if(request.method==="GET"&&u.pathname==="/api/dashboard")return dashboard(request,env);const chartMatch=request.method==="GET"?u.pathname.match(/^\/api\/positions\/([^/]+)\/chart$/):null;if(chartMatch){let ticker:string;try{ticker=decodeURIComponent(chartMatch[1])}catch{return json({error:"invalid_ticker"},400)}return positionChart(request,env,ticker);}if(u.pathname.startsWith("/api/"))return json({error:"not_found"},404);if(request.method==="GET"||request.method==="HEAD")return secureAsset(await env.ASSETS.fetch(request));return json({error:"method_not_allowed"},405)},scheduled(controller:ScheduledControllerLike,env:Env,ctx:ExecutionContextLike):void{ctx.waitUntil(runDailyPortfolioSnapshot(env,controller.scheduledTime));}};
+export default{async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="GET"&&u.pathname==="/health")return json({status:"ok",version:env.APP_VERSION??"dev"});if(request.method==="POST"&&u.pathname==="/api/chat")return chat(request,env);if(request.method==="GET"&&u.pathname==="/api/history")return history(request,env);if(request.method==="GET"&&u.pathname==="/api/dashboard")return dashboard(request,env);if(request.method==="GET"&&u.pathname==="/api/activity")return activity(request,env);if(request.method==="POST"&&u.pathname==="/api/positions")return createPosition(request,env);const cashMatch=request.method==="PUT"?u.pathname.match(/^\/api\/settings\/cash\/([^/]+)$/):null;if(cashMatch)return updateCashBalance(request,env,cashMatch[1].toUpperCase());const tradeMatch=request.method==="POST"?u.pathname.match(/^\/api\/positions\/([^/]+)\/trades$/):null;if(tradeMatch){let ticker:string;try{ticker=decodeURIComponent(tradeMatch[1])}catch{return json({error:"invalid_ticker"},400)}return tradePosition(request,env,ticker)}const navMatch=request.method==="PUT"?u.pathname.match(/^\/api\/positions\/([^/]+)\/nav$/):null;if(navMatch){let ticker:string;try{ticker=decodeURIComponent(navMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionNav(request,env,ticker)}const metadataMatch=request.method==="PATCH"?u.pathname.match(/^\/api\/positions\/([^/]+)$/):null;if(metadataMatch){let ticker:string;try{ticker=decodeURIComponent(metadataMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionMetadata(request,env,ticker)}const chartMatch=request.method==="GET"?u.pathname.match(/^\/api\/positions\/([^/]+)\/chart$/):null;if(chartMatch){let ticker:string;try{ticker=decodeURIComponent(chartMatch[1])}catch{return json({error:"invalid_ticker"},400)}return positionChart(request,env,ticker);}if(u.pathname.startsWith("/api/"))return json({error:"not_found"},404);if(request.method==="GET"||request.method==="HEAD")return secureAsset(await env.ASSETS.fetch(request));return json({error:"method_not_allowed"},405)},scheduled(controller:ScheduledControllerLike,env:Env,ctx:ExecutionContextLike):void{ctx.waitUntil(runDailyPortfolioSnapshot(env,controller.scheduledTime));}};
