@@ -330,12 +330,15 @@ Preserve all completed items in `docs/PLAN.md`. This document is a new UI workst
 - **Acceptance:** user can inspect every active position and understand its current risk/target levels without chat.
 
 ### UI-3 — Safe portfolio CRUD
-- [ ] Add structured read/write APIs with Access and CSRF/origin validation.
-- [ ] Add create-position and metadata edit forms.
-- [ ] Add buy/sell forms that use existing transaction accounting.
-- [ ] Add cash and MMF NAV forms.
+- [x] Add authenticated read/write APIs with Access JWT and same-origin validation for every mutation.
+- [x] Add create-position and metadata edit forms. Metadata edits cannot change ticker, currency, quantity or average cost.
+- [x] Add buy/sell forms that use existing transaction accounting commands.
+- [x] Add MMF NAV update form and endpoint.
+- [ ] Add cash balance editing only after a cash-movement audit ledger is designed and implemented.
 - [ ] Add import preview/confirm and export backup.
-- [ ] Add confirmation, duplicate-submit protection and mutation audit behaviour.
+- [x] Add a review-and-confirm step and disable submission while a request is in flight.
+- [ ] Add server-side idempotency keys and a complete mutation audit trail before treating all CRUD workflows as release-ready.
+- [ ] Add constrained delete for zero-quantity draft positions with no transaction history; hard deletion of ledger-backed positions remains prohibited.
 - **Acceptance:** UI actions reconcile exactly with the equivalent chat commands and existing Python/TypeScript accounting tests; no transaction history is lost.
 
 ### UI-4 — Activity and analysis
@@ -422,3 +425,15 @@ Do not start by rebuilding every page or adding all CRUD endpoints at once. Firs
 - Added position chart API tests for daily candles, server-calculated stop levels and MMF handling.
 - GitHub Actions run 46490344437 passed on commit e8168c18d574b5114af1932d4d9e34d7419f32a6: npm audit, TypeScript build, JavaScript syntax check, Vitest, Python reference tests and Wrangler deploy dry-run.
 - Manual iPhone chart interaction, visual overflow checks and production deployment verification remain outstanding.
+### UI-3 implementation notes
+
+- Added POST /api/positions, POST /api/positions/:ticker/trades, PATCH /api/positions/:ticker, PUT /api/positions/:ticker/nav and GET /api/activity.
+- Mutations require Cloudflare Access JWT authentication and same-origin Origin validation. The read-only activity endpoint requires Access authentication and no-store responses; GET does not depend on an Origin header.
+- Create, buy, sell, metadata edit and MMF NAV actions are presented in a mobile bottom-sheet form with a review/confirm step. Buy/sell calls reuse the existing executeCommand accounting path; the browser never calculates weighted average cost or realised P/L.
+- Added migration 0005_transaction_currency.sql. New buy/sell records store native currency. Existing transaction rows remain NULL because their historical currency cannot be safely inferred, especially after a position has closed or been recreated.
+- Activity is paginated by transaction ID and displays currency only where it was recorded. It does not invent a currency for legacy records.
+- Metadata editing is limited to name, Yahoo symbol and volatility class. It cannot overwrite quantity, average cost, ticker or currency. A full sell closes the holding through the existing command; there is no hard-delete UI for ledger-backed positions.
+- Cash balance editing is deliberately withheld until a cash-movement ledger can distinguish deposits, withdrawals and transfers from investment performance. Import/export remains a later item.
+- The review sheet warns the user to check Holdings and Activity before retrying after an ambiguous network failure. A server-side idempotency-key system and complete mutation audit trail are still outstanding.
+- GitHub Actions run 46491883951 passed on commit 77810aec0614df9af1b0fbdb587211f3d0a75473: npm audit, TypeScript build, JavaScript syntax check, Vitest (including portfolio API and transaction-currency tests), Python reference tests and Wrangler deploy dry-run.
+- Production migration application, Cloudflare deployment, live API verification and iPhone form/keyboard testing remain unverified.
