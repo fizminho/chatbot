@@ -1,14 +1,22 @@
 # Portfolio Bracket Advisor
 
-Mobile-first, read-only portfolio assistant on Cloudflare Workers. One Worker serves UI and API.
+Mobile-first, read-only portfolio assistant on Cloudflare Workers. One Worker serves the UI and API.
 
-## Foundation status
+## Current implementation
 
-Implemented: Worker/static assets, mobile chat shell, Cloudflare Access JWT verification, same-origin POST validation, D1 schema and chat persistence layer, KV hourly rate-limit integration, history API, unit tests, GitHub Actions validation and Wrangler migration-before-deploy script.
+- Cloudflare Access authentication, same-origin validation, D1 chat/portfolio storage and KV rate limiting.
+- Holdings commands: `/newpos`, `/add`, `/sell`, `/holdings`, `/cash`, `/nav`, `/import`.
+- Native-currency portfolio calculations with transaction-history reconciliation for realised P/L. USD and MYR remain separate.
+- Yahoo Finance daily OHLC retrieval with a 15-minute KV cache. The report uses the latest available daily close, not a guaranteed real-time quote.
+- Pure technical indicators: SMA/EMA (10, 20, 30, 60), Wilder RSI(14), Bollinger Bands(20, 2σ), Wilder ATR(14), 20-bar high/low and a transparent rule-count signal.
+- Python reference implementation and standard-library tests in `python/`; production calculations run in TypeScript inside the Worker.
+- Vitest coverage for portfolio and indicator calculations.
 
-Holdings commands and a native-currency portfolio calculation report are implemented. The report uses manual prices where present, verifies realised P/L only when transaction history reconciles, and keeps USD and MYR separate. Live Yahoo Finance data, FX conversion, technical indicators, bracket recommendations and Gemini commentary are not implemented yet. Do not treat the current report as investment advice.
+## Current limitations
 
-## Calculation engine status\n\nThe pure calculation core is in `src/calc/portfolio.ts` with Vitest coverage in `test/portfolio-calculation.test.ts`. `/report` currently produces a partial native-currency snapshot. Missing prices remain `N/A`; no cross-currency totals or stop-loss/take-profit levels are fabricated.\n\n## Local development
+FX conversion, bracket recommendations, stop-loss/take-profit calculations, automated refresh scheduling and Gemini commentary are not implemented. The report does not combine USD and MYR, place trades, or provide a buy/sell instruction. Yahoo Finance availability and rate limits are outside this project's control. The report refreshes at most 12 Yahoo symbols per request to stay within Cloudflare's free Worker request budget; other positions use a stored manual price if one exists.
+
+## Local development
 
 Requires Node.js 22.
 
@@ -20,17 +28,23 @@ npm test
 npm run dev
 ```
 
-Static UI and /health work before resources are connected. Authenticated API routes fail closed until Access, D1 and KV are configured.
+Run the Python reference checks with:
+
+```sh
+python -m unittest discover -s python -p 'test_*.py'
+```
+
+Authenticated API routes fail closed until Access, D1 and KV are configured.
 
 ## Cloudflare provisioning
 
-Create this project's own Worker, D1 database named `chatbot-db`, KV namespace and Cloudflare Access application named `sembang`. The project-specific D1 and KV IDs, plus the Access audience tag, are configured in `wrangler.toml`. Configure `ACCESS_TEAM_DOMAIN` as a Worker variable in Cloudflare using the exact team domain shown in Zero Trust. `ACCESS_AUD` is already configured in `wrangler.toml`. Never commit API tokens or other secrets. Never reuse KitaNotes resource IDs.
+Create this project's own Worker, D1 database named `chatbot-db`, KV namespace and Cloudflare Access application named `sembang`. Project-specific D1 and KV IDs, plus the Access audience tag, are configured in `wrangler.toml`. Configure `ACCESS_TEAM_DOMAIN` as a Worker variable in Cloudflare using the exact team domain shown in Zero Trust. Never commit API tokens or other secrets. Never reuse KitaNotes resource IDs.
 
 ## Workers Builds
 
 Connect this repository in Workers & Pages → Workers Builds: production branch `main`, root directory repository root, build command `npm run build`, deploy command `npm run cf:deploy`.
 
-The deploy script runs typecheck/tests, applies remote D1 migrations, then deploys. It deliberately fails until the D1 binding is configured. GitHub Actions validates; Cloudflare Workers Builds performs production deployment.
+The deploy script runs typecheck/tests, applies remote D1 migrations, then deploys. GitHub Actions validates; Cloudflare Workers Builds performs production deployment.
 
 ## Security
 
