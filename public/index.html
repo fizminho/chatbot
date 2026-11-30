@@ -1,1 +1,105 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101827"><meta name="description" content="Private portfolio risk and bracket analysis assistant."><title>Sembang · Portfolio Advisor</title><link rel="stylesheet" href="/styles.css"><script src="/app.js" defer></script></head><body><main class="app-shell"><header class="topbar"><div class="brand-mark" aria-hidden="true">S</div><div class="brand-copy"><h1>Sembang</h1><p>Portfolio bracket advisor</p></div><span class="status-pill"><span></span>Private</span></header><section class="chat-panel" aria-label="Chat"><div class="intro"><p class="eyebrow">PORTFOLIO BRACKET ADVISOR</p><h2>Make your risk visible.</h2><p class="intro-copy">Review your holdings, portfolio risk, technical levels and position history. Ask a question or use a quick command to get started.</p></div><div class="quick-actions" aria-label="Quick actions"><button type="button" data-prompt="/report">Portfolio report</button><button type="button" data-prompt="/holdings">Holdings</button><button type="button" data-prompt="/help">Commands</button></div><div id="messages" class="messages" aria-live="polite" aria-label="Conversation"><article class="message assistant"><div class="message-avatar" aria-hidden="true">S</div><div class="message-bubble"><p>Your private portfolio workspace is ready. Try <strong>/report</strong> for a full portfolio review or ask a question about your holdings.</p></div></article></div><form id="chat-form" class="composer"><label class="sr-only" for="message-input">Your message</label><textarea id="message-input" name="message" rows="1" maxlength="4000" placeholder="Ask about your portfolio..." required></textarea><button id="send-button" type="submit" aria-label="Send message"><span>Send</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13M10 4l6 6-6 6"/></svg></button></form><p class="composer-note">Read-only analysis. No trades or orders are placed.</p></section><footer class="footer">Sembang <span>•</span> Private portfolio workspace</footer><div id="notice" class="notice" role="status" aria-live="polite"></div></main></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="description" content="Private portfolio management and analysis workspace.">
+  <title>Sembang · Portfolio</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#overview" aria-label="Sembang overview">
+        <span class="brand-mark">S</span>
+        <span class="brand-copy"><strong>Sembang</strong><small>Portfolio workspace</small></span>
+      </a>
+      <div class="top-actions">
+        <span class="private-label"><span class="private-dot"></span>Private</span>
+        <button id="refresh-button" class="icon-button" type="button" aria-label="Refresh portfolio" title="Refresh portfolio"><span aria-hidden="true">↻</span></button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="side-nav" aria-label="Main navigation">
+        <button class="nav-item active" type="button" data-view="overview"><span aria-hidden="true">▦</span>Overview</button>
+        <button class="nav-item" type="button" data-view="holdings"><span aria-hidden="true">◫</span>Holdings</button>
+        <button class="nav-item" type="button" data-view="analysis"><span aria-hidden="true">⌁</span>Analysis</button>
+        <button class="nav-item" type="button" data-view="activity"><span aria-hidden="true">↗</span>Activity</button>
+        <button class="nav-item" type="button" data-view="assistant"><span aria-hidden="true">✳</span>Assistant</button>
+      </aside>
+
+      <main id="main-content" class="main-content">
+        <section id="view-overview" class="view active" aria-labelledby="page-title">
+          <div class="page-heading">
+            <div><p class="eyebrow">YOUR PORTFOLIO</p><h1 id="page-title">Overview</h1><p id="updated-at" class="muted">Loading portfolio data…</p></div>
+            <button class="primary-button desktop-action" type="button" data-view="holdings">View holdings <span aria-hidden="true">→</span></button>
+          </div>
+          <div id="dashboard-loading" class="state-card loading-state"><span class="loader"></span><strong>Loading your portfolio</strong><p>Fetching the latest available daily market data.</p></div>
+          <div id="dashboard-error" class="state-card error-state" hidden><strong>Could not load portfolio</strong><p id="dashboard-error-message">Please try again.</p><button id="retry-button" class="secondary-button" type="button">Try again</button></div>
+          <div id="dashboard-content" hidden>
+            <section class="hero-card" aria-label="Portfolio summary">
+              <div class="hero-top"><span class="eyebrow">INDICATIVE COMBINED VALUE</span><span id="market-freshness" class="freshness-pill">Checking data</span></div>
+              <div id="combined-value" class="hero-value">Not available</div>
+              <div id="combined-note" class="hero-note">USD and MYR are reported separately. Combined MYR is display-only.</div>
+            </section>
+            <div id="currency-cards" class="currency-grid" aria-label="Native currency summaries"></div>
+            <div class="section-heading"><div><p class="eyebrow">AT A GLANCE</p><h2>Portfolio health</h2></div><span id="position-count" class="muted"></span></div>
+            <div id="health-grid" class="metric-grid"></div>
+            <div class="content-grid">
+              <section class="panel">
+                <div class="panel-heading"><div><p class="eyebrow">WHERE IT'S INVESTED</p><h2>Allocation</h2></div></div>
+                <div id="allocation-content"></div>
+              </section>
+              <section class="panel">
+                <div class="panel-heading"><div><p class="eyebrow">WHAT NEEDS ATTENTION</p><h2>Position watchlist</h2></div></div>
+                <div id="attention-content"></div>
+              </section>
+            </div>
+            <p class="disclaimer">Market values use the latest available daily close, not live intraday prices. Brackets and risk are reference levels, not trading instructions. USD and MYR accounting remain separate.</p>
+          </div>
+        </section>
+
+        <section id="view-holdings" class="view" aria-labelledby="holdings-title">
+          <div class="page-heading"><div><p class="eyebrow">POSITIONS</p><h1 id="holdings-title">Holdings</h1><p class="muted">Your positions, current value and management status.</p></div></div>
+          <div class="toolbar"><label class="search-box"><span aria-hidden="true">⌕</span><input id="holding-search" type="search" placeholder="Search ticker or name" autocomplete="off"></label><select id="currency-filter" aria-label="Filter by currency"><option value="all">All currencies</option><option value="USD">USD</option><option value="MYR">MYR</option></select></div>
+          <div id="holdings-list" class="holdings-list"><div class="state-card">Holdings will appear here after the dashboard loads.</div></div>
+        </section>
+
+        <section id="view-analysis" class="view" aria-labelledby="analysis-title">
+          <div class="page-heading"><div><p class="eyebrow">RISK & EXPOSURE</p><h1 id="analysis-title">Analysis</h1><p class="muted">Native-currency risk and concentration review.</p></div></div>
+          <div id="risk-content" class="analysis-grid"></div>
+          <div class="panel"><div class="panel-heading"><div><p class="eyebrow">CONCENTRATION</p><h2>Position concentration</h2></div></div><div id="concentration-content"></div></div>
+          <p class="disclaimer">Stop-risk is a scenario assuming positions exit at current calculated stops. It excludes fees, slippage, gaps and liquidity. It is not a forecast.</p>
+        </section>
+
+        <section id="view-activity" class="view" aria-labelledby="activity-title">
+          <div class="page-heading"><div><p class="eyebrow">PORTFOLIO LEDGER</p><h1 id="activity-title">Activity</h1><p class="muted">Transaction history and cash movements.</p></div></div>
+          <div class="state-card"><strong>Activity view is next</strong><p>The current buy/sell ledger is preserved. A dedicated paginated activity API and cash-movement audit trail are planned before this screen is enabled.</p></div>
+        </section>
+
+        <section id="view-assistant" class="view" aria-labelledby="assistant-title">
+          <div class="page-heading"><div><p class="eyebrow">ASK YOUR PORTFOLIO</p><h1 id="assistant-title">Assistant</h1><p class="muted">Chat is optional. Your portfolio is available from the other tabs.</p></div></div>
+          <section class="chat-panel" aria-label="Portfolio assistant">
+            <div class="quick-actions" aria-label="Quick actions"><button type="button" data-prompt="/report">Full report</button><button type="button" data-prompt="/holdings">Holdings command</button><button type="button" data-prompt="/help">Help</button></div>
+            <div id="messages" class="messages" aria-live="polite" aria-label="Conversation"><article class="message assistant"><div class="message-avatar" aria-hidden="true">S</div><div class="message-bubble"><p>Your portfolio workspace is ready. Ask a question or use a command if you prefer.</p></div></article></div>
+            <form id="chat-form" class="composer"><label class="sr-only" for="message-input">Your message</label><textarea id="message-input" name="message" rows="1" maxlength="4000" placeholder="Ask about your portfolio…" required></textarea><button id="send-button" type="submit"><span>Send</span><span aria-hidden="true">→</span></button></form>
+            <p class="composer-note">Read-only analysis. No trades or orders are placed.</p>
+          </section>
+        </section>
+      </main>
+    </div>
+
+    <nav class="bottom-nav" aria-label="Main navigation">
+      <button class="nav-item active" type="button" data-view="overview"><span aria-hidden="true">▦</span><small>Overview</small></button>
+      <button class="nav-item" type="button" data-view="holdings"><span aria-hidden="true">◫</span><small>Holdings</small></button>
+      <button class="nav-item" type="button" data-view="analysis"><span aria-hidden="true">⌁</span><small>Analysis</small></button>
+      <button class="nav-item" type="button" data-view="activity"><span aria-hidden="true">↗</span><small>Activity</small></button>
+      <button class="nav-item" type="button" data-view="assistant"><span aria-hidden="true">✳</span><small>Assistant</small></button>
+    </nav>
+    <div id="notice" class="notice" role="status" aria-live="polite"></div>
+  </div>
+</body>
+</html>
