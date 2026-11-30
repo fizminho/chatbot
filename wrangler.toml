@@ -22,7 +22,6 @@ migrations_dir = "migrations"
 binding = "CACHE"
 id = "e68b18a5dc9a40c6b88a193dc933f85c"
 
-# ACCESS_TEAM_DOMAIN must be configured as a Worker environment variable
-# in Cloudflare (for example, your-team.cloudflareaccess.com).
+ACCESS_TEAM_DOMAIN = "sewalahnet.cloudflareaccess.com"
 # Cloudflare Access application display name: sembang.
 # Never commit API tokens or other secrets.
