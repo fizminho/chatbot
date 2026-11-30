@@ -44,6 +44,14 @@ describe("native-currency portfolio stop risk", () => {
     expect(result.currencies[1].worstCaseLoss).toBe(0);
   });
 
+  it("ignores empty zero-quantity position definitions", () => {
+    const result = calculatePortfolioRisk([
+      { ticker: "EMPTY", currency: "USD", assetType: "equity", quantity: 0, averageCost: 0, stopLoss: null },
+    ], [{ currency: "USD", totalValue: 500 }]);
+    expect(result.currencies[0].eligiblePositions).toBe(0);
+    expect(result.currencies[0].worstCaseLoss).toBe(0);
+  });
+
   it("reports loss amount but withholds percentage if portfolio valuation is incomplete", () => {
     const result = calculatePortfolioRisk([
       { ticker: "AAPL", currency: "USD", assetType: "equity", quantity: 1, averageCost: 100, stopLoss: 90 },
