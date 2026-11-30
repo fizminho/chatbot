@@ -15,6 +15,7 @@ export interface TrailingReportData {
 }
 
 export interface ComputeReportPosition extends PositionInput {
+  name?: string;
   assetType: "equity" | "etf" | "mmf";
   source: "yahoo" | "cache" | "manual" | "unavailable";
   asOf: string | null;
@@ -32,6 +33,7 @@ export interface ComputeReportInput {
 }
 
 export interface ComputedReportPosition {
+  name: string;
   portfolio: PortfolioCalculation["positions"][number];
   assetType: ComputeReportPosition["assetType"];
   source: ComputeReportPosition["source"];
@@ -103,6 +105,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       rsi14: indicators?.rsi14 ?? null,
     });
     return {
+      name: source.name ?? source.ticker,
       portfolio: result,
       assetType: source.assetType,
       source: source.source,
