@@ -336,11 +336,11 @@ bindings: DB (D1), CACHE (KV)
 - [x] Indicators (SMA/EMA 10, 20, 30, 60; Wilder RSI(14); Bollinger(20, 2σ); Wilder ATR(14); 20-bar high/low; composite signal)
 - [ ] Portfolio math with FX conversion; weights sum to 100%
 - [x] Deterministic bracket rules (ATR stop, capped max loss, resistance-aware TP1/TP2, reward/risk flags, native tick rounding, separate 50% unrealised-gain lock floor)
-- [ ] Worst-case loss calculation
+- [x] Native-currency worst-case loss at all current equity/ETF stops, with incomplete-data safeguards
 - [ ] `compute_report` orchestrator returning one JSON object
 - [x] Vitest fixtures for rising/flat markets, insufficient history, malformed candles, ATR gaps and bracket edge cases; Python standard-library reference checks
 
-**Partially complete:** portfolio native-currency calculations and indicator calculations are implemented and covered by tests. FX conversion, worst-case loss and the full multi-currency report orchestrator remain pending. Native-currency brackets are now calculated and shown per position.
+**Partially complete:** native-currency valuation, position weights, concentration review and stop-level worst-case loss are implemented and tested separately for USD and MYR. FX conversion, beta-based concentration screening and the full base-currency report orchestrator remain pending. Native-currency brackets and risk summaries are shown per position/currency.
 
 ### Phase 4.5 — Position management advisor
 - [x] Deterministic read-only position states: stop breached/watch, TP1/TP2 reached, protect gains, review weak reward/risk, monitor
@@ -382,7 +382,7 @@ bindings: DB (D1), CACHE (KV)
 
 1. `/import` the 5 positions → `/holdings` matches.
 2. `/cash USD 2.92` → cash appears in the snapshot.
-3. `/report` → structured report, weights sum to 100%, worst-case loss shown.
+3. `/report` → native-currency weights include cash/MMF in each currency denominator; USD and MYR remain separate; show stop-level worst-case loss per currency and mark it incomplete if any eligible position lacks a valid stop.
 4. Free-text "should I set my take profit and stop loss?" → same numbers as `/report`.
 5. Disable Yahoo (bad symbol) → report notes missing data for that ticker; others still render.
 6. Force Gemini failure → plain-text fallback report is returned.
@@ -404,3 +404,4 @@ bindings: DB (D1), CACHE (KV)
 - [x] Detect status transitions, close percentage changes, stop tightening/loosening and target changes
 - [x] Add TypeScript and Python reference tests
 - [x] Keep the feature read-only; no order placement or holding mutation
+- [x] Record only valid dated Yahoo daily candles; update an existing ticker/date snapshot when refreshed instead of fabricating a date for manual fallback prices
