@@ -67,6 +67,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    signal:md?.indicators.signal.label??null,rsi14:md?.indicators.rsi14??null,
   }));
  }
+ const recordedAt=new Date().toISOString();
  // Update persistent trailing state only from valid dated Yahoo daily candles.
  // A position with no new candle retains its last stored watermark and stop.
  for(const h of rows){
@@ -106,9 +107,27 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     .bind(t.ticker,t.quantity,t.averageCost,t.highestClose,t.highWatermarkDate,t.trailingStop,t.lastClose,t.lastCandleDate,t.atrMultiplier,t.updatedAt).run();
   }
  }
+ // Apply the persisted/effective stop even when this report has no new candle,
+ // then refresh the read-only advisor and monitoring snapshot with that stop.
+ for(const h of rows){
+  const t=trailingByTicker.get(h.ticker);
+  const b=bracketByTicker.get(h.ticker)!;
+  if(t?.effectiveStop!==null&&t?.effectiveStop!==undefined&&(b.stopLoss===null||t.effectiveStop>b.stopLoss)){
+   const last=priceByTicker.get(h.ticker);
+   if(last!==null&&last!==undefined&&last>0){
+    const risk=last-t.effectiveStop;
+    bracketByTicker.set(h.ticker,{...b,stopLoss:t.effectiveStop,stopPctFromLast:(t.effectiveStop/last-1)*100,stopPctFromAverageCost:(t.effectiveStop/h.avg_cost-1)*100,
+     riskReward1:risk>0&&b.takeProfit1!==null?(b.takeProfit1-last)/risk:b.riskReward1,
+     riskReward2:risk>0&&b.takeProfit2!==null?(b.takeProfit2-last)/risk:b.riskReward2});
+   }
+  }
+  const effective=bracketByTicker.get(h.ticker)!;
+  const md=marketData.get(h.ticker);
+  managementByTicker.set(h.ticker,advisePosition({assetType:h.asset_type as "equity"|"etf"|"mmf",quantity:h.qty,averageCost:h.avg_cost,last:priceByTicker.get(h.ticker)??null,atr14:md?.indicators.atr14??null,
+   stopLoss:effective.stopLoss,takeProfit1:effective.takeProfit1,takeProfit2:effective.takeProfit2,stopAboveCost:effective.stopLoss!==null&&effective.stopLoss>h.avg_cost,bracketStatus:effective.status,signal:md?.indicators.signal.label??null,rsi14:md?.indicators.rsi14??null}));
+ }
  // Only dated Yahoo market observations belong in daily candle history.
  // A later valid observation replaces an earlier incomplete record for that candle.
- const recordedAt=new Date().toISOString();
  const snapshotRows=rows.filter(h=>marketData.has(h.ticker));
  if(snapshotRows.length) await db.batch(snapshotRows.map(h=>{
   const md=marketData.get(h.ticker)!;
