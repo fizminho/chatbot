@@ -16,7 +16,7 @@
 > - Technical indicators: SMA/EMA, RSI, Bollinger Bands, ATR, swing levels and deterministic signal.
 > - Native-currency valuation, cost basis, realised/unrealised P&L, position and cash weights, 25% concentration review, and stop-level risk scenario. USD and MYR are intentionally reported separately.
 > - Deterministic stop/TP brackets, reward/risk flags and separate 50% unrealised-gain lock floor.
-> - Read-only position management advisor and daily-candle monitoring history, including status/level comparisons and safeguards against fabricated snapshot dates.
+> - Read-only position management advisor and daily-candle monitoring history, including status/level comparisons and safeguards against fabricated snapshot dates.\n> - Exchange-aware market-data freshness flags, per-ticker source/as_of metadata and educational disclaimer.\n> - Persistent high-watermark ATR chandelier trailing stops, including D1 state, split adjustment, position lifecycle resets and monotonic stop ratchets.
 > - Python reference implementations and unit tests for indicators, brackets, portfolio calculations, portfolio risk, management advice and monitoring history. TypeScript/Vitest tests are also included.
 > - README and this plan document the current architecture and deployment workflow.
 >
@@ -36,7 +36,7 @@
 > - Moomoo/OpenD integration, email alerts, position sizing and order placement (order placement remains a non-goal for the read-only product).
 >
 > ### Validation and deployment
-> - Latest GitHub Actions validation for the five-position fixture passed on commit `0c1fdae0bbac637c5d3a9c54902e6b9dfe21ac6f` (run `46467657992`), including build, Vitest, Python unit tests and Wrangler deploy dry-run.
+> - Latest trailing-stop implementation validation passed on commit `e324f773f81c7f47f1cbb0d5fde3edb9197f4dbf` (GitHub Actions run `46473007122`), including npm audit, TypeScript build, Vitest, Python unit tests and Wrangler deploy dry-run.
 > - Cloudflare Workers Builds is configured to deploy from `main`; the latest production deployment was not independently checked as part of that validation. Treat CI success and production deployment as separate statuses.
 > - The production report previously showed an AAPL daily snapshot, confirming that the monitoring-history path and D1 table were live at that point.
 
