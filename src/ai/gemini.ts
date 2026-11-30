@@ -183,7 +183,7 @@ export async function generatePortfolioAdvice(
         if (response.status === 401 || (response.status === 403 && !quota)) {
           return { ok: false, text: null, reason: "auth_error", attemptedModels, providerStatus: response.status };
         }
-        if (response.status === 404) break;
+        if (response.status === 404 || quota || response.status === 429) break;
         if (transientStatus(response.status)) {
           // Do not sleep through a long provider cooldown inside a Worker request.
           // Move to the next free model; surface the provider's retry window to the user.
@@ -220,7 +220,7 @@ export async function generatePortfolioAdvice(
     }
   }
 
-  if (sawQuota && attemptedModels.length > 0 && lastStatus === 429) {
+  if (sawQuota && attemptedModels.length > 0 && (lastStatus === 429 || lastStatus === 403)) {
     return { ok: false, text: null, reason: "quota_exhausted", attemptedModels, retryAfterMs: maxRetryAfterMs || null, providerStatus: lastStatus };
   }
   return {
