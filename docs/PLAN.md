@@ -31,7 +31,7 @@
 > - Gemini function-calling agent and natural-language portfolio commentary. Free-text currently has no live Gemini tool loop.
 > - FX provider/rate freshness policy, USD/MYR conversion, base-currency weights and consolidated portfolio risk.
 > - Beta-based concentration screening.
-> - Progressive profit-lock ladder / high-watermark trailing logic. The current 50% gain-lock floor is a separate calculation from the technical stop and is not a true trailing stop.
+> - Gemini commentary, optional FX consolidation, automated Cron snapshots, and UI polish remain pending. The high-watermark trailing stop is now implemented separately from the 50% gain-lock floor.
 > - Cloudflare Cron Trigger for automatic daily monitoring snapshots or alerts.
 > - Moomoo/OpenD integration, email alerts, position sizing and order placement (order placement remains a non-goal for the read-only product).
 >
