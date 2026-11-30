@@ -26,6 +26,13 @@ class PortfolioRiskReferenceTests(unittest.TestCase):
         self.assertIsNone(result["worst_case_loss"])
         self.assertEqual(result["incomplete_tickers"], ["BAD"])
 
+    def test_empty_position_is_ignored(self):
+        result = calculate_portfolio_risk([
+            Position("EMPTY", "USD", "equity", 0, 0, None),
+        ], {"USD": 500})[0]
+        self.assertEqual(result["eligible_positions"], 0)
+        self.assertEqual(result["worst_case_loss"], 0)
+
     def test_mmf_is_excluded(self):
         result = calculate_portfolio_risk([
             Position("MMF", "MYR", "mmf", 100, 1, None),
