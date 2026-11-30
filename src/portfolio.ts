@@ -7,7 +7,6 @@ import {calculateBracket, type BracketResult} from "./calc/brackets";
 import {advisePosition, type ManagementAdvice} from "./calc/management";
 import {compareMonitoringSnapshots, type MonitoringSnapshot} from "./calc/monitoring-history";
 import {calculatePortfolioRisk} from "./calc/portfolio-risk";
-import {calculatePortfolioRisk} from "./calc/portfolio-risk";
 import {getYahooDailyData} from "./data/yahoo";
 import type {KVNamespace} from "./types";
 import type {VolClass} from "./commands";
@@ -112,6 +111,11 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   }
   if(b.status!=="ready") lines.push("  - "+h.ticker+": "+b.note);
  }
+ lines.push("","","### Concentration review","","Position weights are measured against the total portfolio value in the same currency, including cash and MMFs. USD and MYR are assessed separately.");
+ const concentrated=report.positions.filter(p=>p.weightPct!==null&&p.weightPct>25);
+ if(concentrated.length) for(const p of concentrated) lines.push("- **"+p.ticker+" ("+p.currency+"):** "+p.weightPct!.toFixed(2)+"%, above the 25% single-position review threshold.");
+ else lines.push("- No priced position exceeds 25% of its native-currency portfolio. Concentration cannot be confirmed where valuation is incomplete.");
+ lines.push("- Beta-based exposure screening is unavailable because beta data is not currently supplied.");
  lines.push("","","### Portfolio risk at current stop levels","","This is a native-currency scenario, not a forecast. It assumes each non-MMF position exits at its calculated stop; fees, slippage, gaps and liquidity are excluded.");
  for(const c of risk.currencies){
   const total=c.totalValue===null?"N/A":c.totalValue.toFixed(2);
