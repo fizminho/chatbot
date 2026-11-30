@@ -21,7 +21,7 @@
 > - Persistent high-watermark ATR chandelier trailing stops, including D1 state, split adjustment, position lifecycle resets and monotonic stop ratchets.
 > - Optional Gemini 3.8 Flash prose-only portfolio commentary using one Interactions API call after deterministic report calculation, with numeric-claim logging and deterministic fallback.
 > - Python reference implementations and unit tests for indicators, brackets, portfolio calculations, portfolio risk, management advice and monitoring history. TypeScript/Vitest tests are also included.
- > - README and this plan document the current architecture and deployment workflow.
+> - README and this plan document the current architecture and deployment workflow.
 > - Weekday Cloudflare Cron Trigger configured at 00:30 UTC (08:30 Malaysia time), reusing the deterministic report pipeline for idempotent monitoring snapshots; no chat/Gemini/order side effects.
 >
 > ### Partially complete
