@@ -63,7 +63,7 @@
         </section>
 
         <section id="view-holdings" class="view" aria-labelledby="holdings-title">
-          <div class="page-heading"><div><p class="eyebrow">POSITIONS</p><h1 id="holdings-title">Holdings</h1><p class="muted">Your positions, current value and management status.</p></div></div>
+          <div class="page-heading"><div><p class="eyebrow">POSITIONS</p><h1 id="holdings-title">Holdings</h1><p class="muted">Your positions, current value and management status.</p></div><button id="add-position-button" class="primary-button" type="button">+ Add</button></div>
           <div class="toolbar"><label class="search-box"><span aria-hidden="true">⌕</span><input id="holding-search" type="search" placeholder="Search ticker or name" autocomplete="off"></label><select id="currency-filter" aria-label="Filter by currency"><option value="all">All currencies</option><option value="USD">USD</option><option value="MYR">MYR</option></select></div>
           <div id="holdings-list" class="holdings-list"><div class="state-card">Holdings will appear here after the dashboard loads.</div></div>
         </section>
@@ -96,7 +96,7 @@
 
         <section id="view-activity" class="view" aria-labelledby="activity-title">
           <div class="page-heading"><div><p class="eyebrow">PORTFOLIO LEDGER</p><h1 id="activity-title">Activity</h1><p class="muted">Transaction history and cash movements.</p></div></div>
-          <div class="state-card"><strong>Activity view is next</strong><p>The current buy/sell ledger is preserved. A dedicated paginated activity API and cash-movement audit trail are planned before this screen is enabled.</p></div>
+          <section class="panel"><div class="panel-heading"><div><p class="eyebrow">TRANSACTION LEDGER</p><h2>Recent trades</h2></div><button id="activity-refresh" class="secondary-button" type="button">Refresh</button></div><div id="activity-list"><p class="empty-note">Loading transactions…</p></div><p class="disclaimer">Buys and sells are recorded in the existing transaction ledger. Cash movement history is not available yet, so cash balances are not editable here.</p></section>
         </section>
 
         <section id="view-assistant" class="view" aria-labelledby="assistant-title">
@@ -118,6 +118,17 @@
       <button class="nav-item" type="button" data-view="activity"><span aria-hidden="true">↗</span><small>Activity</small></button>
       <button class="nav-item" type="button" data-view="assistant"><span aria-hidden="true">✳</span><small>Assistant</small></button>
     </nav>
+    <div id="action-modal" class="modal-backdrop" hidden>
+      <section class="action-sheet" role="dialog" aria-modal="true" aria-labelledby="action-title">
+        <header class="action-header"><div><p class="eyebrow">PORTFOLIO ACTION</p><h2 id="action-title">Add position</h2></div><button id="action-close" class="modal-close" type="button" aria-label="Close">×</button></header>
+        <form id="action-form">
+          <div id="action-fields" class="action-fields"></div>
+          <p id="action-error" class="form-error" role="alert" hidden></p>
+          <div id="action-review" class="action-review" hidden></div>
+          <div class="action-footer"><button id="action-cancel" class="secondary-button" type="button">Cancel</button><button id="action-submit" class="primary-button" type="submit">Review</button></div>
+        </form>
+      </section>
+    </div>
     <div id="notice" class="notice" role="status" aria-live="polite"></div>
   </div>
 </body>
