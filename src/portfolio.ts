@@ -4,6 +4,7 @@ import type {D1Database} from "./types";
 import {calculatePortfolio} from "./calc/portfolio";
 import {calculateIndicators} from "./calc/indicators";
 import {calculateBracket, type BracketResult} from "./calc/brackets";
+import {advisePosition, type ManagementAdvice} from "./calc/management";
 import {getYahooDailyData} from "./data/yahoo";
 import type {KVNamespace} from "./types";
 import type {VolClass} from "./commands";
@@ -19,6 +20,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const rows=holdings.results??[];
  const marketData=new Map<string,{source:string;date:string;indicators:ReturnType<typeof calculateIndicators>;bracket:BracketResult}>();
  const bracketByTicker=new Map<string,BracketResult>();
+ const managementByTicker=new Map<string,ManagementAdvice>();
  const priceByTicker=new Map<string,number|null>();
  const failures:string[]=[];
  const yahooEligible=rows.filter(h=>h.asset_type!=="mmf"&&h.yahoo_symbol);
@@ -50,6 +52,15 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   if(!bracketByTicker.has(h.ticker)){
    bracketByTicker.set(h.ticker,calculateBracket({assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency,last:priceByTicker.get(h.ticker)??null,averageCost:h.avg_cost,volatilityClass:h.vol_class,atr14:null,swingLow20:null,bollingerUpper20:null,sma30:null,high52Week:null}));
   }
+  const b=bracketByTicker.get(h.ticker)!;
+  const md=marketData.get(h.ticker);
+  managementByTicker.set(h.ticker,advisePosition({
+   assetType:h.asset_type as "equity"|"etf"|"mmf",quantity:h.qty,averageCost:h.avg_cost,
+   last:priceByTicker.get(h.ticker)??null,atr14:md?.indicators.atr14??null,
+   stopLoss:b.stopLoss,takeProfit1:b.takeProfit1,takeProfit2:b.takeProfit2,
+   stopAboveCost:b.stopLoss!==null&&b.stopLoss>h.avg_cost,bracketStatus:b.status,
+   signal:md?.indicators.signal.label??null,rsi14:md?.indicators.rsi14??null,
+  }));
  }
  const transactions=await db.prepare("SELECT id,ticker,side,qty,price,fee FROM transactions ORDER BY id ASC").all<{id:number;ticker:string;side:"buy"|"sell";qty:number;price:number;fee:number}>();
  const settings=await db.prepare("SELECT key,value FROM settings WHERE key IN ('cash_usd','cash_myr')").all<{key:string;value:string}>();
@@ -82,6 +93,14 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    lines.push("  - "+h.ticker+" gain-lock floor locks "+n(b.profitLockGainPerShare)+" per share ("+n(lockedTotal)+" total). The current technical stop implies "+signedMoney(stopGainPerShare)+" per share ("+signedMoney(stopGainTotal)+" total) versus average cost, before exit fees and slippage. The gain-lock floor recalculates from the latest close; it is not a high-watermark trailing stop.");
   }
   if(b.status!=="ready") lines.push("  - "+h.ticker+": "+b.note);
+ }
+ lines.push("","","### Position management advisor (read-only)","","Based on the latest available daily close and the current bracket. These are review prompts, not trade instructions; no orders or holdings are changed.","","Ticker | Status | ATR distance to stop | Advisor view","--- | --- | ---: | ---");
+ for(const h of rows){
+  const a=managementByTicker.get(h.ticker)!;
+  lines.push(h.ticker+" | "+a.status+" | "+(a.stopDistanceAtr===null?"N/A":a.stopDistanceAtr.toFixed(2)+" ATR")+" | "+a.title);
+  lines.push("  - "+a.action);
+  for(const reason of a.reasons) lines.push("  - Note: "+reason);
+  for(const flag of a.flags) lines.push("  - Caution: "+flag);
  }
  lines.push("","","### Currency summaries");
  for(const cur of report.currencies) lines.push("- **"+cur.currency+":** Cash "+cur.cash.toFixed(2)+"; cost basis "+cur.costBasis.toFixed(2)+"; market value "+(cur.totalValue===null?"incomplete (missing price)":cur.totalValue.toFixed(2))+"; unrealised P/L "+(cur.unrealizedPnl===null?"N/A":cur.unrealizedPnl.toFixed(2))+"; realised P/L with verified history "+cur.realizedPnlKnown.toFixed(2)+".");
