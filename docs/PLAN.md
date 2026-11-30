@@ -324,23 +324,23 @@ bindings: DB (D1), CACHE (KV)
 **Done when:** importing the user's 5 positions (SPUS, NVDA, 0482, 0480, Maybank MMF) and running `/holdings` shows correct qty and avg cost. Buy/sell tests pass.
 
 ### Phase 3 — Market data
-- [ ] Yahoo chart fetch (1y daily) for US and `.KL` symbols, with User-Agent header and error handling
-- [ ] Parse OHLCV, drop null bars, detect stale/missing data
-- [ ] KV cache: 15 min TTL during market hours, longer when closed
-- [ ] FX `USDMYR` (or `MYR=X`) with cache
-- [ ] Fallback to `manual_price` when Yahoo has no data (returns `source: "manual"`)
+- [x] Yahoo chart fetch (6mo daily) for US and `.KL` symbols, with User-Agent header, timeout and error handling
+- [x] Parse daily OHLC, drop null/invalid bars; missing-data errors are isolated per holding
+- [x] KV cache with 15-minute TTL
+- [x] Fallback to `manual_price` when Yahoo has no data
+- [ ] Detect stale data explicitly and add FX `USDMYR` (or `MYR=X`) with cache
 
-**Done when:** `get_market_data("NVDA")` and `get_market_data("0482.KL")` return valid last price and ≥ 60 bars; missing-data case returns a clear error object, not a crash.
+**Partially complete:** `/report` retrieves the latest available daily close and up to six months of OHLC history, cached for 15 minutes. A request refreshes at most 12 symbols to stay within the free Worker request budget. FX and explicit stale-data detection remain pending.
 
 ### Phase 4 — Calculation engine (pure functions)
-- [ ] Indicators (SMA, RSI, Bollinger, ATR, swing levels, composite signal)
+- [x] Indicators (SMA/EMA 10, 20, 30, 60; Wilder RSI(14); Bollinger(20, 2σ); Wilder ATR(14); 20-bar high/low; composite signal)
 - [ ] Portfolio math with FX conversion; weights sum to 100%
 - [ ] Bracket rules from §5.3 with flags
 - [ ] Worst-case loss calculation
 - [ ] `compute_report` orchestrator returning one JSON object
-- [ ] Unit tests with fixed fixtures (known RSI/ATR values from a reference implementation), edge cases: short history, zero ATR, MMF, qty 0
+- [x] Vitest fixtures for rising/flat markets, insufficient history, malformed candles and ATR gaps; Python standard-library reference checks
 
-**Done when:** all tests pass and a sample report JSON for the 5 holdings is generated with no NaN/undefined values.
+**Partially complete:** portfolio native-currency calculations and indicator calculations are implemented and covered by tests. FX conversion, brackets, worst-case loss and the full report orchestrator remain pending.
 
 ### Phase 5 — Gemini agent
 - [ ] Verify current Gemini model name and function-calling request format in official docs
