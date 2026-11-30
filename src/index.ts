@@ -1,5 +1,8 @@
 import {authenticateAccess,isAccessConfigured} from "./auth";
 import {executeCommand} from "./portfolio";
+import type {ComputedReport} from "./calc/report";
+import {getUsdMyrRate} from "./data/fx";
+import {calculateCombinedMyrDisplay} from "./calc/fx";
 import {generatePortfolioAdvice} from "./ai/gemini";
 import {CommandInputError,parseCommand} from "./commands";
 import {getRecentMessages,saveMessage} from "./db";
@@ -22,5 +25,35 @@ function secureAsset(response:Response):Response{const h=new Headers(response.he
 async function requireAccess(request:Request,env:Env):Promise<{subject:string}|Response>{if(!isAccessConfigured(env))return json({error:"authentication_not_configured"},503);const user=await authenticateAccess(request,env);return user??json({error:"unauthorized"},401)}
 async function rateLimit(env:Env,subject:string):Promise<Response|null>{if(!env.CACHE)return json({error:"rate_limit_storage_not_configured"},503);const bucket=Math.floor(Date.now()/3600000),key=`rate:${subject}:${bucket}`,count=Number(await env.CACHE.get(key)??"0");if(!Number.isFinite(count)||count>=RATE_LIMIT_PER_HOUR)return json({error:"rate_limit_exceeded"},429);await env.CACHE.put(key,String(count+1),{expirationTtl:3600});return null}
 async function chat(request:Request,env:Env):Promise<Response>{if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);const user=await requireAccess(request,env);if(user instanceof Response)return user;if(!env.DB)return json({error:"database_not_configured"},503);const limited=await rateLimit(env,user.subject);if(limited)return limited;let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}const payload=parseChatPayload(body);if(!payload)return json({error:"invalid_request",message:"Message must contain 1 to 4000 characters and session_id must be a UUID."},400);const sessionId=payload.session_id??crypto.randomUUID(),ts=new Date().toISOString();let reply:string;let replySource="commands";try{if(payload.message.startsWith("/"))reply=await executeCommand(env.DB,parseCommand(payload.message),env.CACHE);else if(!env.GEMINI_API_KEY){replySource="configuration";reply="Gemini is not configured yet. Add GEMINI_API_KEY as a Cloudflare Worker secret to enable portfolio questions. You can still use /report and the other commands.";}else {replySource="gemini";reply=await executeCommand(env.DB,{kind:"report"},env.CACHE,async(report,fallback)=>{const result=await generatePortfolioAdvice(payload.message,report,env.GEMINI_API_KEY,fetch,{primaryModel:env.GEMINI_MODEL,fallbackModels:env.GEMINI_MODEL_FALLBACKS});if(result.ok&&result.text)return result.text;replySource="report_fallback";const retry=result.retryAfterMs?" Provider retry window: about "+Math.ceil(result.retryAfterMs/60000)+" minute(s).":"";return fallback+"\n\nGemini commentary is unavailable ("+(result.reason??"unknown error")+", "+(result.attemptedModels?.length??0)+" free model(s) attempted)."+retry+" The deterministic report is shown instead.";})} }catch(error){reply=error instanceof CommandInputError?error.message:"The command could not be completed. Check the input and try again."}try{await saveMessage(env.DB,sessionId,"user",payload.message,ts);await saveMessage(env.DB,sessionId,"assistant",reply,new Date().toISOString())}catch{return json({error:"message_persistence_failed"},500)}return json({reply,session_id:sessionId,meta:{source:replySource,as_of:ts}})}
+
+async function dashboard(request:Request,env:Env):Promise<Response>{
+ const user=await requireAccess(request,env);
+ if(user instanceof Response)return user;
+ if(!env.DB)return json({error:"database_not_configured"},503);
+ const result:{report:ComputedReport|null}={report:null};
+ try{
+  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{
+   result.report=report;
+   return "";
+  });
+  if(!result.report)return json({error:"dashboard_unavailable"},500);
+  const usd=result.report.currencies.find(currency=>currency.currency==="USD");
+  const myr=result.report.currencies.find(currency=>currency.currency==="MYR");
+  let fx:{rate:number;asOf:string;source:"yahoo"|"cache";combinedMyr:number|null}|null=null;
+  if(usd&&myr){
+   try{
+    const rate=await getUsdMyrRate(env.CACHE);
+    const combined=calculateCombinedMyrDisplay(usd.totalValue,myr.totalValue,rate.rate);
+    fx={rate:rate.rate,asOf:rate.asOf,source:rate.source,combinedMyr:combined?.combinedMyr??null};
+   }catch{
+    fx=null;
+   }
+  }
+  return json({generatedAt:result.report.generatedAt,report:result.report,fx});
+ }catch(error){
+  console.error("Portfolio dashboard request failed",{reason:error instanceof Error?error.message:"unknown"});
+  return json({error:"dashboard_unavailable",message:"The portfolio dashboard could not be refreshed. Please try again."},502);
+ }
+}
 async function history(request:Request,env:Env):Promise<Response>{const user=await requireAccess(request,env);if(user instanceof Response)return user;if(!env.DB)return json({error:"database_not_configured"},503);const id=new URL(request.url).searchParams.get("session_id");if(!id||!isValidSessionId(id))return json({error:"invalid_session_id"},400);try{return json({messages:await getRecentMessages(env.DB,id)})}catch{return json({error:"history_unavailable"},500)}}
-export default{async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="GET"&&u.pathname==="/health")return json({status:"ok",version:env.APP_VERSION??"dev"});if(request.method==="POST"&&u.pathname==="/api/chat")return chat(request,env);if(request.method==="GET"&&u.pathname==="/api/history")return history(request,env);if(u.pathname.startsWith("/api/"))return json({error:"not_found"},404);if(request.method==="GET"||request.method==="HEAD")return secureAsset(await env.ASSETS.fetch(request));return json({error:"method_not_allowed"},405)},scheduled(controller:ScheduledControllerLike,env:Env,ctx:ExecutionContextLike):void{ctx.waitUntil(runDailyPortfolioSnapshot(env,controller.scheduledTime));}};
+export default{async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="GET"&&u.pathname==="/health")return json({status:"ok",version:env.APP_VERSION??"dev"});if(request.method==="POST"&&u.pathname==="/api/chat")return chat(request,env);if(request.method==="GET"&&u.pathname==="/api/history")return history(request,env);if(request.method==="GET"&&u.pathname==="/api/dashboard")return dashboard(request,env);if(u.pathname.startsWith("/api/"))return json({error:"not_found"},404);if(request.method==="GET"||request.method==="HEAD")return secureAsset(await env.ASSETS.fetch(request));return json({error:"method_not_allowed"},405)},scheduled(controller:ScheduledControllerLike,env:Env,ctx:ExecutionContextLike):void{ctx.waitUntil(runDailyPortfolioSnapshot(env,controller.scheduledTime));}};
