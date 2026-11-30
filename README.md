@@ -9,7 +9,8 @@ Mobile-first, read-only portfolio assistant on Cloudflare Workers. One Worker se
 - Native-currency portfolio calculations with transaction-history reconciliation for realised P/L. USD and MYR remain separate.
 - Yahoo Finance daily OHLC retrieval with a 15-minute KV cache. The report uses the latest available daily close, not a guaranteed real-time quote.
 - Pure technical indicators: SMA/EMA (10, 20, 30, 60), Wilder RSI(14), Bollinger Bands(20, 2σ), Wilder ATR(14), 20-bar high/low and a transparent rule-count signal.
-- Python reference implementation and standard-library tests in `python/`; production calculations run in TypeScript inside the Worker.
+- Read-only position management advisor: monitors stop/target thresholds, highlights gain protection, and prompts partial-profit review at TP1 without placing orders.
+- Python reference implementations and standard-library tests in `python/`; production calculations run in TypeScript inside the Worker.
 - Vitest coverage for portfolio and indicator calculations.
 
 ## Current limitations
