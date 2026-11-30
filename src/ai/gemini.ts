@@ -187,7 +187,7 @@ export async function generatePortfolioAdvice(
         if (transientStatus(response.status)) {
           // Do not sleep through a long provider cooldown inside a Worker request.
           // Move to the next free model; surface the provider's retry window to the user.
-          if (attempt < MAX_ATTEMPTS_PER_MODEL && retryAfter <= MAX_INLINE_RETRY_DELAY_MS) {
+          if (attempt < MAX_ATTEMPTS_PER_MODEL && response.status !== 429 && !quota && retryAfter <= MAX_INLINE_RETRY_DELAY_MS) {
             await wait(Math.max(200 * attempt, retryAfter));
             continue;
           }
