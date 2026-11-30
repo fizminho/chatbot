@@ -3,7 +3,7 @@
 **Target:** 100% Cloudflare free tier + Gemini API free tier. The Worker itself is the chatbot: it serves the chat web page and the `/api/chat` endpoint. No Telegram. No Moomoo link in v1 (holdings are entered manually).
 **For:** an implementing agent. Follow phases in order. Tick each checklist item. Do not skip acceptance tests.
 
-> **New UI workstream:** The full portfolio management workspace is planned separately in [`docs/UI_IMPROVEMENT_PLAN.md`](./UI_IMPROVEMENT_PLAN.md). This is a planning document only; no UI/API/CRUD implementation or production portfolio mutation has been performed. The new workstream starts with UI-0 contract and data audit, then proceeds through dashboard, holdings/TP-SL charts, safe CRUD and analysis. Existing completed calculation features remain intact.
+> **New UI workstream:** The full portfolio management workspace is planned separately in [`docs/UI_IMPROVEMENT_PLAN.md`](./UI_IMPROVEMENT_PLAN.md). UI-0 audit is complete and UI-1's mobile-first app shell, authenticated dashboard API, Overview, Holdings and Analysis read views are implemented. TP/SL charting, transaction CRUD, Activity API and deeper analysis remain in later phases. Existing calculation features remain intact; no production portfolio mutation has been performed.
 
 
 > **Implementation status: 1 December 2026**
@@ -33,6 +33,7 @@
 > - Market data uses the latest available Yahoo daily close, not a live intraday quote. A 15-minute cache is used; exchange-aware stale-data detection is implemented, with the documented limitation that the weekday heuristic does not use an authoritative exchange-holiday calendar.
 > - Monitoring history is captured by `/report` and by a weekday Cloudflare Cron Trigger at 08:30 Malaysia time. The scheduled path reuses the deterministic report pipeline and is capped at the first 12 eligible Yahoo symbols per invocation.
 > - The web chat now has mobile-first layout refinements, safe Markdown/table rendering, quick-action chips, a typing indicator and session history loading. Long portfolio tables scroll horizontally without squeezing the chat layout.
+> - The new mobile-first portfolio workspace is in progress: fixed bottom navigation on mobile, desktop side navigation, structured authenticated GET /api/dashboard, Overview summaries, Holdings cards, Analysis risk/concentration views and Assistant as a separate section. UI-0 audit is complete; UI-1 automated validation and deployed visual verification are tracked separately.
 >
 > ### Not implemented yet
 > - Narrow-question Gemini function calling remains unimplemented.
@@ -626,3 +627,12 @@ Implemented 1 December 2026. Added `src/data/fx.ts` and a configurable cache TTL
 **Review findings addressed:** the earlier report intro claimed that no FX conversion occurred, despite the later display-only section. The README also said the report did not combine USD and MYR. The original Phase 7.1 and Phase 8 checklists remained unchecked despite later implementation records. These contradictions are now corrected. The review also found that FX freshness was compared against UTC even though the candle date was formatted in Yahoo's exchange timezone; the comparison now uses that same timezone. Finally, the Yahoo cache key now includes non-default TTL values, keeping the one-hour FX entry distinct from the ordinary 15-minute market-data key.
 
 **Scope boundary:** this remains a display-only indicative conversion. The existing calculation engine, position weights, concentration and stop-risk remain native-currency. No production D1 data or migration was changed. Production deployment remains unverified.
+
+
+## Portfolio workspace UI workstream
+
+- Mobile-first requirements are mandatory and documented in docs/UI_IMPROVEMENT_PLAN.md. The phone layout is the primary design baseline, including bottom navigation, 44px touch targets, safe-area handling, stacked holding cards, full-screen detail, touch-readable charts and iOS-friendly forms.
+- UI-0 data/API/security audit completed. UI-1 implementation now exposes GET /api/dashboard from the shared deterministic report pipeline and renders Overview, Holdings, Analysis and Assistant sections. Activity remains a placeholder; TP/SL chart and CRUD are not yet implemented.
+- Dashboard reads require Cloudflare Access JWT authentication and return Cache-Control: no-store. The dashboard route intentionally does not require an Origin header for GET; future mutation routes must retain same-origin validation.
+- No D1 schema migration, live portfolio mutation, production import or deployment verification is included in UI-1.
+- Continue with UI-1 validation and iPhone visual review before UI-2 position detail/TP-SL chart implementation. Update both this plan and docs/UI_IMPROVEMENT_PLAN.md after each completed phase.
