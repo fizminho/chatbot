@@ -21,6 +21,7 @@ export interface ComputeReportPosition extends PositionInput {
   exchangeTimezone: string | null;
   bracket: BracketResult;
   indicators: IndicatorSnapshot | null;
+  trailing?: TrailingReportData | null;
 }
 
 export interface ComputeReportInput {
@@ -38,6 +39,7 @@ export interface ComputedReportPosition {
   freshness: MarketFreshness;
   bracket: BracketResult;
   indicators: IndicatorSnapshot | null;
+  trailing: TrailingReportData | null;
   management: ManagementAdvice;
 }
 
@@ -110,6 +112,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
         : assessMarketFreshness(source.asOf, source.exchangeTimezone, now),
       bracket,
       indicators,
+      trailing,
       management,
     };
   });
