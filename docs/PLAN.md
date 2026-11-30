@@ -21,7 +21,8 @@
 > - Persistent high-watermark ATR chandelier trailing stops, including D1 state, split adjustment, position lifecycle resets and monotonic stop ratchets.
 > - Optional Gemini 3.8 Flash prose-only portfolio commentary using one Interactions API call after deterministic report calculation, with numeric-claim logging and deterministic fallback.
 > - Python reference implementations and unit tests for indicators, brackets, portfolio calculations, portfolio risk, management advice and monitoring history. TypeScript/Vitest tests are also included.
-> - README and this plan document the current architecture and deployment workflow.
+ > - README and this plan document the current architecture and deployment workflow.
+> - Weekday Cloudflare Cron Trigger configured at 00:30 UTC (08:30 Malaysia time), reusing the deterministic report pipeline for idempotent monitoring snapshots; no chat/Gemini/order side effects.
 >
 > ### Partially complete
 > - Portfolio management commands are implemented. The supplied five-position fixture is now covered by exact parser, D1-upsert binding, mocked `/holdings` output and MMF `/nav` tests; production D1 import and a live `/report` reconciliation have not been run.
@@ -35,7 +36,6 @@
 > - FX provider/rate freshness policy, USD/MYR conversion, base-currency weights and consolidated portfolio risk.
 > - Beta-based concentration screening.
 > - Optional FX consolidation remains pending. Mobile-first UI polish and weekday automated Cron snapshots are implemented. The high-watermark trailing stop is implemented separately from the 50% gain-lock floor.
-> - Cloudflare Cron Trigger is configured for automatic weekday monitoring snapshots. Automated alerts remain unimplemented.
 > - Moomoo/OpenD integration, email alerts, position sizing and order placement (order placement remains a non-goal for the read-only product).
 >
 > ### Validation and deployment
