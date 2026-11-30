@@ -40,6 +40,7 @@
 > ### Validation and deployment
 > - Latest Gemini prose implementation validation passed on commit `025cd61abb39965f4c6d8b26f5ea357c448dfcef` (GitHub Actions run `46474206372`), including npm audit, TypeScript build, Vitest, Python unit tests and Wrangler deploy dry-run.
 > - Cloudflare Workers Builds is configured to deploy from `main`; the latest production deployment was not independently checked as part of that validation. Treat CI success and production deployment as separate statuses.
+> - Daily Cron implementation CI passed on commit `49a24b9edd2246938341600f6ffdd45fe499a872` (run `46481879887`), including Wrangler dry-run; Cloudflare deployment and the first live Cron event remain unverified.
 > - The production report previously showed an AAPL daily snapshot, confirming that the monitoring-history path and D1 table were live at that point.
 
 
@@ -579,7 +580,7 @@ Completed 1 December 2026: Updated the public chat interface in three files. `pu
 - [x] Add scheduled-handler tests for successful execution and missing-D1 failure
 - [x] Document timezone, exchange-holiday limitations and the 12-symbol Yahoo refresh cap
 
-Implemented 1 December 2026. The Worker now handles Cloudflare scheduled events and runs the existing `/report` pipeline directly. This records only valid, dated Yahoo candles and updates the existing trailing-state/history tables; the unique `(ticker, as_of_date)` key prevents duplicate rows when exchanges are closed and the same candle is seen again. The schedule is 00:30 UTC on weekdays, equivalent to 08:30 Malaysia time. No chat messages, Gemini calls or trades are triggered. The current free-budget guard refreshes at most 12 eligible Yahoo symbols per invocation, so positions beyond that cap are not automatically refreshed by a single run. Tests and Wrangler dry-run are running in GitHub Actions; production activation still depends on the Cloudflare Workers Builds deployment and has not yet been confirmed.
+Implemented 1 December 2026. The Worker now handles Cloudflare scheduled events and runs the existing `/report` pipeline directly. This records only valid, dated Yahoo candles and updates the existing trailing-state/history tables; the unique `(ticker, as_of_date)` key prevents duplicate rows when exchanges are closed and the same candle is seen again. The schedule is 00:30 UTC on weekdays, equivalent to 08:30 Malaysia time. No chat messages, Gemini calls or trades are triggered. The current free-budget guard refreshes at most 12 eligible Yahoo symbols per invocation, so positions beyond that cap are not automatically refreshed by a single run. GitHub Actions validation passed on commit `49a24b9edd2246938341600f6ffdd45fe499a872` (run `46481879887`): npm audit, TypeScript build, browser JavaScript syntax check, Vitest (including the scheduled-handler tests), Python reference tests and Wrangler deploy dry-run all succeeded. This validates configuration and code, not a production deployment. Production activation still depends on Cloudflare Workers Builds and has not yet been confirmed.
 
 
 **Cron syntax note:** Cloudflare numbers weekdays with Sunday = 1 and Saturday = 7, so the schedule deliberately uses `mon-fri` rather than a numeric `1-5` range. This avoids accidentally running Sunday through Thursday.
