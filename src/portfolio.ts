@@ -67,7 +67,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   lines.push(ticker+" | "+data.source+" | "+data.date+" | "+n(i.sma[20])+" | "+n(i.ema[20])+" | "+n(i.rsi14)+" | "+n(i.atr14)+" | "+n(i.atrPct)+" | "+(i.signal.label??"Insufficient data"));
  }
  if(!marketData.size) lines.push("No Yahoo daily price history was available for the current holdings.");
- lines.push("","","### Suggested brackets (native currency)","","Ticker | Status | Stop loss | TP1 | TP2 | R/R TP1 | R/R TP2 | Support | Resistance | Stop vs cost","--- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---:");
+ lines.push("","","### Suggested brackets (native currency)","","Ticker | Status | Stop loss | TP1 | TP2 | R/R TP1 | R/R TP2 | Support | Resistance | Gain-lock floor (50%) | Gain locked/share | Stop vs avg cost","--- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---:");
  for(const h of rows){
   const b=bracketByTicker.get(h.ticker)!;
   const decimals=h.currency==="MYR"&&(priceByTicker.get(h.ticker)??1)<1?3:2;
