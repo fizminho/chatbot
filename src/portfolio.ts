@@ -5,7 +5,7 @@ import {computeReport} from "./calc/report";
 import {calculateIndicators} from "./calc/indicators";
 import {calculateBracket, type BracketResult} from "./calc/brackets";
 import {advisePosition, type ManagementAdvice} from "./calc/management";
-import {compareMonitoringSnapshots, type MonitoringSnapshot} from "./calc/monitoring-history";
+import {compareMonitoringSnapshots, type MonitoringSnapshot} from "./calc/monitoring-history";\nimport {updateTrailingState, type TrailingState} from "./calc/trailing";
 
 import {getYahooDailyData, yahooCandleDate} from "./data/yahoo";
 import type {KVNamespace} from "./types";
@@ -20,7 +20,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  case"report":{
  const holdings=await db.prepare("SELECT ticker,yahoo_symbol,asset_type,currency,qty,avg_cost,manual_price,vol_class FROM holdings ORDER BY ticker").all<{ticker:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR";qty:number;avg_cost:number;manual_price:number|null;vol_class:VolClass}>();
  const rows=holdings.results??[];
- const marketData=new Map<string,{source:string;date:string;exchangeTimezone:string|null;indicators:ReturnType<typeof calculateIndicators>;bracket:BracketResult}>();
+ const marketData=new Map<string,{source:string;date:string;exchangeTimezone:string|null;splits:Array<{date:string;ratio:number}>;indicators:ReturnType<typeof calculateIndicators>;bracket:BracketResult}>();\n const trailingByTicker=new Map<string,{state:TrailingState|null;resetReason:"new_position"|"added_shares"|"cost_basis_changed"|"split_adjusted"|null;candidateChandelier:number|null;effectiveStop:number|null}>();
  const bracketByTicker=new Map<string,BracketResult>();
  const managementByTicker=new Map<string,ManagementAdvice>();
  const priceByTicker=new Map<string,number|null>();
@@ -42,7 +42,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
      const high52Week=data.candles.length>=200?Math.max(...data.candles.map(c=>c.high)):null;
      const bracket=calculateBracket({assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency,last:latest.close,averageCost:h.avg_cost,volatilityClass:h.vol_class,atr14:indicators.atr14,swingLow20:indicators.swing20.low,bollingerUpper20:indicators.bollinger20.upper,sma30:indicators.sma[30],high52Week});
      bracketByTicker.set(h.ticker,bracket);
-     marketData.set(h.ticker,{source:data.source,date:yahooCandleDate(latest.timestamp,data.exchangeTimezone),exchangeTimezone:data.exchangeTimezone,indicators,bracket});
+     marketData.set(h.ticker,{source:data.source,date:yahooCandleDate(latest.timestamp,data.exchangeTimezone),exchangeTimezone:data.exchangeTimezone,splits:data.splits??[],indicators,bracket});
     }
    }catch(error){
     failures.push(h.ticker+": "+(error instanceof Error?error.message:"market data unavailable"));
@@ -63,6 +63,35 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    stopAboveCost:b.stopLoss!==null&&b.stopLoss>h.avg_cost,bracketStatus:b.status,
    signal:md?.indicators.signal.label??null,rsi14:md?.indicators.rsi14??null,
   }));
+ }
+ // Update persistent trailing state only from valid dated Yahoo daily candles.
+ // A position with no new candle retains its last stored watermark and stop.
+ for(const h of rows){
+  if(h.asset_type==="mmf")continue;
+  const previous=await db.prepare("SELECT ticker,quantity,average_cost,highest_close,high_watermark_date,trailing_stop,last_close,last_candle_date,atr_multiplier,updated_at FROM position_trailing_state WHERE ticker=?").bind(h.ticker).first<{ticker:string;quantity:number;average_cost:number;highest_close:number;high_watermark_date:string;trailing_stop:number|null;last_close:number;last_candle_date:string;atr_multiplier:number;updated_at:string}>();
+  const previousState:TrailingState|null=previous?{ticker:previous.ticker,quantity:previous.quantity,averageCost:previous.average_cost,highestClose:previous.highest_close,highWatermarkDate:previous.high_watermark_date,trailingStop:previous.trailing_stop,lastClose:previous.last_close,lastCandleDate:previous.last_candle_date,atrMultiplier:previous.atr_multiplier,updatedAt:previous.updated_at}:null;
+  if(h.qty<=0){
+   if(previousState)await db.prepare("DELETE FROM position_trailing_state WHERE ticker=?").bind(h.ticker).run();
+   trailingByTicker.set(h.ticker,{state:null,resetReason:null,candidateChandelier:null,effectiveStop:null});
+   continue;
+  }
+  const md=marketData.get(h.ticker);
+  if(!md){
+   trailingByTicker.set(h.ticker,{state:previousState,resetReason:null,candidateChandelier:null,effectiveStop:previousState?.trailingStop??null});
+   continue;
+  }
+  const splitRatio=md.splits.filter(split=>previousState&&split.date>previousState.lastCandleDate&&split.date<=md.date).reduce((ratio,split)=>ratio*split.ratio,1);
+  const update=updateTrailingState({
+   ticker:h.ticker,quantity:h.qty,averageCost:h.avg_cost,close:priceByTicker.get(h.ticker)!,atr14:md.indicators.atr14,
+   technicalStop:md.bracket.stopLoss,asOf:md.date,updatedAt:recordedAt,previous:previousState,
+   atrMultiplier:previousState?.atrMultiplier??2.5,splitRatioSincePrevious:splitRatio,
+  });
+  trailingByTicker.set(h.ticker,{state:update.state,resetReason:update.resetReason,candidateChandelier:update.candidateChandelier,effectiveStop:update.effectiveStop});
+  if(update.state&&update.changed){
+   const t=update.state;
+   await db.prepare("INSERT INTO position_trailing_state (ticker,quantity,average_cost,highest_close,high_watermark_date,trailing_stop,last_close,last_candle_date,atr_multiplier,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(ticker) DO UPDATE SET quantity=excluded.quantity,average_cost=excluded.average_cost,highest_close=excluded.highest_close,high_watermark_date=excluded.high_watermark_date,trailing_stop=excluded.trailing_stop,last_close=excluded.last_close,last_candle_date=excluded.last_candle_date,atr_multiplier=excluded.atr_multiplier,updated_at=excluded.updated_at")
+    .bind(t.ticker,t.quantity,t.averageCost,t.highestClose,t.highWatermarkDate,t.trailingStop,t.lastClose,t.lastCandleDate,t.atrMultiplier,t.updatedAt).run();
+  }
  }
  // Only dated Yahoo market observations belong in daily candle history.
  // A later valid observation replaces an earlier incomplete record for that candle.
