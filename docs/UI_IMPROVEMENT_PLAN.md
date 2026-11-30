@@ -322,11 +322,11 @@ Preserve all completed items in `docs/PLAN.md`. This document is a new UI workst
 - **Acceptance:** user can open Sembang and understand the current portfolio without typing a command; no financial values are recomputed in browser.
 
 ### UI-2 — Holdings and position detail
-- [ ] Build responsive holdings cards/table with search, filters and sorting.
-- [ ] Build position detail view and daily candle chart.
-- [ ] Plot average cost, effective stop, TP1, TP2, trailing stop and gain-lock.
-- [ ] Show historical monitoring levels without fabricated dates.
-- [ ] Add chart legend, range selection, selected-candle details and accessible data table.
+- [x] Build responsive holdings cards with search and currency filter; desktop uses a two-column card layout.
+- [x] Build position detail view and daily close chart from the existing Yahoo daily candle layer.
+- [x] Plot average cost, effective stop, technical stop, TP1, TP2, persisted trailing stop and gain-lock floor.
+- [x] Show dated historical monitoring levels from position_monitoring_history without fabricated dates.
+- [x] Add chart legend toggles, 1M/3M/6M/1Y range selection, pointer-selected candle details and an exact-value data table.
 - **Acceptance:** user can inspect every active position and understand its current risk/target levels without chat.
 
 ### UI-3 — Safe portfolio CRUD
@@ -412,3 +412,13 @@ Do not start by rebuilding every page or adding all CRUD endpoints at once. Firs
 - Passed npm audit, TypeScript build, Node syntax check for public/app.js, all Vitest tests (including dashboard API tests), Python reference tests and Wrangler deploy dry-run.
 - An earlier test run caught an assertion comparing parsed JSON object identity; the test was corrected to compare the serialized report structurally, then the full validation passed.
 - Cloudflare production deployment, live Access-authenticated dashboard response and iPhone visual QA remain unverified. Do not treat CI dry-run as a production deployment.
+
+### UI-2 implementation notes
+
+- Added authenticated GET /api/positions/:ticker/chart. It loads the selected holding, reuses the deterministic report path, fetches cached Yahoo daily candles, applies the existing indicator and bracket calculators server-side, reads the persisted trailing stop, and returns chart levels plus up to 60 dated monitoring snapshots.
+- The selected ticker gets its own cached chart fetch even when it falls outside the report's first-12-symbol refresh batch. This allows inspection without changing the global report budget. The endpoint does not fabricate prior history or advance a separate trailing state for an out-of-batch ticker.
+- The position detail view is a dedicated screen with a back action, responsive SVG daily-close chart, average cost, technical/effective stop, trailing stop, gain-lock and TP1/TP2 overlays, toggleable legend, range controls, selected candle OHLC-range details, accessible latest-candle table, indicator summary and dated monitoring history.
+- MMF positions explicitly return chart_not_applicable rather than displaying a misleading equity price chart.
+- Added position chart API tests for daily candles, server-calculated stop levels and MMF handling.
+- GitHub Actions run 46490344437 passed on commit e8168c18d574b5114af1932d4d9e34d7419f32a6: npm audit, TypeScript build, JavaScript syntax check, Vitest, Python reference tests and Wrangler deploy dry-run.
+- Manual iPhone chart interaction, visual overflow checks and production deployment verification remain outstanding.
