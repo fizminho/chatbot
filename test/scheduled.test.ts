@@ -7,10 +7,10 @@ function emptyDatabase() {
   const db = {
     prepare(sql: string) {
       queries.push(sql);
-      const statement = {
+      const statement: D1PreparedStatement = {
         bind() { return statement; },
-        async first() { return null; },
-        async all() { return { results: [] }; },
+        async first<T = Record<string, unknown>>() { return null as T | null; },
+        async all<T = Record<string, unknown>>() { return { results: [] as T[] }; },
         async run() { return { success: true, meta: { changes: 0 } }; },
       };
       return statement;
