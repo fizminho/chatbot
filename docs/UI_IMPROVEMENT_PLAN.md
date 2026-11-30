@@ -437,3 +437,8 @@ Do not start by rebuilding every page or adding all CRUD endpoints at once. Firs
 - The review sheet warns the user to check Holdings and Activity before retrying after an ambiguous network failure. A server-side idempotency-key system and complete mutation audit trail are still outstanding.
 - GitHub Actions run 46491883951 passed on commit 77810aec0614df9af1b0fbdb587211f3d0a75473: npm audit, TypeScript build, JavaScript syntax check, Vitest (including portfolio API and transaction-currency tests), Python reference tests and Wrangler deploy dry-run.
 - Production migration application, Cloudflare deployment, live API verification and iPhone form/keyboard testing remain unverified.
+
+### Final dashboard data polish
+
+- The shared ComputedReport now carries each instrument's display name from D1. The dashboard holdings cards show ticker and instrument name, while calculations remain unchanged.
+- Follow-up validation passed on commit `7e261a38f508cc387a5215b5932d62654eedffb4` (GitHub Actions run `46492414530`): npm audit, TypeScript build, public JavaScript syntax check, all Vitest tests, Python reference tests and Wrangler deploy dry-run.
