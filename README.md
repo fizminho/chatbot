@@ -63,3 +63,18 @@ Each `/report` records a daily snapshot only when a valid dated Yahoo candle is 
 The pure `src/calc/report.ts` `computeReport` function combines the already-fetched and validated market snapshots with holdings, cash and transaction history. Its result includes position calculations, source and candle date, indicator snapshots, brackets, read-only management advice, per-currency summaries, concentration flags, stop-level risk and completeness counts. Market fetching and D1 snapshot persistence remain in the Worker boundary. This keeps the calculation deterministic and testable without changing the existing Yahoo cache, bracket formulas, transaction replay or monitoring-history rules. USD and MYR are never added together.
 
 The same aggregation contract has a separate Python standard-library reference and tests. Run both test suites with the existing GitHub Actions validation workflow.
+
+
+## High-watermark ATR trailing stop
+
+The Worker persists one long-position trailing state per ticker in D1 (`position_trailing_state`). The watermark is the highest valid Yahoo daily close observed since tracking began, not an intraday high. The default chandelier candidate is highest close minus 2.5 × Wilder ATR(14). The effective stop is the maximum of the current technical stop, chandelier candidate and previously stored stop, so it cannot automatically loosen within the same position lifecycle. The effective stop feeds the read-only management advisor and native-currency stop-risk scenario.
+
+Position lifecycle rules:
+- First valid dated market observation starts tracking; imported positions are not backfilled with invented entry highs.
+- A buy/addition or changed average cost resets the watermark reference to the current close, while retaining the previous effective stop so it cannot ratchet down.
+- A partial sale preserves the watermark; a full exit deletes the state. Reopening a closed ticker starts a new tracking lifecycle.
+- Yahoo split events adjust the stored watermark and stop into the post-split price scale before the next comparison.
+- Missing/undated candles do not change the watermark or stop. Older out-of-order candles are ignored.
+- The multiplier is stored per position and defaults to 2.5; no user-facing tuning command is exposed in this phase.
+
+This is a reference risk level, not an order. The Worker never places trades or changes position quantities.
