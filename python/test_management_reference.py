@@ -35,7 +35,7 @@ class ManagementReferenceTests(unittest.TestCase):
         self.assertEqual(advise_position(dict(BASE, last=326))["status"], "stop_watch")
 
     def test_monitor(self):
-        result = advise_position(dict(BASE, last=210, stop_above_cost=False, bracket_status="ready"))
+        result = advise_position(dict(BASE, last=340, stop_above_cost=False, bracket_status="ready"))
         self.assertEqual(result["status"], "monitor")
 
     def test_mmf(self):
