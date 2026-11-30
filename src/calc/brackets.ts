@@ -15,6 +15,7 @@ export interface BracketInput {
   high52Week: number | null;
   maxLossPct?: number;
   minimumRewardRisk?: number;
+  profitLockRatio?: number;
 }
 
 export interface BracketResult {
@@ -30,6 +31,9 @@ export interface BracketResult {
   takeProfit1PctFromLast: number | null;
   takeProfit2PctFromLast: number | null;
   stopPctFromAverageCost: number | null;
+  profitLockLevel: number | null;
+  profitLockGainPerShare: number | null;
+  profitLockPctFromLast: number | null;
   takeProfit1PctFromAverageCost: number | null;
   takeProfit2PctFromAverageCost: number | null;
   note: string;
@@ -40,6 +44,7 @@ const empty = (status: BracketStatus, note: string): BracketResult => ({
   riskReward1: null, riskReward2: null, support: null, resistance: null,
   stopPctFromLast: null, takeProfit1PctFromLast: null, takeProfit2PctFromLast: null,
   stopPctFromAverageCost: null, takeProfit1PctFromAverageCost: null, takeProfit2PctFromAverageCost: null,
+  profitLockLevel: null, profitLockGainPerShare: null, profitLockPctFromLast: null,
   note,
 });
 
@@ -58,9 +63,11 @@ export function calculateBracket(input: BracketInput): BracketResult {
   if (input.assetType === "mmf") return empty("cash_equivalent", "Money-market funds are treated as cash equivalents; no trading bracket is generated.");
   const maxLossPct = input.maxLossPct ?? 20;
   const minimumRewardRisk = input.minimumRewardRisk ?? 1.5;
+  const profitLockRatio = input.profitLockRatio ?? 0.5;
   if (!Number.isFinite(maxLossPct) || maxLossPct <= 0 || maxLossPct > 100 ||
-      !Number.isFinite(minimumRewardRisk) || minimumRewardRisk <= 0) {
-    throw new Error("Bracket settings must be positive and max loss cannot exceed 100%.");
+      !Number.isFinite(minimumRewardRisk) || minimumRewardRisk <= 0 ||
+      !Number.isFinite(profitLockRatio) || profitLockRatio <= 0 || profitLockRatio >= 1) {
+    throw new Error("Bracket settings must be positive, max loss cannot exceed 100%, and profit lock ratio must be between 0 and 1.");
   }
   const { last, averageCost, atr14, swingLow20 } = input;
   if (last === null || atr14 === null || swingLow20 === null ||
@@ -94,6 +101,10 @@ export function calculateBracket(input: BracketInput): BracketResult {
   if (tp1 <= last || tp2 <= tp1) return empty("no_valid_bracket", "The available resistance levels do not produce valid upside targets.");
 
   const rr1 = (tp1 - last) / risk;
+  const rawProfitLock = last > averageCost ? averageCost + (last - averageCost) * profitLockRatio : null;
+  const profitLockLevel = rawProfitLock === null ? null : roundDown(rawProfitLock, tick);
+  const profitLockGainPerShare = profitLockLevel !== null && profitLockLevel > averageCost
+    ? profitLockLevel - averageCost : null;
   const rr2 = (tp2 - last) / risk;
   const status: BracketStatus = rr1 < 1 ? "weak_reward_risk" : "ready";
   return {
@@ -109,10 +120,13 @@ export function calculateBracket(input: BracketInput): BracketResult {
     takeProfit1PctFromLast: pct(tp1, last),
     takeProfit2PctFromLast: pct(tp2, last),
     stopPctFromAverageCost: pct(stop, averageCost),
+    profitLockLevel: profitLockGainPerShare === null ? null : profitLockLevel,
+    profitLockGainPerShare,
+    profitLockPctFromLast: profitLockGainPerShare === null ? null : pct(profitLockLevel!, last),
     takeProfit1PctFromAverageCost: pct(tp1, averageCost),
     takeProfit2PctFromAverageCost: pct(tp2, averageCost),
     note: status === "weak_reward_risk"
       ? "TP1 is less than 1R above the latest close because nearby resistance limits the reward."
-      : "Levels are formula-derived from daily volatility and observed resistance; they are not order instructions.",
+      : "The gain-lock floor protects the configured share of current unrealised gain relative to average cost. It recalculates from the latest close and is not a high-watermark trailing stop. Levels are educational references, not order instructions.",
   };
 }
