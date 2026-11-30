@@ -97,7 +97,7 @@ export async function generatePortfolioAdvice(
       signal: AbortSignal.timeout(12_000),
     });
   } catch (error) {
-    return { ok: false, text: null, reason: error instanceof Error && error.name === "TimeoutError" ? "timeout" : "http_error" };
+    return { ok: false, text: null, reason: error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError") ? "timeout" : "http_error" };
   }
   if (!response.ok) {
     console.warn("[gemini] request failed", { status: response.status });
@@ -109,6 +109,8 @@ export async function generatePortfolioAdvice(
   } catch {
     return { ok: false, text: null, reason: "invalid_response" };
   }
+  const root=data&&typeof data==="object"?data as Record<string,unknown>:{};
+  if(typeof root.status==="string"&&root.status!=="completed")return {ok:false,text:null,reason:"invalid_response"};
   const text = extractOutputText(data);
   if (!text || text.length > 12_000) return { ok: false, text: null, reason: "invalid_response" };
   const unsupported = unsupportedNumericClaims(text, report);
