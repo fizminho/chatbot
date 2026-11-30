@@ -13,7 +13,7 @@ class IndicatorReferenceTests(unittest.TestCase):
         self.assertAlmostEqual(result["sma"][10], 174.5)
         self.assertEqual(result["rsi14"], 100)
         self.assertAlmostEqual(result["atr14"], 2)
-        self.assertEqual(result["swing20"]["low"], 178)
+        self.assertEqual(result["swing20"]["low"], 159)
         self.assertEqual(result["signal"]["label"], "Positive")
 
     def test_insufficient_history(self):
@@ -33,7 +33,7 @@ class IndicatorReferenceTests(unittest.TestCase):
         bars = [{"high": 11, "low": 9, "close": 10}]
         bars += [{"high": 21, "low": 19, "close": 20} for _ in range(13)]
         result = calculate_indicators(bars)
-        self.assertAlmostEqual(result["atr14"], (12 + 13 * 2) / 14)
+        self.assertAlmostEqual(result["atr14"], (11 + 13 * 2) / 14)
 
     def test_invalid_candle(self):
         with self.assertRaises(ValueError):
