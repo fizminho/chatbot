@@ -147,7 +147,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   positions:rows.map(h=>{
    const market=marketData.get(h.ticker);
    return {
-    ticker:h.ticker,currency:h.currency as "USD"|"MYR",qty:h.qty,avgCost:h.avg_cost,
+    ticker:h.ticker,name:h.name,currency:h.currency as "USD"|"MYR",qty:h.qty,avgCost:h.avg_cost,
     marketPrice:priceByTicker.get(h.ticker)??null,
     assetType:h.asset_type as "equity"|"etf"|"mmf",
     source:market?(market.source==="cache"?"cache":"yahoo"):priceByTicker.get(h.ticker)!==null?"manual":"unavailable",
