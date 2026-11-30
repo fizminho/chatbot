@@ -74,6 +74,13 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const n=(v:number|null)=>v===null?"N/A":v.toFixed(decimals);
   const signedPct=(v:number|null)=>v===null?"N/A":(v>0?"+":"")+v.toFixed(2)+"%";
   lines.push(h.ticker+" | "+b.status+" | "+n(b.stopLoss)+" | "+n(b.takeProfit1)+" | "+n(b.takeProfit2)+" | "+(b.riskReward1===null?"N/A":b.riskReward1.toFixed(2))+" | "+(b.riskReward2===null?"N/A":b.riskReward2.toFixed(2))+" | "+n(b.support)+" | "+n(b.resistance)+" | "+n(b.profitLockLevel)+" | "+n(b.profitLockGainPerShare)+" | "+signedPct(b.stopPctFromAverageCost));
+  if(b.profitLockLevel!==null&&b.profitLockGainPerShare!==null){
+   const lockedTotal=b.profitLockGainPerShare*h.qty;
+   const stopGainPerShare=b.stopLoss===null?null:b.stopLoss-h.avg_cost;
+   const stopGainTotal=stopGainPerShare===null?null:stopGainPerShare*h.qty;
+   const signedMoney=(v:number|null)=>v===null?"N/A":(v>0?"+":"")+v.toFixed(2);
+   lines.push("  - "+h.ticker+" gain-lock floor locks "+n(b.profitLockGainPerShare)+" per share ("+n(lockedTotal)+" total). The current technical stop implies "+signedMoney(stopGainPerShare)+" per share ("+signedMoney(stopGainTotal)+" total) versus average cost, before exit fees and slippage. The gain-lock floor recalculates from the latest close; it is not a high-watermark trailing stop.");
+  }
   if(b.status!=="ready") lines.push("  - "+h.ticker+": "+b.note);
  }
  lines.push("","","### Currency summaries");
