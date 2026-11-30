@@ -6,6 +6,8 @@ import {calculateIndicators} from "./calc/indicators";
 import {calculateBracket, type BracketResult} from "./calc/brackets";
 import {advisePosition, type ManagementAdvice} from "./calc/management";
 import {compareMonitoringSnapshots, type MonitoringSnapshot} from "./calc/monitoring-history";
+import {calculatePortfolioRisk} from "./calc/portfolio-risk";
+import {calculatePortfolioRisk} from "./calc/portfolio-risk";
 import {getYahooDailyData} from "./data/yahoo";
 import type {KVNamespace} from "./types";
 import type {VolClass} from "./commands";
@@ -63,16 +65,16 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    signal:md?.indicators.signal.label??null,rsi14:md?.indicators.rsi14??null,
   }));
  }
- // Persist one immutable daily snapshot per ticker/date. Re-running /report on the same
- // candle is idempotent; a new daily candle creates the next history point.
+ // Only dated Yahoo market observations belong in daily candle history.
+ // A later valid observation replaces an earlier incomplete record for that candle.
  const recordedAt=new Date().toISOString();
- if(rows.length) await db.batch(rows.map(h=>{
-  const md=marketData.get(h.ticker);
+ const snapshotRows=rows.filter(h=>marketData.has(h.ticker));
+ if(snapshotRows.length) await db.batch(snapshotRows.map(h=>{
+  const md=marketData.get(h.ticker)!;
   const b=bracketByTicker.get(h.ticker)!;
   const a=managementByTicker.get(h.ticker)!;
-  const snapshotDate=md?.date??recordedAt.slice(0,10);
-  return db.prepare("INSERT OR IGNORE INTO position_monitoring_history (ticker,as_of_date,recorded_at,close_price,status,stop_loss,take_profit1,take_profit2,gain_lock_floor,atr14,rsi14,signal,stop_distance_atr) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")
-   .bind(h.ticker,snapshotDate,recordedAt,priceByTicker.get(h.ticker)??null,a.status,b.stopLoss,b.takeProfit1,b.takeProfit2,b.profitLockLevel,md?.indicators.atr14??null,md?.indicators.rsi14??null,md?.indicators.signal.label??null,a.stopDistanceAtr);
+  return db.prepare("INSERT INTO position_monitoring_history (ticker,as_of_date,recorded_at,close_price,status,stop_loss,take_profit1,take_profit2,gain_lock_floor,atr14,rsi14,signal,stop_distance_atr) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(ticker,as_of_date) DO UPDATE SET recorded_at=excluded.recorded_at,close_price=excluded.close_price,status=excluded.status,stop_loss=excluded.stop_loss,take_profit1=excluded.take_profit1,take_profit2=excluded.take_profit2,gain_lock_floor=excluded.gain_lock_floor,atr14=excluded.atr14,rsi14=excluded.rsi14,signal=excluded.signal,stop_distance_atr=excluded.stop_distance_atr")
+   .bind(h.ticker,md.date,recordedAt,priceByTicker.get(h.ticker)??null,a.status,b.stopLoss,b.takeProfit1,b.takeProfit2,b.profitLockLevel,md.indicators.atr14,md.indicators.rsi14,md.indicators.signal.label,a.stopDistanceAtr);
  }));
  const transactions=await db.prepare("SELECT id,ticker,side,qty,price,fee FROM transactions ORDER BY id ASC").all<{id:number;ticker:string;side:"buy"|"sell";qty:number;price:number;fee:number}>();
  const settings=await db.prepare("SELECT key,value FROM settings WHERE key IN ('cash_usd','cash_myr')").all<{key:string;value:string}>();
@@ -81,8 +83,12 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   {currency:"USD",amount:cashMap.get("cash_usd")??0},
   {currency:"MYR",amount:cashMap.get("cash_myr")??0},
  ],transactions.results??[]);
- const lines=["## Portfolio calculation (native currency)","","Prices use the latest available Yahoo Finance daily close, cached for 15 minutes. Manual prices are used when available if Yahoo data cannot be retrieved. Brackets are formula-derived in each position currency; USD and MYR remain separate and no FX conversion is performed.","","### Positions","","Ticker | CCY | Qty | Avg cost | Cost basis | Price | Market value | Unrealised P/L | Realised P/L","--- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---:"];
- for(const p of report.positions) lines.push(p.ticker+" | "+p.currency+" | "+p.quantity+" | "+p.averageCost.toFixed(4)+" | "+p.costBasis.toFixed(2)+" | "+(p.marketPrice===null?"N/A":p.marketPrice.toFixed(4))+" | "+(p.marketValue===null?"N/A":p.marketValue.toFixed(2))+" | "+(p.unrealizedPnl===null?"N/A":p.unrealizedPnl.toFixed(2))+" | "+(p.realizedHistoryComplete?(p.realizedPnl??0).toFixed(2):"History incomplete"));
+ const risk=calculatePortfolioRisk(
+  rows.map(h=>({ticker:h.ticker,currency:h.currency,assetType:h.asset_type as "equity"|"etf"|"mmf",quantity:h.qty,averageCost:h.avg_cost,stopLoss:bracketByTicker.get(h.ticker)?.stopLoss??null})),
+  report.currencies.map(c=>({currency:c.currency,totalValue:c.totalValue})),
+ );
+ const lines=["## Portfolio calculation (native currency)","","Prices use the latest available Yahoo Finance daily close, cached for 15 minutes. Manual prices are used when available if Yahoo data cannot be retrieved, but manual fallback values are not treated as dated market observations for history. Brackets and portfolio weights are calculated in each currency separately; USD and MYR remain separate and no FX conversion is performed.","","### Positions","","Ticker | CCY | Qty | Avg cost | Cost basis | Price | Market value | Unrealised P/L | Realised P/L","--- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---:"];
+ for(const p of report.positions) lines.push(p.ticker+" | "+p.currency+" | "+p.quantity+" | "+p.averageCost.toFixed(4)+" | "+p.costBasis.toFixed(2)+" | "+(p.marketPrice===null?"N/A":p.marketPrice.toFixed(4))+" | "+(p.marketValue===null?"N/A":p.marketValue.toFixed(2))+" | "+(p.unrealizedPnl===null?"N/A":p.unrealizedPnl.toFixed(2))+" | "+(p.realizedHistoryComplete?(p.realizedPnl??0).toFixed(2):"History incomplete")+" | "+(p.weightPct===null?"N/A":p.weightPct.toFixed(2)+"%"));
  lines.push("","","### Technical indicators","","Ticker | Source | As of | SMA20 | EMA20 | RSI14 | ATR14 | ATR % | Signal","--- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---");
  for(const [ticker,data] of marketData){
   const i=data.indicators;
@@ -106,6 +112,14 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   }
   if(b.status!=="ready") lines.push("  - "+h.ticker+": "+b.note);
  }
+ lines.push("","","### Portfolio risk at current stop levels","","This is a native-currency scenario, not a forecast. It assumes each non-MMF position exits at its calculated stop; fees, slippage, gaps and liquidity are excluded.");
+ for(const c of risk.currencies){
+  const total=c.totalValue===null?"N/A":c.totalValue.toFixed(2);
+  const loss=c.worstCaseLoss===null?"INCOMPLETE":c.worstCaseLoss.toFixed(2);
+  const pct=c.worstCaseLossPct===null?"N/A":c.worstCaseLossPct.toFixed(2)+"%";
+  lines.push("- **"+c.currency+":** Portfolio value "+total+"; estimated loss at stops "+loss+"; "+pct+" of portfolio value; "+c.coveredPositions+"/"+c.eligiblePositions+" positions covered"+(c.incompleteTickers.length?"; missing brackets: "+c.incompleteTickers.join(", "):"")+".");
+ }
+ lines.push("","A stop above average cost contributes a gain at that stop, not a loss. MMFs are excluded as cash-equivalents. A currency result is withheld if any equity/ETF position lacks a valid stop or the currency portfolio value is incomplete.");
  lines.push("","","### Position management advisor (read-only)","","Based on the latest available daily close and the current bracket. These are review prompts, not trade instructions; no orders or holdings are changed.","","Ticker | Status | ATR distance to stop | Advisor view","--- | --- | ---: | ---");
  for(const h of rows){
   const a=managementByTicker.get(h.ticker)!;
@@ -114,7 +128,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   for(const reason of a.reasons) lines.push("  - Note: "+reason);
   for(const flag of a.flags) lines.push("  - Caution: "+flag);
  }
- lines.push("","","### Position monitoring history","","One snapshot per ticker per daily candle. Re-running /report does not duplicate the same date. Changes compare the latest two recorded snapshots; stop tightening/loosening is measured for long positions in native currency.");
+ lines.push("","","### Position monitoring history","","Snapshots are recorded only from valid, dated Yahoo daily candles. Re-running /report for the same candle updates that candle's observation rather than creating duplicates. Manual fallback prices are not assigned a fabricated market date. Changes compare the latest two recorded candles; stop tightening/loosening is measured for long positions in native currency.");
  for(const h of rows){
   const historyRows=await db.prepare("SELECT as_of_date,close_price,status,stop_loss,take_profit1,take_profit2,gain_lock_floor,atr14,rsi14,signal FROM position_monitoring_history WHERE ticker=? ORDER BY as_of_date DESC LIMIT 5").bind(h.ticker).all<{as_of_date:string;close_price:number|null;status:string;stop_loss:number|null;take_profit1:number|null;take_profit2:number|null;gain_lock_floor:number|null;atr14:number|null;rsi14:number|null;signal:string|null}>();
   const snapshots=(historyRows.results??[]).reverse();
