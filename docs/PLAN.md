@@ -494,12 +494,16 @@ bindings: DB (D1), CACHE (KV)
 - [ ] Keep optional backtesting.py parameter comparison outside Worker/runtime and outside v1 acceptance gates
 
 
-#### Import acceptance test progress (1 December 2026)
-- [x] Add five-row synthetic /import regression covering SPUS, NVDA, 0482, 0480 and Maybank MMF.
-- [x] Verify parser output, .BMS to .KL mapping, MMF Yahoo symbol nulling, and five generated D1 upsert statements/bindings using a mocked D1 adapter.
-- [ ] Run the actual user-portfolio import and /holdings + /report acceptance. Do not substitute test values for live portfolio quantities or costs.
-- **Known historical quantities:** 0480.KL 1,000 MYR; 0482 2,100 MYR; NVDA 100 USD. Average costs for these three, plus SPUS and Maybank MMF quantities/costs, were not recoverable from prior records.
-- **Test fixture warning:** the new regression test deliberately uses synthetic quantities/costs for missing fields and is not evidence that the user's real portfolio has been imported or reconciled.
+#### Five-position import acceptance progress (1 December 2026)
+- [x] Receive the user's exact five-position fixture: SPUS, NVDA, 0482, 0480 and Maybank Retail Money Market-I.
+- [x] Replace the synthetic import fixture with the supplied quantities and average costs; verify all five parser rows and exact D1 upsert bindings.
+- [x] Verify `.BMS → .KL` mapping and that the MMF Yahoo symbol is null.
+- [x] Verify the resulting five rows are rendered by the `/holdings` command in the mocked-D1 acceptance test.
+- [x] Verify the supplied MMF NAV is accepted by `/nav 18003765.FD 1.0169`.
+- [ ] Run the import against production D1 and reconcile a live `/report`. Production holdings have not been changed by this test.
+- **Import mapping:** SPUS (ETF, USD, 15.0997 @ 55.308); NVDA (equity, USD, 3 @ 156.42); 0482 (equity, MYR, 2,100 @ 0.55); 0480 (equity, MYR, 2,900 @ 0.39); 18003765.FD (MMF, MYR, 2,507.8502 @ 1.01).
+- **Assumption:** the import schema requires a volatility class, which was not supplied; the test fixture uses `normal` for all five rows. This does not alter the supplied quantity or cost values.
+- **Price reconciliation:** supplied market prices are comparison references, not import fields. The MMF current NAV can be entered separately with `/nav` after import; equity/ETF prices continue to come from Yahoo with manual fallback.
 
 ### Phase 4.10 — Report orchestrator (next implementation milestone)
 - [ ] Implement deterministic compute_report orchestration in code, native currency only
