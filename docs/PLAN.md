@@ -35,7 +35,6 @@
 > - Narrow-question Gemini function calling remains unimplemented.
 > - FX provider/rate freshness policy, USD/MYR conversion, base-currency weights and consolidated portfolio risk.
 > - Beta-based concentration screening.
-> - Optional FX consolidation remains pending. Mobile-first UI polish and weekday automated Cron snapshots are implemented. The high-watermark trailing stop is implemented separately from the 50% gain-lock floor.
 > - Moomoo/OpenD integration, email alerts, position sizing and order placement (order placement remains a non-goal for the read-only product).
 >
 > ### Validation and deployment
