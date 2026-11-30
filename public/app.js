@@ -135,14 +135,14 @@ function renderAnalysis(report){
 }
 
 
-let positionChartData=null,positionChartRange="1y",activeChartLevels=new Set(["averageCost","stopLoss","technicalStop","trailingStop","gainLockFloor","takeProfit1","takeProfit2"]);
+let positionChartData=null,activePositionTicker=null,positionChartRange="1y",activeChartLevels=new Set(["averageCost","stopLoss","technicalStop","trailingStop","gainLockFloor","takeProfit1","takeProfit2"]);
 $("#holdings-list").addEventListener("click",event=>{const button=event.target.closest("[data-position]");if(button)void loadPosition(button.dataset.position)});
 $("#position-back").addEventListener("click",()=>showView("holdings"));
-$("#position-retry").addEventListener("click",()=>{if(positionChartData?.ticker)void loadPosition(positionChartData.ticker)});
+$("#position-retry").addEventListener("click",()=>{if(activePositionTicker)void loadPosition(activePositionTicker)});
 $("[data-range]").forEach(button=>button.addEventListener("click",()=>{positionChartRange=button.dataset.range;$("[data-range]").forEach(item=>item.classList.toggle("active",item===button));if(positionChartData)renderPriceChart()}));
 
 async function loadPosition(ticker){
- positionChartData=null;$("#position-loading").hidden=false;$("#position-error").hidden=true;$("#position-content").hidden=true;
+ activePositionTicker=ticker;positionChartData=null;$("#position-loading").hidden=false;$("#position-error").hidden=true;$("#position-content").hidden=true;
  showView("position");$(".nav-item[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view==="holdings"));
  $("#position-title").textContent=ticker;$("#position-subtitle").textContent="Loading daily price history and calculated levels…";
  try{
@@ -240,7 +240,7 @@ function renderIndicators(data){
  for(const [label,value] of items){const cell=el("div","indicator-cell");cell.append(el("span","",label),el("strong","",value===null||value===undefined?"N/A":typeof value==="number"?number(value,2):String(value)));root.append(cell)}
 }
 function renderPositionHistory(data){
- const root=$("#position-history");root.replaceChildren();const history=(data.history||[]).slice().reverse().slice(-12).reverse();
+ const root=$("#position-history");root.replaceChildren();const history=(data.history||[]).slice(-12).reverse();
  if(!history.length){root.append(el("p","empty-note","No dated monitoring snapshots have been recorded for this position yet."));return}
  for(const item of history){const row=el("div","history-row");row.append(el("strong","",item.as_of_date),chip(item.status));const details=el("span","", "Close "+(item.close_price===null?"N/A":money(item.close_price,data.currency))+" · Stop "+(item.stop_loss===null?"N/A":money(item.stop_loss,data.currency))+" · TP1 "+(item.take_profit1===null?"N/A":money(item.take_profit1,data.currency))+" · TP2 "+(item.take_profit2===null?"N/A":money(item.take_profit2,data.currency)));row.append(details);root.append(row)}
 }
