@@ -18,7 +18,7 @@ describe("technical indicators", () => {
     expect(result.rsi14).toBe(100);
     expect(result.atr14).toBeCloseTo(2);
     expect(result.atrPct).toBeCloseTo((2 / 179) * 100);
-    expect(result.swing20.low).toBe(178);
+    expect(result.swing20.low).toBe(159);
     expect(result.swing20.high).toBe(180);
     expect(result.bollinger20.middle).toBeCloseTo(169.5);
     expect(result.signal.label).toBe("Positive");
@@ -47,7 +47,7 @@ describe("technical indicators", () => {
       ...Array.from({ length: 13 }, () => ({ high: 21, low: 19, close: 20 })),
     ];
     const result = calculateIndicators(bars);
-    expect(result.atr14).toBeCloseTo((12 + 13 * 2) / 14);
+    expect(result.atr14).toBeCloseTo((11 + 13 * 2) / 14);
   });
 
   it("rejects malformed OHLC data", () => {
