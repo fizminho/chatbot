@@ -27,15 +27,15 @@
 > - Portfolio management commands are implemented. The supplied five-position fixture is now covered by exact parser, D1-upsert binding, mocked `/holdings` output and MMF `/nav` tests; production D1 import and a live `/report` reconciliation have not been run.
 > - Portfolio report works in native currency. Cross-currency conversion and a single consolidated base-currency portfolio total are not implemented.
 > - Market data uses the latest available Yahoo daily close, not a live intraday quote. A 15-minute cache is used; exchange-aware stale-data detection is implemented, with the documented limitation that the weekday heuristic does not use an authoritative exchange-holiday calendar.
-> - Monitoring history is captured when `/report` runs. It is not yet captured automatically in the background.
+> - Monitoring history is captured by `/report` and by a weekday Cloudflare Cron Trigger at 08:30 Malaysia time. The scheduled path reuses the deterministic report pipeline and is capped at the first 12 eligible Yahoo symbols per invocation.
 > - The web chat now has mobile-first layout refinements, safe Markdown/table rendering, quick-action chips, a typing indicator and session history loading. Long portfolio tables scroll horizontally without squeezing the chat layout.
 >
 > ### Not implemented yet
 > - Narrow-question Gemini function calling remains unimplemented.
 > - FX provider/rate freshness policy, USD/MYR conversion, base-currency weights and consolidated portfolio risk.
 > - Beta-based concentration screening.
-> - Optional FX consolidation and automated Cron snapshots remain pending; the first mobile-first UI polish pass is complete. The high-watermark trailing stop is implemented separately from the 50% gain-lock floor.
-> - Cloudflare Cron Trigger for automatic daily monitoring snapshots or alerts.
+> - Optional FX consolidation remains pending. Mobile-first UI polish and weekday automated Cron snapshots are implemented. The high-watermark trailing stop is implemented separately from the 50% gain-lock floor.
+> - Cloudflare Cron Trigger is configured for automatic weekday monitoring snapshots. Automated alerts remain unimplemented.
 > - Moomoo/OpenD integration, email alerts, position sizing and order placement (order placement remains a non-goal for the read-only product).
 >
 > ### Validation and deployment
@@ -55,7 +55,7 @@
 4. **Stale-data metadata:** add source and as_of per ticker, stale flag, freshness line and educational disclaimer. Initial threshold approximately three calendar days, interpreted with exchange sessions and holidays. Bursa and US must not share one simplistic holiday rule.
 5. **Profit-lock trailing logic:** persist highest valid daily close since entry using the D1 monitoring-history infrastructure where appropriate. The trailing stop may only ratchet upward, never loosen automatically. Optional ATR chandelier candidate: high-watermark close minus configurable k × ATR. Define entry/reset semantics before implementation. Independently reimplement the concept; do not copy GPL Freqtrade code. Preserve the existing 50% gain-lock floor until the new trail is tested and explicitly integrated.
 6. **Mobile-first UI polish:** completed first pass in `public/index.html`, `public/styles.css` and `public/app.js`. Added report headings/lists/tables, horizontal table overflow, status chips, quick-action buttons, typing indicator, Enter-to-send/Shift+Enter newline and existing session history loading. Existing API, command and Access authentication flows remain unchanged.
-7. **One daily Cron Trigger:** automate idempotent daily monitoring snapshots using the same snapshot logic as /report. No automatic trading. Handle weekdays and no-new-candle conditions; do not claim weekday checks fully model exchange holidays.
+7. **One daily Cron Trigger:** implemented as a weekday schedule at 00:30 UTC (08:30 Malaysia time). It reuses `/report` calculation and persistence logic, performs no chat/Gemini/order actions, and uses the existing unique ticker/date upsert. No-new-candle market holidays do not create duplicate rows. The current 12-symbol per-invocation Yahoo budget cap still applies.
 8. **FX last, optional and display-only:** use Yahoo MYR=X through the existing fetch/cache layer, approximately one-hour cache. Validate quote direction and freshness. Show combined base-currency estimate only when FX is valid and fresh. If unavailable, show separate USD and MYR totals only. Never alter native-currency brackets or stop-risk calculations.
 
 ### Technical review decisions
@@ -570,3 +570,14 @@ bindings: DB (D1), CACHE (KV)
 - [x] Add a Node syntax check for the browser app to GitHub Actions validation
 
 Completed 1 December 2026: Updated the public chat interface in three files. `public/app.js` renders the report's plain-text Markdown tables into semantic tables using DOM nodes and `textContent` rather than injecting report content as HTML; wide tables scroll horizontally. It also renders headings, lists, emphasis and inline code, adds status chips, quick actions, typing feedback, keyboard submission and clear request-error messages. `public/index.html` now uses the Sembang identity and accurately describes the existing portfolio/report capabilities. `public/styles.css` adds mobile-first spacing, safe-area handling, responsive composer and report-table styles, readable chips and reduced-motion support. The Worker API and portfolio calculations were not changed. CI now runs `node --check public/app.js` in addition to existing build, Vitest, Python and Wrangler dry-run checks. This is the first UI polish pass; visual verification on a physical iPhone and production deployment are still outstanding.
+
+
+### Phase 6.2 — Automated weekday monitoring snapshots
+- [x] Add one Cloudflare Cron Trigger at 00:30 UTC, Monday to Friday (08:30 Malaysia time)
+- [x] Reuse the existing deterministic report pipeline to calculate brackets, update trailing state and persist dated monitoring snapshots
+- [x] Keep the scheduled path separate from chat history and Gemini calls
+- [x] Preserve idempotent ticker/date history upserts; no extra D1 migration is required
+- [x] Add scheduled-handler tests for successful execution and missing-D1 failure
+- [x] Document timezone, exchange-holiday limitations and the 12-symbol Yahoo refresh cap
+
+Implemented 1 December 2026. The Worker now handles Cloudflare scheduled events and runs the existing `/report` pipeline directly. This records only valid, dated Yahoo candles and updates the existing trailing-state/history tables; the unique `(ticker, as_of_date)` key prevents duplicate rows when exchanges are closed and the same candle is seen again. The schedule is 00:30 UTC on weekdays, equivalent to 08:30 Malaysia time. No chat messages, Gemini calls or trades are triggered. The current free-budget guard refreshes at most 12 eligible Yahoo symbols per invocation, so positions beyond that cap are not automatically refreshed by a single run. Tests and Wrangler dry-run are running in GitHub Actions; production activation still depends on the Cloudflare Workers Builds deployment and has not yet been confirmed.
