@@ -1,0 +1,80 @@
+export type ManagementStatus =
+  | "insufficient_data"
+  | "cash_equivalent"
+  | "stop_breached"
+  | "stop_watch"
+  | "tp1_reached"
+  | "tp2_reached"
+  | "protect_gains"
+  | "review_risk"
+  | "monitor";
+
+export interface ManagementInput {
+  assetType: "equity" | "etf" | "mmf";
+  quantity: number;
+  averageCost: number;
+  last: number | null;
+  atr14: number | null;
+  stopLoss: number | null;
+  takeProfit1: number | null;
+  takeProfit2: number | null;
+  stopAboveCost: boolean;
+  bracketStatus: "ready" | "weak_reward_risk" | "no_valid_bracket" | "cash_equivalent" | "insufficient_data";
+  signal: "Positive" | "Neutral" | "Negative" | null;
+  rsi14: number | null;
+}
+
+export interface ManagementAdvice {
+  status: ManagementStatus;
+  title: string;
+  action: string;
+  reasons: string[];
+  flags: string[];
+  stopDistanceAtr: number | null;
+}
+
+/**
+ * Read-only position management rules. Never creates orders or changes holdings.
+ * Price comparisons use the latest available daily close, not an intraday quote.
+ */
+export function advisePosition(input: ManagementInput): ManagementAdvice {
+  const empty = (status: ManagementStatus, title: string, action: string, reasons: string[] = [], flags: string[] = [], stopDistanceAtr: number | null = null): ManagementAdvice =>
+    ({ status, title, action, reasons, flags, stopDistanceAtr });
+
+  if (input.assetType === "mmf") {
+    return empty("cash_equivalent", "Cash equivalent", "No trading bracket or equity-style profit-taking plan is generated for this money-market fund.");
+  }
+  if (!Number.isFinite(input.quantity) || input.quantity <= 0 ||
+      !Number.isFinite(input.averageCost) || input.averageCost <= 0 ||
+      input.last === null || !Number.isFinite(input.last) || input.last <= 0 ||
+      input.atr14 === null || !Number.isFinite(input.atr14) || input.atr14 <= 0 ||
+      input.stopLoss === null || input.takeProfit1 === null || input.takeProfit2 === null) {
+    return empty("insufficient_data", "Insufficient data", "No position-management view is available until a valid close, quantity, cost basis, ATR and complete bracket are available.");
+  }
+
+  const flags: string[] = [];
+  if (input.bracketStatus === "weak_reward_risk") flags.push("TP1 offers less than 1R from the latest close because nearby resistance limits the reward.");
+  if (input.signal === "Negative") flags.push("The technical rule-count signal is Negative; review the position thesis and risk rather than relying on targets alone.");
+  if (input.rsi14 !== null && input.rsi14 >= 70) flags.push("RSI(14) is at or above 70, indicating an overbought reading, not a sell signal by itself.");
+
+  const stopDistanceAtr = (input.last - input.stopLoss) / input.atr14;
+  if (input.last <= input.stopLoss) {
+    return empty("stop_breached", "Reference stop reached or breached", "The latest daily close is at or below the calculated stop. Review your pre-defined risk plan promptly; this is not an automatic sell instruction.", ["The stop level is a reference and cannot guarantee an execution price, especially after a gap."], flags, stopDistanceAtr);
+  }
+  if (input.last >= input.takeProfit2) {
+    return empty("tp2_reached", "TP2 reached", "The latest daily close has reached or exceeded TP2. Review whether to realise more gains or continue holding a smaller remainder, and reassess the stop against the updated chart.", ["Targets are reference levels, not guaranteed fills."], flags, stopDistanceAtr);
+  }
+  if (input.last >= input.takeProfit1) {
+    return empty("tp1_reached", "TP1 reached", "Consider taking partial profit here. Decide how many shares remain for TP2 and define the stop for that remainder before continuing.", ["No default trim percentage is imposed; position size, fees and your risk budget matter."], flags, stopDistanceAtr);
+  }
+  if (stopDistanceAtr <= 0.5) {
+    return empty("stop_watch", "Close to reference stop", "The latest close is within half an ATR of the stop. Review whether the original position thesis still holds and avoid widening the stop merely to postpone a loss.", ["Daily-close data can lag intraday movement."], flags, stopDistanceAtr);
+  }
+  if (input.stopAboveCost) {
+    return empty("protect_gains", "Protect existing gains", "The calculated technical stop is above average cost. Keep the profit-protection level visible, and review it as new daily candles arrive. Avoid widening the stop without a fresh risk assessment.", ["The stop is not guaranteed; gaps, slippage and fees can reduce realised proceeds."], flags, stopDistanceAtr);
+  }
+  if (input.bracketStatus === "weak_reward_risk") {
+    return empty("review_risk", "Review reward versus risk", "TP1 offers less than 1R from the latest close. Avoid adding solely because the position is already held; reassess whether the remaining upside justifies the downside exposure.", [], flags, stopDistanceAtr);
+  }
+  return empty("monitor", "Monitor position", "No target or stop threshold has been reached. Keep the current plan under review and reassess after new daily price data; do not treat the indicator signal as a standalone trade instruction.", [], flags, stopDistanceAtr);
+}
