@@ -14,7 +14,7 @@
 > - Holdings and cash command flow: create position, buy, sell, view holdings, set cash and manual NAV. User-tested AAPL creation, buy and partial sale; weighted average cost and realised P/L reconciled correctly.
 > - Yahoo Finance daily OHLC retrieval, 15-minute KV caching, manual-price fallback and exchange-timezone candle dates.
 > - Technical indicators: SMA/EMA, RSI, Bollinger Bands, ATR, swing levels and deterministic signal.
-> - Native-currency valuation, cost basis, realised/unrealised P&L, position and cash weights, 25% concentration review, and stop-level risk scenario. USD and MYR are intentionally reported separately.
+> - Native-currency valuation, cost basis, realised/unrealised P&L, position and cash weights, 25% concentration review, and stop-level risk scenario. USD and MYR remain separate for accounting and risk; an optional display-only combined MYR estimate is also available when both currency totals and the FX quote are complete.
 > - Deterministic stop/TP brackets, reward/risk flags and separate 50% unrealised-gain lock floor.
 > - Read-only position management advisor and daily-candle monitoring history, including status/level comparisons and safeguards against fabricated snapshot dates.
 > - Exchange-aware market-data freshness flags, per-ticker source/as_of metadata and educational disclaimer.
@@ -23,6 +23,7 @@
 > - Python reference implementations and unit tests for indicators, brackets, portfolio calculations, portfolio risk, management advice and monitoring history. TypeScript/Vitest tests are also included.
 > - README and this plan document the current architecture and deployment workflow.
 > - Weekday Cloudflare Cron Trigger configured at 00:30 UTC (08:30 Malaysia time), reusing the deterministic report pipeline for idempotent monitoring snapshots; no chat/Gemini/order side effects.
+> - Display-only USD/MYR combined estimate in `/report`, using Yahoo `MYR=X` (MYR per USD), a one-hour KV cache, rate date/source disclosure and fail-closed behaviour when either native total or the rate is incomplete.
 >
 > ### Partially complete
 > - Portfolio management commands are implemented. The supplied five-position fixture is now covered by exact parser, D1-upsert binding, mocked `/holdings` output and MMF `/nav` tests; production D1 import and a live `/report` reconciliation have not been run.
@@ -33,7 +34,7 @@
 >
 > ### Not implemented yet
 > - Narrow-question Gemini function calling remains unimplemented.
-> - FX provider/rate freshness policy, USD/MYR conversion, base-currency weights and consolidated portfolio risk.
+> - Base-currency weights and consolidated portfolio risk; FX conversion is display-only and is deliberately excluded from accounting and risk calculations.
 > - Beta-based concentration screening.
 > - Moomoo/OpenD integration, email alerts, position sizing and order placement (order placement remains a non-goal for the read-only product).
 >
@@ -56,7 +57,7 @@
 5. **Profit-lock trailing logic:** persist highest valid daily close since entry using the D1 monitoring-history infrastructure where appropriate. The trailing stop may only ratchet upward, never loosen automatically. Optional ATR chandelier candidate: high-watermark close minus configurable k × ATR. Define entry/reset semantics before implementation. Independently reimplement the concept; do not copy GPL Freqtrade code. Preserve the existing 50% gain-lock floor until the new trail is tested and explicitly integrated.
 6. **Mobile-first UI polish:** completed first pass in `public/index.html`, `public/styles.css` and `public/app.js`. Added report headings/lists/tables, horizontal table overflow, status chips, quick-action buttons, typing indicator, Enter-to-send/Shift+Enter newline and existing session history loading. Existing API, command and Access authentication flows remain unchanged.
 7. **One daily Cron Trigger:** implemented as a weekday schedule at 00:30 UTC (08:30 Malaysia time). It reuses `/report` calculation and persistence logic, performs no chat/Gemini/order actions, and uses the existing unique ticker/date upsert. No-new-candle market holidays do not create duplicate rows. The current 12-symbol per-invocation Yahoo budget cap still applies.
-8. **FX last, optional and display-only:** use Yahoo MYR=X through the existing fetch/cache layer, approximately one-hour cache. Validate quote direction and freshness. Show combined base-currency estimate only when FX is valid and fresh. If unavailable, show separate USD and MYR totals only. Never alter native-currency brackets or stop-risk calculations.
+8. **FX last, optional and display-only:** implemented in `/report` using Yahoo `MYR=X` (USD/MYR, MYR per USD) through the existing Yahoo chart/cache layer with a one-hour cache TTL. It validates MYR quote currency and a positive plausible rate, shows the daily-close date and source, and withholds the combined estimate if either currency total is incomplete or FX retrieval fails. Native-currency accounting, brackets and stop-risk calculations remain unchanged.
 
 ### Technical review decisions
 - **History length:** code requests range=1y, interval=1d and retains up to 260 valid candles. Describe this consistently as approximately one trading year, not six months.
@@ -584,3 +585,17 @@ Implemented 1 December 2026. The Worker now handles Cloudflare scheduled events 
 
 
 **Cron syntax note:** Cloudflare numbers weekdays with Sunday = 1 and Saturday = 7, so the schedule deliberately uses `mon-fri` rather than a numeric `1-5` range. This avoids accidentally running Sunday through Thursday.
+
+
+### Phase 6.3 — Display-only USD/MYR conversion
+- [x] Reuse Yahoo Finance chart retrieval for `MYR=X` (USD/MYR, MYR per USD)
+- [x] Add a separate one-hour cache lifetime while retaining the existing 15-minute stock cache default
+- [x] Validate quote currency, positive rate and plausible upper bound before conversion
+- [x] Show converted USD value, native MYR value, combined MYR estimate, FX source and daily-close date
+- [x] Withhold combined estimate when either native-currency total is incomplete or FX is unavailable
+- [x] Keep native holdings, P/L, brackets, concentration and stop-risk calculations unchanged
+- [x] Add TypeScript and independent Python reference tests
+
+Implemented 1 December 2026. Added `src/data/fx.ts` and a configurable cache TTL in the existing Yahoo fetcher. The USD/MYR pair is Yahoo `MYR=X`, confirmed as USD/MYR quoted in MYR per USD. The FX quote is cached for 3,600 seconds; ordinary equity/ETF Yahoo cache remains 900 seconds. Added a pure display-conversion helper, TypeScript tests for conversion, incomplete inputs, quote validation and cache TTL, plus a Python standard-library reference and tests. `src/portfolio.ts` adds an indicative combined MYR section only when both USD and MYR totals are complete and the rate is valid. This value is not fed back into `computeReport`, brackets, portfolio weights, concentration or stop-risk. README and this plan updated. Production deployment is not yet independently verified.
+
+**Validation:** pending GitHub Actions for the implementation commits. No production D1 writes or migrations are required for this phase.
