@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import { computeReport, type ComputeReportInput } from "../src/calc/report";
+import { calculateBracket } from "../src/calc/brackets";
+import { calculateIndicators } from "../src/calc/indicators";
+
+const candles = Array.from({ length: 80 }, (_, index) => ({
+  high: 100 + index * 0.2 + 1,
+  low: 100 + index * 0.2 - 1,
+  close: 100 + index * 0.2,
+}));
+const indicators = calculateIndicators(candles);
+const bracket = calculateBracket({
+  assetType: "equity", currency: "USD", last: 115.8, averageCost: 100,
+  volatilityClass: "normal", atr14: indicators.atr14, swingLow20: indicators.swing20.low,
+  bollingerUpper20: indicators.bollinger20.upper, sma30: indicators.sma[30], high52Week: null,
+});
+const base: ComputeReportInput = {
+  generatedAt: "2026-12-01T00:00:00.000Z",
+  positions: [
+    { ticker: "AAA", currency: "USD", qty: 2, avgCost: 100, marketPrice: 115.8,
+      assetType: "equity", source: "yahoo", asOf: "2026-11-30", bracket, indicators },
+    { ticker: "MMF", currency: "MYR", qty: 100, avgCost: 1, marketPrice: 1.01,
+      assetType: "mmf", source: "manual", asOf: null,
+      bracket: calculateBracket({ assetType: "mmf", currency: "MYR", last: 1.01, averageCost: 1,
+        volatilityClass: "low", atr14: null, swingLow20: null, bollingerUpper20: null, sma30: null, high52Week: null }),
+      indicators: null },
+    { ticker: "BBB", currency: "MYR", qty: 10, avgCost: 5, marketPrice: null,
+      assetType: "equity", source: "unavailable", asOf: null,
+      bracket: calculateBracket({ assetType: "equity", currency: "MYR", last: null, averageCost: 5,
+        volatilityClass: "normal", atr14: null, swingLow20: null, bollingerUpper20: null, sma30: null, high52Week: null }),
+      indicators: null },
+  ],
+  cash: [{ currency: "USD", amount: 20 }, { currency: "MYR", amount: 5 }],
+  trades: [],
+};
+
+describe("computeReport deterministic orchestration", () => {
+  it("returns structured position metrics, native-currency totals, brackets, advice and risk", () => {
+    const report = computeReport(base);
+    expect(report.generatedAt).toBe(base.generatedAt);
+    expect(report.positions).toHaveLength(3);
+    expect(report.positions[0].portfolio.marketValue).toBeCloseTo(231.6);
+    expect(report.positions[0].management.status).not.toBe("insufficient_data");
+    expect(report.currencies.find(c => c.currency === "USD")?.totalValue).toBeCloseTo(251.6);
+    expect(report.currencies.find(c => c.currency === "MYR")?.totalValue).toBeNull();
+    expect(report.risk.find(c => c.currency === "MYR")?.incompleteTickers).toContain("BBB");
+  });
+
+  it("includes MMF in allocation but excludes it from stop risk", () => {
+    const report = computeReport(base);
+    const myr = report.currencies.find(c => c.currency === "MYR")!;
+    expect(myr.positionsWithPrices).toBe(1);
+    expect(myr.positionsWithoutPrices).toBe(1);
+    expect(report.positions.find(p => p.portfolio.ticker === "MMF")?.management.status).toBe("cash_equivalent");
+    expect(report.risk.find(c => c.currency === "MYR")?.eligiblePositions).toBe(1);
+  });
+
+  it("reports source freshness inputs and completeness without inventing dates", () => {
+    const report = computeReport(base);
+    expect(report.completeness).toEqual({
+      positionCount: 3, pricedPositions: 2, unpricedPositions: 1,
+      datedYahooPositions: 1, positionsWithoutBrackets: ["BBB"],
+    });
+    expect(report.positions.find(p => p.portfolio.ticker === "MMF")?.asOf).toBeNull();
+  });
+
+  it("flags concentration per currency and never merges USD with MYR", () => {
+    const report = computeReport({
+      ...base,
+      positions: [base.positions[0], { ...base.positions[1], qty: 1000 }],
+      cash: [],
+    });
+    expect(report.concentration.map(p => p.ticker)).toContain("MMF");
+    expect(report.currencies).toHaveLength(2);
+  });
+});
