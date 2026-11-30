@@ -107,8 +107,8 @@ async function positionChart(request:Request,env:Env,ticker:string):Promise<Resp
    exchangeTimezone:market.exchangeTimezone,
    candles,
    levels:{
-    averageCost:position.portfolio.averageCost,
-    latestClose:position.portfolio.marketPrice,
+    averageCost:holding.avg_cost,
+    latestClose:latest?.close??null,
     stopLoss:effectiveStop,
     technicalStop:calculated.stopLoss,
     takeProfit1:calculated.takeProfit1,
