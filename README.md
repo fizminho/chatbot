@@ -24,7 +24,7 @@ Static UI and /health work before resources are connected. Authenticated API rou
 
 ## Cloudflare provisioning
 
-Create this project's own Worker, D1 database named `chatbot-db`, KV namespace and Cloudflare Access application. Uncomment D1/KV bindings in `wrangler.toml` and replace IDs with actual resource IDs. Never reuse KitaNotes IDs. Configure Worker vars `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` in Cloudflare. Never commit secrets.
+Create this project's own Worker, D1 database named `chatbot-db`, KV namespace and Cloudflare Access application named `sembang`. The project-specific D1 and KV IDs, plus the Access audience tag, are configured in `wrangler.toml`. Configure `ACCESS_TEAM_DOMAIN` as a Worker variable in Cloudflare using the exact team domain shown in Zero Trust. `ACCESS_AUD` is already configured in `wrangler.toml`. Never commit API tokens or other secrets. Never reuse KitaNotes resource IDs.
 
 ## Workers Builds
 
