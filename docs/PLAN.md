@@ -3,6 +3,42 @@
 **Target:** 100% Cloudflare free tier + Gemini API free tier. The Worker itself is the chatbot: it serves the chat web page and the `/api/chat` endpoint. No Telegram. No Moomoo link in v1 (holdings are entered manually).
 **For:** an implementing agent. Follow phases in order. Tick each checklist item. Do not skip acceptance tests.
 
+
+> **Implementation status: 1 December 2026**
+>
+> This section is the current source of truth for delivery status. A checked item means the code, tests or live behaviour described below has been implemented and verified to the level stated. A checked item does not automatically mean the latest change is deployed to production.
+>
+> ### Completed
+> - Cloudflare Worker application, D1/KV bindings, Cloudflare Access JWT protection and same-origin API checks. The user confirmed Access sign-in works.
+> - Holdings and cash command flow: create position, buy, sell, view holdings, set cash and manual NAV. User-tested AAPL creation, buy and partial sale; weighted average cost and realised P/L reconciled correctly.
+> - Yahoo Finance daily OHLC retrieval, 15-minute KV caching, manual-price fallback and exchange-timezone candle dates.
+> - Technical indicators: SMA/EMA, RSI, Bollinger Bands, ATR, swing levels and deterministic signal.
+> - Native-currency valuation, cost basis, realised/unrealised P&L, position and cash weights, 25% concentration review, and stop-level risk scenario. USD and MYR are intentionally reported separately.
+> - Deterministic stop/TP brackets, reward/risk flags and separate 50% unrealised-gain lock floor.
+> - Read-only position management advisor and daily-candle monitoring history, including status/level comparisons and safeguards against fabricated snapshot dates.
+> - Python reference implementations and unit tests for indicators, brackets, portfolio calculations, portfolio risk, management advice and monitoring history. TypeScript/Vitest tests are also included.
+> - README and this plan document the current architecture and deployment workflow.
+>
+> ### Partially complete
+> - Portfolio management commands are implemented, but the full original five-position import acceptance scenario has not been recorded as a completed end-to-end test.
+> - Portfolio report works in native currency. Cross-currency conversion and a single consolidated base-currency portfolio total are not implemented.
+> - Market data uses the latest available Yahoo daily close, not a live intraday quote. A 15-minute cache is used; a comprehensive stale-data policy/indicator is still pending.
+> - Monitoring history is captured when `/report` runs. It is not yet captured automatically in the background.
+> - The web chat and command interface work, but the original mobile UI polish, Markdown table rendering, quick-action chips, typing indicator and full chat-history experience are not all complete.
+>
+> ### Not implemented yet
+> - Gemini function-calling agent and natural-language portfolio commentary. Free-text currently has no live Gemini tool loop.
+> - FX provider/rate freshness policy, USD/MYR conversion, base-currency weights and consolidated portfolio risk.
+> - Beta-based concentration screening.
+> - Progressive profit-lock ladder / high-watermark trailing logic. The current 50% gain-lock floor is a separate calculation from the technical stop and is not a true trailing stop.
+> - Cloudflare Cron Trigger for automatic daily monitoring snapshots or alerts.
+> - Moomoo/OpenD integration, email alerts, position sizing and order placement (order placement remains a non-goal for the read-only product).
+>
+> ### Validation and deployment
+> - Latest GitHub Actions validation passed on commit `2912e8f71b1d9dd3da4a41f51af59bca250c0ef3`, including build, Vitest, Python unit tests and Wrangler deploy dry-run.
+> - Cloudflare Workers Builds is configured to deploy from `main`; the latest production deployment was not independently checked as part of that validation. Treat CI success and production deployment as separate statuses.
+> - The production report previously showed an AAPL daily snapshot, confirming that the monitoring-history path and D1 table were live at that point.
+
 ---
 
 ## 1. Goal
@@ -315,13 +351,13 @@ bindings: DB (D1), CACHE (KV)
 **Done when:** an authenticated browser can chat (echo) and reload history; an unauthenticated request to `/api/chat` returns 401; the page is usable at phone width.
 
 ### Phase 2 — Holdings management
-- [ ] D1 access layer (`db.ts`)
-- [ ] `/newpos`, `/add`, `/sell`, `/holdings`, `/nav`, `/cash`, `/import`, `/help`
-- [ ] Weighted-average cost logic with fees
-- [ ] Ticker mapping `.BMS → .KL`
-- [ ] Input validation with clear error messages
+- [x] D1 access layer and portfolio persistence
+- [x] `/newpos`, `/add`, `/sell`, `/holdings`, `/nav`, `/cash`, `/import`, `/help` command handlers
+- [x] Weighted-average cost logic with fees
+- [x] Ticker mapping `.BMS → .KL`
+- [x] Input validation and command error handling
 
-**Done when:** importing the user's 5 positions (SPUS, NVDA, 0482, 0480, Maybank MMF) and running `/holdings` shows correct qty and avg cost. Buy/sell tests pass.
+**Status:** Core command flow and buy/sell accounting are implemented. AAPL position creation, 10-share buy, 3-share sale and resulting 7-share holding were user-tested; transaction replay produced USD 58.70 realised gain. The original five-position import scenario remains an outstanding acceptance test.
 
 ### Phase 3 — Market data
 - [x] Yahoo chart fetch (1y daily) for US and `.KL` symbols, with User-Agent header, timeout and error handling
@@ -330,7 +366,7 @@ bindings: DB (D1), CACHE (KV)
 - [x] Fallback to `manual_price` when Yahoo has no data
 - [ ] Detect stale data explicitly and add FX `USDMYR` (or `MYR=X`) with cache
 
-**Partially complete:** `/report` retrieves the latest available daily close and up to six months of OHLC history, cached for 15 minutes. A request refreshes at most 12 symbols to stay within the free Worker request budget. FX and explicit stale-data detection remain pending. The provider now requests one year of daily OHLC history for 52-week levels.
+**Partially complete:** `/report` retrieves the latest available daily close and up to six months of OHLC history, cached for 15 minutes. A request refreshes at most 12 symbols to stay within the free Worker request budget. FX and explicit stale-data detection remain pending. The provider requests one year of daily OHLC history for 52-week levels. The report uses the latest available daily close, not an intraday quote; a complete stale-data policy remains pending.
 
 ### Phase 4 — Calculation engine (pure functions)
 - [x] Indicators (SMA/EMA 10, 20, 30, 60; Wilder RSI(14); Bollinger(20, 2σ); Wilder ATR(14); 20-bar high/low; composite signal)
@@ -360,13 +396,13 @@ bindings: DB (D1), CACHE (KV)
 **Done when:** asking "should I set my take profit and stop loss based on my portfolio?" returns a report in the required structure, and every number matches `compute_report`.
 
 ### Phase 6 — Hardening
-- [ ] Per-chat rate limiting in KV
+- [x] Per-chat rate limiting in KV (best-effort under concurrent requests; stronger atomicity remains a hardening item)
 - [ ] Structured logging (no secrets, no full portfolio dumps)
 - [ ] Optional: SSE streaming of the final answer
-- [ ] Timeouts on all `fetch` calls (e.g. 8 s)
+- [x] Timeout and error handling for Yahoo market-data fetches (review other fetches individually before claiming universal coverage)
 - [ ] Data freshness line in each report (`source`, `as_of`)
 - [ ] Disclaimer line present
-- [ ] README with setup steps and command list
+- [x] README with setup steps, current capabilities and command list
 
 **Done when:** simulated Yahoo failure, Gemini 429, and bad user input all produce a graceful message.
 
@@ -405,3 +441,13 @@ bindings: DB (D1), CACHE (KV)
 - [x] Add TypeScript and Python reference tests
 - [x] Keep the feature read-only; no order placement or holding mutation
 - [x] Record only valid dated Yahoo daily candles; update an existing ticker/date snapshot when refreshed instead of fabricating a date for manual fallback prices
+
+
+### Phase 4.7 — Portfolio allocation and stop-level risk
+- [x] Position and cash weights per native currency, with cash included in the allocation denominator
+- [x] Concentration review for any priced position above 25% of its currency portfolio
+- [x] Stop-level portfolio risk scenario per currency, with missing-stop safeguards
+- [x] Exclude MMFs from equity/ETF stop-risk calculations
+- [x] Python reference implementation and TypeScript/Python tests
+- [x] Document that USD and MYR totals are not combined
+- [ ] FX-converted allocation and consolidated base-currency risk (separate future phase)
