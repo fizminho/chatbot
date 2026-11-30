@@ -14,7 +14,7 @@ Mobile-first, read-only portfolio assistant on Cloudflare Workers. One Worker se
 
 ## Current limitations
 
-FX conversion, bracket recommendations, stop-loss/take-profit calculations, automated refresh scheduling and Gemini commentary are not implemented. The report does not combine USD and MYR, place trades, or provide a buy/sell instruction. Yahoo Finance availability and rate limits are outside this project's control. The report refreshes at most 12 Yahoo symbols per request to stay within Cloudflare's free Worker request budget; other positions use a stored manual price if one exists.
+FX conversion, automated refresh scheduling and Gemini commentary are not implemented. The report does not combine USD and MYR, place trades, or provide a buy/sell instruction. Yahoo Finance availability and rate limits are outside this project's control. The report refreshes at most 12 Yahoo symbols per request to stay within Cloudflare's free Worker request budget; other positions use a stored manual price if one exists.
 
 ## Local development
 
