@@ -1,0 +1,375 @@
+# Sembang Portfolio Workspace — UI Improvement Plan
+
+**Status:** Planning only. No application UI, API, database schema, holdings, or portfolio data changed by this document.
+**Target:** Turn Sembang from a chat-first portfolio bracket advisor into a mobile-first portfolio management and analysis workspace. Chat remains available as an optional assistant.
+**Repository:** `fizminho/chatbot`
+**Primary constraint:** Reuse the existing deterministic TypeScript portfolio engine and D1 data. The browser displays and submits data; it must not independently calculate portfolio accounting, brackets, trailing stops, indicators, or risk.
+
+---
+
+## 1. Product direction
+
+Sembang should open directly into a portfolio dashboard. The user should be able to understand the whole portfolio, inspect a position, review its stop/target levels, record activity, and maintain holdings without typing slash commands.
+
+The chat is a supporting interface, not the application's navigation or primary workflow.
+
+### Design principles
+
+1. **Dashboard first:** opening the app shows the latest portfolio state, not an empty chat transcript.
+2. **Mobile first:** design for a narrow iPhone viewport first, then expand to tablet and desktop.
+3. **One calculation engine:** all financial calculations come from existing `src/calc/*` modules and the shared report pipeline.
+4. **Native currencies stay separate:** USD and MYR totals, allocation, concentration and stop-risk remain separate. The existing optional combined MYR estimate is display-only and must be labelled as indicative.
+5. **Clear provenance:** every market-derived figure shows its source, daily candle date and freshness state. Manual NAV/price values must be distinguishable from Yahoo observations.
+6. **No silent financial mutations:** buy, sell, cash, import, edit and close actions show a review/confirmation step and a clear success/failure result.
+7. **Preserve the ledger:** transaction history is the audit trail. Do not let ordinary holding edits silently rewrite quantity, average cost or realised P/L.
+8. **No order execution:** Sembang remains an analysis and record-keeping tool. It does not connect to a broker or place orders.
+9. **Free-tier friendly:** retain Cloudflare Workers + D1 + KV + Yahoo data. Avoid paid charting services, paid APIs, and unnecessary frontend dependencies.
+10. **Accessible and resilient:** keyboard support, visible focus, readable contrast, loading/empty/error states, reduced-motion support and graceful handling of missing data.
+
+---
+
+## 2. Proposed information architecture
+
+Use a compact app shell with a persistent primary navigation. On mobile, use a bottom navigation bar with a small number of destinations; on desktop, use a side navigation rail.
+
+| Area | Purpose | Main content |
+|---|---|---|
+| **Overview** | Whole-portfolio snapshot | Value, cost, P/L, currency cards, allocation, risk, attention list, portfolio value history when data supports it |
+| **Holdings** | Manage and compare positions | Search/filter/sort table or mobile cards, value, P/L, weight, signal, freshness, management status |
+| **Position detail** | Deep analysis of one holding | Price chart with average cost, stop-loss, TP1, TP2, trailing stop and gain-lock; indicators; history; transactions |
+| **Activity** | Review the ledger | Buys, sells, fees, cash adjustments, imports and chronological audit trail |
+| **Analysis** | Portfolio-level risk | Currency exposure, asset allocation, concentration, stop-risk scenarios, risk coverage and data completeness |
+| **Assistant** | Optional conversational interface | Existing chat, session history and portfolio questions |
+| **Settings** | Portfolio and data controls | Cash balances, import/export, manual NAV, market-data status and calculation assumptions |
+
+The app should remember the last visited section, but default to Overview after sign-in unless a deliberate product decision changes this.
+
+---
+
+## 3. Overview dashboard
+
+### 3.1 Portfolio summary
+
+Show compact summary cards for:
+- Total market value by native currency (USD and MYR separately).
+- Cost basis by currency.
+- Unrealised P/L and percentage by currency.
+- Realised P/L by currency, with an explicit incomplete-history state where applicable.
+- Cash and MMF value by currency.
+- Number of open positions and number of positions with incomplete valuation.
+- Optional combined MYR estimate only when the existing FX quote and both currency totals are valid and fresh. Display the FX rate, source and date beside it. It is not an accounting total.
+
+Do not present a single grand total that adds USD and MYR without conversion. Do not convert native-currency weights or risk calculations.
+
+### 3.2 Allocation visualisations
+
+- Allocation by holding within each currency.
+- Allocation by asset type (equity, ETF, MMF and cash) within each currency.
+- Concentration flags using the existing >25% rule.
+- Clearly label unpriced positions and incomplete allocations; never hide them in a chart denominator.
+
+Prefer simple, responsive SVG or CSS visualisations generated from API data. A chart must have a text/table equivalent for accessibility and exact values.
+
+### 3.3 Risk and attention panel
+
+Prominently show:
+- Positions whose latest daily close breached the current effective stop.
+- Positions near stop (`stop_watch`).
+- TP1/TP2 reached.
+- Positions where gains are protected by the effective stop.
+- Weak reward/risk or insufficient data.
+- Stale/unknown market data.
+- Concentration warnings.
+- Portfolio stop-level risk by currency, with covered and missing positions.
+
+Every warning links to the relevant position detail. Labels must explain that these are daily-close, educational review signals, not automatic orders or guarantees of execution.
+
+### 3.4 Portfolio history
+
+Use existing `position_monitoring_history` to show available historical monitoring snapshots. Do not imply it is a full daily portfolio valuation history if snapshots are incomplete, only cover positions with valid Yahoo candles, or began after deployment.
+
+A future portfolio-value history feature may require a dedicated daily portfolio snapshot table with native-currency totals and a clear definition of cash/FX treatment. Do not add this until the current per-position history is understood and the acceptance criteria are agreed.
+
+---
+
+## 4. Holdings workspace
+
+### Desktop
+A sortable, searchable table with:
+- Ticker / name
+- Type and currency
+- Quantity
+- Average cost
+- Latest price and price date
+- Market value
+- Unrealised P/L and %
+- Portfolio weight (within its currency)
+- Effective stop, TP1 and TP2
+- Management status and freshness
+
+Allow filters for currency, asset type, status, stale data and unpriced/incomplete positions.
+
+### Mobile
+Use stacked position cards rather than squeezing the full table. Each card should show ticker, value, P/L, stop/target summary, status and freshness. Tap opens Position Detail. Put secondary values behind a compact expand control.
+
+### Actions
+- Add position
+- Record buy
+- Record sell
+- Edit descriptive/market metadata
+- Update MMF NAV
+- Set cash balance
+- Import holdings with preview and confirmation
+- Export holdings and transactions
+
+Use bottom sheets or focused modal forms on mobile. Validate inputs inline and preserve entered values if the request fails.
+
+---
+
+## 5. Position detail and TP/SL graph
+
+This is a core feature, not a decorative chart.
+
+### 5.1 Price chart
+
+Display one year of available daily candles from the existing Yahoo data layer, with:
+- Daily close (and optionally OHLC candle view if it remains legible on mobile).
+- Average cost reference line.
+- Current effective stop-loss line.
+- TP1 and TP2 lines.
+- Persistent trailing stop / chandelier level.
+- Separate 50% gain-lock floor when applicable.
+- Optional support/resistance and Bollinger/SMA references, toggleable to avoid clutter.
+
+Each horizontal level must have a clear label, price and percentage distance from the latest close. Distinguish the effective stop from the original technical stop and from the gain-lock floor.
+
+### 5.2 Historical level context
+
+Use `position_monitoring_history` to plot dated historical stop/TP/status points where available. Show gaps honestly. Do not interpolate missing trading days or fabricate old levels.
+
+The current high-watermark trailing state is persisted separately in `position_trailing_state`. Show its high-watermark date and effective stop; do not pretend it is a complete pre-deployment history.
+
+### 5.3 Chart interaction
+
+- Mobile pinch/drag or simple range presets: 1M, 3M, 6M, 1Y.
+- A selected candle reveals date, close and available OHLC.
+- A level legend toggles overlays.
+- Provide a compact accessible data table beneath the chart.
+- If chart data is unavailable, show a useful empty state and the existing bracket summary instead.
+
+### 5.4 Chart implementation
+
+Prefer a small in-house SVG chart or a minimal dependency only after evaluating bundle size, licence, accessibility, touch support and Worker static-asset compatibility. No external chart CDN at runtime. No chart library may calculate portfolio or bracket values.
+
+The chart API should return raw, validated observations and the existing calculated levels. The browser only renders them.
+
+---
+
+## 6. CRUD and transaction safety
+
+The current application primarily exposes commands through `POST /api/chat`. A dashboard needs structured JSON APIs. Add only the endpoints and schema changes required by actual UI actions.
+
+### 6.1 Read APIs
+
+Proposed authenticated, no-store endpoints:
+- `GET /api/dashboard`: structured output of the existing shared report pipeline, currency summaries, FX display-only estimate, completeness, risk, concentration and freshness.
+- `GET /api/holdings`: holding metadata and current accounting fields.
+- `GET /api/positions/:ticker/chart?range=1y`: validated daily candle series, current bracket overlays and historical monitoring levels.
+- `GET /api/positions/:ticker/activity`: transactions and monitoring history for one ticker.
+- `GET /api/activity`: paginated portfolio-wide transaction history.
+- `GET /api/settings`: supported portfolio settings and cash balances.
+
+Names are proposals, not a commitment to duplicate endpoints. Prefer a small consistent API surface and reuse existing service functions.
+
+### 6.2 Mutation APIs
+
+Potential endpoints:
+- `POST /api/positions`: create a zero-quantity position (equivalent to existing `/newpos`).
+- `PATCH /api/positions/:ticker`: update descriptive/market metadata only (name, Yahoo symbol, asset type, currency, volatility class), with explicit rules for fields that affect existing transactions.
+- `POST /api/positions/:ticker/buys`: record a buy with quantity, price and fee.
+- `POST /api/positions/:ticker/sells`: record a sell with quantity, price and fee.
+- `PUT /api/settings/cash/:currency`: set cash balance.
+- `PUT /api/positions/:ticker/nav`: update manual MMF NAV.
+- `POST /api/import/preview` and `POST /api/import/confirm`: validate and preview before applying a bulk import.
+- `GET /api/export`: export a backup of holdings, transactions and settings.
+
+Reuse the same domain functions and D1 transaction/batch logic as chat commands. Do not maintain separate implementations for chat and UI.
+
+### 6.3 Accounting integrity rules
+
+- Quantity and average cost are derived from the holdings state and transaction ledger. A normal edit form must not overwrite them directly.
+- Buy and sell actions create transaction rows and update holdings atomically.
+- Fees are retained and included using the existing accounting rules.
+- A full sell closes the active position while preserving its transaction history.
+- Do not hard-delete a position that has transactions. For an unused zero-quantity draft with no transaction history, deletion may be allowed after confirmation.
+- Editing ticker, currency or Yahoo symbol after transactions exist needs a dedicated migration/reconciliation design. Do not silently rewrite transaction identities or currency history.
+- Imported positions without a complete transaction ledger must remain visibly marked as imported/incomplete history. Import preview must warn when an existing ticker will be replaced.
+- Cash changes should be recorded in an audit trail. If the existing schema cannot explain the movement, add a small cash-movement ledger rather than pretending cash settings are historical transactions.
+- Every mutation uses server-side validation, authenticated Access, same-origin/CSRF protection, safe error responses and an auditable timestamp.
+- Use optimistic concurrency or an updated-at/version check where two UI actions could overwrite each other.
+
+### 6.4 CRUD scope recommendation
+
+Start with **Create + Read + Update metadata + transaction-based buy/sell + close**. Defer destructive Delete for any position with history. This gives useful portfolio management without corrupting the ledger.
+
+---
+
+## 7. API and calculation architecture
+
+Refactor only enough to expose a shared structured portfolio service:
+1. Extract the current report pipeline into a reusable function that returns a typed report object plus diagnostics.
+2. Keep the existing `/report` chat command as a formatter over that object.
+3. Make `GET /api/dashboard` return the same object as JSON.
+4. Make scheduled Cron use the same service and persistence path.
+5. Keep Gemini prose optional and downstream of deterministic calculations. The dashboard must not require Gemini or spend model quota.
+6. Keep Yahoo fetching, cache, D1 reads/writes and validation on the Worker side.
+7. Do not send API secrets or internal provider errors to the browser.
+8. Keep all authenticated API responses `Cache-Control: no-store` unless a specific safe caching policy is designed.
+
+Avoid triggering the entire portfolio market refresh for every small UI action. The dashboard should have an explicit refresh control and a visible `as_of` timestamp. Position chart requests should use the existing Yahoo KV cache and sensible per-request limits.
+
+The current report refresh budget processes up to 12 eligible Yahoo symbols per invocation. The UI must expose incomplete/queued data honestly and must not fire one uncapped request per ticker on initial page load.
+
+---
+
+## 8. Visual design and responsive behaviour
+
+### Overall style
+- Calm, information-dense financial workspace.
+- Dark theme consistent with current Sembang styling, with restrained accent colours.
+- Strong numeric hierarchy, tabular numerals and consistent currency formatting.
+- Use red/amber/green only for meaningful financial states, not decoration.
+- No oversized hero section; the portfolio data is the product.
+
+### Mobile-first layout
+- Bottom navigation: Overview, Holdings, Analysis, Activity, Assistant.
+- Position detail opens as a dedicated screen with a clear back action.
+- Primary actions reachable by thumb; avoid tiny icon-only controls.
+- Forms use suitable numeric keyboards, clear labels, inline validation and confirmation.
+- Charts support touch and have a non-interactive data table alternative.
+- Tables become cards; avoid horizontal scrolling as the default mobile experience.
+- Respect iOS safe areas and dynamic viewport height.
+
+### Desktop layout
+- Side navigation.
+- Wider overview with two-column analytical sections.
+- Full sortable holdings table.
+- Position chart and analysis panel side by side where space permits.
+
+### States every screen must implement
+- Initial loading / skeleton
+- Empty portfolio
+- Partial market data
+- Stale data
+- Provider unavailable
+- API/authentication failure
+- Mutation in progress
+- Mutation success
+- Validation failure
+- No history available
+- Reduced-motion preference
+
+---
+
+## 9. Suggested additional analysis features
+
+Prioritise only after the core dashboard is stable:
+
+1. **Contribution and realised performance:** show deposits/cash movements separately from investment gains. Do not label deposits as profit.
+2. **Trade journal:** optional notes/reason for buy/sell, thesis, intended risk and review date.
+3. **Portfolio timeline:** daily native-currency value and allocation snapshots, with explicit treatment of deposits, withdrawals and cash.
+4. **Dividend tracking:** only when reliable dividend data and transaction semantics are available; distinguish declared, paid and estimated dividends.
+5. **Benchmark comparison:** optional benchmark return comparison, clearly separated from portfolio return and currency effects.
+6. **Risk budget:** show planned loss at current stops by currency and compare with a user-configurable risk budget. Do not recommend position sizing until methodology and assumptions are agreed.
+7. **Alerts:** optional notifications for daily-close stop breaches, TP levels, stale data and concentration changes. No intraday promise while data is daily-close based.
+8. **Scenario analysis:** user-adjustable price shocks and currency scenarios, clearly labelled as hypothetical and never saved as actual performance.
+9. **Data quality centre:** list unsupported symbols, missing candles, manual prices, incomplete transaction history and FX freshness in one place.
+
+Do not add beta screening, automated trading, broker integration or paid data feeds to the first dashboard release.
+
+---
+
+## 10. Delivery phases and acceptance criteria
+
+Preserve all completed items in `docs/PLAN.md`. This document is a new UI workstream; it does not replace the existing calculation/deployment plan.
+
+### UI-0 — Contract and data audit
+- [ ] Map every existing command to a structured UI action and shared domain function.
+- [ ] Confirm D1 schema, indexes, migrations and transaction lifecycle.
+- [ ] Define typed JSON contracts for dashboard, holding, chart, activity and settings.
+- [ ] Identify which existing calculations/history are complete versus partial.
+- [ ] Document security, same-origin and Cloudflare Free subrequest/CPU constraints.
+- **Gate:** no UI implementation begins until the API contract and ledger rules are reviewed.
+
+### UI-1 — App shell and dashboard read path
+- [ ] Replace chat-first landing screen with app shell and navigation.
+- [ ] Implement authenticated `GET /api/dashboard` using the shared report service.
+- [ ] Build Overview cards, native-currency summaries, allocation and attention panel.
+- [ ] Add loading, empty, stale, incomplete and error states.
+- [ ] Keep Assistant accessible as a separate section and preserve session history.
+- [ ] Validate mobile layout at 320–430px and desktop.
+- **Acceptance:** user can open Sembang and understand the current portfolio without typing a command; no financial values are recomputed in browser.
+
+### UI-2 — Holdings and position detail
+- [ ] Build responsive holdings cards/table with search, filters and sorting.
+- [ ] Build position detail view and daily candle chart.
+- [ ] Plot average cost, effective stop, TP1, TP2, trailing stop and gain-lock.
+- [ ] Show historical monitoring levels without fabricated dates.
+- [ ] Add chart legend, range selection, selected-candle details and accessible data table.
+- **Acceptance:** user can inspect every active position and understand its current risk/target levels without chat.
+
+### UI-3 — Safe portfolio CRUD
+- [ ] Add structured read/write APIs with Access and CSRF/origin validation.
+- [ ] Add create-position and metadata edit forms.
+- [ ] Add buy/sell forms that use existing transaction accounting.
+- [ ] Add cash and MMF NAV forms.
+- [ ] Add import preview/confirm and export backup.
+- [ ] Add confirmation, duplicate-submit protection and mutation audit behaviour.
+- **Acceptance:** UI actions reconcile exactly with the equivalent chat commands and existing Python/TypeScript accounting tests; no transaction history is lost.
+
+### UI-4 — Activity and analysis
+- [ ] Add paginated transaction activity and position history.
+- [ ] Add native-currency allocation and concentration analysis.
+- [ ] Add stop-risk coverage and risk scenarios by currency.
+- [ ] Add data quality centre and clear source/freshness explanations.
+- **Acceptance:** every dashboard figure can be traced to source records and the deterministic calculation output.
+
+### UI-5 — Additional portfolio intelligence
+- [ ] Decide whether to add cash movement ledger and daily portfolio snapshots.
+- [ ] Add performance timeline only after deposits/withdrawals can be separated from returns.
+- [ ] Evaluate risk budget, benchmark, dividend and scenario features individually.
+- [ ] Add alerts only with explicit daily-data limitations and user controls.
+- **Acceptance:** each added metric has a documented formula, source, limitations and Python reference tests where calculations are involved.
+
+### Release gate
+- [ ] All existing TypeScript and Python tests pass.
+- [ ] Add API integration tests for auth, CSRF, validation, concurrency and accounting invariants.
+- [ ] Add mobile interaction tests for forms, navigation, chart and modal behaviour.
+- [ ] Verify Cloudflare build/deployment separately from GitHub CI.
+- [ ] Run a read-only production reconciliation before any production mutation.
+- [ ] Obtain explicit approval before importing or modifying live holdings.
+- [ ] Update `docs/PLAN.md` and this file after each completed phase; record commit, CI result and production status separately.
+
+---
+
+## 11. Initial implementation order
+
+Recommended order:
+1. UI-0 contract/data audit.
+2. UI-1 dashboard read path and app shell.
+3. UI-2 holdings and TP/SL chart.
+4. UI-3 safe CRUD and activity capture.
+5. UI-4 deeper analysis and data quality.
+6. UI-5 optional intelligence.
+
+Do not start by rebuilding every page or adding all CRUD endpoints at once. First expose one trusted structured report API, then build the Overview against it. This proves the architecture while protecting the working portfolio engine.
+
+## 12. Explicit non-goals and safeguards
+
+- No automated broker orders, trade execution or broker credential storage.
+- No paid market-data or charting dependency without explicit approval.
+- No Gemini requirement for dashboard rendering or calculations.
+- No combining USD and MYR accounting, weights, P/L or risk into an invented base-currency result.
+- No silent overwrite of quantities, average costs, transaction history or cash history.
+- No fabricated chart observations or historical stop/target levels.
+- No replacing existing working calculations merely to make the UI implementation easier.
