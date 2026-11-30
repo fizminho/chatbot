@@ -50,3 +50,8 @@ The deploy script runs typecheck/tests, applies remote D1 migrations, then deplo
 ## Security
 
 Every API endpoint requires a valid Access JWT. Chat writes require a same-origin Origin header. Messages are capped at 4,000 characters. KV's read/modify/write rate counter is best-effort under concurrent requests and should be strengthened before material multi-user traffic. Message bodies are not logged. UI uses textContent, not HTML. No trades are placed.
+
+
+## Position monitoring history
+
+Each `/report` records an idempotent daily snapshot per ticker and market-data date in D1. Re-running a report for the same daily candle does not create duplicates. The report shows the latest five snapshots, including close, advisor status, stop, TP1, TP2, gain-lock floor, ATR, RSI and signal. It compares consecutive snapshots to highlight status transitions, daily-close movement, stop tightening/loosening, and target changes. Comparisons remain in each instrument's native currency. This is read-only history: it does not place orders or modify holdings. The D1 migration is applied by the existing `npm run cf:deploy` / Cloudflare deployment workflow.
