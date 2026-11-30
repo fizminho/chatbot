@@ -1,6 +1,6 @@
 # Sembang Portfolio Workspace — UI Improvement Plan
 
-**Status:** Planning only. No application UI, API, database schema, holdings, or portfolio data changed by this document.
+**Status:** Implementation in progress. UI-0 audit completed; UI-1 dashboard read path and mobile-first app shell underway. No holdings or production portfolio data changed.
 **Target:** Turn Sembang from a chat-first portfolio bracket advisor into a mobile-first portfolio management and analysis workspace. Chat remains available as an optional assistant.
 **Repository:** `fizminho/chatbot`
 **Primary constraint:** Reuse the existing deterministic TypeScript portfolio engine and D1 data. The browser displays and submits data; it must not independently calculate portfolio accounting, brackets, trailing stops, indicators, or risk.
@@ -241,14 +241,21 @@ The current report refresh budget processes up to 12 eligible Yahoo symbols per 
 - Use red/amber/green only for meaningful financial states, not decoration.
 - No oversized hero section; the portfolio data is the product.
 
-### Mobile-first layout
-- Bottom navigation: Overview, Holdings, Analysis, Activity, Assistant.
-- Position detail opens as a dedicated screen with a clear back action.
-- Primary actions reachable by thumb; avoid tiny icon-only controls.
-- Forms use suitable numeric keyboards, clear labels, inline validation and confirmation.
-- Charts support touch and have a non-interactive data table alternative.
-- Tables become cards; avoid horizontal scrolling as the default mobile experience.
-- Respect iOS safe areas and dynamic viewport height.
+### Mobile-first UX is the primary design constraint
+
+Mobile is the reference layout, not a smaller desktop layout. Implement and test the 320–430px viewport first (including iPhone Safari with safe areas) before widening the layout.
+
+- **Navigation:** fixed bottom tab bar with Overview, Holdings, Analysis, Activity and Assistant. Keep it above the iOS home indicator using safe-area insets. Use text labels with icons, a clear selected state and accessible tap targets of at least 44×44 CSS px.
+- **Overview hierarchy:** show portfolio value by currency, data freshness, unrealised P/L, risk/attention alerts, then allocation and deeper metrics. Do not hide critical values in a carousel.
+- **Thumb reach:** primary actions sit near the bottom or in a consistent floating action area, not in a tiny top-right icon. Avoid icon-only controls unless they have an accessible name.
+- **Holdings:** stacked full-width cards on mobile, one position per card. Show ticker/name, market value, P/L, status and stop/TP summary without opening the card. Secondary metadata can expand inline. No horizontal scrolling to understand a position.
+- **Position detail:** full-screen page/sheet with a persistent back affordance. Chart uses touch-friendly range controls and a readable level legend; critical TP/SL values remain visible as labelled rows below the chart.
+- **Forms:** mobile bottom sheet or full-screen form, one-column layout, 16px minimum input font to prevent iOS zoom, correct numeric/decimal keyboards, explicit currency units, inline errors, sticky bottom submit/cancel actions and a review step for financial mutations.
+- **Charts:** stay within viewport width; support touch selection without hover. Do not require pinch gestures to read values. Include an exact-value table or list.
+- **Spacing and typography:** comfortable line-height, tabular numerals, no dense multi-column metric grids below 430px, and no text below 12px for important data.
+- **Scrolling:** only the main content area scrolls; bottom navigation remains fixed. Avoid nested horizontal scroll areas and prevent modal background scroll.
+- **iOS details:** use dynamic viewport height, safe-area insets and touch scrolling. Ensure keyboard opening does not cover the active input or submit button.
+- **Progressive enhancement:** all core content and actions work without hover and with reduced motion. Desktop may add columns and side navigation but must not change the mobile information hierarchy.
 
 ### Desktop layout
 - Side navigation.
@@ -294,20 +301,24 @@ Do not add beta screening, automated trading, broker integration or paid data fe
 Preserve all completed items in `docs/PLAN.md`. This document is a new UI workstream; it does not replace the existing calculation/deployment plan.
 
 ### UI-0 — Contract and data audit
-- [ ] Map every existing command to a structured UI action and shared domain function.
-- [ ] Confirm D1 schema, indexes, migrations and transaction lifecycle.
-- [ ] Define typed JSON contracts for dashboard, holding, chart, activity and settings.
-- [ ] Identify which existing calculations/history are complete versus partial.
-- [ ] Document security, same-origin and Cloudflare Free subrequest/CPU constraints.
-- **Gate:** no UI implementation begins until the API contract and ledger rules are reviewed.
+- [x] Audit current Worker routing, Cloudflare Access JWT validation, same-origin mutation checks and no-store JSON response helper.
+- [x] Audit the shared report callback: it exposes the typed ComputedReport after the existing Yahoo refresh, trailing-state update, monitoring-history persistence and deterministic calculations. Reuse this path rather than duplicating calculations.
+- [x] Confirm calculation contract: ComputedReport contains positions (portfolio accounting, brackets, indicators, trailing state, freshness and management), per-currency summaries, per-currency stop-risk, concentration and completeness.
+- [x] Confirm ledger rules: holdings is current position state; transactions records buy/sell quantity, price, fee and timestamp; cash is currently stored in settings.cash_usd / settings.cash_myr; MMF NAV uses holdings.manual_price. A cash-movement audit ledger does not yet exist.
+- [x] Confirm monitoring tables: position_monitoring_history is dated per ticker/candle; position_trailing_state stores the current trailing watermark and stop. Neither is a complete portfolio-value history.
+- [x] Confirm existing data limitations: Yahoo daily OHLC only, up to 12 eligible symbols refreshed per report invocation; manual fallback is undated; FX combined MYR is optional display-only; imported positions can have incomplete realised-P/L history.
+- [x] Define initial typed dashboard contract: GET /api/dashboard returns { report: ComputedReport, fx: { rate, asOf, source, combinedMyr } | null, generatedAt }. It is read-only to the user but reuses the established report refresh/persistence pipeline.
+- [x] Security decision: dashboard is Access-JWT authenticated and Cache-Control: no-store; it does not require a GET Origin header (browsers do not consistently send one for same-origin GET). All future mutation endpoints must require same-origin validation.
+- [x] Confirm UI-1 will not add migrations or change portfolio/transaction records.
+- **Status:** Audit complete. The initial dashboard contract is defined; chart, activity and mutation contracts remain deferred to their implementation phases.
 
 ### UI-1 — App shell and dashboard read path
-- [ ] Replace chat-first landing screen with app shell and navigation.
+- [ ] Replace chat-first landing screen with mobile-first app shell and fixed bottom navigation.
 - [ ] Implement authenticated `GET /api/dashboard` using the shared report service.
 - [ ] Build Overview cards, native-currency summaries, allocation and attention panel.
 - [ ] Add loading, empty, stale, incomplete and error states.
 - [ ] Keep Assistant accessible as a separate section and preserve session history.
-- [ ] Validate mobile layout at 320–430px and desktop.
+- [ ] Validate mobile layout at 320–430px, iOS safe areas/keyboard, and desktop.
 - **Acceptance:** user can open Sembang and understand the current portfolio without typing a command; no financial values are recomputed in browser.
 
 ### UI-2 — Holdings and position detail
@@ -373,3 +384,11 @@ Do not start by rebuilding every page or adding all CRUD endpoints at once. Firs
 - No silent overwrite of quantities, average costs, transaction history or cash history.
 - No fabricated chart observations or historical stop/target levels.
 - No replacing existing working calculations merely to make the UI implementation easier.
+
+
+## 13. Mobile-first implementation status
+
+- UI-0 data/API/security audit completed against the current main branch.
+- UI-1 is the first implementation slice. The dashboard endpoint reuses the existing deterministic report pipeline through its typed report callback; Gemini is not called.
+- The mobile viewport is the acceptance baseline. Desktop adaptation follows after mobile navigation, cards, chart and form interactions are usable.
+- No live portfolio mutation or D1 schema migration is authorised by this UI workstream.
