@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   GEMINI_MODEL,
   generatePortfolioAdvice,
+  getGeminiModelCandidates,
   unsupportedNumericClaims,
 } from "../src/ai/gemini";
 import type { ComputedReport } from "../src/calc/report";
@@ -12,9 +13,25 @@ const report = {
   currencies: [{ currency: "USD", totalValue: 123.45 }],
 } as unknown as ComputedReport;
 
+function success(text = "AAPL has a market value of 123.45.") {
+  return new Response(JSON.stringify({
+    status: "completed",
+    steps: [{ type: "model_output", content: [{ type: "text", text }] }],
+  }), { status: 200, headers: { "Content-Type": "application/json" } });
+}
+
 describe("Gemini portfolio prose", () => {
-  it("makes exactly one Interactions API call with the computed report JSON", async () => {
+  it("uses an ordered, de-duplicated free-model allowlist and ignores paid/unknown names", () => {
+    expect(getGeminiModelCandidates("gemini-2.5-flash", "gemini-3.1-flash-lite,unknown,gemini-3.1-flash-lite"))
+      .toEqual(["gemini-2.5-flash", "gemini-3.1-flash-lite"]);
+    expect(getGeminiModelCandidates("paid-model", "paid-model")).toEqual([
+      GEMINI_MODEL, "gemini-3.1-flash-lite", "gemini-3-flash-preview", "gemini-2.5-flash-lite", "gemini-2.5-flash",
+    ]);
+  });
+
+  it("makes one Interactions API call with the computed report JSON when the primary succeeds", async () => {
     const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(_input)).toContain("/v1beta/interactions");
       expect(init?.method).toBe("POST");
       expect(new Headers(init?.headers).get("x-goog-api-key")).toBe("test-secret");
       const body = JSON.parse(String(init?.body));
@@ -23,26 +40,71 @@ describe("Gemini portfolio prose", () => {
       expect(body.tools).toBeUndefined();
       expect(body.input).toContain('"user_question":"Why is AAPL up?"');
       expect(body.input).toContain('"marketValue":123.45');
-      return new Response(JSON.stringify({
-        status: "completed",
-        steps: [{ type: "model_output", content: [{ type: "text", text: "AAPL has a market value of 123.45." }] }],
-      }), { status: 200, headers: { "Content-Type": "application/json" } });
+      return success();
     });
     const result = await generatePortfolioAdvice("Why is AAPL up?", report, "test-secret", fetcher);
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(result).toEqual({ ok: true, text: "AAPL has a market value of 123.45." });
   });
 
-  it("uses deterministic fallback for provider rate limits and server errors", async () => {
-    const fetcher = vi.fn(async () => new Response("quota", { status: 429 }));
+  it("moves to the next free model on quota/rate-limit and exposes Retry-After", async () => {
+    const calls: string[] = [];
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const model = JSON.parse(String(init?.body)).model;
+      calls.push(model);
+      if (calls.length === 1) return new Response(JSON.stringify({ error: { message: "RESOURCE_EXHAUSTED quota exceeded" } }), { status: 429, headers: { "retry-after": "30" } });
+      return success();
+    });
     const result = await generatePortfolioAdvice("Review", report, "test-secret", fetcher);
-    expect(result).toEqual({ ok: false, text: null, reason: "http_error" });
+    expect(calls).toEqual([GEMINI_MODEL, "gemini-3.1-flash-lite"]);
+    expect(result.ok).toBe(true);
+  });
+
+  it("retries a transient server error once on the same model before failing over", async () => {
+    const calls: string[] = [];
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const model = JSON.parse(String(init?.body)).model;
+      calls.push(model);
+      if (calls.length === 1) return new Response("temporary", { status: 503 });
+      if (calls.length === 2) return new Response("temporary", { status: 503 });
+      return success();
+    });
+    const result = await generatePortfolioAdvice("Review", report, "test-secret", fetcher, { timeoutMs: 1000 });
+    expect(calls).toEqual([GEMINI_MODEL, GEMINI_MODEL, "gemini-3.1-flash-lite"]);
+    expect(result.ok).toBe(true);
+  });
+
+  it("skips a missing model and continues with the next approved free model", async () => {
+    const calls: string[] = [];
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push(JSON.parse(String(init?.body)).model);
+      return calls.length === 1 ? new Response("model not found", { status: 404 }) : success();
+    });
+    const result = await generatePortfolioAdvice("Review", report, "test-secret", fetcher);
+    expect(calls).toEqual([GEMINI_MODEL, "gemini-3.1-flash-lite"]);
+    expect(result.ok).toBe(true);
+  });
+
+  it("does not retry invalid API credentials across fallback models", async () => {
+    const fetcher = vi.fn(async () => new Response("unauthorized", { status: 401 }));
+    const result = await generatePortfolioAdvice("Review", report, "test-secret", fetcher);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(result.reason).toBe("auth_error");
+    expect(result.providerStatus).toBe(401);
+  });
+
+  it("returns quota exhaustion and retry window when all models are rate-limited", async () => {
+    const fetcher = vi.fn(async () => new Response("quota exceeded", { status: 429, headers: { "retry-after": "45" } }));
+    const result = await generatePortfolioAdvice("Review", report, "test-secret", fetcher);
+    expect(result.reason).toBe("quota_exhausted");
+    expect(result.retryAfterMs).toBe(45_000);
+    expect(fetcher).toHaveBeenCalledTimes(5);
   });
 
   it("rejects empty or malformed model output", async () => {
     const fetcher = vi.fn(async () => new Response(JSON.stringify({ status: "completed", steps: [] }), { status: 200 }));
     const result = await generatePortfolioAdvice("Review", report, "test-secret", fetcher);
-    expect(result).toEqual({ ok: false, text: null, reason: "invalid_response" });
+    expect(result).toMatchObject({ ok: false, reason: "invalid_response" });
   });
 
   it("does not call Google when no API key is configured", async () => {
