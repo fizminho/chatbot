@@ -10,15 +10,19 @@ run_worker_first = true
 
 [vars]
 APP_ENV = "production"
+ACCESS_AUD = "8b9ae507cbbdae43062660317740277f0e3156688adce7eab8a07ef747fcf54d"
 
-# Provision project-specific resources, then uncomment and replace IDs.
-# [[d1_databases]]
-# binding = "DB"
-# database_name = "chatbot-db"
-# database_id = "REPLACE_WITH_THIS_PROJECTS_D1_DATABASE_ID"
-# migrations_dir = "migrations"
-# [[kv_namespaces]]
-# binding = "CACHE"
-# id = "REPLACE_WITH_THIS_PROJECTS_KV_NAMESPACE_ID"
-# Set ACCESS_TEAM_DOMAIN and ACCESS_AUD as Worker variables in Cloudflare.
-# Never reuse KitaNotes resource IDs or commit secrets.
+[[d1_databases]]
+binding = "DB"
+database_name = "chatbot-db"
+database_id = "af3bb9a1-9f87-46f8-b179-416a8c630680"
+migrations_dir = "migrations"
+
+[[kv_namespaces]]
+binding = "CACHE"
+id = "e68b18a5dc9a40c6b88a193dc933f85c"
+
+# ACCESS_TEAM_DOMAIN must be configured as a Worker environment variable
+# in Cloudflare (for example, your-team.cloudflareaccess.com).
+# Cloudflare Access application display name: sembang.
+# Never commit API tokens or other secrets.
