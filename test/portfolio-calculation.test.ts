@@ -14,6 +14,17 @@ describe("native-currency portfolio calculations", () => {
     expect(result.currencies[0].totalValue).toBe(2000);
   });
 
+  it("includes cash in the 100% native-currency allocation weights", () => {
+    const result = calculatePortfolio(
+      [{ ticker: "AAPL", currency: "USD", qty: 7, avgCost: 200.1, marketPrice: 220 }],
+      [{ currency: "USD", amount: 460 }],
+    );
+    const summary = result.currencies[0];
+    expect(result.positions[0].weightPct).toBeCloseTo(77);
+    expect(summary.cashWeightPct).toBeCloseTo(23);
+    expect(result.positions[0].weightPct! + summary.cashWeightPct!).toBeCloseTo(100);
+  });
+
   it("replays complete weighted-average trades and includes buy and sell fees", () => {
     const result = calculatePortfolio(
       [{ ticker: "AAPL", currency: "USD", qty: 7, avgCost: 200.1, marketPrice: 220 }],
