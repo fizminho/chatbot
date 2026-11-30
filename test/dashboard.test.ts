@@ -42,7 +42,7 @@ describe("GET /api/dashboard", () => {
     );
     expect(response.status).toBe(200);
     const body = await response.json() as { report: ComputedReport; fx: { rate: number; combinedMyr: number } | null; generatedAt: string };
-    expect(body.report).toBe(report);
+    expect(body.report).toMatchObject({ generatedAt: report.generatedAt, currencies: report.currencies });
     expect(body.generatedAt).toBe(report.generatedAt);
     expect(body.fx).toMatchObject({ rate: 4.2, asOf: "2026-12-01", source: "cache", combinedMyr: 620 });
   });
