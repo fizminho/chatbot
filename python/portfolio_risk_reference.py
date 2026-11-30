@@ -13,7 +13,7 @@ class Position:
 def calculate_portfolio_risk(positions, totals):
     results = []
     for currency in ("USD", "MYR"):
-        eligible = [p for p in positions if p.currency == currency and p.asset_type != "mmf"]
+        eligible = [p for p in positions if p.currency == currency and p.asset_type != "mmf" and p.quantity != 0]
         if not eligible and currency not in totals:
             continue
         missing, covered, net = [], 0, 0.0
