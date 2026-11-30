@@ -313,11 +313,11 @@ Preserve all completed items in `docs/PLAN.md`. This document is a new UI workst
 - **Status:** Audit complete. The initial dashboard contract is defined; chart, activity and mutation contracts remain deferred to their implementation phases.
 
 ### UI-1 — App shell and dashboard read path
-- [ ] Replace chat-first landing screen with mobile-first app shell and fixed bottom navigation.
-- [ ] Implement authenticated `GET /api/dashboard` using the shared report service.
-- [ ] Build Overview cards, native-currency summaries, allocation and attention panel.
-- [ ] Add loading, empty, stale, incomplete and error states.
-- [ ] Keep Assistant accessible as a separate section and preserve session history.
+- [x] Replace chat-first landing screen with mobile-first app shell and fixed bottom navigation.
+- [x] Implement authenticated `GET /api/dashboard` using the shared report service and return the deterministic ComputedReport plus optional display-only FX data.
+- [x] Build Overview cards, native-currency summaries, allocation and attention panel.
+- [x] Add loading, empty, stale, incomplete and error states.
+- [x] Keep Assistant accessible as a separate section and preserve session history.
 - [ ] Validate mobile layout at 320–430px, iOS safe areas/keyboard, and desktop.
 - **Acceptance:** user can open Sembang and understand the current portfolio without typing a command; no financial values are recomputed in browser.
 
@@ -392,3 +392,16 @@ Do not start by rebuilding every page or adding all CRUD endpoints at once. Firs
 - UI-1 is the first implementation slice. The dashboard endpoint reuses the existing deterministic report pipeline through its typed report callback; Gemini is not called.
 - The mobile viewport is the acceptance baseline. Desktop adaptation follows after mobile navigation, cards, chart and form interactions are usable.
 - No live portfolio mutation or D1 schema migration is authorised by this UI workstream.
+
+### UI-1 implementation notes
+
+- Replaced the chat-first landing screen with Overview, Holdings, Analysis, Activity and Assistant sections. Mobile uses fixed bottom navigation with iOS safe-area padding; desktop uses a side navigation rail.
+- Added GET /api/dashboard in src/index.ts. It requires Cloudflare Access JWT authentication, returns no-store JSON, and reuses executeCommand's existing report callback. The Worker does not call Gemini for dashboard rendering.
+- The endpoint returns the deterministic ComputedReport, generated timestamp and optional Yahoo USD/MYR display-only estimate. FX failure does not suppress native-currency report data.
+- Overview renders separate USD/MYR summary cards, optional combined MYR estimate, portfolio health counts, allocation bars, attention statuses and freshness information.
+- Holdings renders mobile position cards with market value, P/L, freshness, management status and stop/TP1/TP2 levels. Search and currency filter are client-side presentation only.
+- Analysis renders existing native-currency stop-risk and concentration results. Assistant retains the chat API and session history.
+- Activity is deliberately a clearly labelled placeholder until a paginated activity API and cash-movement audit design are implemented. Position detail chart and CRUD are later phases.
+- Allocation bars use native progress elements to remain compatible with the current restrictive Content Security Policy. No external charting dependency or inline style injection was added.
+- No database migration, holdings mutation, transaction mutation or production data import was performed.
+- Automated CI and manual iPhone visual validation are tracked separately. UI-1's visual acceptance remains open until checked on the deployed Worker at 320–430px and desktop.
