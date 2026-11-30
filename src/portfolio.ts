@@ -152,6 +152,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     exchangeTimezone:market?.exchangeTimezone??null,
     bracket:bracketByTicker.get(h.ticker)!,
     indicators:market?.indicators??null,
+    trailing:(()=>{const t=trailingByTicker.get(h.ticker);return t?.state?{highestClose:t.state.highestClose,highWatermarkDate:t.state.highWatermarkDate,chandelierCandidate:t.candidateChandelier,effectiveStop:t.effectiveStop,atrMultiplier:t.state.atrMultiplier,resetReason:t.resetReason}:null})(),
    };
   }),
   cash:[
