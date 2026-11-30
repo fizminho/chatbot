@@ -405,3 +405,10 @@ Do not start by rebuilding every page or adding all CRUD endpoints at once. Firs
 - Allocation bars use native progress elements to remain compatible with the current restrictive Content Security Policy. No external charting dependency or inline style injection was added.
 - No database migration, holdings mutation, transaction mutation or production data import was performed.
 - Automated CI and manual iPhone visual validation are tracked separately. UI-1's visual acceptance remains open until checked on the deployed Worker at 320–430px and desktop.
+
+### UI-1 automated validation
+
+- GitHub Actions run 46489555516 passed on commit 0a58fb67655f79b5057080749183646db6a617a7.
+- Passed npm audit, TypeScript build, Node syntax check for public/app.js, all Vitest tests (including dashboard API tests), Python reference tests and Wrangler deploy dry-run.
+- An earlier test run caught an assertion comparing parsed JSON object identity; the test was corrected to compare the serialized report structurally, then the full validation passed.
+- Cloudflare production deployment, live Access-authenticated dashboard response and iPhone visual QA remain unverified. Do not treat CI dry-run as a production deployment.
