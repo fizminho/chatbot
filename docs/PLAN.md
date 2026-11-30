@@ -19,6 +19,7 @@
 > - Read-only position management advisor and daily-candle monitoring history, including status/level comparisons and safeguards against fabricated snapshot dates.
 > - Exchange-aware market-data freshness flags, per-ticker source/as_of metadata and educational disclaimer.
 > - Persistent high-watermark ATR chandelier trailing stops, including D1 state, split adjustment, position lifecycle resets and monotonic stop ratchets.
+> - Optional Gemini 3.8 Flash prose-only portfolio commentary using one Interactions API call after deterministic report calculation, with numeric-claim logging and deterministic fallback.
 > - Python reference implementations and unit tests for indicators, brackets, portfolio calculations, portfolio risk, management advice and monitoring history. TypeScript/Vitest tests are also included.
 > - README and this plan document the current architecture and deployment workflow.
 >
@@ -30,10 +31,10 @@
 > - The web chat and command interface work, but the original mobile UI polish, Markdown table rendering, quick-action chips, typing indicator and full chat-history experience are not all complete.
 >
 > ### Not implemented yet
-> - Gemini function-calling agent and natural-language portfolio commentary. Free-text currently has no live Gemini tool loop.
+> - Optional Gemini prose generation is implemented; future narrow-question function calling remains unimplemented.
 > - FX provider/rate freshness policy, USD/MYR conversion, base-currency weights and consolidated portfolio risk.
 > - Beta-based concentration screening.
-> - Gemini commentary, optional FX consolidation, automated Cron snapshots, and UI polish remain pending. The high-watermark trailing stop is now implemented separately from the 50% gain-lock floor.
+> - Optional FX consolidation, automated Cron snapshots, and UI polish remain pending. The high-watermark trailing stop is implemented separately from the 50% gain-lock floor.
 > - Cloudflare Cron Trigger for automatic daily monitoring snapshots or alerts.
 > - Moomoo/OpenD integration, email alerts, position sizing and order placement (order placement remains a non-goal for the read-only product).
 >
@@ -50,7 +51,7 @@
 ### Ordered backlog
 1. **Five-position import acceptance test:** exact user-supplied quantities and average costs are covered by parser, D1-upsert binding, mocked `/holdings` output and MMF `/nav` tests. Do not write to production D1 without explicit approval. The remaining live acceptance is to apply the import and reconcile `/holdings` + `/report` in production; no production portfolio data has been changed. The required values are now available.
 2. **compute_report orchestrator:** implement deterministic report orchestration in code, native currency only. Return separate USD and MYR totals, positions, cash/MMF allocation, brackets, management states and stop-level risk. No FX in this phase.
-3. **Gemini prose generation:** compute the report first, then send the user question and computed JSON in ONE model call. Gemini writes prose only, with no arithmetic. Do not start with a multi-step tool loop. Keep function calling for future narrow questions only. Verify the current model identifier and generateContent schema against official Gemini documentation. Retain a numeric guard that logs numbers in prose not present in report JSON. On 429/5xx or invalid responses, return the deterministic report template.
+3. **Gemini prose generation:** implemented in `src/ai/gemini.ts`. The Worker computes the report first, then sends the user question and computed JSON in one Gemini Interactions API call. Gemini writes prose only, with no arithmetic or tools. Model: `gemini-3.8-flash`. A numeric guard logs numbers in prose not present in report JSON. On 429/5xx, timeout or invalid response, the deterministic report template is returned. API key is optional and must be stored as a Cloudflare Worker secret; no key is committed.
 4. **Stale-data metadata:** add source and as_of per ticker, stale flag, freshness line and educational disclaimer. Initial threshold approximately three calendar days, interpreted with exchange sessions and holidays. Bursa and US must not share one simplistic holiday rule.
 5. **Profit-lock trailing logic:** persist highest valid daily close since entry using the D1 monitoring-history infrastructure where appropriate. The trailing stop may only ratchet upward, never loosen automatically. Optional ATR chandelier candidate: high-watermark close minus configurable k × ATR. Define entry/reset semantics before implementation. Independently reimplement the concept; do not copy GPL Freqtrade code. Preserve the existing 50% gain-lock floor until the new trail is tested and explicitly integrated.
 6. **Mobile-first UI polish:** safe Markdown/table rendering, horizontal table overflow, quick-action chips, typing indicator and chat history. Preserve working command and authentication flows.
@@ -116,7 +117,7 @@ Cloudflare Worker (TypeScript)
 |---|---|
 | Runtime | Cloudflare Workers (TypeScript, `wrangler`) |
 | Storage | D1 (holdings/transactions), KV (cache/state) |
-| LLM | Gemini API (free tier, Flash-class model; model name in env var `GEMINI_MODEL`) |
+| LLM | Gemini API (free-tier `gemini-3.8-flash`; optional `GEMINI_API_KEY` Worker secret) |
 | Market data | Yahoo Finance chart endpoint via `fetch()` |
 | Chat UI | Static HTML/JS served by the Worker (Workers Static Assets, `public/` folder), markdown rendered client-side |
 | Auth | Cloudflare Access (free, up to 50 users) or passcode + signed cookie |
@@ -242,7 +243,7 @@ RR_TP2     = (TP2 − last) / risk
 
 ## 6. Gemini integration
 
-- Endpoint: `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, key sent via header `x-goog-api-key`. **Verify the current model name and function-calling schema in the official Gemini docs before coding;** do not hardcode from memory.
+- Endpoint: `https://generativelanguage.googleapis.com/v1beta/interactions`, key sent via `x-goog-api-key` header; model `gemini-3.8-flash`. This is a prose-only Interactions API request, not a tool/function-calling loop.
 - Primary v1 flow: calculate compute_report in code first, then send the user question, system prompt and complete computed report JSON in one Gemini request. Gemini writes prose only and does not call tools or calculate numbers. Keep function calling out of this primary flow; it may be introduced later for narrow questions.
 - Temperature low (≈0.2). 
 - On Gemini error/429: reply with the computed numbers as a plain template (see §7 fallback) so the user still gets value.
@@ -359,7 +360,7 @@ bindings: DB (D1), CACHE (KV)
 
 ### Phase 0 — Accounts & scaffolding
 - [x] Cloudflare account and Worker project provisioned
-- [ ] Gemini API key from Google AI Studio (not required until Gemini phase)
+- [x] Optional Gemini API key setup documented for Cloudflare Worker secret `GEMINI_API_KEY` (actual secret configuration remains owner action)
 - [x] TypeScript project and Vitest configured
 - [x] Configure static assets (`public/`) in `wrangler.toml`
 - [x] Create D1 database and KV namespace; add bindings
