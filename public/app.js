@@ -13,7 +13,7 @@ function statusClass(status){if(["stop_breached","stale"].includes(status))retur
 function chip(status){const node=document.createElement("span");node.className="status-chip "+statusClass(status);node.textContent=String(status||"unknown").replaceAll("_"," ");return node}
 function el(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node}
 function showView(name){$$(".view").forEach(view=>view.classList.toggle("active",view.id==="view-"+name));$$("[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view===name));const main=$("#main-content");if(main)window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})}
-$$("[data-view]").forEach(button=>button.addEventListener("click",()=>showView(button.dataset.view)));
+$("[data-view]").forEach(button=>button.addEventListener("click",()=>{showView(button.dataset.view);if(button.dataset.view==="activity")void loadActivity(false)}));
 $("#refresh-button").addEventListener("click",()=>void loadDashboard(true));
 $("#retry-button").addEventListener("click",()=>void loadDashboard(true));
 $("#holding-search").addEventListener("input",renderHoldings);
@@ -135,8 +135,106 @@ function renderAnalysis(report){
 }
 
 
+
+let actionMode=null,actionTicker=null,actionReviewed=false,actionPayload=null,activityCursor=null,activityLoading=false;
+$("#add-position-button").addEventListener("click",()=>openAction("create"));
+$("#activity-refresh").addEventListener("click",()=>void loadActivity(false));
+$("#action-close").addEventListener("click",closeAction);
+$("#action-cancel").addEventListener("click",closeAction);
+$("#action-modal").addEventListener("click",event=>{if(event.target===$("#action-modal"))closeAction()});
+document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!$("#action-modal").hidden)closeAction()});
+$("#action-form").addEventListener("submit",event=>{event.preventDefault();if(!actionReviewed){if(reviewAction())return;return}void confirmAction()});
+function field(label,name,type="text",options){
+ const wrap=el("label","form-field"),caption=el("span","",label);let control;
+ if(type==="select"){control=el("select","");for(const option of options){const item=el("option","",option.label);item.value=option.value;control.append(item)}}
+ else{control=el("input","");control.type=type;control.name=name;if(type==="number"){control.min="0";control.step="any";control.inputMode="decimal"}}
+ control.name=name;control.required=type!=="optional";wrap.append(caption,control);return wrap;
+}
+function openAction(mode,ticker){
+ actionMode=mode;actionTicker=ticker||null;actionReviewed=false;actionPayload=null;
+ const fields=$("#action-fields");fields.replaceChildren();$("#action-review").hidden=true;$("#action-review").replaceChildren();$("#action-error").hidden=true;
+ const titles={create:"Add position",trade:"Record transaction",nav:"Update MMF NAV"};
+ $("#action-title").textContent=titles[mode]||"Portfolio action";
+ if(mode==="create"){
+  fields.append(field("Ticker","ticker"),field("Instrument name","name"),field("Asset type","assetType","select",[{value:"equity",label:"Equity"},{value:"etf",label:"ETF"},{value:"mmf",label:"Money market fund"}]),field("Currency","currency","select",[{value:"USD",label:"USD"},{value:"MYR",label:"MYR"}]),field("Yahoo Finance symbol (optional)","yahooSymbol","optional"));
+  const type=fields.querySelector('[name="assetType"]'),symbol=fields.querySelector('[name="yahooSymbol"]');
+  type.addEventListener("change",()=>{symbol.closest("label").hidden=type.value==="mmf"});
+  symbol.closest("label").hidden=false;
+ }else if(mode==="trade"){
+  fields.append(el("p","form-context",ticker+" · "+(dashboardData?.report.positions.find(p=>p.portfolio.ticker===ticker)?.portfolio.currency||"")));
+  fields.append(field("Action","side","select",[{value:"buy",label:"Buy"},{value:"sell",label:"Sell"}]),field("Quantity","quantity","number"),field("Price per unit","price","number"),field("Fee","fee","number"));
+  fields.querySelector('[name="fee"]').value="0";
+ }else if(mode==="nav"){
+  fields.append(el("p","form-context",ticker+" · Manual NAV"),field("NAV per unit","price","number"));
+ }
+ $("#action-submit").textContent="Review";$("#action-submit").disabled=false;
+ $("#action-modal").hidden=false;document.body.classList.add("modal-open");
+ const first=fields.querySelector("input,select");if(first)first.focus();
+}
+function closeAction(){
+ $("#action-modal").hidden=true;document.body.classList.remove("modal-open");actionMode=null;actionTicker=null;actionReviewed=false;actionPayload=null;
+}
+function readActionPayload(){
+ const formData=new FormData($("#action-form"));
+ if(actionMode==="create")return{ticker:String(formData.get("ticker")||"").trim().toUpperCase(),name:String(formData.get("name")||"").trim(),assetType:formData.get("assetType"),currency:formData.get("currency"),yahooSymbol:String(formData.get("yahooSymbol")||"").trim()||null};
+ if(actionMode==="trade")return{side:formData.get("side"),quantity:Number(formData.get("quantity")),price:Number(formData.get("price")),fee:Number(formData.get("fee")||0)};
+ if(actionMode==="nav")return{price:Number(formData.get("price"))};
+ return null;
+}
+function reviewAction(){
+ const payload=readActionPayload();
+ if(!payload){showActionError("Please complete the form.");return false}
+ if(actionMode==="create"&&(!payload.ticker||!payload.name)){showActionError("Ticker and instrument name are required.");return false}
+ if(actionMode==="trade"&&(!Number.isFinite(payload.quantity)||payload.quantity<=0||!Number.isFinite(payload.price)||payload.price<=0||!Number.isFinite(payload.fee)||payload.fee<0)){showActionError("Enter a positive quantity and price, and a non-negative fee.");return false}
+ if(actionMode==="nav"&&(!Number.isFinite(payload.price)||payload.price<=0)){showActionError("Enter a valid NAV greater than zero.");return false}
+ actionPayload=payload;actionReviewed=true;
+ const summary=$("#action-review");summary.replaceChildren();summary.hidden=false;summary.append(el("strong","","Please confirm this action"));
+ const details=actionMode==="create"?[["Ticker",payload.ticker],["Name",payload.name],["Type",payload.assetType],["Currency",payload.currency],["Yahoo symbol",payload.yahooSymbol||"Use ticker"]]:
+  actionMode==="trade"?[["Ticker",actionTicker],["Action",payload.side],["Quantity",number(payload.quantity,4)],["Price",number(payload.price,4)],["Fee",number(payload.fee,2)]]:
+  [["Ticker",actionTicker],["New NAV",number(payload.price,4)]];
+ for(const [label,value] of details){const row=el("div","review-row");row.append(el("span","",label),el("strong","",String(value)));summary.append(row)}
+ summary.append(el("p","form-warning","This updates your portfolio records. Check the details before confirming. A completed action cannot be undone from this form."));
+ $("#action-fields").hidden=true;$("#action-submit").textContent="Confirm and save";$("#action-cancel").textContent="Back";
+ return true;
+}
+function showActionError(message){const node=$("#action-error");node.textContent=message;node.hidden=false}
+async function confirmAction(){
+ const button=$("#action-submit");button.disabled=true;button.textContent="Saving…";$("#action-error").hidden=true;
+ let url="/api/positions",method="POST",body=actionPayload;
+ if(actionMode==="trade"){url+="/"+encodeURIComponent(actionTicker)+"/trades"}
+ else if(actionMode==="nav"){url+="/"+encodeURIComponent(actionTicker)+"/nav";method="PUT"}
+ try{
+  const response=await fetch(url,{method,headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(body)});
+  const data=await response.json();if(!response.ok)throw new Error(data.message||data.error||"Action could not be saved.");
+  closeAction();notify(data.message||"Portfolio updated.");await loadDashboard(false);if(!$("#view-activity").classList.contains("active"))return;await loadActivity(false);
+ }catch(error){showActionError(error instanceof Error?error.message:"Please try again.");button.disabled=false;button.textContent="Confirm and save"}
+}
+async function loadActivity(append=false){
+ if(activityLoading)return;activityLoading=true;
+ if(!append){activityCursor=null;$("#activity-list").replaceChildren(el("p","empty-note","Loading transactions…"))}
+ try{
+  const url="/api/activity?limit=50"+(append&&activityCursor?"&before="+activityCursor:"");
+  const response=await fetch(url,{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
+  if(!response.ok)throw new Error(data.error||"Activity could not be loaded.");
+  const root=$("#activity-list");if(!append)root.replaceChildren();
+  const items=data.transactions||[];
+  if(!items.length&&!append){root.append(el("p","empty-note","No buy or sell transactions have been recorded yet."));return}
+  for(const item of items){
+   const row=el("article","activity-row"),main=el("div","activity-main");
+   main.append(el("strong","",item.ticker),chip(item.side==="buy"?"positive":"warning"));
+   const amount=el("strong","",money(item.qty*item.price,item.currency||"USD"));
+   const details=el("p","",item.side.toUpperCase()+" "+number(item.qty,4)+" × "+number(item.price,4)+" · Fee "+number(item.fee,2));
+   const time=el("small","",new Date(item.ts).toLocaleString("en-MY",{dateStyle:"medium",timeStyle:"short"}));
+   row.append(main,amount,details,time);root.append(row);
+  }
+  activityCursor=data.nextCursor;
+  if(data.nextCursor){const more=el("button","secondary-button activity-more","Load older transactions");more.type="button";more.addEventListener("click",()=>{more.remove();void loadActivity(true)});root.append(more)}
+ }catch(error){if(!append)$("#activity-list").replaceChildren();$("#activity-list").append(el("p","form-error",error instanceof Error?error.message:"Activity could not be loaded."))}
+ finally{activityLoading=false}
+}
+
 let positionChartData=null,activePositionTicker=null,positionChartRange="1y",activeChartLevels=new Set(["averageCost","stopLoss","technicalStop","trailingStop","gainLockFloor","takeProfit1","takeProfit2"]);
-$("#holdings-list").addEventListener("click",event=>{const button=event.target.closest("[data-position]");if(button)void loadPosition(button.dataset.position)});
+$("#holdings-list").addEventListener("click",event=>{const button=event.target.closest("button");if(!button)return;if(button.dataset.position)void loadPosition(button.dataset.position);else if(button.dataset.action)openAction(button.dataset.action,button.dataset.ticker)});
 $("#position-back").addEventListener("click",()=>showView("holdings"));
 $("#position-retry").addEventListener("click",()=>{if(activePositionTicker)void loadPosition(activePositionTicker)});
 $("[data-range]").forEach(button=>button.addEventListener("click",()=>{positionChartRange=button.dataset.range;$("[data-range]").forEach(item=>item.classList.toggle("active",item===button));if(positionChartData)renderPriceChart()}));
