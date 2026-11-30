@@ -40,7 +40,7 @@ export function calculatePortfolioRisk(
       .filter(currency => positions.some(p => p.currency === currency) ||
         totals.some(t => t.currency === currency))
       .map(currency => {
-        const eligible = positions.filter(p => p.currency === currency && p.assetType !== "mmf");
+        const eligible = positions.filter(p => p.currency === currency && p.assetType !== "mmf" && p.quantity !== 0);
         const incompleteTickers: string[] = [];
         let coveredPositions = 0;
         let netPnlAtStops = 0;
