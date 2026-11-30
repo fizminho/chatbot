@@ -116,7 +116,7 @@ function renderHoldings(){
   const meta=el("div","holding-meta");meta.append(chip(a.status),chip(p.freshness.status));meta.append(el("span","muted",(p.source||"unavailable")+" · "+(p.asOf||"undated")));card.append(meta);
   const levels=el("div","holding-levels");
   for(const [label,amount] of [["Stop",b.stopLoss],["TP1",b.takeProfit1],["TP2",b.takeProfit2]]){const cell=el("div","level-cell");cell.append(el("span","",label),el("strong","",amount===null?"N/A":money(amount,v.currency, v.currency==="MYR"&&amount<1?3:2)));levels.append(cell)}
-  card.append(levels);root.append(card);
+  card.append(levels);const open=el("button","holding-open","View chart & analysis →");open.type="button";open.dataset.position=v.ticker;card.append(open);root.append(card);
  }
 }
 
@@ -132,6 +132,117 @@ function renderAnalysis(report){
  const concentration=$("#concentration-content");concentration.replaceChildren();
  if(!(report.concentration||[]).length){concentration.append(el("p","empty-note","No priced position currently exceeds the 25% review threshold. Incomplete valuations can limit this check."));}
  else for(const item of report.concentration){const row=el("div","concentration-row");row.append(el("strong","",item.ticker+" · "+item.currency),el("span","status-chip warning",number(item.weightPct,2)+"%"));concentration.append(row)}
+}
+
+
+let positionChartData=null,positionChartRange="1y",activeChartLevels=new Set(["averageCost","stopLoss","technicalStop","trailingStop","gainLockFloor","takeProfit1","takeProfit2"]);
+$("#holdings-list").addEventListener("click",event=>{const button=event.target.closest("[data-position]");if(button)void loadPosition(button.dataset.position)});
+$("#position-back").addEventListener("click",()=>showView("holdings"));
+$("#position-retry").addEventListener("click",()=>{if(positionChartData?.ticker)void loadPosition(positionChartData.ticker)});
+$("[data-range]").forEach(button=>button.addEventListener("click",()=>{positionChartRange=button.dataset.range;$("[data-range]").forEach(item=>item.classList.toggle("active",item===button));if(positionChartData)renderPriceChart()}));
+
+async function loadPosition(ticker){
+ positionChartData=null;$("#position-loading").hidden=false;$("#position-error").hidden=true;$("#position-content").hidden=true;
+ showView("position");$(".nav-item[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view==="holdings"));
+ $("#position-title").textContent=ticker;$("#position-subtitle").textContent="Loading daily price history and calculated levels…";
+ try{
+  const response=await fetch("/api/positions/"+encodeURIComponent(ticker)+"/chart",{headers:{Accept:"application/json"},cache:"no-store"});
+  const data=await response.json();if(!response.ok)throw new Error(data.message||data.error||"Position chart could not be loaded.");
+  positionChartData=data;activeChartLevels=new Set(["averageCost","stopLoss","technicalStop","trailingStop","gainLockFloor","takeProfit1","takeProfit2"]);
+  $("#position-title").textContent=data.name||data.ticker;
+  $("#position-subtitle").textContent=data.ticker+" · "+data.assetType.toUpperCase()+" · "+data.currency+" · "+data.source;
+  $("#chart-title").textContent=data.ticker+" price and TP/SL levels";
+  $("#chart-asof").textContent="Daily close · "+(data.asOf||"undated");
+  $("#position-advice-title").textContent=data.management?.title||"Management view";
+  $("#position-advice").textContent=data.management?.action||"No management note available.";
+  renderPositionLevels(data);renderIndicators(data);renderPositionHistory(data);renderPriceChart();
+  $("#position-loading").hidden=true;$("#position-content").hidden=false;
+ }catch(error){
+  $("#position-loading").hidden=true;$("#position-error").hidden=false;
+  $("#position-error-message").textContent=error instanceof Error?error.message:"Please try again.";
+ }
+}
+
+function svgNode(tag,attributes={},text){
+ const node=document.createElementNS("http://www.w3.org/2000/svg",tag);
+ for(const [key,value] of Object.entries(attributes))node.setAttribute(key,String(value));
+ if(text!==undefined)node.textContent=text;
+ return node;
+}
+function renderPriceChart(){
+ const data=positionChartData;if(!data)return;
+ const limits={ "1m":21,"3m":63,"6m":126,"1y":260 },all=data.candles||[],candles=all.slice(-limits[positionChartRange]);
+ const root=$("#price-chart");root.replaceChildren();
+ if(!candles.length){root.append(el("p","empty-note","No dated daily price observations are available for this position."));$("#selected-candle").textContent="";return}
+ const width=900,height=330,left=24,right=770,top=24,bottom=270,levels=data.levels||{};
+ const levelDefs=[
+  ["averageCost","Average cost","level-average"],["technicalStop","Technical stop","level-technical"],["stopLoss","Effective stop-loss","level-stop"],["trailingStop","Trailing stop","level-trailing"],["gainLockFloor","Gain-lock floor","level-gainlock"],["takeProfit1","Take profit 1","level-target"],["takeProfit2","Take profit 2","level-target2"]
+ ];
+ const visible=levelDefs.filter(([key])=>activeChartLevels.has(key)&&Number.isFinite(levels[key]));
+ const values=candles.flatMap(c=>[c.high,c.low,c.close]).concat(visible.map(([key])=>levels[key]));
+ let min=Math.min(...values),max=Math.max(...values);if(min===max){min*=.99;max*=1.01}const pad=(max-min)*.08;min-=pad;max+=pad;
+ const x=index=>left+(candles.length<=1?0:index/(candles.length-1))*(right-left);
+ const y=value=>bottom-((value-min)/(max-min))*(bottom-top);
+ const svg=svgNode("svg",{viewBox:"0 0 900 330",class:"chart-svg",role:"img","aria-label":data.ticker+" daily closing price chart with selected stop and target levels"});
+ for(let i=0;i<=4;i++){const val=min+(max-min)*i/4,yy=y(val);svg.append(svgNode("line",{x1:left,y1:yy,x2:right,y2:yy,class:"chart-gridline"}));svg.append(svgNode("text",{x:left,y:yy-5,class:"chart-axis-label"},number(val,data.currency==="MYR"&&max<1?3:2)))}
+ const path=candles.map((c,i)=>(i?"L":"M")+x(i).toFixed(2)+" "+y(c.close).toFixed(2)).join(" ");
+ svg.append(svgNode("path",{d:path,class:"chart-price-line"}));
+ for(const [key,label,className] of visible){
+  const yy=y(levels[key]);svg.append(svgNode("line",{x1:left,y1:yy,x2:right,y2:yy,class:"chart-level "+className}));
+  svg.append(svgNode("text",{x:right+9,y:yy+4,class:"chart-level-label "+className},label+" "+number(levels[key],data.currency==="MYR"&&levels[key]<1?3:2)));
+ }
+ const latestIndex=candles.length-1,selected=svgNode("circle",{cx:x(latestIndex),cy:y(candles[latestIndex].close),r:5,class:"chart-selected-dot"});
+ svg.append(selected);
+ const firstDate=candles[0].date,lastDate=candles[candles.length-1].date;
+ svg.append(svgNode("text",{x:left,y:310,class:"chart-axis-label"},firstDate));
+ svg.append(svgNode("text",{x:right,y:310,class:"chart-axis-label","text-anchor":"end"},lastDate));
+ svg.addEventListener("pointerdown",event=>{
+  const rect=svg.getBoundingClientRect(),ratio=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));
+  const index=Math.round(ratio*(candles.length-1)),candle=candles[index];
+  selected.setAttribute("cx",x(index));selected.setAttribute("cy",y(candle.close));
+  showSelectedCandle(candle,data.currency);
+ });
+ root.append(svg);
+ showSelectedCandle(candles[candles.length-1],data.currency);
+ renderChartLegend(levelDefs);
+ const table=el("div","chart-data-table");
+ const latestRows=candles.slice(-5).reverse();
+ const tableEl=document.createElement("table"),thead=document.createElement("thead"),tbody=document.createElement("tbody"),head=document.createElement("tr");
+ for(const label of ["Date","High","Low","Close"])head.append(el("th","",label));thead.append(head);
+ for(const candle of latestRows){const tr=document.createElement("tr");for(const value of [candle.date,number(candle.high,2),number(candle.low,2),number(candle.close,2)])tr.append(el("td","",value));tbody.append(tr)}
+ tableEl.append(thead,tbody);table.append(tableEl);root.append(table);
+}
+function showSelectedCandle(candle,currency){
+ const root=$("#selected-candle");root.replaceChildren();
+ root.append(el("strong","",candle.date),el("span","", "High "+money(candle.high,currency)),el("span","", "Low "+money(candle.low,currency)),el("span","", "Close "+money(candle.close,currency)));
+}
+function renderChartLegend(defs){
+ const root=$("#chart-legend");root.replaceChildren();
+ for(const [key,label,className] of defs){
+  const button=el("button","legend-toggle "+(activeChartLevels.has(key)?"active":""));
+  button.type="button";button.dataset.level=key;button.append(el("span","legend-dot "+className),document.createTextNode(label));
+  button.addEventListener("click",()=>{if(activeChartLevels.has(key))activeChartLevels.delete(key);else activeChartLevels.add(key);renderPriceChart()});
+  root.append(button);
+ }
+}
+function renderPositionLevels(data){
+ const root=$("#position-levels");root.replaceChildren();
+ const levels=data.levels||{},items=[
+  ["Latest close",levels.latestClose],["Average cost",levels.averageCost],["Effective stop-loss",levels.stopLoss],
+  ["Technical stop",levels.technicalStop],["Trailing stop",levels.trailingStop],["Gain-lock floor",levels.gainLockFloor],
+  ["Take profit 1",levels.takeProfit1],["Take profit 2",levels.takeProfit2],["Support",levels.support],["Resistance",levels.resistance]
+ ];
+ for(const [label,value] of items){const row=el("div","level-row");row.append(el("span","",label),el("strong","",value===null||value===undefined?"N/A":money(value,data.currency,data.currency==="MYR"&&value<1?3:2)));root.append(row)}
+}
+function renderIndicators(data){
+ const root=$("#position-indicators");root.replaceChildren();const i=data.indicators||{};
+ const items=[["RSI 14",i.rsi14],["ATR 14",i.atr14],["ATR %",i.atrPct],["Signal",i.signal?.label||"Insufficient data"]];
+ for(const [label,value] of items){const cell=el("div","indicator-cell");cell.append(el("span","",label),el("strong","",value===null||value===undefined?"N/A":typeof value==="number"?number(value,2):String(value)));root.append(cell)}
+}
+function renderPositionHistory(data){
+ const root=$("#position-history");root.replaceChildren();const history=(data.history||[]).slice().reverse().slice(-12).reverse();
+ if(!history.length){root.append(el("p","empty-note","No dated monitoring snapshots have been recorded for this position yet."));return}
+ for(const item of history){const row=el("div","history-row");row.append(el("strong","",item.as_of_date),chip(item.status));const details=el("span","", "Close "+(item.close_price===null?"N/A":money(item.close_price,data.currency))+" · Stop "+(item.stop_loss===null?"N/A":money(item.stop_loss,data.currency))+" · TP1 "+(item.take_profit1===null?"N/A":money(item.take_profit1,data.currency))+" · TP2 "+(item.take_profit2===null?"N/A":money(item.take_profit2,data.currency)));row.append(details);root.append(row)}
 }
 
 async function loadDashboard(showNotice=false){
