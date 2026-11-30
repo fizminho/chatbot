@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { calculatePortfolioRisk } from "../src/calc/portfolio-risk";
+
+describe("native-currency portfolio stop risk", () => {
+  it("sums losses at stops and expresses loss as a share of currency portfolio value", () => {
+    const result = calculatePortfolioRisk([
+      { ticker: "AAPL", currency: "USD", assetType: "equity", quantity: 10, averageCost: 200, stopLoss: 180 },
+      { ticker: "MSFT", currency: "USD", assetType: "equity", quantity: 5, averageCost: 100, stopLoss: 90 },
+    ], [{ currency: "USD", totalValue: 3000 }]);
+    expect(result.currencies[0].netPnlAtStops).toBe(-250);
+    expect(result.currencies[0].worstCaseLoss).toBe(250);
+    expect(result.currencies[0].worstCaseLossPct).toBeCloseTo(8.3333333);
+  });
+
+  it("nets a stop above cost against losses without treating gains as losses", () => {
+    const result = calculatePortfolioRisk([
+      { ticker: "AAPL", currency: "USD", assetType: "equity", quantity: 10, averageCost: 100, stopLoss: 120 },
+      { ticker: "MSFT", currency: "USD", assetType: "equity", quantity: 10, averageCost: 100, stopLoss: 80 },
+    ], [{ currency: "USD", totalValue: 2000 }]);
+    expect(result.currencies[0].netPnlAtStops).toBe(0);
+    expect(result.currencies[0].worstCaseLoss).toBe(0);
+  });
+
+  it("withholds risk when any equity or ETF has no valid stop", () => {
+    const result = calculatePortfolioRisk([
+      { ticker: "AAPL", currency: "USD", assetType: "equity", quantity: 10, averageCost: 100, stopLoss: 90 },
+      { ticker: "BAD", currency: "USD", assetType: "etf", quantity: 2, averageCost: 10, stopLoss: null },
+    ], [{ currency: "USD", totalValue: 1200 }]);
+    expect(result.currencies[0].worstCaseLoss).toBeNull();
+    expect(result.currencies[0].incompleteTickers).toEqual(["BAD"]);
+  });
+
+  it("excludes MMFs and never combines USD with MYR", () => {
+    const result = calculatePortfolioRisk([
+      { ticker: "AAPL", currency: "USD", assetType: "equity", quantity: 1, averageCost: 100, stopLoss: 90 },
+      { ticker: "MMF", currency: "MYR", assetType: "mmf", quantity: 100, averageCost: 1, stopLoss: null },
+    ], [
+      { currency: "USD", totalValue: 200 },
+      { currency: "MYR", totalValue: 100 },
+    ]);
+    expect(result.currencies).toHaveLength(2);
+    expect(result.currencies[0].worstCaseLoss).toBe(10);
+    expect(result.currencies[1].eligiblePositions).toBe(0);
+    expect(result.currencies[1].worstCaseLoss).toBe(0);
+  });
+
+  it("reports loss amount but withholds percentage if portfolio valuation is incomplete", () => {
+    const result = calculatePortfolioRisk([
+      { ticker: "AAPL", currency: "USD", assetType: "equity", quantity: 1, averageCost: 100, stopLoss: 90 },
+    ], [{ currency: "USD", totalValue: null }]);
+    expect(result.currencies[0].worstCaseLoss).toBe(10);
+    expect(result.currencies[0].worstCaseLossPct).toBeNull();
+  });
+});
