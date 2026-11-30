@@ -17,7 +17,7 @@ export function assessMarketFreshness(
   now: Date,
 ): MarketFreshness {
   if (!asOf) return { status: "unknown", ageCalendarDays: null, missedTradingSessions: null, exchangeTimezone };
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(asOf) || !Number.isFinite(now.getTime())) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf) || !Number.isFinite(now.getTime())) {
     return { status: "unknown", ageCalendarDays: null, missedTradingSessions: null, exchangeTimezone };
   }
   const zone = exchangeTimezone || "UTC";
