@@ -16,7 +16,7 @@ Mobile-first, read-only portfolio assistant on Cloudflare Workers. One Worker se
 
 ## Current limitations
 
-FX conversion, automated refresh scheduling and Gemini commentary are not implemented. Beta-based concentration checks and a consolidated base-currency risk total are also pending. The report does not combine USD and MYR, place trades, or provide a buy/sell instruction. Yahoo Finance availability and rate limits are outside this project's control. The report refreshes at most 12 Yahoo symbols per request to stay within Cloudflare's free Worker request budget; other positions use a stored manual price if one exists.
+FX conversion is not implemented. Gemini prose commentary is optional and implemented. A weekday Cloudflare Cron Trigger runs the existing deterministic report pipeline to record daily monitoring snapshots; the same run is subject to the existing 12-Yahoo-symbol-per-invocation free-budget cap. Beta-based concentration checks and a consolidated base-currency risk total are also pending. The report does not combine USD and MYR, place trades, or provide a buy/sell instruction. Yahoo Finance availability and rate limits are outside this project's control. The report refreshes at most 12 Yahoo symbols per invocation to stay within Cloudflare's free Worker request budget; other positions use a stored manual price if one exists. The daily scheduled snapshot therefore covers at most the first 12 eligible Yahoo positions per run.
 
 ## Local development
 
@@ -96,3 +96,7 @@ Model selection can be overridden only with names in the allowlist using Worker 
 4. Save the secret and allow the Worker to redeploy/restart. The historical migration `0004_gemini_request_limits.sql` is retained for migration-history safety, but its quota table is no longer used by the application.
 
 The approved models are intended to stay within the free-tier model set. Google's free-tier terms currently state that submitted content may be used to improve Google products. Portfolio values and holdings are sent to Google only after the owner configures this secret. Check Google's current [pricing and data-use terms](https://ai.google.dev/gemini-api/docs/pricing) before enabling it.
+
+## Automated daily monitoring snapshots
+
+Cloudflare Cron Triggers run at `30 0 * * 1-5` UTC (08:30 Malaysia time, Monday to Friday). The scheduled handler reuses the deterministic `/report` pipeline directly, without creating chat messages, calling Gemini or placing orders. It records valid, dated Yahoo daily candles, updates the persistent high-watermark trailing state and upserts monitoring history by `(ticker, as_of_date)`; repeated runs for the same market candle do not create duplicate rows. Weekday scheduling does not model each exchange's holiday calendar: when an exchange is closed, its last available candle remains the observation and the unique ticker/date key prevents duplicate history rows. The current free-budget safeguard refreshes at most 12 Yahoo symbols per invocation. GitHub CI validates the configuration; the production Cron becomes active only after Cloudflare Workers Builds deploys the updated Worker.
