@@ -31,6 +31,10 @@ describe("display-only USD/MYR conversion", () => {
     expect(isFxRateFresh("2026-11-27", now)).toBe(false);
     expect(isFxRateFresh("2026-12-02", now)).toBe(false);
     expect(isFxRateFresh("2026-02-30", now)).toBe(false);
+    const beforeKualaLumpurMidnight = new Date("2026-11-30T23:30:00.000Z");
+    expect(isFxRateFresh("2026-12-01", beforeKualaLumpurMidnight, 3, "Asia/Kuala_Lumpur")).toBe(true);
+    expect(isFxRateFresh("2026-12-01", beforeKualaLumpurMidnight, 3, "UTC")).toBe(false);
+    expect(isFxRateFresh("2026-12-01", now, 3, "Invalid/Timezone")).toBe(false);
   });
 
   it("fetches Yahoo USD/MYR daily close and caches it for one hour", async () => {
@@ -56,6 +60,7 @@ describe("display-only USD/MYR conversion", () => {
     expect(first.source).toBe("yahoo");
     expect(second.source).toBe("cache");
     expect(ttl).toBe(3600);
+    expect([...values.keys()]).toEqual(["market:yahoo:daily:v2:MYR=X:ttl3600"]);
     expect(fetcher).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
   });
