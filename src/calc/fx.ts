@@ -24,3 +24,14 @@ export function calculateCombinedMyrDisplay(
     usdMyrRate,
   };
 }
+
+/** Daily FX quotes older than three calendar days are withheld from the combined estimate. */
+export function isFxRateFresh(asOf: string, now = new Date(), maxAgeCalendarDays = 3): boolean {
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(asOf) || !Number.isInteger(maxAgeCalendarDays) || maxAgeCalendarDays < 0) return false;
+  const [year, month, day] = asOf.split("-").map(Number);
+  const quoteDay = Date.UTC(year, month - 1, day);
+  if (new Date(quoteDay).toISOString().slice(0, 10) !== asOf) return false;
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const ageDays = Math.floor((today - quoteDay) / 86400000);
+  return ageDays >= 0 && ageDays <= maxAgeCalendarDays;
+}
