@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { calculateCombinedMyrDisplay } from "../src/calc/fx";
+import { calculateCombinedMyrDisplay, isFxRateFresh } from "../src/calc/fx";
 import { getUsdMyrRate } from "../src/data/fx";
 import type { KVNamespace } from "../src/types";
 
@@ -22,6 +22,15 @@ describe("display-only USD/MYR conversion", () => {
     expect(calculateCombinedMyrDisplay(-1, 100, 4.2)).toBeNull();
     expect(calculateCombinedMyrDisplay(100, 100, 0)).toBeNull();
     expect(calculateCombinedMyrDisplay(100, 100, 101)).toBeNull();
+  });
+
+  it("accepts only valid daily FX dates no more than three calendar days old", () => {
+    const now = new Date("2026-12-01T12:00:00.000Z");
+    expect(isFxRateFresh("2026-12-01", now)).toBe(true);
+    expect(isFxRateFresh("2026-11-28", now)).toBe(true);
+    expect(isFxRateFresh("2026-11-27", now)).toBe(false);
+    expect(isFxRateFresh("2026-12-02", now)).toBe(false);
+    expect(isFxRateFresh("2026-02-30", now)).toBe(false);
   });
 
   it("fetches Yahoo USD/MYR daily close and caches it for one hour", async () => {
