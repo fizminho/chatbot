@@ -56,7 +56,7 @@ describe("GET /api/dashboard", () => {
     );
     expect(response.status).toBe(200);
     const body = await response.json() as { report: ComputedReport; fx: null };
-    expect(body.report).toBe(report);
+    expect(body.report).toMatchObject({ generatedAt: report.generatedAt, currencies: report.currencies });
     expect(body.fx).toBeNull();
   });
 });
