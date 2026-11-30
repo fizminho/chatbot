@@ -4,7 +4,7 @@ import {executeCommand} from "../src/portfolio";
 import type {D1Database,D1PreparedStatement} from "../src/types";
 
 const csv=`ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class
-SPUS,SPUS,Tidal ETF Trust SP Funds S&P 500 Shariah Index Exclusions ETF,etf,USD,15.0997,55.308,normal
+SPUS,SPUS,Tidal ETF Trust SP Funds S&P 500 Sharia Ind Exclusions ETF,etf,USD,15.0997,55.308,normal
 NVDA,NVDA,NVIDIA,equity,USD,3,156.42,normal
 0482,0482.BMS,MYDCD,equity,MYR,2100,0.55,normal
 0480,0480.BMS,SKACAP,equity,MYR,2900,0.39,normal
