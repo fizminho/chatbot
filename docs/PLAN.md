@@ -31,7 +31,7 @@
 > - The web chat and command interface work, but the original mobile UI polish, Markdown table rendering, quick-action chips, typing indicator and full chat-history experience are not all complete.
 >
 > ### Not implemented yet
-> - Optional Gemini prose generation is implemented; future narrow-question function calling remains unimplemented.
+> - Narrow-question Gemini function calling remains unimplemented.
 > - FX provider/rate freshness policy, USD/MYR conversion, base-currency weights and consolidated portfolio risk.
 > - Beta-based concentration screening.
 > - Optional FX consolidation, automated Cron snapshots, and UI polish remain pending. The high-watermark trailing stop is implemented separately from the 50% gain-lock floor.
@@ -416,14 +416,16 @@ bindings: DB (D1), CACHE (KV)
 - [x] Report integration; no order placement or automatic holdings changes
 
 ### Phase 5 — Gemini prose generation
-- [ ] Verify current Gemini model name and generateContent request/response schema in official docs
-- [ ] Send precomputed report JSON and user question in one model call; Gemini writes prose only
-- [ ] System prompt explicitly forbids arithmetic and unsupported numbers
-- [ ] Error handling: 429/5xx/invalid response → deterministic report template
-- [ ] Numeric guardrail: log values in prose not represented in computed report JSON
-- [ ] Optional narrow-question function calling (not part of initial implementation)
+- [x] Verify current Gemini model name and Interactions API request/response schema against official Google documentation
+- [x] Send precomputed report JSON and user question in one model call; Gemini writes prose only
+- [x] System prompt explicitly forbids arithmetic, invented levels and unsupported numerical claims
+- [x] Error handling: 429/5xx/timeout/invalid response returns deterministic report template
+- [x] Numeric guardrail logs values in prose not represented in computed report JSON
+- [x] Keep tool/function calling out of the initial flow; defer narrow function calls
+- [x] Keep Gemini API key in optional Worker secret; no key in source or wrangler.toml
+- [x] Limit Gemini calls to 10 per user per hour using KV
 
-**Done when:** asking "should I set my take profit and stop loss based on my portfolio?" returns a report in the required structure, and every number matches `compute_report`.
+**Completed 1 December 2026:** Added `src/ai/gemini.ts` using the current `v1beta/interactions` REST endpoint and `gemini-3.8-flash`. The free-text route first executes the existing `/report` pipeline and passes the resulting `ComputedReport` plus the user's question to one model call. No tool declarations, grounding, or second model turn are used. The system instruction restricts Gemini to explaining existing report facts and forbids new calculations, prices, levels, or trade instructions. A numeric-claim guard logs output numbers not found in the serialized report JSON. HTTP errors (including 429/5xx), timeout and invalid output return the existing deterministic report text. No API key is stored in the repository; set `GEMINI_API_KEY` as a Cloudflare Worker secret to enable the feature. Added `test/gemini.test.ts` for one-call behaviour, payload, API-key header, provider-error fallback, missing key and numeric guard. README updated. CI validation pending; production deployment and secret configuration are not verified. Google documents the Interactions API as the current interface and lists Gemini 3.8 Flash with free standard input/output pricing; free-tier data may be used to improve Google products.
 
 ### Phase 6 — Hardening
 - [x] Per-chat rate limiting in KV (best-effort under concurrent requests; stronger atomicity remains a hardening item)
