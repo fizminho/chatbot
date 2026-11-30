@@ -21,7 +21,7 @@ export async function getUsdMyrRate(
     throw new Error("Yahoo Finance returned an invalid USD/MYR rate.");
   }
   const asOf = yahooCandleDate(latest.timestamp, data.exchangeTimezone);
-  if (!isFxRateFresh(asOf)) throw new Error("Yahoo USD/MYR daily close is stale.");
+  if (!isFxRateFresh(asOf, new Date(), 3, data.exchangeTimezone ?? "UTC")) throw new Error("Yahoo USD/MYR daily close is stale.");
   return {
     symbol: "MYR=X",
     rate: latest.close,
