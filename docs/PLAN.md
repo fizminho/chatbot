@@ -191,7 +191,7 @@ All tools return compact JSON. Include `as_of` (ISO timestamp) and `source` (`ya
 |---|---|---|
 | `get_portfolio` | none | positions[], cash, base_currency |
 | `get_market_data` | `ticker` | last, prev_close, day_change_pct, 52w_high/low, beta (if available), 1y daily OHLCV summary (last 60 bars), as_of, source |
-| `get_fx` | `pair` (e.g. `USDMYR`) | rate, as_of |
+| `get_fx` | `pair` (e.g. `USDMYR`) | rate, as_of | (planned Gemini function-calling tool; not implemented. Current `/report` FX display uses `src/data/fx.ts` directly.)
 | `compute_report` | `scope`: `all` or `ticker` | full computed report object (see §5). Calls the other functions internally, so Gemini normally needs only this one |
 
 **Preferred flow:** Gemini calls `compute_report` once, receives everything, then writes prose. Fewer model round trips, fewer failure points. Keep the other tools for narrow questions ("what's NVDA's RSI?").
@@ -595,9 +595,9 @@ Implemented 1 December 2026. The Worker now handles Cloudflare scheduled events 
 
 ### Phase 6.3 — Display-only USD/MYR conversion
 - [x] Reuse Yahoo Finance chart retrieval for `MYR=X` (USD/MYR, MYR per USD)
-- [x] Add a separate one-hour cache lifetime while retaining the existing 15-minute stock cache default
-- [x] Validate quote currency, positive rate, plausible upper bound and daily-close freshness (maximum three calendar days) before conversion
-- [x] Show converted USD value, native MYR value, combined MYR estimate, FX source and daily-close date
+- [x] Add a dedicated one-hour cache key while retaining the existing 15-minute stock cache default
+- [x] Validate MYR quote currency, positive plausible rate and exchange-timezone-aware daily-close freshness (maximum three calendar days) before conversion
+- [x] Show converted USD value, native MYR value, combined MYR estimate, FX source and exchange-local daily-close date
 - [x] Withhold combined estimate when either native-currency total is incomplete or FX is unavailable
 - [x] Keep native holdings, P/L, brackets, concentration and stop-risk calculations unchanged
 - [x] Add TypeScript and independent Python reference tests
