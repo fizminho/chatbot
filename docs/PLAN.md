@@ -324,23 +324,23 @@ bindings: DB (D1), CACHE (KV)
 **Done when:** importing the user's 5 positions (SPUS, NVDA, 0482, 0480, Maybank MMF) and running `/holdings` shows correct qty and avg cost. Buy/sell tests pass.
 
 ### Phase 3 — Market data
-- [x] Yahoo chart fetch (6mo daily) for US and `.KL` symbols, with User-Agent header, timeout and error handling
+- [x] Yahoo chart fetch (1y daily) for US and `.KL` symbols, with User-Agent header, timeout and error handling
 - [x] Parse daily OHLC, drop null/invalid bars; missing-data errors are isolated per holding
 - [x] KV cache with 15-minute TTL
 - [x] Fallback to `manual_price` when Yahoo has no data
 - [ ] Detect stale data explicitly and add FX `USDMYR` (or `MYR=X`) with cache
 
-**Partially complete:** `/report` retrieves the latest available daily close and up to six months of OHLC history, cached for 15 minutes. A request refreshes at most 12 symbols to stay within the free Worker request budget. FX and explicit stale-data detection remain pending.
+**Partially complete:** `/report` retrieves the latest available daily close and up to six months of OHLC history, cached for 15 minutes. A request refreshes at most 12 symbols to stay within the free Worker request budget. FX and explicit stale-data detection remain pending. The provider now requests one year of daily OHLC history for 52-week levels.
 
 ### Phase 4 — Calculation engine (pure functions)
 - [x] Indicators (SMA/EMA 10, 20, 30, 60; Wilder RSI(14); Bollinger(20, 2σ); Wilder ATR(14); 20-bar high/low; composite signal)
 - [ ] Portfolio math with FX conversion; weights sum to 100%
-- [ ] Bracket rules from §5.3 with flags
+- [x] Deterministic bracket rules (ATR stop, capped max loss, resistance-aware TP1/TP2, reward/risk flags, native tick rounding)
 - [ ] Worst-case loss calculation
 - [ ] `compute_report` orchestrator returning one JSON object
-- [x] Vitest fixtures for rising/flat markets, insufficient history, malformed candles and ATR gaps; Python standard-library reference checks
+- [x] Vitest fixtures for rising/flat markets, insufficient history, malformed candles, ATR gaps and bracket edge cases; Python standard-library reference checks
 
-**Partially complete:** portfolio native-currency calculations and indicator calculations are implemented and covered by tests. FX conversion, brackets, worst-case loss and the full report orchestrator remain pending.
+**Partially complete:** portfolio native-currency calculations and indicator calculations are implemented and covered by tests. FX conversion, worst-case loss and the full multi-currency report orchestrator remain pending. Native-currency brackets are now calculated and shown per position.
 
 ### Phase 5 — Gemini agent
 - [ ] Verify current Gemini model name and function-calling request format in official docs
