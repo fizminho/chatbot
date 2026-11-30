@@ -9,6 +9,7 @@
 > This section is the current source of truth for delivery status. A checked item means the code, tests or live behaviour described below has been implemented and verified to the level stated. A checked item does not automatically mean the latest change is deployed to production.
 >
 > ### Completed
+> - Exact five-position import fixture captured and regression-tested: parser, D1 upsert bindings, mocked `/holdings` output, Bursa symbol mapping and Maybank MMF NAV command. Production D1 was not modified.
 > - Cloudflare Worker application, D1/KV bindings, Cloudflare Access JWT protection and same-origin API checks. The user confirmed Access sign-in works.
 > - Holdings and cash command flow: create position, buy, sell, view holdings, set cash and manual NAV. User-tested AAPL creation, buy and partial sale; weighted average cost and realised P/L reconciled correctly.
 > - Yahoo Finance daily OHLC retrieval, 15-minute KV caching, manual-price fallback and exchange-timezone candle dates.
@@ -35,7 +36,7 @@
 > - Moomoo/OpenD integration, email alerts, position sizing and order placement (order placement remains a non-goal for the read-only product).
 >
 > ### Validation and deployment
-> - Latest GitHub Actions validation passed on commit `2912e8f71b1d9dd3da4a41f51af59bca250c0ef3`, including build, Vitest, Python unit tests and Wrangler deploy dry-run.
+> - Latest GitHub Actions validation for the five-position fixture passed on commit `0c1fdae0bbac637c5d3a9c54902e6b9dfe21ac6f` (run `46467657992`), including build, Vitest, Python unit tests and Wrangler deploy dry-run.
 > - Cloudflare Workers Builds is configured to deploy from `main`; the latest production deployment was not independently checked as part of that validation. Treat CI success and production deployment as separate statuses.
 > - The production report previously showed an AAPL daily snapshot, confirming that the monitoring-history path and D1 table were live at that point.
 
