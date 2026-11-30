@@ -38,7 +38,7 @@ export async function getYahooDailyData(
 ): Promise<YahooDailyData> {
   const symbol = rawSymbol.trim().toUpperCase();
   if (!validSymbol(symbol)) throw new Error("Invalid Yahoo Finance symbol.");
-  const cacheKey = `market:yahoo:daily:v1:${symbol}`;
+  const cacheKey = `market:yahoo:daily:v2:${symbol}`;
   if (cache) {
     const cached = await cache.get(cacheKey);
     if (cached) {
@@ -54,7 +54,7 @@ export async function getYahooDailyData(
   }
 
   const url = new URL(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}`);
-  url.searchParams.set("range", "6mo");
+  url.searchParams.set("range", "1y");
   url.searchParams.set("interval", "1d");
   url.searchParams.set("events", "div,splits");
   const response = await fetcher(url.toString(), {
