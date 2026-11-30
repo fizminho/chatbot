@@ -26,7 +26,7 @@ id = "e68b18a5dc9a40c6b88a193dc933f85c"
 [triggers]
 # Run after the US and Bursa daily sessions have normally closed (08:30 Malaysia time).
 # Weekday runs are idempotent: the D1 unique key remains (ticker, as_of_date).
-crons = ["30 0 * * 1-5"]
+crons = ["30 0 * * mon-fri"]
 
 # Cloudflare Access application display name: sembang.
 # Never commit API tokens or other secrets.
