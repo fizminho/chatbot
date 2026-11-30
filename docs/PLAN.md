@@ -342,6 +342,13 @@ bindings: DB (D1), CACHE (KV)
 
 **Partially complete:** portfolio native-currency calculations and indicator calculations are implemented and covered by tests. FX conversion, worst-case loss and the full multi-currency report orchestrator remain pending. Native-currency brackets are now calculated and shown per position.
 
+### Phase 4.5 — Position management advisor
+- [x] Deterministic read-only position states: stop breached/watch, TP1/TP2 reached, protect gains, review weak reward/risk, monitor
+- [x] Partial-profit prompt at TP1 without imposing a fixed trim percentage
+- [x] Negative signal and overbought RSI shown as cautions, never automatic sell signals
+- [x] Python reference implementation and standard-library tests
+- [x] Report integration; no order placement or automatic holdings changes
+
 ### Phase 5 — Gemini agent
 - [ ] Verify current Gemini model name and function-calling request format in official docs
 - [ ] Tool declarations and dispatcher
