@@ -6,7 +6,7 @@ import type { IndicatorSnapshot } from "./indicators";
 
 export interface ComputeReportPosition extends PositionInput {
   assetType: "equity" | "etf" | "mmf";
-  source: "yahoo" | "manual" | "unavailable";
+  source: "yahoo" | "cache" | "manual" | "unavailable";
   asOf: string | null;
   bracket: BracketResult;
   indicators: IndicatorSnapshot | null;
@@ -111,7 +111,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       positionCount: positions.length,
       pricedPositions: portfolio.positions.filter(position => position.marketValue !== null).length,
       unpricedPositions: portfolio.positions.filter(position => position.marketValue === null).length,
-      datedYahooPositions: positions.filter(position => position.source === "yahoo" && position.asOf !== null).length,
+      datedYahooPositions: positions.filter(position => (position.source === "yahoo" || position.source === "cache") && position.asOf !== null).length,
       positionsWithoutBrackets: positions.filter(position =>
         position.assetType !== "mmf" && position.bracket.stopLoss === null
       ).map(position => position.portfolio.ticker),
