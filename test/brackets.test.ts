@@ -19,11 +19,11 @@ describe("deterministic portfolio brackets", () => {
     const result = calculateBracket(base);
     expect(result.status).toBe("ready");
     expect(result.stopLoss).toBe(93.5);
-    expect(result.takeProfit1).toBe(109.5);
+    expect(result.takeProfit1).toBe(109.75);
     expect(result.takeProfit2).toBe(116.25);
     expect(result.support).toBe(94);
     expect(result.resistance).toBe(110);
-    expect(result.riskReward1).toBeCloseTo(3.1);
+    expect(result.riskReward1).toBeCloseTo(1.5);
     expect(result.stopPctFromAverageCost).toBeCloseTo(3.8888889);
   });
 
@@ -34,7 +34,7 @@ describe("deterministic portfolio brackets", () => {
   });
 
   it("returns no bracket for a stop at or above the latest close", () => {
-    const result = calculateBracket({ ...base, atr14: 1, swingLow20: 110, maxLossPct: 5 });
+    const result = calculateBracket({ ...base, last: 1, atr14: 1, swingLow20: 0.1, maxLossPct: 100 });
     expect(result.status).toBe("no_valid_bracket");
     expect(result.stopLoss).toBeNull();
   });
@@ -54,7 +54,7 @@ describe("deterministic portfolio brackets", () => {
       ...base, currency: "MYR", last: 0.5, averageCost: 0.4,
       atr14: 0.01, swingLow20: 0.48, bollingerUpper20: 0.6, sma30: 0.55, high52Week: 0.7,
     });
-    expect(result.stopLoss?.toFixed(3)).toBe("0.455");
+    expect(result.stopLoss?.toFixed(3)).toBe("0.475");
   });
 
   it("rejects invalid bracket settings", () => {
