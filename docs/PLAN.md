@@ -20,7 +20,7 @@
 > - README and this plan document the current architecture and deployment workflow.
 >
 > ### Partially complete
-> - Portfolio management commands are implemented, but the full original five-position import acceptance scenario has not been recorded as a completed end-to-end test.
+> - Portfolio management commands are implemented. The supplied five-position fixture is now covered by exact parser, D1-upsert binding, mocked `/holdings` output and MMF `/nav` tests; production D1 import and a live `/report` reconciliation have not been run.
 > - Portfolio report works in native currency. Cross-currency conversion and a single consolidated base-currency portfolio total are not implemented.
 > - Market data uses the latest available Yahoo daily close, not a live intraday quote. A 15-minute cache is used; a comprehensive stale-data policy/indicator is still pending.
 > - Monitoring history is captured when `/report` runs. It is not yet captured automatically in the background.
@@ -45,7 +45,7 @@
 **Implementation rule:** preserve every existing [x] completion mark. Do not rewrite or refactor working code merely to match the original design sketch. Make the smallest additive change that satisfies the next acceptance criterion. Update this docs/PLAN.md in the same work item whenever a feature is completed, including tests and deployment/verification status. CI validation and production deployment are separate facts.
 
 ### Ordered backlog
-1. **Five-position import acceptance test:** parser and D1-upsert contract are now covered by a five-row synthetic regression test. The real portfolio acceptance test remains pending until the original SPUS and Maybank MMF quantities and all five average costs are available; do not use synthetic values against production. Then confirm actual holdings, currencies, quantities, average costs, cash/MMF treatment and report output. Change working import logic only if the test exposes a reproducible defect.
+1. **Five-position import acceptance test:** exact user-supplied quantities and average costs are covered by parser, D1-upsert binding, mocked `/holdings` output and MMF `/nav` tests. Do not write to production D1 without explicit approval. The remaining live acceptance is to apply the import and reconcile `/holdings` + `/report` in production; no production portfolio data has been changed. The required values are now available.
 2. **compute_report orchestrator:** implement deterministic report orchestration in code, native currency only. Return separate USD and MYR totals, positions, cash/MMF allocation, brackets, management states and stop-level risk. No FX in this phase.
 3. **Gemini prose generation:** compute the report first, then send the user question and computed JSON in ONE model call. Gemini writes prose only, with no arithmetic. Do not start with a multi-step tool loop. Keep function calling for future narrow questions only. Verify the current model identifier and generateContent schema against official Gemini documentation. Retain a numeric guard that logs numbers in prose not present in report JSON. On 429/5xx or invalid responses, return the deterministic report template.
 4. **Stale-data metadata:** add source and as_of per ticker, stale flag, freshness line and educational disclaimer. Initial threshold approximately three calendar days, interpreted with exchange sessions and holidays. Bursa and US must not share one simplistic holiday rule.
@@ -503,7 +503,7 @@ bindings: DB (D1), CACHE (KV)
 - [ ] Run the import against production D1 and reconcile a live `/report`. Production holdings have not been changed by this test.
 - **Import mapping:** SPUS (ETF, USD, 15.0997 @ 55.308); NVDA (equity, USD, 3 @ 156.42); 0482 (equity, MYR, 2,100 @ 0.55); 0480 (equity, MYR, 2,900 @ 0.39); 18003765.FD (MMF, MYR, 2,507.8502 @ 1.01).
 - **Assumption:** the import schema requires a volatility class, which was not supplied; the test fixture uses `normal` for all five rows. This does not alter the supplied quantity or cost values.
-- **Price reconciliation:** supplied market prices are comparison references, not import fields. The MMF current NAV can be entered separately with `/nav` after import; equity/ETF prices continue to come from Yahoo with manual fallback.
+- **Price reconciliation:** supplied market prices are comparison references, not import fields. The MMF current NAV can be entered separately with `/nav` after import; equity/ETF prices continue to come from Yahoo with manual fallback.\n- **Validation:** GitHub Actions run `46467657992` passed on commit `0c1fdae0bbac637c5d3a9c54902e6b9dfe21ac6f` (build, Vitest, Python tests, Wrangler dry-run). No production deployment was performed or independently verified for this test-only change.
 
 ### Phase 4.10 — Report orchestrator (next implementation milestone)
 - [ ] Implement deterministic compute_report orchestration in code, native currency only
