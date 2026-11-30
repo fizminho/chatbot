@@ -75,6 +75,25 @@
           <p class="disclaimer">Stop-risk is a scenario assuming positions exit at current calculated stops. It excludes fees, slippage, gaps and liquidity. It is not a forecast.</p>
         </section>
 
+        <section id="view-position" class="view" aria-labelledby="position-title">
+          <div class="page-heading position-heading"><div><button id="position-back" class="back-button" type="button">← Holdings</button><p class="eyebrow">POSITION ANALYSIS</p><h1 id="position-title">Position</h1><p id="position-subtitle" class="muted">Daily price history and calculated levels.</p></div></div>
+          <div id="position-loading" class="state-card loading-state"><span class="loader"></span><strong>Loading position chart</strong><p>Fetching daily candles and current bracket levels.</p></div>
+          <div id="position-error" class="state-card error-state" hidden><strong>Position chart unavailable</strong><p id="position-error-message">Please try again.</p><button id="position-retry" class="secondary-button" type="button">Try again</button></div>
+          <div id="position-content" hidden>
+            <section class="panel chart-panel">
+              <div class="panel-heading"><div><p class="eyebrow">DAILY PRICE HISTORY</p><h2 id="chart-title">Price and TP/SL levels</h2></div><span id="chart-asof" class="muted"></span></div>
+              <div class="chart-ranges" role="group" aria-label="Chart date range"><button type="button" data-range="1m">1M</button><button type="button" data-range="3m">3M</button><button type="button" data-range="6m">6M</button><button type="button" class="active" data-range="1y">1Y</button></div>
+              <div id="price-chart" class="price-chart" aria-live="polite"></div>
+              <div id="selected-candle" class="selected-candle"></div>
+              <div id="chart-legend" class="chart-legend" aria-label="Chart overlays"></div>
+            </section>
+            <section class="panel"><div class="panel-heading"><div><p class="eyebrow">CURRENT LEVELS</p><h2>Risk and targets</h2></div></div><div id="position-levels" class="position-levels"></div></section>
+            <section class="panel"><div class="panel-heading"><div><p class="eyebrow">POSITION REVIEW</p><h2 id="position-advice-title">Management view</h2></div></div><p id="position-advice" class="advice-copy"></p><div id="position-indicators" class="indicator-strip"></div></section>
+            <section class="panel"><div class="panel-heading"><div><p class="eyebrow">RECORDED SNAPSHOTS</p><h2>Historical TP/SL levels</h2></div></div><div id="position-history"></div></section>
+            <p class="disclaimer">Chart uses daily Yahoo OHLC observations. Stop and target overlays are calculated reference levels, not broker orders or guaranteed execution prices. Historical levels appear only where dated monitoring snapshots exist.</p>
+          </div>
+        </section>
+
         <section id="view-activity" class="view" aria-labelledby="activity-title">
           <div class="page-heading"><div><p class="eyebrow">PORTFOLIO LEDGER</p><h1 id="activity-title">Activity</h1><p class="muted">Transaction history and cash movements.</p></div></div>
           <div class="state-card"><strong>Activity view is next</strong><p>The current buy/sell ledger is preserved. A dedicated paginated activity API and cash-movement audit trail are planned before this screen is enabled.</p></div>
