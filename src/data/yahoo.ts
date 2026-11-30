@@ -11,6 +11,7 @@ export interface YahooDailyData {
   candles: DatedCandle[];
   source: "yahoo" | "cache";
   fetchedAt: string;
+  splits: Array<{ date: string; ratio: number }>;
 }
 
 interface YahooChartResponse {
@@ -20,6 +21,7 @@ interface YahooChartResponse {
       meta?: { currency?: string; exchangeTimezoneName?: string; regularMarketPrice?: number; regularMarketTime?: number };
       timestamp?: number[];
       indicators?: { quote?: Array<{ high?: Array<number|null>; low?: Array<number|null>; close?: Array<number|null> }> };
+      events?: { splits?: Record<string, { date?: number; numerator?: number; denominator?: number; splitRatio?: string }> };
     }> | null;
   };
 }
@@ -102,6 +104,12 @@ export async function getYahooDailyData(
     candles: limited,
     source: "yahoo",
     fetchedAt: new Date().toISOString(),
+    splits: Object.values(result.events?.splits ?? {}).flatMap(event => {
+      const ratio = event.numerator && event.denominator ? event.numerator / event.denominator
+        : event.splitRatio ? Number(event.splitRatio.split(":")[0]) / Number(event.splitRatio.split(":")[1]) : NaN;
+      return Number.isFinite(event.date) && Number.isFinite(ratio) && ratio > 0
+        ? [{ date: yahooCandleDate(event.date!, result.meta?.exchangeTimezoneName ?? null), ratio }] : [];
+    }).sort((a, b) => a.date.localeCompare(b.date)),
   };
   if (cache) await cache.put(cacheKey, JSON.stringify(data), { expirationTtl: CACHE_TTL_SECONDS });
   return data;
