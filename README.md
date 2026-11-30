@@ -6,12 +6,12 @@ Mobile-first, read-only portfolio assistant on Cloudflare Workers. One Worker se
 
 - Cloudflare Access authentication, same-origin validation, D1 chat/portfolio storage and KV rate limiting.
 - Holdings commands: `/newpos`, `/add`, `/sell`, `/holdings`, `/cash`, `/nav`, `/import`.
-- Native-currency portfolio calculations with transaction-history reconciliation for realised P/L, position weights and a 25% single-position concentration review. USD and MYR remain separate.
+- Deterministic `computeReport` orchestration returns one structured report containing native-currency position metrics, transaction-history reconciliation, source/as-of metadata, indicators, brackets, management advice, concentration and stop-level risk. USD and MYR remain separate.
 - Stop-level portfolio risk scenario per currency, summing each equity/ETF position's P/L at its current stop. Missing stops make the result incomplete; MMFs are excluded.
 - Yahoo Finance daily OHLC retrieval with a 15-minute KV cache. The report uses the latest available daily close, not a guaranteed real-time quote.
 - Pure technical indicators: SMA/EMA (10, 20, 30, 60), Wilder RSI(14), Bollinger Bands(20, 2σ), Wilder ATR(14), 20-bar high/low and a transparent rule-count signal.
 - Read-only position management advisor: monitors stop/target thresholds, highlights gain protection, and prompts partial-profit review at TP1 without placing orders.
-- Python reference implementations and standard-library tests in `python/`; production calculations run in TypeScript inside the Worker.
+- Python reference implementations and standard-library tests in `python/`, including report-level aggregation; production calculations run in TypeScript inside the Worker.
 - Vitest coverage for portfolio and indicator calculations.
 
 ## Current limitations
@@ -56,3 +56,10 @@ Every API endpoint requires a valid Access JWT. Chat writes require a same-origi
 ## Position monitoring history
 
 Each `/report` records a daily snapshot only when a valid dated Yahoo candle is available. Re-running a report for the same candle updates that ticker/date observation rather than creating duplicates. Manual fallback prices are not assigned a fabricated market date. The report shows the latest five snapshots, including close, advisor status, stop, TP1, TP2, gain-lock floor, ATR, RSI and signal. It compares consecutive snapshots to highlight status transitions, daily-close movement, stop tightening/loosening, and target changes. Comparisons remain in each instrument's native currency. This is read-only history: it does not place orders or modify holdings. The D1 migration is applied by the existing `npm run cf:deploy` / Cloudflare deployment workflow.
+
+
+## Structured report orchestration
+
+The pure `src/calc/report.ts` `computeReport` function combines the already-fetched and validated market snapshots with holdings, cash and transaction history. Its result includes position calculations, source and candle date, indicator snapshots, brackets, read-only management advice, per-currency summaries, concentration flags, stop-level risk and completeness counts. Market fetching and D1 snapshot persistence remain in the Worker boundary. This keeps the calculation deterministic and testable without changing the existing Yahoo cache, bracket formulas, transaction replay or monitoring-history rules. USD and MYR are never added together.
+
+The same aggregation contract has a separate Python standard-library reference and tests. Run both test suites with the existing GitHub Actions validation workflow.
