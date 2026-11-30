@@ -1,12 +1,12 @@
 import type {Command} from "./commands";
 import {CommandInputError} from "./commands";
 import type {D1Database} from "./types";
-import {calculatePortfolio} from "./calc/portfolio";
+import {computeReport} from "./calc/report";
 import {calculateIndicators} from "./calc/indicators";
 import {calculateBracket, type BracketResult} from "./calc/brackets";
 import {advisePosition, type ManagementAdvice} from "./calc/management";
 import {compareMonitoringSnapshots, type MonitoringSnapshot} from "./calc/monitoring-history";
-import {calculatePortfolioRisk} from "./calc/portfolio-risk";
+
 import {getYahooDailyData, yahooCandleDate} from "./data/yahoo";
 import type {KVNamespace} from "./types";
 import type {VolClass} from "./commands";
@@ -78,14 +78,29 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const transactions=await db.prepare("SELECT id,ticker,side,qty,price,fee FROM transactions ORDER BY id ASC").all<{id:number;ticker:string;side:"buy"|"sell";qty:number;price:number;fee:number}>();
  const settings=await db.prepare("SELECT key,value FROM settings WHERE key IN ('cash_usd','cash_myr')").all<{key:string;value:string}>();
  const cashMap=new Map((settings.results??[]).map(x=>[x.key,Number(x.value)]));
- const report=calculatePortfolio(rows.map(h=>({ticker:h.ticker,currency:h.currency,qty:h.qty,avgCost:h.avg_cost,marketPrice:priceByTicker.get(h.ticker)??null})),[
-  {currency:"USD",amount:cashMap.get("cash_usd")??0},
-  {currency:"MYR",amount:cashMap.get("cash_myr")??0},
- ],transactions.results??[]);
- const risk=calculatePortfolioRisk(
-  rows.map(h=>({ticker:h.ticker,currency:h.currency,assetType:h.asset_type as "equity"|"etf"|"mmf",quantity:h.qty,averageCost:h.avg_cost,stopLoss:bracketByTicker.get(h.ticker)?.stopLoss??null})),
-  report.currencies.map(c=>({currency:c.currency,totalValue:c.totalValue})),
- );
+ const computedReport=computeReport({
+  generatedAt:recordedAt,
+  positions:rows.map(h=>{
+   const market=marketData.get(h.ticker);
+   return {
+    ticker:h.ticker,currency:h.currency as "USD"|"MYR",qty:h.qty,avgCost:h.avg_cost,
+    marketPrice:priceByTicker.get(h.ticker)??null,
+    assetType:h.asset_type as "equity"|"etf"|"mmf",
+    source:market?"yahoo":priceByTicker.get(h.ticker)!==null?"manual":"unavailable",
+    asOf:market?.date??null,
+    bracket:bracketByTicker.get(h.ticker)!,
+    indicators:market?.indicators??null,
+   };
+  }),
+  cash:[
+   {currency:"USD",amount:cashMap.get("cash_usd")??0},
+   {currency:"MYR",amount:cashMap.get("cash_myr")??0},
+  ],
+  trades:transactions.results??[],
+ });
+ const report={positions:computedReport.positions.map(position=>position.portfolio),currencies:computedReport.currencies};
+ const risk={currencies:computedReport.risk};
+ for(const position of computedReport.positions) managementByTicker.set(position.portfolio.ticker,position.management);
  const lines=["## Portfolio calculation (native currency)","","Prices use the latest available Yahoo Finance daily close, cached for 15 minutes. Manual prices are used when available if Yahoo data cannot be retrieved, but manual fallback values are not treated as dated market observations for history. Brackets and portfolio weights are calculated in each currency separately; USD and MYR remain separate and no FX conversion is performed.","","### Positions","","Ticker | CCY | Qty | Avg cost | Cost basis | Price | Market value | Unrealised P/L | Realised P/L | Weight of currency portfolio","--- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---:"];
  for(const p of report.positions) lines.push(p.ticker+" | "+p.currency+" | "+p.quantity+" | "+p.averageCost.toFixed(4)+" | "+p.costBasis.toFixed(2)+" | "+(p.marketPrice===null?"N/A":p.marketPrice.toFixed(4))+" | "+(p.marketValue===null?"N/A":p.marketValue.toFixed(2))+" | "+(p.unrealizedPnl===null?"N/A":p.unrealizedPnl.toFixed(2))+" | "+(p.realizedHistoryComplete?(p.realizedPnl??0).toFixed(2):"History incomplete")+" | "+(p.weightPct===null?"N/A":p.weightPct.toFixed(2)+"%"));
  for(const c of report.currencies){
