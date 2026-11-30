@@ -1,0 +1,3 @@
+ACCESS_TEAM_DOMAIN=your-team.cloudflareaccess.com
+ACCESS_AUD=your-access-application-audience
+APP_ENV=development

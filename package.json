@@ -1,0 +1,23 @@
+{
+  "name": "portfolio-bracket-advisor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "build": "tsc --noEmit",
+    "test": "vitest run",
+    "cf:migrate:local": "wrangler d1 migrations apply chatbot-db --local",
+    "cf:migrate:remote": "wrangler d1 migrations apply chatbot-db --remote",
+    "cf:deploy": "npm run build && npm test && npm run cf:migrate:remote && wrangler deploy",
+    "cf:deploy:dry-run": "npm run build && npm test && wrangler deploy --dry-run"
+  },
+  "dependencies": {
+    "jose": "^6.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.0.0"
+  }
+}
