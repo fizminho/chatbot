@@ -4,13 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "wrangler --config ./wrangler.toml dev",
     "build": "tsc --noEmit",
     "test": "vitest run",
-    "cf:migrate:local": "wrangler d1 migrations apply chatbot-db --local",
-    "cf:migrate:remote": "wrangler d1 migrations apply chatbot-db --remote",
-    "cf:deploy": "npm run build && npm test && npm run cf:migrate:remote && wrangler deploy",
-    "cf:deploy:dry-run": "npm run build && npm test && wrangler deploy --dry-run"
+    "cf:migrate:local": "wrangler --config ./wrangler.toml d1 migrations apply DB --local",
+    "cf:migrate:remote": "wrangler --config ./wrangler.toml d1 migrations apply DB --remote",
+    "cf:deploy": "npm run build && npm test && npm run cf:migrate:remote && wrangler --config ./wrangler.toml deploy",
+    "cf:deploy:dry-run": "npm run build && npm test && wrangler --config ./wrangler.toml deploy --dry-run"
   },
   "dependencies": {
     "jose": "^6.0.0"
