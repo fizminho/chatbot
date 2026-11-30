@@ -75,10 +75,10 @@ function renderAllocation(currencies,positions){
   for(const position of members.slice(0,6)){
    const row=el("div","allocation-row"),head=el("div","allocation-head");
    head.append(el("span","",position.portfolio.ticker),el("strong","",number(position.portfolio.weightPct,1)+"%"));
-   const track=el("div","allocation-track"),fill=el("div","allocation-fill");fill.style.width=Math.max(0,Math.min(100,position.portfolio.weightPct))+"%";track.append(fill);row.append(head,track);root.append(row);
+   const track=el("div","allocation-track"),fill=el("progress","allocation-progress");fill.max=100;fill.value=Math.max(0,Math.min(100,position.portfolio.weightPct));fill.setAttribute("aria-label",position.portfolio.ticker+" allocation");track.append(fill);row.append(head,track);root.append(row);
   }
   if(currency.cashWeightPct!==null&&currency.cashWeightPct>0){
-   const row=el("div","allocation-row"),head=el("div","allocation-head");head.append(el("span","","Cash"),el("strong","",number(currency.cashWeightPct,1)+"%"));const track=el("div","allocation-track"),fill=el("div","allocation-fill");fill.style.width=Math.max(0,Math.min(100,currency.cashWeightPct))+"%";track.append(fill);row.append(head,track);root.append(row);
+   const row=el("div","allocation-row"),head=el("div","allocation-head");head.append(el("span","","Cash"),el("strong","",number(currency.cashWeightPct,1)+"%"));const track=el("div","allocation-track"),fill=el("progress","allocation-progress");fill.max=100;fill.value=Math.max(0,Math.min(100,currency.cashWeightPct));fill.setAttribute("aria-label",currency.currency+" cash allocation");track.append(fill);row.append(head,track);root.append(row);
   }
   if(!members.length&&currency.cash===0)root.append(el("p","allocation-empty","No priced positions in "+currency.currency+"."));
  }
