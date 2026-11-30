@@ -10,6 +10,8 @@ import {updateTrailingState, type TrailingState} from "./calc/trailing";
 import type {ComputedReport} from "./calc/report";
 
 import {getYahooDailyData, yahooCandleDate} from "./data/yahoo";
+import {getUsdMyrRate} from "./data/fx";
+import {calculateCombinedMyrDisplay} from "./calc/fx";
 import type {KVNamespace} from "./types";
 import type {VolClass} from "./commands";
 interface Holding{ticker:string;yahoo_symbol:string|null;name:string;asset_type:string;currency:string;qty:number;avg_cost:number;manual_price:number|null;vol_class:string}
@@ -246,6 +248,28 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  }
  lines.push("","","### Currency summaries");
  for(const cur of report.currencies) lines.push("- **"+cur.currency+":** Cash "+cur.cash.toFixed(2)+"; cost basis "+cur.costBasis.toFixed(2)+"; market value "+(cur.totalValue===null?"incomplete (missing price)":cur.totalValue.toFixed(2))+"; unrealised P/L "+(cur.unrealizedPnl===null?"N/A":cur.unrealizedPnl.toFixed(2))+"; realised P/L with verified history "+cur.realizedPnlKnown.toFixed(2)+".");
+ const usdSummary=report.currencies.find(cur=>cur.currency==="USD");
+ const myrSummary=report.currencies.find(cur=>cur.currency==="MYR");
+ lines.push("","","### Indicative combined portfolio value (MYR)","","This is a display-only conversion using Yahoo Finance USD/MYR daily close. It does not change native-currency positions, cost basis, P/L, brackets, concentration or risk calculations.");
+ if(usdSummary&&myrSummary&&usdSummary.totalValue!==null&&myrSummary.totalValue!==null){
+  try{
+   const fx=await getUsdMyrRate(cache);
+   const combined=calculateCombinedMyrDisplay(usdSummary.totalValue,myrSummary.totalValue,fx.rate);
+   if(combined){
+    lines.push("- USD portfolio: USD "+combined.usdTotal.toFixed(2)+" × "+combined.usdMyrRate.toFixed(4)+" = MYR "+combined.usdConvertedMyr.toFixed(2));
+    lines.push("- MYR portfolio: MYR "+combined.myrTotal.toFixed(2));
+    lines.push("- **Indicative combined value: MYR "+combined.combinedMyr.toFixed(2)+"**");
+    lines.push("- FX source: Yahoo Finance ("+fx.symbol+"), daily close as of "+fx.asOf+"; cache lifetime up to 1 hour; retrieved "+fx.source+".");
+   }else lines.push("- Combined value unavailable: the USD/MYR rate or one of the currency totals failed validation.");
+  }catch(error){
+   lines.push("- Combined value unavailable: Yahoo USD/MYR data could not be retrieved or validated. Native USD and MYR totals above remain available.");
+   console.warn("USD/MYR display conversion unavailable",{reason:error instanceof Error?error.message:"unknown"});
+  }
+ }else if(usdSummary&&myrSummary){
+  lines.push("- Combined value withheld because at least one native-currency portfolio total is incomplete.");
+ }else{
+  lines.push("- Combined value not shown because the portfolio does not currently contain both USD and MYR balances.");
+ }
  if(failures.length) lines.push("","Market-data notes: "+failures.join("; ")+".");
  if(!rows.length) lines.push("","No holdings yet.");
  lines.push("","Technical indicators use daily OHLC candles ordered oldest to newest. Values and brackets are withheld when the required lookback is missing. Brackets use ATR, 20-bar support, Bollinger/SMA resistance and the observed 52-week high when at least 200 daily bars exist. The gain-lock floor is 50% of current unrealised gain above average cost, rounded down to the instrument tick; it recalculates from the latest close and is not a high-watermark trailing stop. Stop vs avg cost is signed: a positive value means the stop remains above cost. The simple signal is a rule count, not a buy/sell recommendation. These are educational reference levels, not order instructions.","","Realised P/L is shown only when the stored transaction history reconciles to the current quantity and average cost. Imported positions without a complete trade history are marked incomplete.");
