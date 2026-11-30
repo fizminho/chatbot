@@ -17,6 +17,8 @@ class BracketReferenceTests(unittest.TestCase):
         self.assertEqual(result["stop_loss"], 93.5)
         self.assertAlmostEqual(result["take_profit1"], 109.75)
         self.assertAlmostEqual(result["risk_reward1"], 1.5)
+        self.assertEqual(result["profit_lock_level"], 95)
+        self.assertEqual(result["profit_lock_gain_per_share"], 5)
 
     def test_weak_reward_risk(self):
         data = dict(BASE, bollinger_upper20=101, sma30=None, high52_week=None)
@@ -27,6 +29,14 @@ class BracketReferenceTests(unittest.TestCase):
     def test_insufficient_and_cash_equivalent(self):
         self.assertEqual(calculate_bracket(dict(BASE, atr14=None))["status"], "insufficient_data")
         self.assertEqual(calculate_bracket(dict(BASE, asset_type="mmf"))["status"], "cash_equivalent")
+
+    def test_no_profit_lock_when_below_cost(self):
+        result = calculate_bracket(dict(BASE, last=80))
+        self.assertIsNone(result["profit_lock_level"])
+
+    def test_invalid_profit_lock_ratio(self):
+        with self.assertRaises(ValueError):
+            calculate_bracket(dict(BASE, profit_lock_ratio=1))
 
     def test_invalid_settings(self):
         with self.assertRaises(ValueError):
