@@ -2,29 +2,59 @@ import type {Command} from "./commands";
 import {CommandInputError} from "./commands";
 import type {D1Database} from "./types";
 import {calculatePortfolio} from "./calc/portfolio";
+import {calculateIndicators} from "./calc/indicators";
+import {getYahooDailyData} from "./data/yahoo";
+import type {KVNamespace} from "./types";
 interface Holding{ticker:string;yahoo_symbol:string|null;name:string;asset_type:string;currency:string;qty:number;avg_cost:number;manual_price:number|null;vol_class:string}
 const stamp=()=>new Date().toISOString();
 async function one(db:D1Database,ticker:string):Promise<Holding|null>{return db.prepare("SELECT ticker,yahoo_symbol,name,asset_type,currency,qty,avg_cost,manual_price,vol_class FROM holdings WHERE ticker=?").bind(ticker).first<Holding>()}
 function missing(ticker:string):never{throw new CommandInputError(`${ticker} is not defined. Add it first with /newpos.`)}
-export async function executeCommand(db:D1Database,command:Command):Promise<string>{
+export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace):Promise<string>{
  switch(command.kind){
  case"help":return ["Commands:","/newpos TICKER YAHOO_SYMBOL TYPE CCY NAME","/add TICKER QTY PRICE [FEE]","/sell TICKER QTY PRICE [FEE]","/holdings","/nav TICKER PRICE (money-market funds only)","/cash USD|MYR AMOUNT","/import followed by CSV: ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class","/report (available after the calculation engine phase)"].join("\n");
  case"report":{
- const holdings=await db.prepare("SELECT ticker,currency,qty,avg_cost,manual_price FROM holdings ORDER BY ticker").all<{ticker:string;currency:"USD"|"MYR";qty:number;avg_cost:number;manual_price:number|null}>();
+ const holdings=await db.prepare("SELECT ticker,yahoo_symbol,asset_type,currency,qty,avg_cost,manual_price FROM holdings ORDER BY ticker").all<{ticker:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR";qty:number;avg_cost:number;manual_price:number|null}>();
  const rows=holdings.results??[];
+ const marketData=new Map<string,{source:string;date:string;indicators:ReturnType<typeof calculateIndicators>}>();
+ const priceByTicker=new Map<string,number|null>();
+ const failures:string[]=[];
+ await Promise.all(rows.map(async h=>{
+  let price=h.manual_price;
+  if(h.asset_type!=="mmf"&&h.yahoo_symbol){
+   try{
+    const data=await getYahooDailyData(h.yahoo_symbol,cache);
+    const latest=data.candles[data.candles.length-1];
+    if(latest){
+     price=latest.close;
+     marketData.set(h.ticker,{source:data.source,date:new Date(latest.timestamp*1000).toISOString().slice(0,10),indicators:calculateIndicators(data.candles)});
+    }
+   }catch(error){
+    failures.push(h.ticker+": "+(error instanceof Error?error.message:"market data unavailable"));
+   }
+  }
+  priceByTicker.set(h.ticker,price);
+ }));
  const transactions=await db.prepare("SELECT id,ticker,side,qty,price,fee FROM transactions ORDER BY id ASC").all<{id:number;ticker:string;side:"buy"|"sell";qty:number;price:number;fee:number}>();
  const settings=await db.prepare("SELECT key,value FROM settings WHERE key IN ('cash_usd','cash_myr')").all<{key:string;value:string}>();
  const cashMap=new Map((settings.results??[]).map(x=>[x.key,Number(x.value)]));
- const report=calculatePortfolio(rows.map(h=>({ticker:h.ticker,currency:h.currency,qty:h.qty,avgCost:h.avg_cost,marketPrice:h.manual_price})),[
+ const report=calculatePortfolio(rows.map(h=>({ticker:h.ticker,currency:h.currency,qty:h.qty,avgCost:h.avg_cost,marketPrice:priceByTicker.get(h.ticker)??null})),[
   {currency:"USD",amount:cashMap.get("cash_usd")??0},
   {currency:"MYR",amount:cashMap.get("cash_myr")??0},
  ],transactions.results??[]);
- const lines=["## Portfolio calculation (native currency)","","Live market prices and FX conversion are not connected yet. USD and MYR are shown separately; no combined total or bracket advice is produced.","","### Positions","","Ticker | CCY | Qty | Avg cost | Cost basis | Price | Market value | Unrealised P/L | Realised P/L","--- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---:"];
+ const lines=["## Portfolio calculation (native currency)","","Prices use the latest available Yahoo Finance daily close, cached for 15 minutes. Manual prices are used when available if Yahoo data cannot be retrieved. USD and MYR remain separate; FX conversion and bracket advice are not enabled yet.","","### Positions","","Ticker | CCY | Qty | Avg cost | Cost basis | Price | Market value | Unrealised P/L | Realised P/L","--- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---:"];
  for(const p of report.positions) lines.push(p.ticker+" | "+p.currency+" | "+p.quantity+" | "+p.averageCost.toFixed(4)+" | "+p.costBasis.toFixed(2)+" | "+(p.marketPrice===null?"N/A":p.marketPrice.toFixed(4))+" | "+(p.marketValue===null?"N/A":p.marketValue.toFixed(2))+" | "+(p.unrealizedPnl===null?"N/A":p.unrealizedPnl.toFixed(2))+" | "+(p.realizedHistoryComplete?(p.realizedPnl??0).toFixed(2):"History incomplete"));
- lines.push("","### Currency summaries");
- for(const c of report.currencies) lines.push("- **"+c.currency+":** Cash "+c.cash.toFixed(2)+"; cost basis "+c.costBasis.toFixed(2)+"; market value "+(c.totalValue===null?"incomplete (missing price)":c.totalValue.toFixed(2))+"; unrealised P/L "+(c.unrealizedPnl===null?"N/A":c.unrealizedPnl.toFixed(2))+"; realised P/L with verified history "+c.realizedPnlKnown.toFixed(2)+".");
+ lines.push("","","### Technical indicators","","Ticker | Source | As of | SMA20 | EMA20 | RSI14 | ATR14 | ATR % | Signal","--- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---");
+ for(const [ticker,data] of marketData){
+  const i=data.indicators;
+  const n=(v:number|null)=>v===null?"N/A":v.toFixed(2);
+  lines.push(ticker+" | "+data.source+" | "+data.date+" | "+n(i.sma[20])+" | "+n(i.ema[20])+" | "+n(i.rsi14)+" | "+n(i.atr14)+" | "+n(i.atrPct)+" | "+(i.signal.label??"Insufficient data"));
+ }
+ if(!marketData.size) lines.push("No Yahoo daily price history was available for the current holdings.");
+ lines.push("","","### Currency summaries");
+ for(const cur of report.currencies) lines.push("- **"+cur.currency+":** Cash "+cur.cash.toFixed(2)+"; cost basis "+cur.costBasis.toFixed(2)+"; market value "+(cur.totalValue===null?"incomplete (missing price)":cur.totalValue.toFixed(2))+"; unrealised P/L "+(cur.unrealizedPnl===null?"N/A":cur.unrealizedPnl.toFixed(2))+"; realised P/L with verified history "+cur.realizedPnlKnown.toFixed(2)+".");
+ if(failures.length) lines.push("","Market-data notes: "+failures.join("; ")+".");
  if(!rows.length) lines.push("","No holdings yet.");
- lines.push("","Realised P/L is shown only when the stored transaction history reconciles to the current quantity and average cost. Imported positions without a complete trade history are marked incomplete.");
+ lines.push("","Technical indicators use daily OHLC candles ordered oldest to newest. Values are unavailable when the required lookback is missing. The simple signal is a rule count, not a buy/sell recommendation.","","Realised P/L is shown only when the stored transaction history reconciles to the current quantity and average cost. Imported positions without a complete trade history are marked incomplete.");
  return lines.join("\n");
 }
  case"newpos":{try{await db.prepare("INSERT INTO holdings(ticker,yahoo_symbol,name,asset_type,currency,qty,avg_cost,vol_class,updated_at) VALUES(?,?,?,?,?,0,0,'normal',?)").bind(command.ticker,command.yahooSymbol,command.name,command.assetType,command.currency,stamp()).run()}catch{throw new CommandInputError(`Could not create ${command.ticker}. It may already exist; use /holdings to check.`)}return `Created ${command.ticker} (${command.name}) as ${command.assetType}, currency ${command.currency}.`}
