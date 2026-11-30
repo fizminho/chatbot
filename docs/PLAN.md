@@ -399,7 +399,7 @@ bindings: DB (D1), CACHE (KV)
 - [x] Detect stale data explicitly with exchange-aware freshness metadata
 - [ ] Add FX `USDMYR` (or `MYR=X`) with cache
 
-**Partially complete:** `/report` retrieves the latest available daily close and requests one year of daily OHLC history, retaining up to 260 valid candles, cached for 15 minutes. A request refreshes at most 12 symbols to stay within the free Worker request budget. FX conversion remains pending. Exchange-aware stale-data detection is implemented; the report uses the latest available daily close, not an intraday quote.
+**Partially complete:** `/report` retrieves the latest available daily close and requests one year of daily OHLC history, retaining up to 260 valid candles, cached for 15 minutes. A request refreshes at most 12 symbols to stay within the free Worker request budget. A display-only combined MYR estimate is implemented in Phase 8; FX-converted accounting, weights and risk remain unimplemented. Exchange-aware stale-data detection is implemented; the report uses the latest available daily close, not an intraday quote.
 
 ### Phase 4 — Calculation engine (pure functions)
 - [x] Indicators (SMA/EMA 10, 20, 30, 60; Wilder RSI(14); Bollinger(20, 2σ); Wilder ATR(14); 20-bar high/low; composite signal)
@@ -409,7 +409,7 @@ bindings: DB (D1), CACHE (KV)
 - [x] `compute_report` orchestrator returning one JSON object
 - [x] Vitest fixtures for rising/flat markets, insufficient history, malformed candles, ATR gaps and bracket edge cases; Python standard-library reference checks
 
-**Partially complete:** native-currency valuation, position weights, concentration review and stop-level worst-case loss are implemented and tested separately for USD and MYR. FX conversion and beta-based concentration screening remain pending; the deterministic native-currency report orchestrator is implemented. Native-currency brackets and risk summaries are shown per position/currency.
+**Partially complete:** native-currency valuation, position weights, concentration review and stop-level worst-case loss are implemented and tested separately for USD and MYR. FX-converted accounting/weights/risk and beta-based concentration screening remain unimplemented; a separate display-only combined MYR estimate is implemented in Phase 8. The deterministic native-currency report orchestrator is implemented. Native-currency brackets and risk summaries are shown per position/currency.
 
 ### Phase 4.5 — Position management advisor
 - [x] Deterministic read-only position states: stop breached/watch, TP1/TP2 reached, protect gains, review weak reward/risk, monitor
