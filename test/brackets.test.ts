@@ -25,6 +25,19 @@ describe("deterministic portfolio brackets", () => {
     expect(result.resistance).toBe(110);
     expect(result.riskReward1).toBeCloseTo(1.5);
     expect(result.stopPctFromAverageCost).toBeCloseTo(3.8888889);
+    expect(result.profitLockLevel).toBe(95);
+    expect(result.profitLockGainPerShare).toBe(5);
+    expect(result.profitLockPctFromLast).toBeCloseTo(-5);
+  });
+
+  it("does not create a gain-lock floor when the position is at or below cost", () => {
+    const result = calculateBracket({ ...base, last: 80 });
+    expect(result.profitLockLevel).toBeNull();
+    expect(result.profitLockGainPerShare).toBeNull();
+  });
+
+  it("rejects invalid profit-lock ratios", () => {
+    expect(() => calculateBracket({ ...base, profitLockRatio: 1 })).toThrow("profit lock ratio");
   });
 
   it("flags nearby resistance when TP1 reward is below 1R", () => {
