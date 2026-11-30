@@ -38,7 +38,7 @@ describe("read-only position management advisor", () => {
   });
 
   it("monitors positions without profit protection or weak reward/risk", () => {
-    const result = advisePosition({ ...base, last: 210, stopAboveCost: false, bracketStatus: "ready" });
+    const result = advisePosition({ ...base, last: 340, stopAboveCost: false, bracketStatus: "ready" });
     expect(result.status).toBe("monitor");
   });
 
