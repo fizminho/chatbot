@@ -23,3 +23,15 @@ def combined_myr_display(usd_total, myr_total, usd_myr_rate):
         "combined_myr": float(combined),
         "usd_myr_rate": float(rate),
     }
+
+
+def is_fx_rate_fresh(as_of, today, max_age_calendar_days=3):
+    from datetime import date
+
+    try:
+        quote_day = date.fromisoformat(as_of)
+        current_day = date.fromisoformat(today)
+    except (TypeError, ValueError):
+        return False
+    age = (current_day - quote_day).days
+    return 0 <= age <= max_age_calendar_days
