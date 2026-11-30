@@ -152,7 +152,7 @@ $("#action-form").addEventListener("submit",event=>{event.preventDefault();if(!a
 function field(label,name,type="text",options){
  const wrap=el("label","form-field"),caption=el("span","",label);let control;
  if(type==="select"){control=el("select","");for(const option of options){const item=el("option","",option.label);item.value=option.value;control.append(item)}}
- else{control=el("input","");control.type=type;control.name=name;if(type==="number"){control.min="0";control.step="any";control.inputMode="decimal"}}
+ else{control=el("input","");control.type=type==="optional"?"text":type;control.name=name;if(type==="number"){control.min="0";control.step="any";control.inputMode="decimal"}}
  control.name=name;control.required=type!=="optional";wrap.append(caption,control);return wrap;
 }
 function openAction(mode,ticker){
@@ -203,7 +203,7 @@ function reviewAction(){
   actionMode==="nav"?[["Ticker",actionTicker],["New NAV",number(payload.price,4)]]:
   [["Ticker",actionTicker],...Object.entries(payload).map(([key,value])=>[key,value])];
  for(const [label,value] of details){const row=el("div","review-row");row.append(el("span","",label),el("strong","",String(value)));summary.append(row)}
- summary.append(el("p","form-warning","This updates your portfolio records. Check the details before confirming. A completed action cannot be undone from this form."));
+ summary.append(el("p","form-warning","This updates your portfolio records. Check the details before confirming. A completed action cannot be undone from this form. If the connection fails during submission, check Holdings and Activity before trying again."));
  $("#action-fields").hidden=true;$("#action-submit").textContent="Confirm and save";$("#action-cancel").textContent="Back";
  return true;
 }
@@ -234,7 +234,7 @@ async function loadActivity(append=false){
    const row=el("article","activity-row"),main=el("div","activity-main");
    main.append(el("strong","",item.ticker),el("span","status-chip "+(item.side==="buy"?"positive":"warning"),item.side.toUpperCase()));
    const amount=el("strong","",item.currency?money(item.qty*item.price,item.currency):number(item.qty*item.price,2));
-   const details=el("p","",item.side.toUpperCase()+" "+number(item.qty,4)+" × "+number(item.price,4)+(item.currency?" "+item.currency:" · currency not retained for closed position")+" · Fee "+number(item.fee,2));
+   const details=el("p","",item.side.toUpperCase()+" "+number(item.qty,4)+" × "+number(item.price,4)+(item.currency?" "+item.currency:" · currency not recorded on this legacy transaction")+" · Fee "+number(item.fee,2));
    const time=el("small","",new Date(item.ts).toLocaleString("en-MY",{dateStyle:"medium",timeStyle:"short"}));
    row.append(main,amount,details,time);root.append(row);
   }
