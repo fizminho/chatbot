@@ -28,13 +28,13 @@
 > - Portfolio report works in native currency. Cross-currency conversion and a single consolidated base-currency portfolio total are not implemented.
 > - Market data uses the latest available Yahoo daily close, not a live intraday quote. A 15-minute cache is used; exchange-aware stale-data detection is implemented, with the documented limitation that the weekday heuristic does not use an authoritative exchange-holiday calendar.
 > - Monitoring history is captured when `/report` runs. It is not yet captured automatically in the background.
-> - The web chat and command interface work, but the original mobile UI polish, Markdown table rendering, quick-action chips, typing indicator and full chat-history experience are not all complete.
+> - The web chat now has mobile-first layout refinements, safe Markdown/table rendering, quick-action chips, a typing indicator and session history loading. Long portfolio tables scroll horizontally without squeezing the chat layout.
 >
 > ### Not implemented yet
 > - Narrow-question Gemini function calling remains unimplemented.
 > - FX provider/rate freshness policy, USD/MYR conversion, base-currency weights and consolidated portfolio risk.
 > - Beta-based concentration screening.
-> - Optional FX consolidation, automated Cron snapshots, and UI polish remain pending. The high-watermark trailing stop is implemented separately from the 50% gain-lock floor.
+> - Optional FX consolidation and automated Cron snapshots remain pending; the first mobile-first UI polish pass is complete. The high-watermark trailing stop is implemented separately from the 50% gain-lock floor.
 > - Cloudflare Cron Trigger for automatic daily monitoring snapshots or alerts.
 > - Moomoo/OpenD integration, email alerts, position sizing and order placement (order placement remains a non-goal for the read-only product).
 >
@@ -54,7 +54,7 @@
 3. **Gemini prose generation:** implemented in `src/ai/gemini.ts`. The Worker computes the report first, then sends the user question and computed JSON in one Gemini Interactions API call. Gemini writes prose only, with no arithmetic or tools. Model: `gemini-3.8-flash`. A numeric guard logs numbers in prose not present in report JSON. On 429/5xx, timeout or invalid response, the deterministic report template is returned. API key is optional and must be stored as a Cloudflare Worker secret; no key is committed.
 4. **Stale-data metadata:** add source and as_of per ticker, stale flag, freshness line and educational disclaimer. Initial threshold approximately three calendar days, interpreted with exchange sessions and holidays. Bursa and US must not share one simplistic holiday rule.
 5. **Profit-lock trailing logic:** persist highest valid daily close since entry using the D1 monitoring-history infrastructure where appropriate. The trailing stop may only ratchet upward, never loosen automatically. Optional ATR chandelier candidate: high-watermark close minus configurable k × ATR. Define entry/reset semantics before implementation. Independently reimplement the concept; do not copy GPL Freqtrade code. Preserve the existing 50% gain-lock floor until the new trail is tested and explicitly integrated.
-6. **Mobile-first UI polish:** safe Markdown/table rendering, horizontal table overflow, quick-action chips, typing indicator and chat history. Preserve working command and authentication flows.
+6. **Mobile-first UI polish:** completed first pass in `public/index.html`, `public/styles.css` and `public/app.js`. Added report headings/lists/tables, horizontal table overflow, status chips, quick-action buttons, typing indicator, Enter-to-send/Shift+Enter newline and existing session history loading. Existing API, command and Access authentication flows remain unchanged.
 7. **One daily Cron Trigger:** automate idempotent daily monitoring snapshots using the same snapshot logic as /report. No automatic trading. Handle weekdays and no-new-candle conditions; do not claim weekday checks fully model exchange holidays.
 8. **FX last, optional and display-only:** use Yahoo MYR=X through the existing fetch/cache layer, approximately one-hour cache. Validate quote direction and freshness. Show combined base-currency estimate only when FX is valid and fresh. If unavailable, show separate USD and MYR totals only. Never alter native-currency brackets or stop-risk calculations.
 
@@ -556,3 +556,17 @@ bindings: DB (D1), CACHE (KV)
 - [ ] Show optional combined base-currency estimate only when FX is valid and fresh
 - [ ] If FX is missing/stale, show separate native-currency totals only
 - [ ] Keep native-currency brackets and stop-risk calculations unchanged
+
+
+### Phase 6.1 — Mobile-first chat and report UI polish
+- [x] Refresh the chat shell for the Sembang product identity and remove the outdated financial-analysis-later placeholder
+- [x] Add safe DOM-based rendering for report headings, paragraphs, lists, inline emphasis/code and Markdown tables
+- [x] Make wide portfolio tables horizontally scrollable on mobile without shrinking the chat panel
+- [x] Add contextual status chips for position states and market freshness labels
+- [x] Add quick actions for /report, /holdings and /help
+- [x] Add an accessible typing indicator while the API/Gemini request is processing
+- [x] Improve mobile composer sizing, Enter-to-send, Shift+Enter newline and disabled/loading feedback
+- [x] Preserve existing session-history loading, API routes, commands and Cloudflare Access authentication
+- [x] Add a Node syntax check for the browser app to GitHub Actions validation
+
+Completed 1 December 2026: Updated the public chat interface in three files. `public/app.js` renders the report's plain-text Markdown tables into semantic tables using DOM nodes and `textContent` rather than injecting report content as HTML; wide tables scroll horizontally. It also renders headings, lists, emphasis and inline code, adds status chips, quick actions, typing feedback, keyboard submission and clear request-error messages. `public/index.html` now uses the Sembang identity and accurately describes the existing portfolio/report capabilities. `public/styles.css` adds mobile-first spacing, safe-area handling, responsive composer and report-table styles, readable chips and reduced-motion support. The Worker API and portfolio calculations were not changed. CI now runs `node --check public/app.js` in addition to existing build, Vitest, Python and Wrangler dry-run checks. This is the first UI polish pass; visual verification on a physical iPhone and production deployment are still outstanding.
