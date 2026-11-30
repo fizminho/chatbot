@@ -66,6 +66,7 @@ class TrailingReferenceTests(unittest.TestCase):
         result = update_trailing({"ticker": "AAPL", "quantity": 10, "average_cost": 100,
                                   "close": 110, "atr14": 2, "technical_stop": 100,
                                   "as_of": "2026-12-01"})
+        self.assertEqual(result["reset_reason"], "new_position")
         self.assertEqual(result["state"]["highest_close"], 110)
         self.assertEqual(result["effective_stop"], 105)
 
