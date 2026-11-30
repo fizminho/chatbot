@@ -5,6 +5,7 @@ import {calculatePortfolio} from "./calc/portfolio";
 import {calculateIndicators} from "./calc/indicators";
 import {calculateBracket, type BracketResult} from "./calc/brackets";
 import {advisePosition, type ManagementAdvice} from "./calc/management";
+import {compareMonitoringSnapshots, type MonitoringSnapshot} from "./calc/monitoring-history";
 import {getYahooDailyData} from "./data/yahoo";
 import type {KVNamespace} from "./types";
 import type {VolClass} from "./commands";
@@ -62,6 +63,17 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    signal:md?.indicators.signal.label??null,rsi14:md?.indicators.rsi14??null,
   }));
  }
+ // Persist one immutable daily snapshot per ticker/date. Re-running /report on the same
+ // candle is idempotent; a new daily candle creates the next history point.
+ const recordedAt=new Date().toISOString();
+ await db.batch(rows.map(h=>{
+  const md=marketData.get(h.ticker);
+  const b=bracketByTicker.get(h.ticker)!;
+  const a=managementByTicker.get(h.ticker)!;
+  const snapshotDate=md?.date??recordedAt.slice(0,10);
+  return db.prepare("INSERT OR IGNORE INTO position_monitoring_history (ticker,as_of_date,recorded_at,close_price,status,stop_loss,take_profit1,take_profit2,gain_lock_floor,atr14,rsi14,signal,stop_distance_atr) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")
+   .bind(h.ticker,snapshotDate,recordedAt,priceByTicker.get(h.ticker)??null,a.status,b.stopLoss,b.takeProfit1,b.takeProfit2,b.profitLockLevel,md?.indicators.atr14??null,md?.indicators.rsi14??null,md?.indicators.signal.label??null,a.stopDistanceAtr);
+ }));
  const transactions=await db.prepare("SELECT id,ticker,side,qty,price,fee FROM transactions ORDER BY id ASC").all<{id:number;ticker:string;side:"buy"|"sell";qty:number;price:number;fee:number}>();
  const settings=await db.prepare("SELECT key,value FROM settings WHERE key IN ('cash_usd','cash_myr')").all<{key:string;value:string}>();
  const cashMap=new Map((settings.results??[]).map(x=>[x.key,Number(x.value)]));
@@ -101,6 +113,30 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   lines.push("  - "+a.action);
   for(const reason of a.reasons) lines.push("  - Note: "+reason);
   for(const flag of a.flags) lines.push("  - Caution: "+flag);
+ }
+ lines.push("","","### Position monitoring history","","One snapshot per ticker per daily candle. Re-running /report does not duplicate the same date. Changes compare the latest two recorded snapshots; stop tightening/loosening is measured for long positions in native currency.");
+ for(const h of rows){
+  const historyRows=await db.prepare("SELECT as_of_date,close_price,status,stop_loss,take_profit1,take_profit2,gain_lock_floor,atr14,rsi14,signal FROM position_monitoring_history WHERE ticker=? ORDER BY as_of_date DESC LIMIT 5").bind(h.ticker).all<{as_of_date:string;close_price:number|null;status:string;stop_loss:number|null;take_profit1:number|null;take_profit2:number|null;gain_lock_floor:number|null;atr14:number|null;rsi14:number|null;signal:string|null}>();
+  const snapshots=(historyRows.results??[]).reverse();
+  lines.push("","**"+h.ticker+"**");
+  if(!snapshots.length){lines.push("- No daily monitoring snapshots recorded yet.");continue;}
+  lines.push("Date | Close | Status | Stop | TP1 | TP2 | Change vs previous","--- | ---: | --- | ---: | ---: | ---: | ---");
+  let previous:MonitoringSnapshot|null=null;
+  for(const row of snapshots){
+   const current:MonitoringSnapshot={asOfDate:row.as_of_date,closePrice:row.close_price,status:row.status,stopLoss:row.stop_loss,takeProfit1:row.take_profit1,takeProfit2:row.take_profit2,gainLockFloor:row.gain_lock_floor,atr14:row.atr14,rsi14:row.rsi14,signal:row.signal};
+   const change=compareMonitoringSnapshots(previous,current);
+   const money=(v:number|null)=>v===null?"N/A":v.toFixed(2);
+   const changes:string[]=[];
+   if(change.statusChange) changes.push("status "+change.statusChange);
+   if(change.closeChangePct!==null) changes.push("close "+(change.closeChangePct>0?"+":"")+change.closeChangePct.toFixed(2)+"%");
+   if(change.stopChange&&change.stopChange!=="unchanged") changes.push("stop "+change.stopChange);
+   if(change.tp1Change&&change.tp1Change!=="unchanged") changes.push("TP1 "+change.tp1Change);
+   if(change.tp2Change&&change.tp2Change!=="unchanged") changes.push("TP2 "+change.tp2Change);
+   lines.push(row.as_of_date+" | "+money(row.close_price)+" | "+row.status+" | "+money(row.stop_loss)+" | "+money(row.take_profit1)+" | "+money(row.take_profit2)+" | "+(changes.join("; ")|| (previous?"No material level/status change":"Initial snapshot")));
+   previous=current;
+  }
+  const latest=snapshots[snapshots.length-1];
+  lines.push("- Latest gain-lock floor: "+(latest.gain_lock_floor===null?"N/A":latest.gain_lock_floor.toFixed(2))+"; ATR14: "+(latest.atr14===null?"N/A":latest.atr14.toFixed(2))+"; RSI14: "+(latest.rsi14===null?"N/A":latest.rsi14.toFixed(2))+"; signal: "+(latest.signal??"N/A")+".");
  }
  lines.push("","","### Currency summaries");
  for(const cur of report.currencies) lines.push("- **"+cur.currency+":** Cash "+cur.cash.toFixed(2)+"; cost basis "+cur.costBasis.toFixed(2)+"; market value "+(cur.totalValue===null?"incomplete (missing price)":cur.totalValue.toFixed(2))+"; unrealised P/L "+(cur.unrealizedPnl===null?"N/A":cur.unrealizedPnl.toFixed(2))+"; realised P/L with verified history "+cur.realizedPnlKnown.toFixed(2)+".");
