@@ -108,7 +108,7 @@ function renderHoldings(){
   const v=p.portfolio,b=p.bracket,a=p.management;
   const card=el("article","holding-card");
   const main=el("div","holding-main"),title=el("div","holding-title");
-  title.append(el("strong","",v.ticker),el("small","",p.assetType.toUpperCase()+" · "+v.currency+" · "+number(v.quantity,4)+" units"));
+  title.append(el("strong","",v.ticker),el("small","",p.name||""),el("small","",p.assetType.toUpperCase()+" · "+v.currency+" · "+number(v.quantity,4)+" units"));
   const value=el("div","holding-value",v.marketValue===null?"Unpriced":money(v.marketValue,v.currency));
   const pnl=el("div","holding-pnl",signedMoney(v.unrealizedPnl,v.currency)+(v.unrealizedReturnPct===null?"":" · "+(v.unrealizedReturnPct>0?"+":"")+number(v.unrealizedReturnPct,2)+"%"));
   if(v.unrealizedPnl!==null)pnl.classList.add(v.unrealizedPnl>=0?"pnl-positive":"pnl-negative");
