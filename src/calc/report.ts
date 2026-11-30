@@ -5,7 +5,16 @@ import type { BracketResult } from "./brackets";
 import type { IndicatorSnapshot } from "./indicators";
 import { assessMarketFreshness, type MarketFreshness } from "./freshness";
 
-export interface TrailingReportData {\n  highestClose: number;\n  highWatermarkDate: string;\n  chandelierCandidate: number | null;\n  effectiveStop: number | null;\n  atrMultiplier: number;\n  resetReason: "new_position" | "added_shares" | "cost_basis_changed" | "split_adjusted" | null;\n}\n\nexport interface ComputeReportPosition extends PositionInput {
+export interface TrailingReportData {
+  highestClose: number;
+  highWatermarkDate: string;
+  chandelierCandidate: number | null;
+  effectiveStop: number | null;
+  atrMultiplier: number;
+  resetReason: "new_position" | "added_shares" | "cost_basis_changed" | "split_adjusted" | null;
+}
+
+export interface ComputeReportPosition extends PositionInput {
   assetType: "equity" | "etf" | "mmf";
   source: "yahoo" | "cache" | "manual" | "unavailable";
   asOf: string | null;
@@ -65,7 +74,18 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
   const positions: ComputedReportPosition[] = portfolio.positions.map(result => {
     const source = byTicker.get(result.ticker)!;
     const indicators = source.indicators;
-    const baseBracket = source.bracket;\n    const trailing = source.trailing ?? null;\n    const effectiveStop = trailing?.effectiveStop !== null && trailing?.effectiveStop !== undefined\n      ? Math.max(baseBracket.stopLoss ?? 0, trailing.effectiveStop) || null : baseBracket.stopLoss;\n    const risk = source.marketPrice !== null && effectiveStop !== null ? source.marketPrice - effectiveStop : null;\n    const bracket: BracketResult = effectiveStop !== baseBracket.stopLoss && effectiveStop !== null\n      ? { ...baseBracket, stopLoss: effectiveStop,\n          stopPctFromLast: source.marketPrice ? ((effectiveStop / source.marketPrice) - 1) * 100 : null,\n          stopPctFromAverageCost: source.avgCost > 0 ? ((effectiveStop / source.avgCost) - 1) * 100 : null,\n          riskReward1: risk !== null && risk > 0 && baseBracket.takeProfit1 !== null ? (baseBracket.takeProfit1 - source.marketPrice!) / risk : baseBracket.riskReward1,\n          riskReward2: risk !== null && risk > 0 && baseBracket.takeProfit2 !== null ? (baseBracket.takeProfit2 - source.marketPrice!) / risk : baseBracket.riskReward2,\n        } : baseBracket;
+    const baseBracket = source.bracket;
+    const trailing = source.trailing ?? null;
+    const effectiveStop = trailing?.effectiveStop !== null && trailing?.effectiveStop !== undefined
+      ? Math.max(baseBracket.stopLoss ?? 0, trailing.effectiveStop) || null : baseBracket.stopLoss;
+    const risk = source.marketPrice !== null && effectiveStop !== null ? source.marketPrice - effectiveStop : null;
+    const bracket: BracketResult = effectiveStop !== baseBracket.stopLoss && effectiveStop !== null
+      ? { ...baseBracket, stopLoss: effectiveStop,
+          stopPctFromLast: source.marketPrice ? ((effectiveStop / source.marketPrice) - 1) * 100 : null,
+          stopPctFromAverageCost: source.avgCost > 0 ? ((effectiveStop / source.avgCost) - 1) * 100 : null,
+          riskReward1: risk !== null && risk > 0 && baseBracket.takeProfit1 !== null ? (baseBracket.takeProfit1 - source.marketPrice!) / risk : baseBracket.riskReward1,
+          riskReward2: risk !== null && risk > 0 && baseBracket.takeProfit2 !== null ? (baseBracket.takeProfit2 - source.marketPrice!) / risk : baseBracket.riskReward2,
+        } : baseBracket;
     const management = advisePosition({
       assetType: source.assetType,
       quantity: source.qty,
