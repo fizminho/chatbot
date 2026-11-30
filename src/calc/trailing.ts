@@ -61,31 +61,27 @@ export function updateTrailingState(input: TrailingUpdateInput): TrailingUpdate 
   let highestClose = input.close;
   let highWatermarkDate = input.asOf;
   let priorStop: number | null = null;
-  let adjustedPreviousClose: number | null = null;
+  if (previous && input.asOf < previous.lastCandleDate) {
+    return { state: previous, resetReason: null, effectiveStop: previous.trailingStop, candidateChandelier: null, changed: false };
+  }
 
   if (previous) {
     const splitRatio = input.splitRatioSincePrevious ?? 1;
     const splitAdjusted = splitRatio !== 1;
     const adjustedHigh = previous.highestClose / splitRatio;
     const adjustedStop = previous.trailingStop === null ? null : previous.trailingStop / splitRatio;
-    adjustedPreviousClose = previous.lastClose / splitRatio;
     const costChanged = !near(previous.averageCost / splitRatio, input.averageCost);
-    const addedShares = input.quantity > previous.quantity + 1e-9;
+    const addedShares = input.quantity > previous.quantity * splitRatio + 1e-9;
     const newLifecycle = previous.quantity <= 0;
     if (newLifecycle) resetReason = "new_position";
     else if (addedShares) resetReason = "added_shares";
     else if (costChanged) resetReason = "cost_basis_changed";
     else if (splitAdjusted) resetReason = "split_adjusted";
 
-    const outOfOrder = input.asOf < previous.lastCandleDate;
-    if (outOfOrder) {
-      highestClose = adjustedHigh;
-      highWatermarkDate = previous.highWatermarkDate;
-      priorStop = adjustedStop;
-    } else if (resetReason === "new_position" || resetReason === "added_shares" || resetReason === "cost_basis_changed") {
+    if (resetReason === "new_position" || resetReason === "added_shares" || resetReason === "cost_basis_changed") {
       highestClose = input.close;
       highWatermarkDate = input.asOf;
-      priorStop = previous.trailingStop;
+      priorStop = adjustedStop;
     } else {
       highestClose = Math.max(adjustedHigh, input.close);
       highWatermarkDate = input.close >= adjustedHigh ? input.asOf : previous.highWatermarkDate;
@@ -105,7 +101,7 @@ export function updateTrailingState(input: TrailingUpdateInput): TrailingUpdate 
     highWatermarkDate,
     trailingStop: effectiveStop,
     lastClose: input.close,
-    lastCandleDate: previous && input.asOf < previous.lastCandleDate ? previous.lastCandleDate : input.asOf,
+    lastCandleDate: input.asOf,
     atrMultiplier: multiplier,
     updatedAt: input.updatedAt,
   };
