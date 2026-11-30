@@ -12,7 +12,7 @@ function signedMoney(value,currency){if(value===null||value===undefined||!Number
 function statusClass(status){if(["stop_breached","stale"].includes(status))return "danger";if(["tp1_reached","tp2_reached","protect_gains","fresh"].includes(status))return "positive";if(["monitor","cash_equivalent"].includes(status))return "neutral";return "warning"}
 function chip(status){const node=document.createElement("span");node.className="status-chip "+statusClass(status);node.textContent=String(status||"unknown").replaceAll("_"," ");return node}
 function el(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node}
-function showView(name){$$(".view").forEach(view=>view.classList.toggle("active",view.id==="view-"+name));$$("[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view===name));const main=$("#main-content");if(main)main.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})}
+function showView(name){$$(".view").forEach(view=>view.classList.toggle("active",view.id==="view-"+name));$$("[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view===name));const main=$("#main-content");if(main)window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})}
 $$("[data-view]").forEach(button=>button.addEventListener("click",()=>showView(button.dataset.view)));
 $("#refresh-button").addEventListener("click",()=>void loadDashboard(true));
 $("#retry-button").addEventListener("click",()=>void loadDashboard(true));
@@ -113,7 +113,7 @@ function renderHoldings(){
   const pnl=el("div","holding-pnl",signedMoney(v.unrealizedPnl,v.currency)+(v.unrealizedReturnPct===null?"":" · "+(v.unrealizedReturnPct>0?"+":"")+number(v.unrealizedReturnPct,2)+"%"));
   if(v.unrealizedPnl!==null)pnl.classList.add(v.unrealizedPnl>=0?"pnl-positive":"pnl-negative");
   const valueWrap=el("div","");valueWrap.append(value,pnl);main.append(title,valueWrap);card.append(main);
-  const meta=el("div","holding-meta");meta.append(chip(a.status),chip(p.freshness.status));meta.append(el("span","muted","As of "+(p.asOf||"undated")));card.append(meta);
+  const meta=el("div","holding-meta");meta.append(chip(a.status),chip(p.freshness.status));meta.append(el("span","muted",(p.source||"unavailable")+" · "+(p.asOf||"undated")));card.append(meta);
   const levels=el("div","holding-levels");
   for(const [label,amount] of [["Stop",b.stopLoss],["TP1",b.takeProfit1],["TP2",b.takeProfit2]]){const cell=el("div","level-cell");cell.append(el("span","",label),el("strong","",amount===null?"N/A":money(amount,v.currency, v.currency==="MYR"&&amount<1?3:2)));levels.append(cell)}
   card.append(levels);root.append(card);
