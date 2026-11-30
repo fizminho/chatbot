@@ -53,7 +53,9 @@ export async function getYahooDailyData(
   if (!Number.isInteger(cacheTtlSeconds) || cacheTtlSeconds < 60 || cacheTtlSeconds > 86400) throw new Error("Invalid Yahoo cache TTL.");
   const symbol = rawSymbol.trim().toUpperCase();
   if (!validSymbol(symbol)) throw new Error("Invalid Yahoo Finance symbol.");
-  const cacheKey = `market:yahoo:daily:v2:${symbol}`;
+  const cacheKey = cacheTtlSeconds === CACHE_TTL_SECONDS
+    ? `market:yahoo:daily:v2:${symbol}`
+    : `market:yahoo:daily:v2:${symbol}:ttl${cacheTtlSeconds}`;
   if (cache) {
     const cached = await cache.get(cacheKey);
     if (cached) {
