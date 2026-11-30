@@ -115,9 +115,9 @@ export function calculateIndicators(candles: Candle[]): IndicatorSnapshot {
     if (bands.lower !== null && last < bands.lower) bullishCount++;
     if (bands.upper !== null && last > bands.upper) bearishCount++;
   }
-  const hasSignalInputs = last !== null && (
-    rsiWilder(closes) !== null || smaValues[20] !== null || smaValues[60] !== null || bands.lower !== null
-  );
+  const hasSignalInputs = last !== null &&
+    rsiWilder(closes) !== null && smaValues[20] !== null &&
+    smaValues[60] !== null && bands.lower !== null;
   const label = !hasSignalInputs ? null : bullishCount > bearishCount ? "Positive" : bearishCount > bullishCount ? "Negative" : "Neutral";
 
   return {
