@@ -74,6 +74,18 @@ describe("Gemini portfolio prose", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("treats provider 403 quota exhaustion as a model failover, not an auth failure", async () => {
+    const calls: string[] = [];
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push(JSON.parse(String(init?.body)).model);
+      if (calls.length === 1) return new Response(JSON.stringify({ error: { message: "quota exceeded" } }), { status: 403 });
+      return success();
+    });
+    const result = await generatePortfolioAdvice("Review", report, "test-secret", fetcher);
+    expect(calls).toEqual([GEMINI_MODEL, "gemini-3.1-flash-lite"]);
+    expect(result.ok).toBe(true);
+  });
+
   it("skips a missing model and continues with the next approved free model", async () => {
     const calls: string[] = [];
     const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
