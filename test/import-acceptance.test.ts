@@ -11,7 +11,7 @@ NVDA,NVDA,NVIDIA,equity,USD,3,156.42,normal
 18003765.FD,-,Maybank Retail Money Market-I Fund,mmf,MYR,2507.8502,1.01,normal`;
 
 const expected=[
-  ["SPUS","SPUS","Tidal ETF Trust SP Funds S&P 500 Shariah Index Exclusions ETF","etf","USD",15.0997,55.308,"normal"],
+  ["SPUS","SPUS","Tidal ETF Trust SP Funds S&P 500 Sharia Ind Exclusions ETF","etf","USD",15.0997,55.308,"normal"],
   ["NVDA","NVDA","NVIDIA","equity","USD",3,156.42,"normal"],
   ["0482","0482.KL","MYDCD","equity","MYR",2100,0.55,"normal"],
   ["0480","0480.KL","SKACAP","equity","MYR",2900,0.39,"normal"],
