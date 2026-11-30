@@ -506,11 +506,13 @@ bindings: DB (D1), CACHE (KV)
 - **Assumption:** the import schema requires a volatility class, which was not supplied; the test fixture uses `normal` for all five rows. This does not alter the supplied quantity or cost values.
 - **Price reconciliation:** supplied market prices are comparison references, not import fields. The MMF current NAV can be entered separately with `/nav` after import; equity/ETF prices continue to come from Yahoo with manual fallback.\n- **Validation:** GitHub Actions run `46467657992` passed on commit `0c1fdae0bbac637c5d3a9c54902e6b9dfe21ac6f` (build, Vitest, Python tests, Wrangler dry-run). No production deployment was performed or independently verified for this test-only change.
 
-### Phase 4.10 — Report orchestrator (next implementation milestone)
-- [ ] Implement deterministic compute_report orchestration in code, native currency only
-- [ ] Return per-currency totals, cash/MMF allocation, position metrics, brackets, management states and stop-level risk
-- [ ] Preserve incomplete-data safeguards and never combine USD/MYR in this phase
-- [ ] Python reference/contract fixtures and TypeScript integration tests
+### Phase 4.10 — Report orchestrator
+- [x] Implement deterministic computeReport orchestration in code, native currency only
+- [x] Return per-currency totals, cash/MMF allocation, position metrics, market-data source/as_of, indicators, brackets, management states and stop-level risk
+- [x] Preserve incomplete-data safeguards and never combine USD/MYR in this phase
+- [x] Python reference/contract fixtures and TypeScript integration tests
+
+**Completed 1 December 2026:** Added pure `src/calc/report.ts` composition and wired `/report` to use its structured result. Market fetching and D1 snapshot persistence remain at the Worker boundary; existing indicator, bracket, transaction replay, history and risk formulas were retained. The returned object includes per-position portfolio values, source and candle date, indicators, bracket, read-only management advice, native-currency summaries, concentration flags, stop-level risk and completeness counts. Added `test/report.test.ts` plus independent standard-library `python/report_reference.py` and tests. README updated. GitHub Actions run `46469703039` passed on commit `6e415a03b80e28cf610d4871e31c390380457f12` (npm audit, TypeScript build, Vitest, Python unittest, Wrangler dry-run). This is CI validation only; Cloudflare production deployment was not independently verified.
 
 ### Phase 5.1 — Stale-data and freshness metadata
 - [ ] Record source and as_of per ticker in report output
