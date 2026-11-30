@@ -42,7 +42,7 @@ async function createPosition(request:Request,env:Env):Promise<Response>{
  const assetType=input.assetType,currency=input.currency;
  if(!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)||!name||name.length>120||!["equity","etf","mmf"].includes(String(assetType))||!["USD","MYR"].includes(String(currency)))return json({error:"invalid_request",message:"Enter a valid ticker, name, asset type and currency."},400);
  let yahooSymbol:string|null=null;
- if(assetType!=="mmf"){const raw=typeof input.yahooSymbol==="string"&&input.yahooSymbol.trim()?input.yahooSymbol.trim().toUpperCase():ticker;if(!/^[A-Z0-9.^=_-]{1,32}$/.test(raw))return json({error:"invalid_yahoo_symbol"},400);yahooSymbol=raw.replace(/\\.BMS$/,".KL")}
+ if(assetType!=="mmf"){const raw=typeof input.yahooSymbol==="string"&&input.yahooSymbol.trim()?input.yahooSymbol.trim().toUpperCase():ticker;if(!/^[A-Z0-9.^=_-]{1,32}$/.test(raw))return json({error:"invalid_yahoo_symbol"},400);yahooSymbol=raw.replace(/\.BMS$/,".KL")}
  try{const message=await executeCommand(env.DB,{kind:"newpos",ticker,yahooSymbol,assetType:assetType as "equity"|"etf"|"mmf",currency:currency as "USD"|"MYR",name},env.CACHE);return json({message,ticker},201)}
  catch(error){return json({error:"position_create_failed",message:error instanceof CommandInputError?error.message:"The position could not be created."},400)}
 }
@@ -76,7 +76,7 @@ async function updatePositionMetadata(request:Request,env:Env,ticker:string):Pro
  if(!body||typeof body!=="object"||Array.isArray(body))return json({error:"invalid_request"},400);
  const input=body as Record<string,unknown>,sets:string[]=[],values:unknown[]=[];
  if(input.name!==undefined){if(typeof input.name!=="string"||!input.name.trim()||input.name.trim().length>120)return json({error:"invalid_name"},400);sets.push("name=?");values.push(input.name.trim())}
- if(input.yahooSymbol!==undefined){if(input.yahooSymbol!==null&&(typeof input.yahooSymbol!=="string"||! /^[A-Z0-9.^=_-]{1,32}$/i.test(input.yahooSymbol.trim())))return json({error:"invalid_yahoo_symbol"},400);sets.push("yahoo_symbol=?");values.push(typeof input.yahooSymbol==="string"?input.yahooSymbol.trim().toUpperCase().replace(/\\.BMS$/,".KL"):null)}
+ if(input.yahooSymbol!==undefined){if(input.yahooSymbol!==null&&(typeof input.yahooSymbol!=="string"||! /^[A-Z0-9.^=_-]{1,32}$/i.test(input.yahooSymbol.trim())))return json({error:"invalid_yahoo_symbol"},400);sets.push("yahoo_symbol=?");values.push(typeof input.yahooSymbol==="string"?input.yahooSymbol.trim().toUpperCase().replace(/\.BMS$/,".KL"):null)}
  if(input.volClass!==undefined){if(!["low","normal","high"].includes(String(input.volClass)))return json({error:"invalid_volatility_class"},400);sets.push("vol_class=?");values.push(input.volClass)}
  if(!sets.length)return json({error:"no_changes"},400);
  try{values.push(new Date().toISOString(),normalized);const result=await env.DB.prepare("UPDATE holdings SET "+sets.join(",")+",updated_at=? WHERE ticker=?").bind(...values).run();if((result.meta?.changes??0)!==1)return json({error:"position_not_found"},404);return json({message:"Position details updated.",ticker:normalized})}catch{return json({error:"position_update_failed"},500)}
