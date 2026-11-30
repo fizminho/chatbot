@@ -1,17 +1,170 @@
-const form=document.querySelector("#chat-form"),input=document.querySelector("#message-input"),messages=document.querySelector("#messages"),send=document.querySelector("#send-button"),notice=document.querySelector("#notice"),KEY="portfolio-advisor-session-v1";
-function sessionId(){let id=localStorage.getItem(KEY);if(!id){id=crypto.randomUUID();localStorage.setItem(KEY,id)}return id}
-function notify(text){notice.textContent=text;notice.classList.add("visible");window.clearTimeout(notify.timer);notify.timer=window.setTimeout(()=>notice.classList.remove("visible"),3600)}
-function appendInline(parent,text){const re=/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;let at=0;for(const m of text.matchAll(re)){if(m.index>at)parent.append(document.createTextNode(text.slice(at,m.index)));const raw=m[0],node=raw.startsWith("**")?document.createElement("strong"):raw.startsWith("`")?document.createElement("code"):document.createElement("em");node.textContent=raw.startsWith("**")?raw.slice(2,-2):raw.slice(1,-1);parent.append(node);at=m.index+raw.length}if(at<text.length)parent.append(document.createTextNode(text.slice(at)))}
-function statusChip(text){const normalized=text.toLowerCase().replaceAll("_"," ");const known=["stop breached","stop watch","tp1 reached","tp2 reached","protect gains","review risk","monitor","insufficient data","cash equivalent","ready","weak reward risk","fresh","stale","unknown"];const match=known.find(x=>normalized.includes(x));if(!match)return null;const chip=document.createElement("span");chip.className="status-chip "+(match.includes("breach")||match==="stale"?"danger":match.includes("reached")||match==="protect gains"?"positive":match==="monitor"||match==="fresh"?"neutral":"warning");chip.textContent=match.replace(/\b\w/g,c=>c.toUpperCase());return chip}
-function renderTable(lines){const table=document.createElement("div");table.className="table-scroll";const t=document.createElement("table"),head=document.createElement("thead"),body=document.createElement("tbody");const cells=line=>line.trim().replace(/^\||\|$/g,"").split("|").map(x=>x.trim());const headers=cells(lines[0]);const hr=document.createElement("tr");for(const value of headers){const th=document.createElement("th");th.textContent=value;hr.append(th)}head.append(hr);for(const line of lines.slice(2)){const tr=document.createElement("tr");for(const value of cells(line)){const td=document.createElement("td");appendInline(td,value);const chip=statusChip(value);if(chip)td.append(" ",chip);tr.append(td)}while(tr.children.length<headers.length)tr.append(document.createElement("td"));body.append(tr)}t.append(head,body);table.append(t);return table}
-function renderMarkdown(content){const fragment=document.createDocumentFragment(),lines=String(content).replace(/\r/g,"").split("\n");for(let i=0;i<lines.length;){const line=lines[i],trim=line.trim();if(!trim){i++;continue}if(line.includes("|")&&i+1<lines.length&&/^\s*\|?\s*:?-{3,}/.test(lines[i+1])){const group=[line];i+=2;while(i<lines.length&&lines[i].includes("|"))group.push(lines[i++]);fragment.append(renderTable(group));continue}if(/^#{1,4}\s/.test(trim)){const level=Math.min(4,trim.match(/^#+/)[0].length),h=document.createElement("h"+level);appendInline(h,trim.replace(/^#{1,4}\s*/,""));fragment.append(h);i++;continue}if(/^[-*]\s/.test(trim)){const list=document.createElement("ul");while(i<lines.length&&/^\s*[-*]\s/.test(lines[i])){const li=document.createElement("li");appendInline(li,lines[i++].replace(/^\s*[-*]\s/,""));list.append(li)}fragment.append(list);continue}if(/^\d+\.\s/.test(trim)){const list=document.createElement("ol");while(i<lines.length&&/^\s*\d+\.\s/.test(lines[i])){const li=document.createElement("li");appendInline(li,lines[i++].replace(/^\s*\d+\.\s/,""));list.append(li)}fragment.append(list);continue}const p=document.createElement("p");appendInline(p,trim);const chip=statusChip(trim);if(chip)p.append(" ",chip);fragment.append(p);i++}return fragment}
-function addMessage(role,content){const article=document.createElement("article");article.className="message "+role;const avatar=document.createElement("div");avatar.className="message-avatar";avatar.setAttribute("aria-hidden","true");avatar.textContent=role==="user"?"Y":"S";const bubble=document.createElement("div");bubble.className="message-bubble";bubble.append(renderMarkdown(content));article.append(avatar,bubble);messages.append(article);messages.scrollTop=messages.scrollHeight;return article}
-function showTyping(){const article=document.createElement("article");article.className="message assistant typing-message";article.id="typing-indicator";const avatar=document.createElement("div");avatar.className="message-avatar";avatar.textContent="S";const bubble=document.createElement("div");bubble.className="message-bubble typing-bubble";bubble.setAttribute("role","status");bubble.setAttribute("aria-label","Preparing portfolio response");bubble.innerHTML='<span></span><span></span><span></span>';article.append(avatar,bubble);messages.append(article);messages.scrollTop=messages.scrollHeight}
-function hideTyping(){document.querySelector("#typing-indicator")?.remove()}
-async function loadHistory(){try{const r=await fetch(`/api/history?session_id=${encodeURIComponent(sessionId())}`);if(!r.ok)return;const d=await r.json();if(!Array.isArray(d.messages)||!d.messages.length)return;messages.replaceChildren();for(const m of d.messages)if(["user","assistant"].includes(m.role)&&typeof m.content==="string")addMessage(m.role,m.content)}catch{/* History is best effort. */}}
-async function sendMessage(message){if(!message||send.disabled)return;addMessage("user",message);input.value="";input.style.height="auto";send.disabled=true;send.querySelector("span").textContent="Sending";showTyping();try{const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({message,session_id:sessionId()})});const d=await r.json();hideTyping();if(!r.ok){const errors={authentication_not_configured:"Authentication is not configured yet.",unauthorized:"Your Cloudflare Access session is invalid. Sign in and try again.",database_not_configured:"The portfolio database has not been connected yet.",rate_limit_storage_not_configured:"Rate-limit storage has not been connected yet.",rate_limit_exceeded:"Hourly message limit reached. Try again later.",message_persistence_failed:"The reply could not be saved. Please try again."};notify(errors[d.error]||d.message||"Message could not be sent.");return}addMessage("assistant",d.reply)}catch{hideTyping();notify("Connection problem. Check your connection and try again.")}finally{send.disabled=false;send.querySelector("span").textContent="Send";input.focus()}}
-form.addEventListener("submit",e=>{e.preventDefault();void sendMessage(input.value.trim())});
-input.addEventListener("input",()=>{input.style.height="auto";input.style.height=`${Math.min(input.scrollHeight,140)}px`});
-input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});
-document.querySelectorAll("[data-prompt]").forEach(button=>button.addEventListener("click",()=>{const prompt=button.dataset.prompt;if(prompt.startsWith("/"))void sendMessage(prompt);else{input.value=prompt;input.focus();input.dispatchEvent(new Event("input"))}}));
-loadHistory();
+const $=selector=>document.querySelector(selector);
+const $$=selector=>Array.from(document.querySelectorAll(selector));
+const form=$("#chat-form"),input=$("#message-input"),messages=$("#messages"),send=$("#send-button"),notice=$("#notice");
+const SESSION_KEY="portfolio-advisor-session-v1";
+let dashboardData=null,refreshing=false;
+
+function sessionId(){let id=localStorage.getItem(SESSION_KEY);if(!id){id=crypto.randomUUID();localStorage.setItem(SESSION_KEY,id)}return id}
+function notify(message){notice.textContent=message;notice.classList.add("visible");window.clearTimeout(notify.timer);notify.timer=window.setTimeout(()=>notice.classList.remove("visible"),3600)}
+function number(value,digits=2){if(value===null||value===undefined||!Number.isFinite(Number(value)))return "N/A";return Number(value).toLocaleString("en-US",{minimumFractionDigits:digits,maximumFractionDigits:digits})}
+function money(value,currency,digits=2){if(value===null||value===undefined||!Number.isFinite(Number(value)))return "N/A";return new Intl.NumberFormat("en-US",{style:"currency",currency,minimumFractionDigits:digits,maximumFractionDigits:digits}).format(value)}
+function signedMoney(value,currency){if(value===null||value===undefined||!Number.isFinite(Number(value)))return "N/A";return (value>0?"+":"")+money(value,currency)}
+function statusClass(status){if(["stop_breached","stale"].includes(status))return "danger";if(["tp1_reached","tp2_reached","protect_gains","fresh"].includes(status))return "positive";if(["monitor","cash_equivalent"].includes(status))return "neutral";return "warning"}
+function chip(status){const node=document.createElement("span");node.className="status-chip "+statusClass(status);node.textContent=String(status||"unknown").replaceAll("_"," ");return node}
+function el(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node}
+function showView(name){$$(".view").forEach(view=>view.classList.toggle("active",view.id==="view-"+name));$$("[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view===name));const main=$("#main-content");if(main)main.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})}
+$$("[data-view]").forEach(button=>button.addEventListener("click",()=>showView(button.dataset.view)));
+$("#refresh-button").addEventListener("click",()=>void loadDashboard(true));
+$("#retry-button").addEventListener("click",()=>void loadDashboard(true));
+$("#holding-search").addEventListener("input",renderHoldings);
+$("#currency-filter").addEventListener("change",renderHoldings);
+
+function renderDashboard(data){
+ const report=data.report,positions=report.positions||[],currencies=report.currencies||[];
+ $("#updated-at").textContent="Updated "+new Date(data.generatedAt||report.generatedAt).toLocaleString("en-MY",{dateStyle:"medium",timeStyle:"short"});
+ const freshness=report.freshness?.status||"unknown";
+ const freshnessNode=$("#market-freshness");freshnessNode.textContent=freshness==="fresh"?"Market data fresh":freshness==="stale"?"Stale market data":"Freshness unknown";freshnessNode.className="freshness-pill "+freshness;
+ if(data.fx?.combinedMyr!==null&&data.fx?.combinedMyr!==undefined){
+  $("#combined-value").textContent=money(data.fx.combinedMyr,"MYR");
+  $("#combined-note").textContent="Indicative only · USD/MYR "+number(data.fx.rate,4)+" · Yahoo daily close "+data.fx.asOf;
+ }else{
+  $("#combined-value").textContent="Unavailable";
+  $("#combined-note").textContent="No combined figure is shown. Review the separate USD and MYR totals below.";
+ }
+ renderCurrencyCards(currencies);
+ const open=positions.filter(p=>p.portfolio.quantity>0).length;
+ const priced=report.completeness?.pricedPositions??0,unpriced=report.completeness?.unpricedPositions??0;
+ const alerts=positions.filter(p=>!["monitor","cash_equivalent"].includes(p.management.status)).length;
+ const stale=positions.filter(p=>p.freshness.status==="stale"||p.freshness.status==="unknown").length;
+ $("#position-count").textContent=open+" open positions";
+ const metrics=[
+  ["Open positions",String(open),"Active holdings"],
+  ["Priced positions",String(priced),unpriced?unpriced+" without a usable price":"All positions priced"],
+  ["Need attention",String(alerts),alerts?"Review position statuses":"No active warning states"],
+  ["Data checks",String(stale),stale?"Stale or undated observations":"No stale/unknown observations"]
+ ];
+ const grid=$("#health-grid");grid.replaceChildren();
+ for(const [label,value,note] of metrics){const card=el("article","metric-card");card.append(el("div","metric-label",label),el("div","metric-value",value),el("div","metric-note",note));grid.append(card)}
+ renderAllocation(currencies,positions);
+ renderAttention(positions,report.concentration||[]);
+ renderHoldings();
+ renderAnalysis(report);
+}
+
+function renderCurrencyCards(currencies){
+ const grid=$("#currency-cards");grid.replaceChildren();
+ for(const currency of currencies){
+  const card=el("article","currency-card");
+  card.append(el("div","currency-label",currency.currency+" PORTFOLIO"));
+  card.append(el("div","currency-value",currency.totalValue===null?"Incomplete":money(currency.totalValue,currency.currency)));
+  const pnl=el("div","currency-meta",currency.unrealizedPnl===null?"Unrealised P/L unavailable":"Unrealised P/L "+signedMoney(currency.unrealizedPnl,currency.currency));
+  if(currency.unrealizedPnl!==null)pnl.classList.add(currency.unrealizedPnl>=0?"pnl-positive":"pnl-negative");
+  card.append(pnl);
+  card.append(el("div","currency-meta","Cost "+money(currency.costBasis,currency.currency)+" · Cash "+money(currency.cash,currency.currency)));
+  card.append(el("div","currency-meta","Realised P/L (verified) "+signedMoney(currency.realizedPnlKnown,currency.currency)));
+  grid.append(card);
+ }
+ if(!currencies.length)grid.append(el("div","empty-note","No currency balances yet."));
+}
+
+function renderAllocation(currencies,positions){
+ const root=$("#allocation-content");root.replaceChildren();
+ for(const currency of currencies){
+  const heading=el("div","allocation-head");heading.append(el("strong","",currency.currency+" allocation"),el("span","muted",currency.totalValue===null?"Incomplete":money(currency.totalValue,currency.currency)));root.append(heading);
+  const members=positions.filter(p=>p.portfolio.currency===currency.currency&&p.portfolio.weightPct!==null).sort((a,b)=>b.portfolio.weightPct-a.portfolio.weightPct);
+  for(const position of members.slice(0,6)){
+   const row=el("div","allocation-row"),head=el("div","allocation-head");
+   head.append(el("span","",position.portfolio.ticker),el("strong","",number(position.portfolio.weightPct,1)+"%"));
+   const track=el("div","allocation-track"),fill=el("div","allocation-fill");fill.style.width=Math.max(0,Math.min(100,position.portfolio.weightPct))+"%";track.append(fill);row.append(head,track);root.append(row);
+  }
+  if(currency.cashWeightPct!==null&&currency.cashWeightPct>0){
+   const row=el("div","allocation-row"),head=el("div","allocation-head");head.append(el("span","","Cash"),el("strong","",number(currency.cashWeightPct,1)+"%"));const track=el("div","allocation-track"),fill=el("div","allocation-fill");fill.style.width=Math.max(0,Math.min(100,currency.cashWeightPct))+"%";track.append(fill);row.append(head,track);root.append(row);
+  }
+  if(!members.length&&currency.cash===0)root.append(el("p","allocation-empty","No priced positions in "+currency.currency+"."));
+ }
+ if(!currencies.length)root.append(el("p","allocation-empty","Allocation will appear when holdings are added."));
+}
+
+function renderAttention(positions,concentration){
+ const root=$("#attention-content");root.replaceChildren();
+ const flagged=positions.filter(p=>!["monitor","cash_equivalent"].includes(p.management.status)||p.freshness.status==="stale"||p.freshness.status==="unknown"||concentration.some(c=>c.ticker===p.portfolio.ticker));
+ if(!flagged.length){root.append(el("p","empty-note","Nothing currently needs attention. This is based on the latest available daily data."));return}
+ for(const p of flagged.slice(0,8)){
+  const item=el("article","attention-item"),top=el("div","attention-top");
+  top.append(el("strong","",p.portfolio.ticker),chip(p.management.status));
+  item.append(top,el("p","",p.management.title+" · "+p.management.action));
+  if(p.freshness.status!=="fresh"&&p.assetType!=="mmf")item.append(el("p","", "Market data: "+p.freshness.status+(p.asOf?" · "+p.asOf:" · no dated close")));
+  root.append(item);
+ }
+}
+
+function renderHoldings(){
+ if(!dashboardData)return;
+ const positions=dashboardData.report.positions||[],search=($("#holding-search").value||"").trim().toLowerCase(),currency=$("#currency-filter").value;
+ const filtered=positions.filter(p=>(currency==="all"||p.portfolio.currency===currency)&&(!search||p.portfolio.ticker.toLowerCase().includes(search)));
+ const root=$("#holdings-list");root.replaceChildren();
+ if(!filtered.length){root.append(el("div","state-card","No matching positions."));return}
+ for(const p of filtered){
+  const v=p.portfolio,b=p.bracket,a=p.management;
+  const card=el("article","holding-card");
+  const main=el("div","holding-main"),title=el("div","holding-title");
+  title.append(el("strong","",v.ticker),el("small","",p.assetType.toUpperCase()+" · "+v.currency+" · "+number(v.quantity,4)+" units"));
+  const value=el("div","holding-value",v.marketValue===null?"Unpriced":money(v.marketValue,v.currency));
+  const pnl=el("div","holding-pnl",signedMoney(v.unrealizedPnl,v.currency)+(v.unrealizedReturnPct===null?"":" · "+(v.unrealizedReturnPct>0?"+":"")+number(v.unrealizedReturnPct,2)+"%"));
+  if(v.unrealizedPnl!==null)pnl.classList.add(v.unrealizedPnl>=0?"pnl-positive":"pnl-negative");
+  const valueWrap=el("div","");valueWrap.append(value,pnl);main.append(title,valueWrap);card.append(main);
+  const meta=el("div","holding-meta");meta.append(chip(a.status),chip(p.freshness.status));meta.append(el("span","muted","As of "+(p.asOf||"undated")));card.append(meta);
+  const levels=el("div","holding-levels");
+  for(const [label,amount] of [["Stop",b.stopLoss],["TP1",b.takeProfit1],["TP2",b.takeProfit2]]){const cell=el("div","level-cell");cell.append(el("span","",label),el("strong","",amount===null?"N/A":money(amount,v.currency, v.currency==="MYR"&&amount<1?3:2)));levels.append(cell)}
+  card.append(levels);root.append(card);
+ }
+}
+
+function renderAnalysis(report){
+ const root=$("#risk-content");root.replaceChildren();
+ for(const risk of report.risk||[]){
+  const card=el("article","risk-card");card.append(el("h3","",risk.currency+" stop-level scenario"));
+  card.append(el("div","risk-amount",risk.worstCaseLoss===null?"Incomplete":money(risk.worstCaseLoss,risk.currency)));
+  card.append(el("div","risk-meta",risk.worstCaseLossPct===null?"Risk percentage unavailable":number(risk.worstCaseLossPct,2)+"% of "+money(risk.totalValue,risk.currency)+" portfolio value"));
+  card.append(el("div","risk-meta",risk.coveredPositions+"/"+risk.eligiblePositions+" eligible positions covered"+(risk.incompleteTickers.length?" · Missing: "+risk.incompleteTickers.join(", "):"")));
+  root.append(card);
+ }
+ const concentration=$("#concentration-content");concentration.replaceChildren();
+ if(!(report.concentration||[]).length){concentration.append(el("p","empty-note","No priced position currently exceeds the 25% review threshold. Incomplete valuations can limit this check."));}
+ else for(const item of report.concentration){const row=el("div","concentration-row");row.append(el("strong","",item.ticker+" · "+item.currency),el("span","status-chip warning",number(item.weightPct,2)+"%"));concentration.append(row)}
+}
+
+async function loadDashboard(showNotice=false){
+ if(refreshing)return;refreshing=true;
+ $("#dashboard-error").hidden=true;
+ if(!dashboardData)$("#dashboard-loading").hidden=false;
+ $("#refresh-button").disabled=true;
+ try{
+  const response=await fetch("/api/dashboard",{headers:{Accept:"application/json"},cache:"no-store"});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.message||data.error||"Dashboard request failed");
+  if(!data.report||!Array.isArray(data.report.positions)||!Array.isArray(data.report.currencies))throw new Error("The dashboard response was incomplete.");
+  dashboardData=data;
+  renderDashboard(data);
+  $("#dashboard-loading").hidden=true;$("#dashboard-content").hidden=false;
+  if(showNotice)notify("Portfolio refreshed.");
+ }catch(error){
+  $("#dashboard-loading").hidden=true;$("#dashboard-content").hidden=true;
+  $("#dashboard-error").hidden=false;$("#dashboard-error-message").textContent=error instanceof Error?error.message:"Please try again.";
+ }finally{refreshing=false;$("#refresh-button").disabled=false}
+}
+
+function appendInline(parent,text){const re=/(**[^*]+**|`[^`]+`|*[^*]+*)/g;let at=0;for(const match of text.matchAll(re)){if(match.index>at)parent.append(document.createTextNode(text.slice(at,match.index)));const raw=match[0],node=document.createElement(raw.startsWith("**")?"strong":raw.startsWith("`")?"code":"em");node.textContent=raw.startsWith("**")?raw.slice(2,-2):raw.slice(1,-1);parent.append(node);at=match.index+raw.length}if(at<text.length)parent.append(document.createTextNode(text.slice(at)))}
+function renderTable(lines){const wrap=el("div","table-scroll"),table=document.createElement("table"),head=document.createElement("thead"),body=document.createElement("tbody");const cells=line=>line.trim().replace(/^\||\|$/g,"").split("|").map(x=>x.trim());const hr=document.createElement("tr");for(const value of cells(lines[0]))hr.append(el("th","",value));head.append(hr);for(const line of lines.slice(2)){const tr=document.createElement("tr");for(const value of cells(line)){const td=document.createElement("td");appendInline(td,value);tr.append(td)}body.append(tr)}table.append(head,body);wrap.append(table);return wrap}
+function renderMarkdown(content){const fragment=document.createDocumentFragment(),lines=String(content).replace(/\r/g,"").split("\n");for(let i=0;i<lines.length;){const line=lines[i],trim=line.trim();if(!trim){i++;continue}if(line.includes("|")&&i+1<lines.length&&/^\s*\|?\s*:?-{3,}/.test(lines[i+1])){const group=[line];i+=2;while(i<lines.length&&lines[i].includes("|"))group.push(lines[i++]);fragment.append(renderTable(group));continue}if(/^#{1,4}\s/.test(trim)){const level=Math.min(4,trim.match(/^#+/)[0].length),h=document.createElement("h"+level);appendInline(h,trim.replace(/^#{1,4}\s*/,""));fragment.append(h);i++;continue}if(/^[-*]\s/.test(trim)){const list=document.createElement("ul");while(i<lines.length&&/^\s*[-*]\s/.test(lines[i])){const li=document.createElement("li");appendInline(li,lines[i++].replace(/^\s*[-*]\s/,""));list.append(li)}fragment.append(list);continue}if(/^\d+\.\s/.test(trim)){const list=document.createElement("ol");while(i<lines.length&&/^\s*\d+\.\s/.test(lines[i])){const li=document.createElement("li");appendInline(li,lines[i++].replace(/^\s*\d+\.\s/,""));list.append(li)}fragment.append(list);i++;continue}const p=document.createElement("p");appendInline(p,trim);fragment.append(p);i++}return fragment}
+function addMessage(role,content){const article=el("article","message "+role),avatar=el("div","message-avatar",role==="user"?"Y":"S"),bubble=el("div","message-bubble");avatar.setAttribute("aria-hidden","true");bubble.append(renderMarkdown(content));article.append(avatar,bubble);messages.append(article);messages.scrollTop=messages.scrollHeight}
+function showTyping(){const article=el("article","message assistant typing-message"),avatar=el("div","message-avatar","S"),bubble=el("div","message-bubble typing-bubble");article.id="typing-indicator";bubble.setAttribute("role","status");bubble.setAttribute("aria-label","Preparing portfolio response");for(let i=0;i<3;i++)bubble.append(el("span",""));article.append(avatar,bubble);messages.append(article);messages.scrollTop=messages.scrollHeight}
+function hideTyping(){$("#typing-indicator")?.remove()}
+async function loadHistory(){try{const response=await fetch("/api/history?session_id="+encodeURIComponent(sessionId()),{cache:"no-store"});if(!response.ok)return;const data=await response.json();if(!Array.isArray(data.messages)||!data.messages.length)return;messages.replaceChildren();for(const message of data.messages)if(["user","assistant"].includes(message.role)&&typeof message.content==="string")addMessage(message.role,message.content)}catch{/* Session history is best effort. */}}
+async function sendMessage(message){if(!message||send.disabled)return;addMessage("user",message);input.value="";input.style.height="auto";send.disabled=true;send.querySelector("span").textContent="Sending";showTyping();try{const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({message,session_id:sessionId()})});const data=await response.json();hideTyping();if(!response.ok){notify(data.message||data.error||"Message could not be sent.");return}addMessage("assistant",data.reply)}catch{hideTyping();notify("Connection problem. Check your connection and try again.")}finally{send.disabled=false;send.querySelector("span").textContent="Send";input.focus()}}
+form.addEventListener("submit",event=>{event.preventDefault();void sendMessage(input.value.trim())});
+input.addEventListener("input",()=>{input.style.height="auto";input.style.height=Math.min(input.scrollHeight,130)+"px"});
+input.addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();form.requestSubmit()}});
+$$("[data-prompt]").forEach(button=>button.addEventListener("click",()=>void sendMessage(button.dataset.prompt)));
+void loadDashboard();
+void loadHistory();
