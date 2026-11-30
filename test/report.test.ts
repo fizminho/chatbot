@@ -64,6 +64,14 @@ describe("computeReport deterministic orchestration", () => {
     expect(report.positions.find(p => p.portfolio.ticker === "MMF")?.asOf).toBeNull();
   });
 
+  it("uses the effective ratcheted trailing stop for management and portfolio risk", () => {
+    const report = computeReport({ ...base, positions: [{ ...base.positions[0], trailing: { highestClose: 125, highWatermarkDate: "2026-11-30", chandelierCandidate: 117.5, effectiveStop: 117.5, atrMultiplier: 2.5, resetReason: null } }] });
+    expect(report.positions[0].bracket.stopLoss).toBe(117.5);
+    expect(report.positions[0].trailing?.highestClose).toBe(125);
+    expect(report.positions[0].management.stopDistanceAtr).toBeCloseTo((115.8 - 117.5) / indicators.atr14!);
+    expect(report.risk[0].coveredPositions).toBe(1);
+  });
+
   it("flags concentration per currency and never merges USD with MYR", () => {
     const report = computeReport({
       ...base,
