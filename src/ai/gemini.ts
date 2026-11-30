@@ -2,6 +2,16 @@ import type { ComputedReport } from "../calc/report";
 
 export const GEMINI_MODEL = "gemini-3.8-flash";
 const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions";
+const DEFAULT_FALLBACKS = [
+  "gemini-3.1-flash-lite",
+  "gemini-3-flash-preview",
+  "gemini-2.5-flash-lite",
+  "gemini-2.5-flash",
+];
+const ALLOWED_FREE_MODELS = new Set([GEMINI_MODEL, ...DEFAULT_FALLBACKS]);
+const MAX_ATTEMPTS_PER_MODEL = 2;
+const MAX_INLINE_RETRY_DELAY_MS = 1_500;
+const MAX_RETRY_AFTER_MS = 120_000;
 const SYSTEM_INSTRUCTION = [
   "You are Sembang, a concise portfolio explanation assistant.",
   "The supplied JSON is the sole source of portfolio facts. It is already calculated by deterministic application code.",
@@ -16,10 +26,26 @@ const SYSTEM_INSTRUCTION = [
   "Keep the answer practical, structured and concise. Use Markdown."
 ].join(" ");
 
+export type GeminiFailureReason =
+  | "http_error" | "invalid_response" | "timeout" | "unconfigured"
+  | "quota_exhausted" | "auth_error" | "request_rejected" | "temporarily_unavailable";
+
 export interface GeminiAdviceResult {
   ok: boolean;
   text: string | null;
-  reason?: "http_error" | "invalid_response" | "timeout" | "unconfigured";
+  reason?: GeminiFailureReason;
+  attemptedModels?: string[];
+  retryAfterMs?: number | null;
+  providerStatus?: number;
+}
+
+export function getGeminiModelCandidates(primary?: string, configuredFallbacks?: string): string[] {
+  const preferred = primary?.trim();
+  const selectedPrimary = preferred && ALLOWED_FREE_MODELS.has(preferred) ? preferred : GEMINI_MODEL;
+  const configured = (configuredFallbacks ?? "")
+    .split(",").map(value => value.trim()).filter(model => ALLOWED_FREE_MODELS.has(model));
+  const fallbacks = configured.length ? configured : DEFAULT_FALLBACKS;
+  return [...new Set([selectedPrimary, ...fallbacks])];
 }
 
 function extractOutputText(data: unknown): string | null {
@@ -39,7 +65,7 @@ function extractOutputText(data: unknown): string | null {
         }
       }
     }
-    const text = parts.join("\n").trim();
+    const text = parts.join("\\n").trim();
     return text || null;
   }
   return null;
@@ -47,15 +73,15 @@ function extractOutputText(data: unknown): string | null {
 
 function numericTokens(value: string): Set<string> {
   const out = new Set<string>();
-  const pattern = /(?<![A-Za-z])[-+]?\d[\d,]*(?:\.\d+)?%?/g;
+  const pattern = /(?<![A-Za-z])[-+]?\\d[\\d,]*(?:\\.\\d+)?%?/g;
   for (const match of value.matchAll(pattern)) {
     const token = match[0].replace(/,/g, "").replace(/%$/, "");
     const number = Number(token);
     if (!Number.isFinite(number)) continue;
     out.add(String(number));
-    if (Number.isFinite(Number(number.toFixed(2)))) out.add(String(Number(number.toFixed(2))));
-    if (Number.isFinite(Number(number.toFixed(3)))) out.add(String(Number(number.toFixed(3))));
-    if (Number.isFinite(Number(number.toFixed(4)))) out.add(String(Number(number.toFixed(4))));
+    out.add(String(Number(number.toFixed(2))));
+    out.add(String(Number(number.toFixed(3))));
+    out.add(String(Number(number.toFixed(4))));
   }
   return out;
 }
@@ -63,7 +89,7 @@ function numericTokens(value: string): Set<string> {
 /** Returns numeric claims in model prose that cannot be found in the computed report JSON. */
 export function unsupportedNumericClaims(text: string, report: ComputedReport): string[] {
   const allowed = numericTokens(JSON.stringify(report));
-  return [...new Set([...text.matchAll(/(?<![A-Za-z])[-+]?\d[\d,]*(?:\.\d+)?%?/g)]
+  return [...new Set([...text.matchAll(/(?<![A-Za-z])[-+]?\\d[\\d,]*(?:\\.\\d+)?%?/g)]
     .map(match => match[0])
     .filter(raw => {
       const normalized = raw.replace(/,/g, "").replace(/%$/, "");
@@ -72,48 +98,137 @@ export function unsupportedNumericClaims(text: string, report: ComputedReport): 
     }))].slice(0, 20);
 }
 
+function parseRetryAfterMs(response: Response, body: string): number {
+  const header = response.headers.get("retry-after");
+  if (header) {
+    const seconds = Number(header);
+    if (Number.isFinite(seconds) && seconds >= 0) return Math.min(MAX_RETRY_AFTER_MS, seconds * 1000);
+    const date = Date.parse(header);
+    if (Number.isFinite(date)) return Math.min(MAX_RETRY_AFTER_MS, Math.max(0, date - Date.now()));
+  }
+  const match = body.match(/"retryDelay"\\s*:\\s*"([\\d.]+)s"/i);
+  return match ? Math.min(MAX_RETRY_AFTER_MS, Math.max(0, Number(match[1]) * 1000)) : 0;
+}
+
+function isQuotaFailure(status: number, message: string): boolean {
+  return (status === 403 || status === 429) &&
+    /quota|rate.?limit|resource.?exhausted|requests per day|limit exceeded/i.test(message);
+}
+
+function transientStatus(status: number): boolean {
+  return status === 408 || status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
 export async function generatePortfolioAdvice(
   question: string,
   report: ComputedReport,
   apiKey: string | undefined,
   fetcher: typeof fetch = fetch,
+  options: { primaryModel?: string; fallbackModels?: string; timeoutMs?: number } = {},
 ): Promise<GeminiAdviceResult> {
   if (!apiKey?.trim()) return { ok: false, text: null, reason: "unconfigured" };
   const payload = JSON.stringify({ user_question: question, computed_portfolio_report: report });
   if (payload.length > 180_000) return { ok: false, text: null, reason: "invalid_response" };
 
-  let response: Response;
-  try {
-    response = await fetcher(ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-      body: JSON.stringify({
-        model: GEMINI_MODEL,
-        store: false,
-        system_instruction: SYSTEM_INSTRUCTION,
-        input: payload,
-        generation_config: { temperature: 0.2, thinking_level: "low", max_output_tokens: 900 },
-      }),
-      signal: AbortSignal.timeout(12_000),
-    });
-  } catch (error) {
-    return { ok: false, text: null, reason: error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError") ? "timeout" : "http_error" };
+  const models = getGeminiModelCandidates(options.primaryModel, options.fallbackModels);
+  const attemptedModels: string[] = [];
+  let lastStatus: number | undefined;
+  let maxRetryAfterMs = 0;
+  let sawQuota = false;
+  let sawInvalid = false;
+
+  for (const model of models) {
+    attemptedModels.push(model);
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS_PER_MODEL; attempt++) {
+      let response: Response;
+      try {
+        response = await fetcher(ENDPOINT, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+          body: JSON.stringify({
+            model,
+            store: false,
+            system_instruction: SYSTEM_INSTRUCTION,
+            input: payload,
+            generation_config: { temperature: 0.2, thinking_level: "low", max_output_tokens: 900 },
+          }),
+          signal: AbortSignal.timeout(options.timeoutMs ?? 12_000),
+        });
+      } catch (error) {
+        const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+        console.warn("[gemini] provider transport failure", { model, attempt, reason: timedOut ? "timeout" : "network_error" });
+        if (attempt < MAX_ATTEMPTS_PER_MODEL) {
+          await wait(200 * attempt);
+          continue;
+        }
+        lastStatus = 0;
+        break;
+      }
+
+      lastStatus = response.status;
+      if (!response.ok) {
+        const raw = await response.text();
+        let message = raw;
+        try { message = String((JSON.parse(raw) as { error?: { message?: string } })?.error?.message ?? raw); } catch { /* do not expose provider body */ }
+        const quota = isQuotaFailure(response.status, message);
+        const retryAfter = parseRetryAfterMs(response, raw);
+        maxRetryAfterMs = Math.max(maxRetryAfterMs, retryAfter);
+        if (quota || response.status === 429) sawQuota = true;
+        console.warn("[gemini] model request failed", { model, status: response.status, attempt, quota, retryAfterMs: retryAfter });
+
+        if (response.status === 401 || (response.status === 403 && !quota)) {
+          return { ok: false, text: null, reason: "auth_error", attemptedModels, providerStatus: response.status };
+        }
+        if (response.status === 404) break;
+        if (transientStatus(response.status)) {
+          // Do not sleep through a long provider cooldown inside a Worker request.
+          // Move to the next free model; surface the provider's retry window to the user.
+          if (attempt < MAX_ATTEMPTS_PER_MODEL && retryAfter <= MAX_INLINE_RETRY_DELAY_MS) {
+            await wait(Math.max(200 * attempt, retryAfter));
+            continue;
+          }
+          break;
+        }
+        return { ok: false, text: null, reason: "request_rejected", attemptedModels, providerStatus: response.status };
+      }
+
+      let data: unknown;
+      try { data = await response.json(); } catch {
+        sawInvalid = true;
+        console.warn("[gemini] invalid JSON response", { model, attempt });
+        break;
+      }
+      const root = data && typeof data === "object" ? data as Record<string, unknown> : {};
+      if (typeof root.status === "string" && root.status !== "completed") {
+        sawInvalid = true;
+        console.warn("[gemini] incomplete interaction", { model, status: root.status });
+        break;
+      }
+      const text = extractOutputText(data);
+      if (!text || text.length > 12_000) {
+        sawInvalid = true;
+        console.warn("[gemini] empty or oversized model output", { model });
+        break;
+      }
+      const unsupported = unsupportedNumericClaims(text, report);
+      if (unsupported.length) console.warn("[gemini] unsupported numeric claims", { model, numbers: unsupported });
+      return { ok: true, text };
+    }
   }
-  if (!response.ok) {
-    console.warn("[gemini] request failed", { status: response.status });
-    return { ok: false, text: null, reason: "http_error" };
+
+  if (sawQuota && attemptedModels.length > 0 && lastStatus === 429) {
+    return { ok: false, text: null, reason: "quota_exhausted", attemptedModels, retryAfterMs: maxRetryAfterMs || null, providerStatus: lastStatus };
   }
-  let data: unknown;
-  try {
-    data = await response.json();
-  } catch {
-    return { ok: false, text: null, reason: "invalid_response" };
-  }
-  const root=data&&typeof data==="object"?data as Record<string,unknown>:{};
-  if(typeof root.status==="string"&&root.status!=="completed")return {ok:false,text:null,reason:"invalid_response"};
-  const text = extractOutputText(data);
-  if (!text || text.length > 12_000) return { ok: false, text: null, reason: "invalid_response" };
-  const unsupported = unsupportedNumericClaims(text, report);
-  if (unsupported.length) console.warn("[gemini] prose contains numeric claims not found in computed report JSON", { numbers: unsupported });
-  return { ok: true, text };
+  return {
+    ok: false,
+    text: null,
+    reason: sawInvalid ? "invalid_response" : "temporarily_unavailable",
+    attemptedModels,
+    retryAfterMs: maxRetryAfterMs || null,
+    providerStatus: lastStatus,
+  };
 }
