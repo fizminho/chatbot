@@ -48,7 +48,9 @@ export async function getYahooDailyData(
   rawSymbol: string,
   cache?: KVNamespace,
   fetcher: typeof fetch = fetch,
+  cacheTtlSeconds = CACHE_TTL_SECONDS,
 ): Promise<YahooDailyData> {
+  if (!Number.isInteger(cacheTtlSeconds) || cacheTtlSeconds < 60 || cacheTtlSeconds > 86400) throw new Error("Invalid Yahoo cache TTL.");
   const symbol = rawSymbol.trim().toUpperCase();
   if (!validSymbol(symbol)) throw new Error("Invalid Yahoo Finance symbol.");
   const cacheKey = `market:yahoo:daily:v2:${symbol}`;
@@ -111,6 +113,6 @@ export async function getYahooDailyData(
         ? [{ date: yahooCandleDate(event.date!, result.meta?.exchangeTimezoneName ?? null), ratio }] : [];
     }).sort((a, b) => a.date.localeCompare(b.date)),
   };
-  if (cache) await cache.put(cacheKey, JSON.stringify(data), { expirationTtl: CACHE_TTL_SECONDS });
+  if (cache) await cache.put(cacheKey, JSON.stringify(data), { expirationTtl: cacheTtlSeconds });
   return data;
 }
