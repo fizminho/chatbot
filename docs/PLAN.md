@@ -391,7 +391,7 @@ bindings: DB (D1), CACHE (KV)
 - [x] Fallback to `manual_price` when Yahoo has no data
 - [ ] Detect stale data explicitly and add FX `USDMYR` (or `MYR=X`) with cache
 
-**Partially complete:** `/report` retrieves the latest available daily close and up to six months of OHLC history, cached for 15 minutes. A request refreshes at most 12 symbols to stay within the free Worker request budget. FX and explicit stale-data detection remain pending. The provider requests one year of daily OHLC history for 52-week levels. The report uses the latest available daily close, not an intraday quote; a complete stale-data policy remains pending.
+**Partially complete:** `/report` retrieves the latest available daily close and requests one year of daily OHLC history, retaining up to 260 valid candles, cached for 15 minutes. A request refreshes at most 12 symbols to stay within the free Worker request budget. FX and explicit stale-data detection remain pending. The report uses the latest available daily close, not an intraday quote; a complete stale-data policy remains pending.
 
 ### Phase 4 — Calculation engine (pure functions)
 - [x] Indicators (SMA/EMA 10, 20, 30, 60; Wilder RSI(14); Bollinger(20, 2σ); Wilder ATR(14); 20-bar high/low; composite signal)
