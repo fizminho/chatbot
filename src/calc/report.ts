@@ -3,11 +3,13 @@ import { calculatePortfolioRisk, type CurrencyRiskResult } from "./portfolio-ris
 import { advisePosition, type ManagementAdvice } from "./management";
 import type { BracketResult } from "./brackets";
 import type { IndicatorSnapshot } from "./indicators";
+import { assessMarketFreshness, type MarketFreshness } from "./freshness";
 
 export interface ComputeReportPosition extends PositionInput {
   assetType: "equity" | "etf" | "mmf";
   source: "yahoo" | "cache" | "manual" | "unavailable";
   asOf: string | null;
+  exchangeTimezone: string | null;
   bracket: BracketResult;
   indicators: IndicatorSnapshot | null;
 }
@@ -24,6 +26,7 @@ export interface ComputedReportPosition {
   assetType: ComputeReportPosition["assetType"];
   source: ComputeReportPosition["source"];
   asOf: string | null;
+  freshness: MarketFreshness;
   bracket: BracketResult;
   indicators: IndicatorSnapshot | null;
   management: ManagementAdvice;
@@ -31,6 +34,7 @@ export interface ComputedReportPosition {
 
 export interface ComputedReport {
   generatedAt: string;
+  freshness: { status: "fresh" | "stale" | "unknown"; staleTickers: string[]; undatedTickers: string[] };
   positions: ComputedReportPosition[];
   currencies: PortfolioCalculation["currencies"];
   risk: CurrencyRiskResult[];
@@ -55,6 +59,8 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
     input.cash,
     input.trades ?? [],
   );
+  const generatedAt = input.generatedAt ?? new Date().toISOString();
+  const now = new Date(generatedAt);
   const byTicker = new Map(input.positions.map(position => [position.ticker, position]));
   const positions: ComputedReportPosition[] = portfolio.positions.map(result => {
     const source = byTicker.get(result.ticker)!;
@@ -79,6 +85,9 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       assetType: source.assetType,
       source: source.source,
       asOf: source.asOf,
+      freshness: source.assetType === "mmf"
+        ? { status: "not_applicable", ageCalendarDays: null, missedTradingSessions: null, exchangeTimezone: source.exchangeTimezone }
+        : assessMarketFreshness(source.asOf, source.exchangeTimezone, now),
       bracket,
       indicators,
       management,
@@ -102,7 +111,13 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       : [];
   });
   return {
-    generatedAt: input.generatedAt ?? new Date().toISOString(),
+    generatedAt,
+    freshness: {
+      status: positions.some(p => p.freshness.status === "stale") ? "stale"
+        : positions.some(p => p.assetType !== "mmf" && p.freshness.status === "fresh") ? "fresh" : "unknown",
+      staleTickers: positions.filter(p => p.freshness.status === "stale").map(p => p.portfolio.ticker),
+      undatedTickers: positions.filter(p => p.assetType !== "mmf" && p.freshness.status === "unknown").map(p => p.portfolio.ticker),
+    },
     positions,
     currencies: portfolio.currencies,
     risk,
