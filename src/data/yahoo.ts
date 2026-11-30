@@ -26,6 +26,17 @@ interface YahooChartResponse {
 
 const CACHE_TTL_SECONDS = 900;
 const MAX_CANDLES = 260;
+export function yahooCandleDate(timestamp: number, exchangeTimezone: string | null): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: exchangeTimezone || "UTC",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date(timestamp * 1000));
+  const part = (type: string) => parts.find(item => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
 
 function validSymbol(symbol: string): boolean {
   return /^[A-Z0-9.^=_-]{1,32}$/.test(symbol);
