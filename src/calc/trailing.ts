@@ -57,7 +57,7 @@ export function updateTrailingState(input: TrailingUpdateInput): TrailingUpdate 
   if (input.quantity === 0) return { state: null, resetReason: null, effectiveStop: null, candidateChandelier: null, changed: input.previous !== null };
 
   const previous = input.previous;
-  let resetReason: TrailingUpdate["resetReason"] = null;
+  let resetReason: TrailingUpdate["resetReason"] = previous ? null : "new_position";
   let highestClose = input.close;
   let highWatermarkDate = input.asOf;
   let priorStop: number | null = null;
