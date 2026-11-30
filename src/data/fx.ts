@@ -1,5 +1,6 @@
 import type { KVNamespace } from "../types";
 import { getYahooDailyData, yahooCandleDate } from "./yahoo";
+import { isFxRateFresh } from "../calc/fx";
 
 export interface UsdMyrRate {
   symbol: "MYR=X";
@@ -19,10 +20,12 @@ export async function getUsdMyrRate(
   if (data.currency !== "MYR" || !latest || !Number.isFinite(latest.close) || latest.close <= 0 || latest.close > 100) {
     throw new Error("Yahoo Finance returned an invalid USD/MYR rate.");
   }
+  const asOf = yahooCandleDate(latest.timestamp, data.exchangeTimezone);
+  if (!isFxRateFresh(asOf)) throw new Error("Yahoo USD/MYR daily close is stale.");
   return {
     symbol: "MYR=X",
     rate: latest.close,
-    asOf: yahooCandleDate(latest.timestamp, data.exchangeTimezone),
+    asOf,
     source: data.source,
     fetchedAt: data.fetchedAt,
   };
