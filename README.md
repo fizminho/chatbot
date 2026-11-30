@@ -6,9 +6,9 @@ Mobile-first, read-only portfolio assistant on Cloudflare Workers. One Worker se
 
 Implemented: Worker/static assets, mobile chat shell, Cloudflare Access JWT verification, same-origin POST validation, D1 schema and chat persistence layer, KV hourly rate-limit integration, history API, unit tests, GitHub Actions validation and Wrangler migration-before-deploy script.
 
-The chat response is intentionally echo-only. Gemini, Yahoo Finance, holdings commands, portfolio calculations and bracket recommendations are not implemented yet. Do not treat echo output as investment analysis.
+Holdings commands and a native-currency portfolio calculation report are implemented. The report uses manual prices where present, verifies realised P/L only when transaction history reconciles, and keeps USD and MYR separate. Live Yahoo Finance data, FX conversion, technical indicators, bracket recommendations and Gemini commentary are not implemented yet. Do not treat the current report as investment advice.
 
-## Local development
+## Calculation engine status\n\nThe pure calculation core is in `src/calc/portfolio.ts` with Vitest coverage in `test/portfolio-calculation.test.ts`. `/report` currently produces a partial native-currency snapshot. Missing prices remain `N/A`; no cross-currency totals or stop-loss/take-profit levels are fabricated.\n\n## Local development
 
 Requires Node.js 22.
 
