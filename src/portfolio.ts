@@ -1,6 +1,7 @@
 import type {Command} from "./commands";
 import {CommandInputError} from "./commands";
 import type {D1Database} from "./types";
+import {calculatePortfolio} from "./calc/portfolio";
 interface Holding{ticker:string;yahoo_symbol:string|null;name:string;asset_type:string;currency:string;qty:number;avg_cost:number;manual_price:number|null;vol_class:string}
 const stamp=()=>new Date().toISOString();
 async function one(db:D1Database,ticker:string):Promise<Holding|null>{return db.prepare("SELECT ticker,yahoo_symbol,name,asset_type,currency,qty,avg_cost,manual_price,vol_class FROM holdings WHERE ticker=?").bind(ticker).first<Holding>()}
@@ -8,7 +9,24 @@ function missing(ticker:string):never{throw new CommandInputError(`${ticker} is 
 export async function executeCommand(db:D1Database,command:Command):Promise<string>{
  switch(command.kind){
  case"help":return ["Commands:","/newpos TICKER YAHOO_SYMBOL TYPE CCY NAME","/add TICKER QTY PRICE [FEE]","/sell TICKER QTY PRICE [FEE]","/holdings","/nav TICKER PRICE (money-market funds only)","/cash USD|MYR AMOUNT","/import followed by CSV: ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class","/report (available after the calculation engine phase)"].join("\n");
- case"report":return "The calculation engine is not enabled yet. Portfolio reports will be available after the market-data and calculation phases.";
+ case"report":{
+ const holdings=await db.prepare("SELECT ticker,currency,qty,avg_cost,manual_price FROM holdings ORDER BY ticker").all<{ticker:string;currency:"USD"|"MYR";qty:number;avg_cost:number;manual_price:number|null}>();
+ const rows=holdings.results??[];
+ const transactions=await db.prepare("SELECT id,ticker,side,qty,price,fee FROM transactions ORDER BY id ASC").all<{id:number;ticker:string;side:"buy"|"sell";qty:number;price:number;fee:number}>();
+ const settings=await db.prepare("SELECT key,value FROM settings WHERE key IN ('cash_usd','cash_myr')").all<{key:string;value:string}>();
+ const cashMap=new Map((settings.results??[]).map(x=>[x.key,Number(x.value)]));
+ const report=calculatePortfolio(rows.map(h=>({ticker:h.ticker,currency:h.currency,qty:h.qty,avgCost:h.avg_cost,marketPrice:h.manual_price})),[
+  {currency:"USD",amount:cashMap.get("cash_usd")??0},
+  {currency:"MYR",amount:cashMap.get("cash_myr")??0},
+ ],transactions.results??[]);
+ const lines=["## Portfolio calculation (native currency)","","Live market prices and FX conversion are not connected yet. USD and MYR are shown separately; no combined total or bracket advice is produced.","","### Positions","","Ticker | CCY | Qty | Avg cost | Cost basis | Price | Market value | Unrealised P/L | Realised P/L","--- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---:"];
+ for(const p of report.positions) lines.push(p.ticker+" | "+p.currency+" | "+p.quantity+" | "+p.averageCost.toFixed(4)+" | "+p.costBasis.toFixed(2)+" | "+(p.marketPrice===null?"N/A":p.marketPrice.toFixed(4))+" | "+(p.marketValue===null?"N/A":p.marketValue.toFixed(2))+" | "+(p.unrealizedPnl===null?"N/A":p.unrealizedPnl.toFixed(2))+" | "+(p.realizedHistoryComplete?(p.realizedPnl??0).toFixed(2):"History incomplete"));
+ lines.push("","### Currency summaries");
+ for(const c of report.currencies) lines.push("- **"+c.currency+":** Cash "+c.cash.toFixed(2)+"; cost basis "+c.costBasis.toFixed(2)+"; market value "+(c.totalValue===null?"incomplete (missing price)":c.totalValue.toFixed(2))+"; unrealised P/L "+(c.unrealizedPnl===null?"N/A":c.unrealizedPnl.toFixed(2))+"; realised P/L with verified history "+c.realizedPnlKnown.toFixed(2)+".");
+ if(!rows.length) lines.push("","No holdings yet.");
+ lines.push("","Realised P/L is shown only when the stored transaction history reconciles to the current quantity and average cost. Imported positions without a complete trade history are marked incomplete.");
+ return lines.join("\n");
+}
  case"newpos":{try{await db.prepare("INSERT INTO holdings(ticker,yahoo_symbol,name,asset_type,currency,qty,avg_cost,vol_class,updated_at) VALUES(?,?,?,?,?,0,0,'normal',?)").bind(command.ticker,command.yahooSymbol,command.name,command.assetType,command.currency,stamp()).run()}catch{throw new CommandInputError(`Could not create ${command.ticker}. It may already exist; use /holdings to check.`)}return `Created ${command.ticker} (${command.name}) as ${command.assetType}, currency ${command.currency}.`}
  case"add":{const h=await one(db,command.ticker);if(!h)missing(command.ticker);const now=stamp();const result=await db.batch([db.prepare("UPDATE holdings SET avg_cost=((qty*avg_cost)+(?*?)+?)/(qty+?),qty=qty+?,updated_at=? WHERE ticker=?").bind(command.qty,command.price,command.fee,command.qty,command.qty,now,command.ticker),db.prepare("INSERT INTO transactions(ticker,side,qty,price,fee,ts) SELECT ?,'buy',?,?,?,? WHERE changes()>0").bind(command.ticker,command.qty,command.price,command.fee,now)]);if((result[0]?.meta?.changes??0)!==1)throw new CommandInputError("The buy could not be recorded. Please retry.");const updated=await one(db,command.ticker);return `Bought ${command.qty} ${command.ticker} at ${h.currency} ${command.price.toFixed(4)}. New quantity: ${updated?.qty}; weighted average cost: ${updated?.avg_cost.toFixed(4)}.`}
  case"sell":{const h=await one(db,command.ticker);if(!h)missing(command.ticker);if(command.qty>h.qty)throw new CommandInputError(`Cannot sell ${command.qty}; current quantity is ${h.qty}.`);const now=stamp();const result=await db.batch([db.prepare("UPDATE holdings SET qty=qty-?,updated_at=? WHERE ticker=? AND qty>=?").bind(command.qty,now,command.ticker,command.qty),db.prepare("INSERT INTO transactions(ticker,side,qty,price,fee,ts) SELECT ?,'sell',?,?,?,? WHERE changes()>0").bind(command.ticker,command.qty,command.price,command.fee,now),db.prepare("DELETE FROM holdings WHERE ticker=? AND qty<=0").bind(command.ticker)]);if((result[0]?.meta?.changes??0)!==1)throw new CommandInputError("The sell was not recorded. Quantity may have changed; check /holdings.");const updated=await one(db,command.ticker);return updated?`Sold ${command.qty} ${command.ticker}. Remaining quantity: ${updated.qty}; average cost remains ${updated.avg_cost.toFixed(4)}.`:`Sold ${command.qty} ${command.ticker}. The position is now closed and removed from holdings.`}
