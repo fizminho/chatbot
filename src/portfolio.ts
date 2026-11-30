@@ -86,7 +86,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     ticker:h.ticker,currency:h.currency as "USD"|"MYR",qty:h.qty,avgCost:h.avg_cost,
     marketPrice:priceByTicker.get(h.ticker)??null,
     assetType:h.asset_type as "equity"|"etf"|"mmf",
-    source:market?"yahoo":priceByTicker.get(h.ticker)!==null?"manual":"unavailable",
+    source:market?(market.source==="cache"?"cache":"yahoo"):priceByTicker.get(h.ticker)!==null?"manual":"unavailable",
     asOf:market?.date??null,
     bracket:bracketByTicker.get(h.ticker)!,
     indicators:market?.indicators??null,
