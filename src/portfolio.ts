@@ -7,6 +7,7 @@ import {calculateBracket, type BracketResult} from "./calc/brackets";
 import {advisePosition, type ManagementAdvice} from "./calc/management";
 import {compareMonitoringSnapshots, type MonitoringSnapshot} from "./calc/monitoring-history";
 import {updateTrailingState, type TrailingState} from "./calc/trailing";
+import type {ComputedReport} from "./calc/report";
 
 import {getYahooDailyData, yahooCandleDate} from "./data/yahoo";
 import type {KVNamespace} from "./types";
@@ -15,7 +16,8 @@ interface Holding{ticker:string;yahoo_symbol:string|null;name:string;asset_type:
 const stamp=()=>new Date().toISOString();
 async function one(db:D1Database,ticker:string):Promise<Holding|null>{return db.prepare("SELECT ticker,yahoo_symbol,name,asset_type,currency,qty,avg_cost,manual_price,vol_class FROM holdings WHERE ticker=?").bind(ticker).first<Holding>()}
 function missing(ticker:string):never{throw new CommandInputError(`${ticker} is not defined. Add it first with /newpos.`)}
-export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace):Promise<string>{
+export type ReportFormatter=(report:ComputedReport,fallbackText:string)=>Promise<string>;
+export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter):Promise<string>{
  switch(command.kind){
  case"help":return ["Commands:","/newpos TICKER YAHOO_SYMBOL TYPE CCY NAME","/add TICKER QTY PRICE [FEE]","/sell TICKER QTY PRICE [FEE]","/holdings","/nav TICKER PRICE (money-market funds only)","/cash USD|MYR AMOUNT","/import followed by CSV: ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class","/report (native-currency valuation, indicators and formula brackets)"].join("\n");
  case"report":{
@@ -247,7 +249,8 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  if(failures.length) lines.push("","Market-data notes: "+failures.join("; ")+".");
  if(!rows.length) lines.push("","No holdings yet.");
  lines.push("","Technical indicators use daily OHLC candles ordered oldest to newest. Values and brackets are withheld when the required lookback is missing. Brackets use ATR, 20-bar support, Bollinger/SMA resistance and the observed 52-week high when at least 200 daily bars exist. The gain-lock floor is 50% of current unrealised gain above average cost, rounded down to the instrument tick; it recalculates from the latest close and is not a high-watermark trailing stop. Stop vs avg cost is signed: a positive value means the stop remains above cost. The simple signal is a rule count, not a buy/sell recommendation. These are educational reference levels, not order instructions.","","Realised P/L is shown only when the stored transaction history reconciles to the current quantity and average cost. Imported positions without a complete trade history are marked incomplete.");
-  return lines.join("\n");
+  const fallbackText=lines.join("\n");
+  return reportFormatter?reportFormatter(computedReport,fallbackText):fallbackText;
 }
  case"newpos":{try{await db.prepare("INSERT INTO holdings(ticker,yahoo_symbol,name,asset_type,currency,qty,avg_cost,vol_class,updated_at) VALUES(?,?,?,?,?,0,0,'normal',?)").bind(command.ticker,command.yahooSymbol,command.name,command.assetType,command.currency,stamp()).run()}catch{throw new CommandInputError(`Could not create ${command.ticker}. It may already exist; use /holdings to check.`)}return `Created ${command.ticker} (${command.name}) as ${command.assetType}, currency ${command.currency}.`}
  case"add":{const h=await one(db,command.ticker);if(!h)missing(command.ticker);const now=stamp();const result=await db.batch([db.prepare("UPDATE holdings SET avg_cost=((qty*avg_cost)+(?*?)+?)/(qty+?),qty=qty+?,updated_at=? WHERE ticker=?").bind(command.qty,command.price,command.fee,command.qty,command.qty,now,command.ticker),db.prepare("INSERT INTO transactions(ticker,side,qty,price,fee,ts) SELECT ?,'buy',?,?,?,? WHERE changes()>0").bind(command.ticker,command.qty,command.price,command.fee,now)]);if((result[0]?.meta?.changes??0)!==1)throw new CommandInputError("The buy could not be recorded. Please retry.");const updated=await one(db,command.ticker);return `Bought ${command.qty} ${command.ticker} at ${h.currency} ${command.price.toFixed(4)}. New quantity: ${updated?.qty}; weighted average cost: ${updated?.avg_cost.toFixed(4)}.`}
