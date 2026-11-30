@@ -92,7 +92,7 @@ def calculate_indicators(bars):
         if bands["lower"] is not None:
             bullish += last < bands["lower"]
             bearish += last > bands["upper"]
-    has_inputs = last is not None and any(
+    has_inputs = last is not None and all(
         value is not None for value in (rsi_value, averages[20], averages[60], bands["lower"])
     )
     label = None if not has_inputs else (
