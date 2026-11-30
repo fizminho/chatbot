@@ -3,6 +3,7 @@ import {executeCommand} from "./portfolio";
 import type {ComputedReport} from "./calc/report";
 import {getUsdMyrRate} from "./data/fx";
 import {calculateCombinedMyrDisplay} from "./calc/fx";
+import {getYahooDailyData,yahooCandleDate} from "./data/yahoo";
 import {generatePortfolioAdvice} from "./ai/gemini";
 import {CommandInputError,parseCommand} from "./commands";
 import {getRecentMessages,saveMessage} from "./db";
@@ -55,5 +56,61 @@ async function dashboard(request:Request,env:Env):Promise<Response>{
   return json({error:"dashboard_unavailable",message:"The portfolio dashboard could not be refreshed. Please try again."},502);
  }
 }
+
+async function positionChart(request:Request,env:Env,ticker:string):Promise<Response>{
+ const user=await requireAccess(request,env);
+ if(user instanceof Response)return user;
+ if(!env.DB)return json({error:"database_not_configured"},503);
+ const normalized=ticker.toUpperCase();
+ if(!/^[A-Z0-9.^_-]{1,24}$/.test(normalized))return json({error:"invalid_ticker"},400);
+ try{
+  const holding=await env.DB.prepare("SELECT ticker,name,yahoo_symbol,asset_type,currency FROM holdings WHERE ticker=?").bind(normalized).first<{ticker:string;name:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR"}>();
+  if(!holding)return json({error:"position_not_found"},404);
+  if(holding.asset_type==="mmf")return json({error:"chart_not_applicable",message:"Money-market funds use NAV history and do not have an equity price chart."},422);
+  if(!holding.yahoo_symbol)return json({error:"market_symbol_unavailable"},422);
+  const reportResult:{report:ComputedReport|null}={report:null};
+  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{reportResult.report=report;return "";});
+  const position=reportResult.report?.positions.find(item=>item.portfolio.ticker===normalized);
+  if(!position)return json({error:"position_report_unavailable"},502);
+  const market=await getYahooDailyData(holding.yahoo_symbol,env.CACHE);
+  const candles=market.candles.map(candle=>({
+   date:yahooCandleDate(candle.timestamp,market.exchangeTimezone),
+   timestamp:candle.timestamp,
+   high:candle.high,
+   low:candle.low,
+   close:candle.close,
+  }));
+  const history=await env.DB.prepare("SELECT as_of_date,close_price,status,stop_loss,take_profit1,take_profit2,gain_lock_floor FROM position_monitoring_history WHERE ticker=? ORDER BY as_of_date DESC LIMIT 60").bind(normalized).all<{as_of_date:string;close_price:number|null;status:string;stop_loss:number|null;take_profit1:number|null;take_profit2:number|null;gain_lock_floor:number|null}>();
+  return json({
+   ticker:holding.ticker,
+   name:holding.name,
+   assetType:holding.asset_type,
+   currency:holding.currency,
+   source:market.source,
+   asOf:candles[candles.length-1]?.date??null,
+   exchangeTimezone:market.exchangeTimezone,
+   candles,
+   levels:{
+    averageCost:position.portfolio.averageCost,
+    latestClose:position.portfolio.marketPrice,
+    stopLoss:position.bracket.stopLoss,
+    takeProfit1:position.bracket.takeProfit1,
+    takeProfit2:position.bracket.takeProfit2,
+    trailingStop:position.trailing?.effectiveStop??null,
+    gainLockFloor:position.bracket.profitLockLevel,
+    support:position.bracket.support,
+    resistance:position.bracket.resistance,
+   },
+   indicators:position.indicators,
+   management:position.management,
+   trailing:position.trailing??null,
+   history:(history.results??[]).reverse(),
+   generatedAt:reportResult.report?.generatedAt??new Date().toISOString(),
+  });
+ }catch(error){
+  console.error("Position chart request failed",{ticker:normalized,reason:error instanceof Error?error.message:"unknown"});
+  return json({error:"position_chart_unavailable",message:"Price history or position analysis could not be loaded."},502);
+ }
+}
 async function history(request:Request,env:Env):Promise<Response>{const user=await requireAccess(request,env);if(user instanceof Response)return user;if(!env.DB)return json({error:"database_not_configured"},503);const id=new URL(request.url).searchParams.get("session_id");if(!id||!isValidSessionId(id))return json({error:"invalid_session_id"},400);try{return json({messages:await getRecentMessages(env.DB,id)})}catch{return json({error:"history_unavailable"},500)}}
-export default{async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="GET"&&u.pathname==="/health")return json({status:"ok",version:env.APP_VERSION??"dev"});if(request.method==="POST"&&u.pathname==="/api/chat")return chat(request,env);if(request.method==="GET"&&u.pathname==="/api/history")return history(request,env);if(request.method==="GET"&&u.pathname==="/api/dashboard")return dashboard(request,env);if(u.pathname.startsWith("/api/"))return json({error:"not_found"},404);if(request.method==="GET"||request.method==="HEAD")return secureAsset(await env.ASSETS.fetch(request));return json({error:"method_not_allowed"},405)},scheduled(controller:ScheduledControllerLike,env:Env,ctx:ExecutionContextLike):void{ctx.waitUntil(runDailyPortfolioSnapshot(env,controller.scheduledTime));}};
+export default{async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="GET"&&u.pathname==="/health")return json({status:"ok",version:env.APP_VERSION??"dev"});if(request.method==="POST"&&u.pathname==="/api/chat")return chat(request,env);if(request.method==="GET"&&u.pathname==="/api/history")return history(request,env);if(request.method==="GET"&&u.pathname==="/api/dashboard")return dashboard(request,env);const chartMatch=request.method==="GET"?u.pathname.match(/^\/api\/positions\/([^/]+)\/chart$/):null;if(chartMatch){let ticker:string;try{ticker=decodeURIComponent(chartMatch[1])}catch{return json({error:"invalid_ticker"},400)}return positionChart(request,env,ticker);}if(u.pathname.startsWith("/api/"))return json({error:"not_found"},404);if(request.method==="GET"||request.method==="HEAD")return secureAsset(await env.ASSETS.fetch(request));return json({error:"method_not_allowed"},405)},scheduled(controller:ScheduledControllerLike,env:Env,ctx:ExecutionContextLike):void{ctx.waitUntil(runDailyPortfolioSnapshot(env,controller.scheduledTime));}};
