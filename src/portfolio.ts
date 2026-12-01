@@ -237,12 +237,12 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const n=(value:number|null)=>value===null?"N/A":value.toFixed(decimals);
   const signed=(value:number|null)=>value===null?"N/A":(value>0?"+":"")+value.toFixed(decimals);
   const pct=(value:number|null)=>value===null?"":" ("+(value>0?"+":"")+value.toFixed(2)+"%)";
-  const distance=(value:number|null,percentage:number|null)=>value===null?"N/A":signed(value)+pct(percentage);
-  const reviewLabel=review.status==="no_gain_lock"?"No current unrealised gain / no floor"
+  const distance=(value:number|null,percentage:number|null)=>value===null?"N/A":signed(value)+pct(percentage);\n  const total=(value:number|null)=>value===null?"N/A":value.toFixed(2);
+  const reviewLabel=review.status==="no_gain_lock"?"No gain-lock reference available"
    :review.status==="stop_unavailable"?"Effective stop unavailable"
    :review.status==="effective_stop_below_floor"?"Reference above effective stop"
    :"Effective stop at/above reference";
-  lines.push(position.portfolio.ticker+" | "+n(price)+" | "+n(review.gainLockFloor)+" | "+distance(review.distanceToGainLockPerShare,review.distanceToGainLockPct)+" | "+n(review.effectiveStop)+" | "+distance(review.distanceToStopPerShare,review.distanceToStopPct)+" | "+n(review.floorToStopGapPerShare)+" | "+n(review.floorToStopGapTotal)+" | "+reviewLabel);
+  lines.push(position.portfolio.ticker+" | "+n(price)+" | "+n(review.gainLockFloor)+" | "+distance(review.distanceToGainLockPerShare,review.distanceToGainLockPct)+" | "+n(review.effectiveStop)+" | "+distance(review.distanceToStopPerShare,review.distanceToStopPct)+" | "+n(review.floorToStopGapPerShare)+" | "+total(review.floorToStopGapTotal)+" | "+reviewLabel);
  }
  lines.push("All gain-lock references are advisory only. 'Price to floor/stop' is current price minus that level; percentages use current price as the denominator. 'Gap total' multiplies the positive per-share gap by the currently recorded quantity. It does not estimate execution proceeds, fees, slippage or guaranteed loss.");
  lines.push("","","### High-watermark trailing stop","","Daily-close chandelier stop = highest valid close since position tracking began minus 2.5 × ATR(14). The effective stop is the highest of the current technical stop, chandelier candidate and previously stored stop. Each row identifies which component set the stop, and provisional labels include history length and confidence. The stop only ratchets upward within the position lifecycle; it does not automatically loosen. A new position/additional purchase or changed average cost resets the watermark reference to the current close, while retaining the already established stop. A full exit clears the stored state. Yahoo split events adjust the prior watermark and stop into the post-split price scale.","","Ticker | Bars / confidence | Highest close | Watermark date | ATR multiplier | Technical stop | Chandelier candidate | Previous stop | Effective stop | Stop source","--- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---");
