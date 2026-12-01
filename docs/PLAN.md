@@ -3,7 +3,7 @@
 **Target:** 100% Cloudflare free tier + Gemini API free tier. The Worker itself is the chatbot: it serves the chat web page and the `/api/chat` endpoint. No Telegram. No Moomoo link in v1 (holdings are entered manually).
 **For:** an implementing agent. Follow phases in order. Tick each checklist item. Do not skip acceptance tests.
 
-> **New UI workstream:** The full portfolio management workspace is planned separately in [`docs/UI_IMPROVEMENT_PLAN.md`](./UI_IMPROVEMENT_PLAN.md). UI-0 audit is complete. UI-1's mobile-first app shell, authenticated dashboard API, Overview, Holdings and Analysis read views are implemented. UI-2's position detail chart, daily candles, TP/SL overlays, level toggles, range selection and monitoring-history view are implemented. UI-3 includes create-position, metadata edit, buy/sell, MMF NAV, paginated activity, server-side idempotency and mutation audit. UI-4 adds a native-currency analysis/data-quality centre. UI-5 adds an audited cash movement ledger, trade cash settlement and daily native-currency portfolio value history with a Performance view. UI-6 adds a versioned JSON portfolio backup export and preview/confirm CSV import for new zero-quantity position drafts only. Full backup restore and constrained draft deletion remain outstanding. Production migrations/deployment, live retry behaviour, first live Cron snapshot and manual iPhone QA remain unverified. Existing calculation features remain intact; no production portfolio mutation has been performed.
+> **New UI workstream:** The full portfolio management workspace is implemented through UI-7: mobile-first Overview, Holdings, Analysis, Position Detail TP/SL chart, Activity, Performance, audited CRUD/cash ledger, CSV import, JSON backup export and full version-1 backup restore. UI-8 release verification is in progress. An authenticated read-only `/api/diagnostics` endpoint now checks the required D1 tables/columns, and `/health` reports the configured Worker build version. Automated schema-check tests are being validated. Cloudflare production deployment, production migration status, first live Cron snapshot and manual iPhone Safari QA remain unverified. No production restore or portfolio mutation has been performed.
 
 
 > **Implementation status: 1 December 2026**
@@ -737,3 +737,27 @@ Implemented 1 December 2026. Added `src/data/fx.ts` and a configurable cache TTL
 - [ ] Perform a controlled restore rehearsal only after a fresh backup is downloaded and safely stored.
 
 **Scope:** UI-7 adds no D1 migration and has not changed production portfolio data. Restore is an explicit destructive replacement of portfolio financial records, not chat history or audit records.
+
+
+## UI-8 — production and mobile acceptance readiness
+
+### Delivered in source
+
+- Added Access-authenticated, read-only `GET /api/diagnostics`. It checks the presence of the nine required portfolio/application tables and critical columns for holdings, transactions, settings, chat, monitoring, trailing state, mutation audit, cash ledger and portfolio value history.
+- The diagnostics response returns only schema readiness, missing table/column names, check time and Worker version. It does not return holdings, balances, transaction records, chat content, credentials or secrets.
+- Added `APP_VERSION = "ui8-readiness-20261201"` to the Worker vars so the public `GET /health` endpoint can identify this release once deployed.
+- Added automated tests for both a complete schema and a deliberately missing transaction-currency column. The check is read-only and does not execute portfolio mutations or database writes.
+- Cloudflare D1 supports `PRAGMA table_info(table_name)` through Worker bindings; this is used to verify columns rather than merely checking table names.
+
+### Release verification still required
+
+- Run GitHub Actions validation on the UI-8 commit and fix any failures.
+- Confirm Cloudflare Workers Builds deployed the exact UI-8 commit. GitHub Actions validation and Wrangler dry-run are not deployment evidence.
+- Open `/health` on the deployed app and confirm the version is `ui8-readiness-20261201`.
+- Sign in through Cloudflare Access and open `/api/diagnostics`. Require `status: ready` and all nine tables ready before exercising portfolio features.
+- Confirm migrations 0005–0007 are represented by the production schema. Do not run remote migrations from this chat; the deployment workflow owns migration application.
+- Verify a fresh JSON backup can be exported and stored privately. Do not test restore on the live portfolio.
+- Complete manual iPhone Safari checks for navigation, Overview, Holdings, chart overlays, Activity, cash movement forms, Performance, import preview and backup/restore preview. A real restore remains excluded from QA unless an isolated database is available.
+- Confirm the first post-release weekday Cron snapshot appears naturally. Do not fabricate or backfill historical portfolio values.
+- No production restore, import, trade, cash movement or portfolio data change is authorised by UI-8.
+
