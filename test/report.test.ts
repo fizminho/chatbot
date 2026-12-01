@@ -55,6 +55,8 @@ describe("computeReport deterministic orchestration", () => {
     expect(report.risk.find(c => c.currency === "MYR")?.eligiblePositions).toBe(1);
   });
 
+  it("marks the user's Maybank fund as non-sellable in the report",()=>{const fund={...base.positions[1],ticker:"18003765.FD"};const report=computeReport({...base,positions:[fund]});expect(report.positions[0].sellable).toBe(false);expect(report.positions[0].management.status).toBe("cash_equivalent")});
+
   it("reports source freshness inputs and completeness without inventing dates", () => {
     const report = computeReport(base);
     expect(report.completeness).toEqual({
