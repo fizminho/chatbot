@@ -147,6 +147,29 @@ describe("Gemini portfolio prose", () => {
     expect(result).toMatchObject({ ok: false, reason: "invalid_response" });
   });
 
+  it("returns safe shape diagnostics for HTTP 200 incomplete interactions", async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({
+      status: "incomplete",
+      steps: [{ type: "model_output", content: [{ type: "text", text: "private generated text" }] }],
+      usage: { total_output_tokens: 1600 },
+    }), { status: 200 }));
+    const result = await generatePortfolioAdvice("Review", report, "test-secret", fetcher);
+    expect(result).toMatchObject({ ok: false, reason: "invalid_response", providerStatus: 200 });
+    expect(result.providerMessage).toContain("status=incomplete");
+    expect(result.providerMessage).toContain("textBlocks=1");
+    expect(result.providerMessage).not.toContain("private generated text");
+    expect(fetcher).toHaveBeenCalledTimes(5);
+  });
+
+  it("accepts the documented output_text convenience field on a completed interaction", async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({
+      status: "completed", output_text: "AAPL commentary from Gemini.",
+    }), { status: 200 }));
+    const result = await generatePortfolioAdvice("Review", report, "test-secret", fetcher);
+    expect(result).toEqual({ ok: true, text: "AAPL commentary from Gemini." });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
   it("does not call Google when no API key is configured", async () => {
     const fetcher = vi.fn();
     const result = await generatePortfolioAdvice("Review", report, undefined, fetcher);
