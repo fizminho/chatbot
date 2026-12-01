@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#0b1220">
   <meta name="description" content="Private portfolio management and analysis workspace.">
   <title>Sembang · Portfolio</title>
-  <link rel="stylesheet" href="/styles.css?v=20261201-ui5">
-  <script src="/app.js?v=20261201-ui5" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261201-ui6">
+  <script src="/app.js?v=20261201-ui6" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -107,6 +107,14 @@
 
         <section id="view-activity" class="view" aria-labelledby="activity-title">
           <div class="page-heading"><div><p class="eyebrow">PORTFOLIO LEDGER</p><h1 id="activity-title">Activity</h1><p class="muted">Transaction history and cash movements.</p></div></div>
+          <section class="panel backup-panel">
+            <div class="panel-heading"><div><p class="eyebrow">PORTABLE DATA</p><h2>Backup & import</h2></div><button id="export-backup" class="secondary-button" type="button">Export backup</button></div>
+            <p class="muted backup-copy">Download a JSON backup of holdings, trades, cash movements, settings and dated portfolio history. Keep the file somewhere private.</p>
+            <label class="form-field backup-file">Import new position drafts (CSV)<input id="import-file" type="file" accept=".csv,text/csv"></label>
+            <p class="backup-copy muted">Imports create new zero-quantity positions only. Existing tickers are never overwritten. Record each purchase from Holdings after import. This is not a full restore tool.</p>
+            <div id="import-preview" class="import-preview" aria-live="polite" hidden></div>
+            <button id="confirm-import" class="primary-button" type="button" hidden disabled>Confirm import</button>
+          </section>
           <section class="panel cash-ledger-panel"><div class="panel-heading"><div><p class="eyebrow">CASH LEDGER</p><h2>Cash balances</h2></div><button id="add-cash-movement" class="primary-button" type="button">+ Movement</button></div><div id="cash-balance-cards" class="cash-balance-grid"></div><div id="cash-movement-list"><p class="empty-note">Loading cash movements…</p></div><p class="disclaimer">Deposits, withdrawals, dividends, interest, fees and balance adjustments are recorded here. Buy/sell transactions also settle against the same currency cash balance. Negative cash indicates a shortfall or broker financing and is not blocked by this tracker.</p></section>
           <section class="panel"><div class="panel-heading"><div><p class="eyebrow">TRANSACTION LEDGER</p><h2>Recent trades</h2></div><button id="activity-refresh" class="secondary-button" type="button">Refresh</button></div><div id="activity-list"><p class="empty-note">Loading transactions…</p></div><p class="disclaimer">Trade quantities, average cost and realised P/L continue to use the transaction ledger.</p></section>
         </section>
