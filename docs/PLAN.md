@@ -752,12 +752,25 @@ Implemented 1 December 2026. Added `src/data/fx.ts` and a configurable cache TTL
 ### Release verification still required
 
 - GitHub Actions validation passed in run [#46554473482](https://github.com/fizminho/chatbot/actions/runs/46554473482) for code commit `9d4a99771976a78c7cc952bb29b96a78704dd024`: npm audit, TypeScript build, JavaScript syntax, Vitest (128 tests), Python reference tests and Wrangler deploy dry-run. An initial test-only matcher failure was corrected before this successful run.
-- Confirm Cloudflare Workers Builds deployed the exact UI-8 commit. GitHub Actions validation and Wrangler dry-run are not deployment evidence.
-- Open `/health` on the deployed app and confirm the version is `ui8-readiness-20261201`.
-- Sign in through Cloudflare Access and open `/api/diagnostics`. Require `status: ready` and all nine tables ready before exercising portfolio features.
+- [x] Confirm Cloudflare Workers Builds deployed UI-8: `/health` returned `ui8-readiness-20261201` on 1 December 2026.
+- [x] Open `/health` on the deployed app and confirm the version is `ui8-readiness-20261201`.
+- [x] Sign in through Cloudflare Access and open `/api/diagnostics`: `status: ready`; all nine required tables and critical columns ready (checked 1 December 2026).
 - Confirm migrations 0005–0007 are represented by the production schema. Do not run remote migrations from this chat; the deployment workflow owns migration application.
 - Verify a fresh JSON backup can be exported and stored privately. Do not test restore on the live portfolio.
-- Complete manual iPhone Safari checks for navigation, Overview, Holdings, chart overlays, Activity, cash movement forms, Performance, import preview and backup/restore preview. A real restore remains excluded from QA unless an isolated database is available.
+- [ ] Complete manual iPhone Safari checks for navigation, Overview, Holdings, chart overlays, Activity, cash movement forms, Performance, import preview and backup/restore preview. Initial Assistant report review exposed a Markdown rendering defect; see UI-9. A real restore remains excluded from QA unless an isolated database is available.
 - Confirm the first post-release weekday Cron snapshot appears naturally. Do not fabricate or backfill historical portfolio values.
 - No production restore, import, trade, cash movement or portfolio data change is authorised by UI-8.
 
+
+
+## UI-9: assistant reply rendering and copy action
+
+- [x] Fix the over-escaped inline-Markdown regular expression in `public/app.js`. The previous matcher could match ordinary text and strip its first and last characters; this caused the missing leading letters visible in the user's 1 December iPhone screenshot.
+- [x] Add a per-assistant-reply **Copy all** action. It copies the original complete reply, including tables and Markdown source, using the Clipboard API with a selection-based fallback for older browser support.
+- [x] Show brief copied/error feedback and keep the action available for replies loaded from chat history.
+- [x] Add mobile sizing rules for the reply body and copy action; bump static asset version to `20261201-ui9`.
+- [x] Update both plan documents.
+- [ ] Run GitHub Actions validation for the latest UI-9 changes.
+- [ ] Verify Cloudflare deployment of UI-9 and manually confirm report text retains its first/last characters and Copy all works in iPhone Safari.
+
+**QA finding:** UI-8 Worker deployment and production D1 diagnostics are confirmed ready. The first mobile report inspection found a frontend Markdown parsing bug. No portfolio data or database schema was changed by UI-9.
