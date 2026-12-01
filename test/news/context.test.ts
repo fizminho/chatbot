@@ -36,6 +36,7 @@ describe("portfolio news context", () => {
     expect(result.positions).toHaveLength(1);
     expect(result.positions[0].articles[0].categories).toContain("contract_or_order");
     expect(result.positions[0].articles[0].headlineTone).toBe("potentially_positive");
+    expect(result.positions[0].articles[0]).toMatchObject({eventNature:"company_specific",materiality:"medium",thesisRelevance:"direct_fundamental",primarySourceVerified:false});
   });
 
   it("uses cached results and does not refetch", async () => {

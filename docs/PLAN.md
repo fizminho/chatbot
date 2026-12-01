@@ -1001,3 +1001,12 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 **Interpretation guardrail:** The floor-to-stop gap is only the distance between two analytical levels multiplied by current quantity. It is not a forecast loss, guaranteed exit price, or amount that can be recovered. The effective stop remains governed by the existing technical/chandelier/previous-stop logic.
 
 **Report wording clarification:** Label the 50% value as an *indicative gain-lock reference* and the per-share amount as *indicative gain above cost*. The report must not imply that this amount is realised, guaranteed or protected by the effective stop. The reference remains advisory and recalculates from the latest close; calculations and stop behaviour are unchanged.
+
+
+## Material company-news and technical-thesis analysis
+
+- [x] Classify RSS headlines as company-specific, sector/macro, general commentary or unclear; add keyword-based materiality and thesis-relevance triage.
+- [x] Explicitly mark RSS discoveries as not primary-source verified and require issuer/exchange/regulator confirmation before describing material events as confirmed.
+- [x] Update Gemini instructions to connect reported events to existing technical signals, RSI/ATR availability, market freshness, stop, TP1/TP2 reward-risk, trailing stop and position status without inventing financial impact or changing deterministic levels.
+- [x] Keep all event labels advisory, preserve hard risk gates, no-auto-buy, no-order and read-only behaviour.
+- [ ] Run CI and Validate; verify deployed AI output separately.

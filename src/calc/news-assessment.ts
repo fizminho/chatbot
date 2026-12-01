@@ -22,6 +22,10 @@ export interface NewsAwarePositionDecision {
     freshness: string;
     categories: string[];
     headlineTone: string;
+    eventNature: string;
+    materiality: string;
+    thesisRelevance: string;
+    primarySourceVerified: false;
     url: string;
   }>;
   sl: number | null;
@@ -67,8 +71,9 @@ function positionDecision(position: ComputedReportPosition, news: PortfolioNewsC
   const positive = usable.some(article => article.headlineTone === "potentially_positive");
   const negative = usable.some(article => article.headlineTone === "potentially_negative");
   const materialNegative = usable.some(article => article.headlineTone === "potentially_negative" &&
-    article.categories.some(category => NEGATIVE_MATERIAL.has(category)));
+    (article.materiality === "high" || article.categories.some(category => NEGATIVE_MATERIAL.has(category))));
   const materialPositive = usable.some(article => article.headlineTone === "potentially_positive" &&
+    article.eventNature === "company_specific" && article.materiality !== "unverified" &&
     article.categories.some(category => POSITIVE_MATERIAL.has(category)));
   const technicalPositive = position.indicators?.signal.label === "Positive";
   const technicalNegative = position.indicators?.signal.label === "Negative";
@@ -154,6 +159,10 @@ function positionDecision(position: ComputedReportPosition, news: PortfolioNewsC
       freshness: article.freshness,
       categories: article.categories,
       headlineTone: article.headlineTone,
+      eventNature: article.eventNature,
+      materiality: article.materiality,
+      thesisRelevance: article.thesisRelevance,
+      primarySourceVerified: article.primarySourceVerified,
       url: article.url,
     })),
     sl: position.bracket.stopLoss,
@@ -221,6 +230,7 @@ export function buildNewsAwarePortfolioDecision(
     portfolioWarnings,
     limitations: [
       "Headlines are unverified discovery evidence. Confirm material events against company, exchange or regulator announcements.",
+      "Event nature separates company-specific fundamentals from sector context and general commentary; materiality is a keyword-based verification priority, not a verified impact rating.",
       "This overlay does not create a new buy order or automatically change an existing holding action.",
       "Add-more assessment requires a separately sized purchase scenario; no assumed spend or quantity is invented.",
       "SL, TP1, TP2 and trailing-stop values are copied from the deterministic report and are not recalculated by news.",

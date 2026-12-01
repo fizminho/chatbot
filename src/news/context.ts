@@ -10,6 +10,10 @@ export type NewsEventCategory =
 export interface ClassifiedNewsArticle extends NewsArticle {
   categories: NewsEventCategory[];
   headlineTone: "potentially_positive" | "potentially_negative" | "mixed_or_unclear";
+  eventNature: "company_specific" | "sector_or_macro" | "general_commentary" | "unclear";
+  materiality: "high" | "medium" | "low" | "unverified";
+  thesisRelevance: "direct_fundamental" | "indirect_context" | "commentary_only" | "unassessed";
+  primarySourceVerified: false;
 }
 
 export interface PositionNewsContext {
@@ -28,7 +32,7 @@ export interface PortfolioNewsContext {
   limitations: string[];
 }
 
-const CACHE_VERSION = "v3";
+const CACHE_VERSION = "v4";
 const SUCCESS_TTL_SECONDS = 15 * 60;
 const EMPTY_TTL_SECONDS = 5 * 60;
 const MAX_TICKERS = 8;
@@ -57,7 +61,18 @@ function classifyHeadline(article: NewsArticle): ClassifiedNewsArticle {
   const headlineTone = hasPositive && hasNegative ? "mixed_or_unclear"
     : hasPositive ? "potentially_positive"
     : hasNegative ? "potentially_negative" : "mixed_or_unclear";
-  return { ...article, categories, headlineTone };
+  const companyCategories = categories.filter(category => category !== "sector_or_macro" && category !== "other");
+  const eventNature = companyCategories.length ? "company_specific" as const
+    : categories.includes("sector_or_macro") ? "sector_or_macro" as const
+    : title.trim().length > 0 ? "general_commentary" as const : "unclear" as const;
+  const highMateriality = categories.some(category => category === "capital_raise" || category === "debt_or_liquidity" || category === "regulatory_or_legal");
+  const mediumMateriality = categories.some(category => category === "earnings" || category === "guidance" || category === "contract_or_order" || category === "management");
+  const materiality = highMateriality ? "high" as const : mediumMateriality ? "medium" as const
+    : categories.includes("dividend_or_buyback") ? "low" as const : "unverified" as const;
+  const thesisRelevance = eventNature === "company_specific" ? "direct_fundamental" as const
+    : eventNature === "sector_or_macro" ? "indirect_context" as const
+    : eventNature === "general_commentary" ? "commentary_only" as const : "unassessed" as const;
+  return { ...article, categories, headlineTone, eventNature, materiality, thesisRelevance, primarySourceVerified: false };
 }
 
 function cacheKey(ticker: string, name: string): string {
@@ -137,7 +152,8 @@ export async function loadPortfolioNews(
     positions: output,
     limitations: [
       "Headlines are discovery signals, not verified facts or investment advice.",
-      "Headline tone is a keyword-based hint and may be wrong; open the source before acting.",
+      "Headline tone, event type and materiality are keyword-based triage labels, not verified facts; open the source before acting.",
+      "Company-specific items are separated from sector context and general commentary. High materiality is a verification priority, not proof of impact.",
       "No recent headline is not evidence that a company has no material news.",
       "Google News RSS and Bing News RSS are queried independently and merged; syndicated duplicates are collapsed by headline and publisher.",
       "Both feeds may omit articles and may identify a ticker ambiguously. Confirm the issuer and event at the publisher or a company/exchange/regulator source.",
