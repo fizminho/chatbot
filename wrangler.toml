@@ -10,6 +10,7 @@ run_worker_first = true
 
 [vars]
 APP_ENV = "production"
+APP_VERSION = "ui8-readiness-20261201"
 ACCESS_AUD = "8b9ae507cbbdae43062660317740277f0e3156688adce7eab8a07ef747fcf54d"
 ACCESS_TEAM_DOMAIN = "sewalahnet.cloudflareaccess.com"
 
