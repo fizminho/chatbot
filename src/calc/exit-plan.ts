@@ -62,7 +62,7 @@ export function calculateExitPlan(input:{
   const tp1AlreadyFilled=input.policy.tp1Filled===true;
   let tp1Quantity=tp1AlreadyFilled?0:floorToLot(quantity*input.policy.tp1Fraction,input.policy.lotSize);
   const minimumTp1Quantity=input.policy.minimumTp1Quantity;
-  if(!tp1AlreadyFilled&&tp1Quantity===0&&valid(minimumTp1Quantity)&&quantity>=minimumTp1Quantity*2&&quantity>=minimumTp1Quantity)tp1Quantity=minimumTp1Quantity;
+  if(!tp1AlreadyFilled&&tp1Quantity===0&&minimumTp1Quantity!==undefined&&Number.isFinite(minimumTp1Quantity)&&minimumTp1Quantity>0&&quantity>=minimumTp1Quantity*2)tp1Quantity=minimumTp1Quantity;
   const tp1Remaining=tp1AlreadyFilled?quantity:Number((quantity-tp1Quantity).toFixed(8));
   const tp2QuantityAfterTp1=tp1Remaining;
   const notes:string[]=[];
