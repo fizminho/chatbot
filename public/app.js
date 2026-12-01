@@ -223,6 +223,9 @@ function renderDataQuality(report){
 let actionMode=null,actionTicker=null,actionReviewed=false,actionPayload=null,actionIdempotencyKey=null,activityCursor=null,activityLoading=false,historyCurrency="USD",cashMovementsLoading=false;
 $("#add-position-button").addEventListener("click",()=>openAction("create"));
 $("#activity-refresh").addEventListener("click",()=>{void loadActivity(false);void loadCashMovements()});
+$("#activity-load-more").addEventListener("click",()=>void loadActivity(true));
+["activity-type-filter","activity-currency-filter"].forEach(id=>$("#"+id).addEventListener("change",renderActivityFeed));
+$("#activity-search").addEventListener("input",renderActivityFeed);
 $("#add-cash-movement").addEventListener("click",()=>openAction("cash"));
 $("#action-close").addEventListener("click",closeAction);
 $("#action-cancel").addEventListener("click",()=>{if(actionReviewed){actionReviewed=false;actionPayload=null;$("#action-fields").hidden=false;$("#action-review").hidden=true;$("#action-review").replaceChildren();$("#action-error").hidden=true;$("#action-submit").textContent="Review";$("#action-cancel").textContent="Cancel"}else closeAction()});
@@ -339,11 +342,13 @@ async function loadCashMovements(){
  }finally{cashMovementsLoading=false}
 }
 
+let historyRange=90,portfolioHistoryData=null;
 function renderPortfolioHistory(data){
- const summary=$("#performance-summary"),root=$("#portfolio-history-chart"),status=$("#portfolio-history-status");
- summary.replaceChildren();root.replaceChildren();status.replaceChildren();
- const s=data.summary;
- if(!data.points?.length){root.append(el("p","empty-note","No portfolio snapshots yet. The first snapshot is recorded by the next scheduled weekday run after deployment."));$("#performance-asof").textContent="No snapshots";return}
+ portfolioHistoryData=data;
+ const summary=$("#performance-summary"),root=$("#portfolio-history-chart"),status=$("#portfolio-history-status"),table=$("#performance-snapshot-table");
+ summary.replaceChildren();root.replaceChildren();status.replaceChildren();table.replaceChildren();
+ const s=data.summary,allPoints=data.points||[],points=allPoints.slice(-historyRange);
+ if(!allPoints.length){root.append(el("p","empty-note","No portfolio snapshots yet. The first snapshot is recorded by the next scheduled weekday run after deployment."));$("#performance-asof").textContent="No snapshots";return}
  const cards=[
   ["Latest value",s?.latestValue===null||s?.latestValue===undefined?"Incomplete":money(s.latestValue,data.currency)],
   ["Net external flows",s?.netExternalFlowSinceBaseline===null||s?.netExternalFlowSinceBaseline===undefined?"N/A":signedMoney(s.netExternalFlowSinceBaseline,data.currency)],
@@ -352,61 +357,94 @@ function renderPortfolioHistory(data){
  for(const [label,value] of cards){const card=el("article","performance-metric");card.append(el("span","",label),el("strong","",value));summary.append(card)}
  $("#performance-chart-title").textContent=data.currency+" portfolio value";
  $("#performance-asof").textContent="Latest snapshot · "+(s?.latestDate||"N/A");
- const points=data.points,valid=points.filter(point=>point.totalValue!==null&&Number.isFinite(Number(point.totalValue)));
- if(!valid.length){root.append(el("p","empty-note","Portfolio value is incomplete for every recorded snapshot. Review Holdings and the Data Quality Centre."));}
+ const valid=points.filter(point=>point.totalValue!==null&&Number.isFinite(Number(point.totalValue)));
+ if(!valid.length)root.append(el("p","empty-note","Portfolio value is incomplete for every snapshot in this period. Review Holdings and the Data Quality Centre."));
  else{
-  const width=900,height=280,left=42,right=860,top=22,bottom=220;
-  const values=valid.map(point=>Number(point.totalValue)),min=Math.min(...values),max=Math.max(...values),range=max-min||Math.max(1,Math.abs(max)*.05),low=min-range*.12,high=max+range*.12;
+  const left=58,right=858,top=22,bottom=220,values=valid.map(p=>Number(p.totalValue)),min=Math.min(...values),max=Math.max(...values),range=max-min||Math.max(1,Math.abs(max)*.05),low=min-range*.12,high=max+range*.12;
   const x=index=>left+(points.length<=1?0:index/(points.length-1))*(right-left),y=value=>bottom-((value-low)/(high-low))*(bottom-top);
-  const svg=svgNode("svg",{viewBox:"0 0 900 280",class:"chart-svg portfolio-history-svg",role:"img","aria-label":data.currency+" daily portfolio value history"});
-  for(let i=0;i<=4;i++){const value=low+(high-low)*i/4,yy=y(value);svg.append(svgNode("line",{x1:left,y1:yy,x2:right,y2:yy,class:"chart-gridline"}));svg.append(svgNode("text",{x:left-7,y:yy-5,class:"chart-axis-label","text-anchor":"end"},number(value,2)))}
+  const svg=svgNode("svg",{viewBox:"0 0 900 280",class:"chart-svg portfolio-history-svg",role:"img","aria-label":data.currency+" portfolio daily value for last "+historyRange+" snapshots"});
+  for(let i=0;i<=4;i++){const value=low+(high-low)*i/4,yy=y(value);svg.append(svgNode("line",{x1:left,y1:yy,x2:right,y2:yy,class:"chart-gridline"}));svg.append(svgNode("text",{x:left-8,y:yy-5,class:"chart-axis-label","text-anchor":"end"},number(value,2)))}
   let segment=[];
   const flush=()=>{if(segment.length>1)svg.append(svgNode("path",{d:segment.map((point,index)=>(index?"L":"M")+x(point.index).toFixed(2)+" "+y(Number(point.item.totalValue)).toFixed(2)).join(" "),class:"chart-price-line"}));segment=[]};
-  points.forEach((item,index)=>{if(item.totalValue===null){flush();return}segment.push({item,index})});flush();
-  points.forEach((item,index)=>{if(item.totalValue===null)return;svg.append(svgNode("circle",{cx:x(index),cy:y(Number(item.totalValue)),r:3.5,class:"chart-selected-dot"}))});
+  points.forEach((item,index)=>{if(item.totalValue===null||!Number.isFinite(Number(item.totalValue))){flush();return}segment.push({item,index})});flush();
+  points.forEach((item,index)=>{if(item.totalValue===null||!Number.isFinite(Number(item.totalValue)))return;svg.append(svgNode("circle",{cx:x(index),cy:y(Number(item.totalValue)),r:3.5,class:"chart-selected-dot"}))});
   svg.append(svgNode("text",{x:left,y:255,class:"chart-axis-label"},points[0].snapshotDate));
-  svg.append(svgNode("text",{x:right,y:255,class:"chart-axis-label","text-anchor":"end"},points[points.length-1].snapshotDate));
-  root.append(svg);
+  svg.append(svgNode("text",{x:right,y:255,class:"chart-axis-label","text-anchor":"end"},points[points.length-1].snapshotDate));root.append(svg);
  }
  const flagged=points.filter(point=>point.completeness!=="complete");
- status.append(el("p","history-status-note","Baseline: "+(data.baselineDate||"not established")+" · "+points.length+" recorded weekday snapshots."));
- if(flagged.length)status.append(el("p","history-status-note","Quality labels: "+flagged.map(point=>point.snapshotDate+" "+point.completeness.replaceAll("_"," ")).join(" · ")));
+ status.append(el("p","history-status-note","Baseline: "+(data.baselineDate||"not established")+" · "+allPoints.length+" total snapshots · showing "+points.length+" of "+allPoints.length+"."));
+ if(flagged.length)status.append(el("p","history-status-note","Incomplete/manual snapshots in this range: "+flagged.length+". Gaps are not interpolated."));
  const flows=points.filter(point=>Math.abs(point.netExternalFlow)>1e-8);
- if(flows.length){const list=el("div","history-flow-list");list.append(el("strong","","External cash flows"));for(const point of flows.slice(-8).reverse())list.append(el("div","history-flow-row",point.snapshotDate+" · "+signedMoney(point.netExternalFlow,data.currency)));status.append(list)}
+ if(flows.length){const list=el("div","history-flow-list");list.append(el("strong","","External cash flows"));for(const point of flows.slice(-12).reverse())list.append(el("div","history-flow-row",point.snapshotDate+" · "+signedMoney(point.netExternalFlow,data.currency)));status.append(list)}
+ const heading=el("div","snapshot-table-heading");heading.append(el("strong","","Snapshot details"),el("span","muted","Latest 10"));table.append(heading);
+ for(const point of points.slice(-10).reverse()){
+  const row=el("div","snapshot-table-row");
+  row.append(el("span","snapshot-date",point.snapshotDate),el("span","",point.totalValue===null?"Incomplete":money(point.totalValue,data.currency)),el("span","snapshot-detail", "Invested "+money(point.investedValue,data.currency)+" · Cash "+money(point.cashBalance,data.currency)+" · Priced "+point.pricedPositions+"/"+point.positionCount),chip(point.completeness==="complete"?"complete":point.completeness==="manual_data"?"manual":"incomplete"));
+  table.append(row);
+ }
 }
+
 
 async function loadPortfolioHistory(){
  const root=$("#portfolio-history-chart");root.replaceChildren(el("p","empty-note","Loading portfolio history…"));
  try{
-  const response=await fetch("/api/portfolio-history?currency="+historyCurrency+"&limit=180",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
+  const response=await fetch("/api/portfolio-history?currency="+historyCurrency+"&limit=365",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
   if(!response.ok)throw new Error(data.error||"Portfolio history could not be loaded.");
   renderPortfolioHistory(data);
  }catch(error){root.replaceChildren(el("p","form-error",error instanceof Error?error.message:"Portfolio history could not be loaded."))}
 }
-$$("[data-history-currency]").forEach(button=>button.addEventListener("click",()=>{historyCurrency=button.dataset.historyCurrency;$$("[data-history-currency]").forEach(item=>item.classList.toggle("active",item===button));void loadPortfolioHistory()}));
+$("[data-history-currency]").forEach(button=>button.addEventListener("click",()=>{historyCurrency=button.dataset.historyCurrency;$("[data-history-currency]").forEach(item=>item.classList.toggle("active",item===button));void loadPortfolioHistory()}));
+$("[data-history-range]").forEach(button=>button.addEventListener("click",()=>{historyRange=Number(button.dataset.historyRange);$("[data-history-range]").forEach(item=>item.classList.toggle("active",item===button));if(portfolioHistoryData)renderPortfolioHistory(portfolioHistoryData)}));
 
+let activityState={trades:[],cash:[],tradeCursor:null,cashCursor:null,tradeMore:true,cashMore:true,loaded:false};
+function activityMatches(item){
+ const type=$("#activity-type-filter").value,currency=$("#activity-currency-filter").value,query=$("#activity-search").value.trim().toLowerCase();
+ if(type!=="all"&&item.kind!==type)return false;
+ if(currency!=="all"&&item.currency!==currency)return false;
+ if(query&&!((item.searchText||"").toLowerCase().includes(query)))return false;
+ return true;
+}
+function renderActivityFeed(){
+ const root=$("#activity-list");root.replaceChildren();
+ const items=[...activityState.trades,...activityState.cash].filter(activityMatches).sort((a,b)=>String(b.ts).localeCompare(String(a.ts))||b.id-a.id);
+ $("#activity-result-count").textContent=items.length+" matching entries · "+activityState.trades.length+" trades · "+activityState.cash.length+" cash movements loaded";
+ if(!items.length){root.append(el("p","empty-note",activityState.loaded?"No ledger entries match these filters.":"No activity recorded yet."));}
+ for(const item of items){
+  const row=el("article","activity-row unified-activity-row"),main=el("div","activity-main");
+  const label=item.kind==="trade"?item.side.toUpperCase():String(item.movement_type).replaceAll("_"," ").toUpperCase();
+  main.append(el("strong","",item.kind==="trade"?item.ticker:label),chip(item.kind==="trade"?(item.side==="buy"?"buy":"sell"):(Number(item.amount)>=0?"cash-in":"cash-out")));
+  if(item.kind==="cash")main.append(el("span","activity-kind-label","CASH"));
+  const amount=item.kind==="trade"?item.qty*item.price:(item.amount);
+  const amountNode=el("strong","activity-entry-amount",item.currency?money(amount,item.currency):number(amount,2));
+  amountNode.classList.add(amount<0?"pnl-negative":"pnl-positive");
+  const details=item.kind==="trade"
+   ?item.side.toUpperCase()+" "+number(item.qty,4)+" × "+number(item.price,4)+(item.currency?" "+item.currency:" · currency not recorded on this legacy transaction")+" · Fee "+number(item.fee,2)
+   :item.currency+" · "+item.description+(item.reference_ticker?" · "+item.reference_ticker:"");
+  row.append(main,amountNode,el("p","",details),el("small","",new Date(item.ts).toLocaleString("en-MY",{dateStyle:"medium",timeStyle:"short"})));root.append(row);
+ }
+ const more=$("#activity-load-more");more.hidden=!(activityState.tradeMore||activityState.cashMore);more.disabled=activityLoading;
+ more.textContent=activityLoading?"Loading…":"Load older activity";
+}
 async function loadActivity(append=false){
  if(activityLoading)return;activityLoading=true;
- if(!append){activityCursor=null;$("#activity-list").replaceChildren(el("p","empty-note","Loading transactions…"))}
+ if(!append){activityState={trades:[],cash:[],tradeCursor:null,cashCursor:null,tradeMore:true,cashMore:true,loaded:false};$("#activity-list").replaceChildren(el("p","empty-note","Loading portfolio activity…"))}
  try{
-  const url="/api/activity?limit=50"+(append&&activityCursor?"&before="+activityCursor:"");
-  const response=await fetch(url,{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
-  if(!response.ok)throw new Error(data.error||"Activity could not be loaded.");
-  const root=$("#activity-list");if(!append)root.replaceChildren();
-  const items=data.transactions||[];
-  if(!items.length&&!append){root.append(el("p","empty-note","No buy or sell transactions have been recorded yet."));return}
-  for(const item of items){
-   const row=el("article","activity-row"),main=el("div","activity-main");
-   main.append(el("strong","",item.ticker),el("span","status-chip "+(item.side==="buy"?"positive":"warning"),item.side.toUpperCase()));
-   const amount=el("strong","",item.currency?money(item.qty*item.price,item.currency):number(item.qty*item.price,2));
-   const details=el("p","",item.side.toUpperCase()+" "+number(item.qty,4)+" × "+number(item.price,4)+(item.currency?" "+item.currency:" · currency not recorded on this legacy transaction")+" · Fee "+number(item.fee,2));
-   const time=el("small","",new Date(item.ts).toLocaleString("en-MY",{dateStyle:"medium",timeStyle:"short"}));
-   row.append(main,amount,details,time);root.append(row);
+  const requests=[];
+  if(activityState.tradeMore)requests.push(fetch("/api/activity?limit=50"+(append&&activityState.tradeCursor?"&before="+activityState.tradeCursor:""),{headers:{Accept:"application/json"},cache:"no-store"}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||"Trade activity could not be loaded.");return {kind:"trade",data:d}}));
+  if(activityState.cashMore)requests.push(fetch("/api/cash-movements?limit=50"+(append&&activityState.cashCursor?"&before="+activityState.cashCursor:""),{headers:{Accept:"application/json"},cache:"no-store"}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||"Cash activity could not be loaded.");return {kind:"cash",data:d}}));
+  const responses=await Promise.all(requests);
+  for(const result of responses){
+   if(result.kind==="trade"){
+    const rows=result.data.transactions||[];activityState.trades.push(...rows.map(x=>({...x,kind:"trade",searchText:x.ticker+" "+x.side})));
+    activityState.tradeCursor=result.data.nextCursor;activityState.tradeMore=Boolean(result.data.nextCursor);
+   }else{
+    const rows=result.data.movements||[];activityState.cash.push(...rows.map(x=>({...x,kind:"cash",searchText:x.description+" "+x.movement_type+" "+(x.reference_ticker||"")})));
+    activityState.cashCursor=result.data.nextCursor;activityState.cashMore=Boolean(result.data.nextCursor);
+   }
   }
-  activityCursor=data.nextCursor;
-  if(data.nextCursor){const more=el("button","secondary-button activity-more","Load older transactions");more.type="button";more.addEventListener("click",()=>{more.remove();void loadActivity(true)});root.append(more)}
+  activityState.loaded=true;renderActivityFeed();
  }catch(error){if(!append)$("#activity-list").replaceChildren();$("#activity-list").append(el("p","form-error",error instanceof Error?error.message:"Activity could not be loaded."))}
- finally{activityLoading=false}
+ finally{activityLoading=false;renderActivityFeed()}
 }
 
 let positionChartData=null,activePositionTicker=null,positionChartRange="1y",activeChartLevels=new Set(["averageCost","stopLoss","technicalStop","trailingStop","gainLockFloor","takeProfit1","takeProfit2"]);
