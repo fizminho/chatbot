@@ -69,7 +69,7 @@ describe("IPO and limited-history analysis", () => {
       assetType: "equity", currency: "MYR", last: 0.50, averageCost: 0.45,
       volatilityClass: "normal", atr14: null, swingLow20: null,
       bollingerUpper20: null, sma30: null, high52Week: null,
-      adaptive: { ...indicators.adaptive, barsAvailable: indicators.barsAvailable },
+      adaptive: { ...indicators.adaptive, swingHigh: null, barsAvailable: indicators.barsAvailable },
     });
     expect(result.status).toBe("ready");
     expect(result.analysisMode).toBe("limited_history");
@@ -96,7 +96,7 @@ describe("IPO and limited-history analysis", () => {
       assetType: "equity", currency: "MYR", last: 0.50, averageCost: 0.50,
       volatilityClass: "normal", atr14: null, swingLow20: null,
       bollingerUpper20: null, sma30: null, high52Week: null,
-      adaptive: { ...indicators.adaptive, barsAvailable: indicators.barsAvailable },
+      adaptive: { ...indicators.adaptive, swingHigh: null, barsAvailable: indicators.barsAvailable },
     });
     const result = analyseOpportunity({
       currency: "MYR", entry: 0.50, quantity: 100, spend: null, fee: 0,
