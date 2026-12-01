@@ -7,7 +7,9 @@ export type ManagementStatus =
   | "tp2_reached"
   | "protect_gains"
   | "review_risk"
-  | "monitor";
+  | "monitor"
+  | "limited_history"
+  | "ipo_early_stage";
 
 export interface ManagementInput {
   assetType: "equity" | "etf" | "mmf";
@@ -22,6 +24,12 @@ export interface ManagementInput {
   bracketStatus: "ready" | "weak_reward_risk" | "no_valid_bracket" | "cash_equivalent" | "insufficient_data";
   signal: "Positive" | "Neutral" | "Negative" | null;
   rsi14: number | null;
+  analysisMode?: "standard" | "limited_history" | "ipo_early_stage";
+  confidence?: "standard" | "moderate" | "low" | "very_low";
+  barsAvailable?: number;
+  atrPeriod?: number | null;
+  rsiPeriod?: number | null;
+  swingPeriod?: number | null;
 }
 
 export interface ManagementAdvice {
@@ -44,6 +52,11 @@ export function advisePosition(input: ManagementInput): ManagementAdvice {
   if (input.assetType === "mmf") {
     return empty("cash_equivalent", "Cash equivalent", "No trading bracket or equity-style profit-taking plan is generated for this money-market fund.");
   }
+  const analysisMode = input.analysisMode ?? "standard";
+  const barsAvailable = input.barsAvailable ?? 20;
+  if (analysisMode === "ipo_early_stage" || barsAvailable < 5) {
+    return empty("ipo_early_stage", "IPO early stage", "There are fewer than five valid daily bars. Track the listing range and liquidity; do not manufacture ATR, support, resistance or a stop/target bracket yet.", [], ["Very low confidence: initial price discovery can be unusually volatile."]);
+  }
   if (!Number.isFinite(input.quantity) || input.quantity <= 0 ||
       !Number.isFinite(input.averageCost) || input.averageCost <= 0 ||
       input.last === null || !Number.isFinite(input.last) || input.last <= 0 ||
@@ -53,9 +66,10 @@ export function advisePosition(input: ManagementInput): ManagementAdvice {
   }
 
   const flags: string[] = [];
+  if (analysisMode === "limited_history") flags.push("Limited-history mode: " + barsAvailable + " daily bars. Confidence is " + (input.confidence ?? "low") + "; provisional levels use ATR(" + (input.atrPeriod ?? "N/A") + ") and " + (input.swingPeriod ?? "N/A") + "-bar swing data, not the standard 20-bar setup.");
   if (input.bracketStatus === "weak_reward_risk") flags.push("TP1 offers less than 1R from the latest close because nearby resistance limits the reward.");
   if (input.signal === "Negative") flags.push("The technical rule-count signal is Negative; review the position thesis and risk rather than relying on targets alone.");
-  if (input.rsi14 !== null && input.rsi14 >= 70) flags.push("RSI(14) is at or above 70, indicating an overbought reading, not a sell signal by itself.");
+  if (input.rsi14 !== null && input.rsi14 >= 70) flags.push("RSI(" + (input.rsiPeriod ?? 14) + ") is at or above 70, indicating an overbought reading, not a sell signal by itself.");
 
   const stopDistanceAtr = (input.last - input.stopLoss) / input.atr14;
   if (input.last <= input.stopLoss) {
@@ -76,5 +90,6 @@ export function advisePosition(input: ManagementInput): ManagementAdvice {
   if (input.bracketStatus === "weak_reward_risk") {
     return empty("review_risk", "Review reward versus risk", "TP1 offers less than 1R from the latest close. Avoid adding solely because the position is already held; reassess whether the remaining upside justifies the downside exposure.", [], flags, stopDistanceAtr);
   }
+  if (analysisMode === "limited_history") return empty("limited_history", "Limited trading history", "Use the provisional stop and risk-multiple targets as review levels only. Avoid adding solely on the basis of this short chart; confidence should improve as more sessions accumulate.", ["Targets without confirmed resistance are calculated from risk multiples, not historical supply zones."], flags, stopDistanceAtr);
   return empty("monitor", "Monitor position", "No target or stop threshold has been reached. Keep the current plan under review and reassess after new daily price data; do not treat the indicator signal as a standalone trade instruction.", [], flags, stopDistanceAtr);
 }
