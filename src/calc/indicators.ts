@@ -4,8 +4,21 @@ export interface Candle {
   close: number;
 }
 
+export interface AdaptiveIndicatorSnapshot {
+  mode: "standard" | "limited_history" | "ipo_early_stage";
+  confidence: "standard" | "moderate" | "low" | "very_low";
+  atr: number | null;
+  atrPeriod: number | null;
+  rsi: number | null;
+  rsiPeriod: number | null;
+  swingLow: number | null;
+  swingHigh: number | null;
+  swingPeriod: number | null;
+}
+
 export interface IndicatorSnapshot {
   asOfClose: number | null;
+  adaptive: AdaptiveIndicatorSnapshot;
   sma: { 10: number | null; 20: number | null; 30: number | null; 60: number | null };
   ema: { 10: number | null; 20: number | null; 30: number | null; 60: number | null };
   rsi14: number | null;
@@ -120,8 +133,27 @@ export function calculateIndicators(candles: Candle[]): IndicatorSnapshot {
     smaValues[60] !== null && bands.lower !== null;
   const label = !hasSignalInputs ? null : bullishCount > bearishCount ? "Positive" : bearishCount > bullishCount ? "Negative" : "Neutral";
 
+  const bars = candles.length;
+  const adaptiveMode = bars >= 20 ? "standard" : bars >= 5 ? "limited_history" : "ipo_early_stage";
+  const atrPeriod = bars >= 20 ? 14 : bars >= 15 ? 10 : bars >= 10 ? 7 : bars >= 5 ? 5 : null;
+  const swingPeriod = bars >= 20 ? 20 : bars >= 15 ? 15 : bars >= 10 ? 10 : bars >= 5 ? 5 : null;
+  const rsiPeriod = bars >= 20 ? 14 : bars >= 15 ? 14 : bars >= 10 ? 7 : bars >= 6 ? 5 : null;
+  const adaptiveSwing = swingPeriod === null ? [] : candles.slice(-swingPeriod);
+  const adaptive: AdaptiveIndicatorSnapshot = {
+    mode: adaptiveMode,
+    confidence: bars >= 20 ? "standard" : bars >= 15 ? "moderate" : bars >= 10 ? "low" : "very_low",
+    atr: atrPeriod === null ? null : atrWilder(candles, atrPeriod),
+    atrPeriod,
+    rsi: rsiPeriod === null ? null : rsiWilder(closes, rsiPeriod),
+    rsiPeriod,
+    swingLow: adaptiveSwing.length ? Math.min(...adaptiveSwing.map(c => c.low)) : null,
+    swingHigh: adaptiveSwing.length ? Math.max(...adaptiveSwing.map(c => c.high)) : null,
+    swingPeriod,
+  };
+
   return {
     asOfClose: last,
+    adaptive,
     sma: smaValues,
     ema: emaValues,
     rsi14: rsiWilder(closes),
