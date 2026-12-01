@@ -167,7 +167,19 @@
         <section id="view-assistant" class="view" aria-labelledby="assistant-title">
           <div class="page-heading"><div><p class="eyebrow">ASK YOUR PORTFOLIO</p><h1 id="assistant-title">Assistant</h1><p class="muted">Chat is optional. Your portfolio is available from the other tabs.</p></div></div>
           <section class="chat-panel" aria-label="Portfolio assistant">
-            <div class="quick-actions" aria-label="Quick actions"><button type="button" data-prompt="/report">Full report</button><button type="button" data-prompt="/holdings">Holdings command</button><button type="button" data-prompt="/help">Help</button></div>
+            <section class="prompt-suggestions" aria-label="Suggested questions">
+              <div class="prompt-suggestions-heading"><strong>What would you like to review?</strong><span>Tap a suggestion to add it to your message</span></div>
+              <div class="quick-actions">
+                <button type="button" data-prompt="Analyse my entire portfolio using the latest related company and market news. Compare each holding's news with its technical indicators, current price, SL, TP1, TP2 and trailing stop. Recommend hold, add more or reduce risk, and explain the evidence and uncertainty.">Latest news & portfolio decision</button>
+                <button type="button" data-prompt="Review all my current holdings. Which positions need attention now, which are healthy, and what should I do next? Use the latest available market data, indicators, news, SL, TP1 and TP2.">Review my holdings</button>
+                <button type="button" data-prompt="Should I add more to any of my current holdings at today's available price? Check the latest news, technical setup, average cost, cash in the same currency, concentration and downside risk. Show a sensible quantity and explain if waiting is safer.">Should I buy more?</button>
+                <button type="button" data-prompt="Analyse a potential stock purchase for [TICKER] at its latest available price. Ask me for any missing ticker, currency, quantity or budget details. Calculate entry scenario, TP1, TP2, SL, estimated units and portfolio impact. Tell me whether to buy now or wait.">Analyse a potential buy</button>
+                <button type="button" data-prompt="Explain the exit plan for each eligible holding. Show the exact TP1 partial-sale quantity, TP2 remaining quantity after TP1, and SL quantity for the remaining position. Respect lot-size limits, non-sellable holdings and unknown broker rules.">Show my TP1 / TP2 / SL quantities</button>
+                <button type="button" data-prompt="Review my portfolio risk and cash position by currency. Show concentration, cash available for new purchases, stop-loss exposure and any holdings with stale or incomplete market data. Do not combine USD and MYR cash for affordability.">Portfolio risk & available cash</button>
+                <button type="button" data-prompt="Analyse [TICKER] in detail using its latest related news and available technical indicators. Compare the current price with my average cost, stop-loss, TP1, TP2 and trailing stop. Should I hold, add, take partial profit or reduce risk?">Deep-dive one holding</button>
+                <button type="button" data-prompt="/report">Open full portfolio report</button>
+              </div>
+            </section>
             <div id="messages" class="messages" aria-live="polite" aria-label="Conversation"><article class="message assistant"><div class="message-avatar" aria-hidden="true">S</div><div class="message-bubble"><p>Your portfolio workspace is ready. Ask a question or use a command if you prefer.</p></div></article></div>
             <form id="chat-form" class="composer"><label class="sr-only" for="message-input">Your message</label><textarea id="message-input" name="message" rows="1" maxlength="4000" placeholder="Ask about your portfolio…" required></textarea><button id="send-button" type="submit"><span>Send</span><span aria-hidden="true">→</span></button></form>
             <p class="composer-note">Read-only analysis. No trades or orders are placed.</p>
