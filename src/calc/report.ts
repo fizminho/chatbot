@@ -3,6 +3,7 @@ import { calculatePortfolioRisk, type CurrencyRiskResult } from "./portfolio-ris
 import { advisePosition, type ManagementAdvice } from "./management";
 import type { BracketResult } from "./brackets";
 import { describeTrailingStopSource } from "./trailing";
+import { calculateStopProtectionReview, type StopProtectionReview } from "./stop-protection";
 import type { IndicatorSnapshot } from "./indicators";
 import { assessMarketFreshness, type MarketFreshness } from "./freshness";
 import { calculateExitPlan, defaultExitPolicy, type ExitPolicy, type ExitPlan } from "./exit-plan";
@@ -49,6 +50,7 @@ export interface ComputedReportPosition {
   bracket: BracketResult;
   indicators: IndicatorSnapshot | null;
   trailing: TrailingReportData | null;
+  stopProtection: StopProtectionReview;
   management: ManagementAdvice;
   exitPlan?: ExitPlan | null;
 }
@@ -143,6 +145,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       bracket,
       indicators,
       trailing: trailing ? { ...trailing, stopSource: describeTrailingStopSource({ effectiveStop: trailing.effectiveStop, technicalStop: trailing.technicalStop ?? null, chandelierCandidate: trailing.chandelierCandidate ?? null, previousStop: trailing.previousStop ?? null, analysisMode, barsAvailable: barsAvailable ?? null, confidence: indicators?.adaptive.confidence ?? baseBracket.confidence }) } : null,
+      stopProtection: calculateStopProtectionReview({ currentPrice: source.marketPrice, gainLockFloor: bracket.profitLockLevel, effectiveStop: bracket.stopLoss, quantity: result.quantity }),
       management,
       exitPlan: source.assetType === "mmf" || source.ticker.toUpperCase() === "18003765.FD" ? null : (() => {
         const customPolicy = input.exitPolicies?.[source.ticker.toUpperCase()] ?? null;
