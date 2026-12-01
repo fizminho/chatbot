@@ -16,7 +16,10 @@ function showView(name){$$(".view").forEach(view=>view.classList.toggle("active"
 $$("[data-view]").forEach(button=>button.addEventListener("click",()=>{showView(button.dataset.view);if(button.dataset.view==="activity"){void loadActivity(false);void loadCashMovements()}else if(button.dataset.view==="performance")void loadPortfolioHistory();else if(button.dataset.view==="opportunities")void loadOpportunityCash()}));
 $("#refresh-button").addEventListener("click",()=>void loadDashboard(true));
 $("#retry-button").addEventListener("click",()=>void loadDashboard(true));
-$("#holding-search").addEventListener("input",renderHoldings);\n$("#opportunity-sizing").addEventListener("change",toggleOpportunitySizing);\n$("#opportunity-form").addEventListener("submit",event=>{event.preventDefault();void submitOpportunity()});\n$("#opportunity-cash-refresh").addEventListener("click",()=>void loadOpportunityCash());
+$("#holding-search").addEventListener("input",renderHoldings);
+$("#opportunity-sizing").addEventListener("change",toggleOpportunitySizing);
+$("#opportunity-form").addEventListener("submit",event=>{event.preventDefault();void submitOpportunity()});
+$("#opportunity-cash-refresh").addEventListener("click",()=>void loadOpportunityCash());
 $("#currency-filter").addEventListener("change",renderHoldings);
 
 function renderDashboard(data){
@@ -498,7 +501,8 @@ async function loadDashboard(showNotice=false){
 
 function appendInline(parent,text){const re=/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;let at=0;for(const match of text.matchAll(re)){if(match.index>at)parent.append(document.createTextNode(text.slice(at,match.index)));const raw=match[0],node=document.createElement(raw.startsWith("**")?"strong":raw.startsWith("`")?"code":"em");node.textContent=raw.startsWith("**")?raw.slice(2,-2):raw.slice(1,-1);parent.append(node);at=match.index+raw.length}if(at<text.length)parent.append(document.createTextNode(text.slice(at)))}
 function renderTable(lines){const wrap=el("div","table-scroll"),table=document.createElement("table"),head=document.createElement("thead"),body=document.createElement("tbody");const cells=line=>line.trim().replace(/^\||\|$/g,"").split("|").map(x=>x.trim());const hr=document.createElement("tr");for(const value of cells(lines[0]))hr.append(el("th","",value));head.append(hr);for(const line of lines.slice(2)){const tr=document.createElement("tr");for(const value of cells(line)){const td=document.createElement("td");appendInline(td,value);tr.append(td)}body.append(tr)}table.append(head,body);wrap.append(table);return wrap}
-function renderMarkdown(content){const fragment=document.createDocumentFragment(),lines=String(content).replace(/\r/g,"").split("\n");for(let i=0;i<lines.length;){const line=lines[i],trim=line.trim();if(!trim){i++;continue}if(line.includes("|")&&i+1<lines.length&&/^\s*\|?\s*:?-{3,}/.test(lines[i+1])){const group=[line];i+=2;while(i<lines.length&&lines[i].includes("|"))group.push(lines[i++]);fragment.append(renderTable(group));continue}if(/^#{1,4}\s/.test(trim)){const level=Math.min(4,trim.match(/^#+/)[0].length),h=document.createElement("h"+level);appendInline(h,trim.replace(/^#{1,4}\s*/,""));fragment.append(h);i++;continue}if(/^[-*]\s/.test(trim)){const list=document.createElement("ul");while(i<lines.length&&/^\s*[-*]\s/.test(lines[i])){const li=document.createElement("li");appendInline(li,lines[i++].replace(/^\s*[-*]\s/,""));list.append(li)}fragment.append(list);continue}if(/^\d+\.\s/.test(trim)){const list=document.createElement("ol");while(i<lines.length&&/^\s*\d+\.\s/.test(lines[i])){const li=document.createElement("li");appendInline(li,lines[i++].replace(/^\s*\d+\.\s/,""));list.append(li)}fragment.append(list);continue}const p=document.createElement("p");appendInline(p,trim);fragment.append(p);i++}return fragment}
+function renderMarkdown(content){const fragment=document.createDocumentFragment(),lines=String(content).replace(/\r/g,"").split("
+");for(let i=0;i<lines.length;){const line=lines[i],trim=line.trim();if(!trim){i++;continue}if(line.includes("|")&&i+1<lines.length&&/^\s*\|?\s*:?-{3,}/.test(lines[i+1])){const group=[line];i+=2;while(i<lines.length&&lines[i].includes("|"))group.push(lines[i++]);fragment.append(renderTable(group));continue}if(/^#{1,4}\s/.test(trim)){const level=Math.min(4,trim.match(/^#+/)[0].length),h=document.createElement("h"+level);appendInline(h,trim.replace(/^#{1,4}\s*/,""));fragment.append(h);i++;continue}if(/^[-*]\s/.test(trim)){const list=document.createElement("ul");while(i<lines.length&&/^\s*[-*]\s/.test(lines[i])){const li=document.createElement("li");appendInline(li,lines[i++].replace(/^\s*[-*]\s/,""));list.append(li)}fragment.append(list);continue}if(/^\d+\.\s/.test(trim)){const list=document.createElement("ol");while(i<lines.length&&/^\s*\d+\.\s/.test(lines[i])){const li=document.createElement("li");appendInline(li,lines[i++].replace(/^\s*\d+\.\s/,""));list.append(li)}fragment.append(list);continue}const p=document.createElement("p");appendInline(p,trim);fragment.append(p);i++}return fragment}
 async function copyReply(content,button){const original=button.textContent;try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(String(content))}else{const helper=el("textarea","");helper.value=String(content);helper.setAttribute("readonly","");helper.style.position="fixed";helper.style.opacity="0";document.body.append(helper);helper.select();const copied=document.execCommand("copy");helper.remove();if(!copied)throw new Error("Clipboard unavailable")}button.textContent="Copied";notify("Assistant reply copied.");window.setTimeout(()=>{button.textContent=original},1800)}catch{notify("Could not copy this reply. Please select the text and copy it manually.")}}
 function addMessage(role,content){const article=el("article","message "+role),avatar=el("div","message-avatar",role==="user"?"Y":"S"),body=el("div","message-body"),bubble=el("div","message-bubble");avatar.setAttribute("aria-hidden","true");bubble.append(renderMarkdown(content));body.append(bubble);if(role==="assistant"){const actions=el("div","message-actions"),copy=el("button","message-copy","Copy all");copy.type="button";copy.setAttribute("aria-label","Copy entire assistant reply");copy.addEventListener("click",()=>void copyReply(content,copy));actions.append(copy);body.append(actions)}article.append(avatar,body);messages.append(article);messages.scrollTop=messages.scrollHeight}
 function showTyping(){const article=el("article","message assistant typing-message"),avatar=el("div","message-avatar","S"),bubble=el("div","message-bubble typing-bubble");article.id="typing-indicator";bubble.setAttribute("role","status");bubble.setAttribute("aria-label","Preparing portfolio response");for(let i=0;i<3;i++)bubble.append(el("span",""));article.append(avatar,bubble);messages.append(article);messages.scrollTop=messages.scrollHeight}
@@ -514,7 +518,9 @@ void loadHistory();
 
 let pendingImportRows=[],importIdempotencyKey=null;
 $("#download-template").addEventListener("click",()=>{
- const blob=new Blob(["ticker,name,asset_type,currency,yahoo_symbol,vol_class\nNVDA,NVIDIA,equity,USD,NVDA,normal\n"],{type:"text/csv;charset=utf-8"});
+ const blob=new Blob(["ticker,name,asset_type,currency,yahoo_symbol,vol_class
+NVDA,NVIDIA,equity,USD,NVDA,normal
+"],{type:"text/csv;charset=utf-8"});
  const url=URL.createObjectURL(blob),link=document.createElement("a");
  link.href=url;link.download="sembang-position-template.csv";link.click();URL.revokeObjectURL(url);
 });
@@ -568,7 +574,8 @@ function parseCsv(text){
   if(quoted){if(char==='"'&&text[i+1]==='"'){value+='"';i++}else if(char==='"')quoted=false;else value+=char}
   else if(char==='"'&&value==="")quoted=true;
   else if(char===","){row.push(value);value=""}
-  else if(char==="\n"){row.push(value.replace(/\r$/,""));if(row.some(cell=>cell.trim()!==""))rows.push(row);row=[];value=""}
+  else if(char==="
+"){row.push(value.replace(/\r$/,""));if(row.some(cell=>cell.trim()!==""))rows.push(row);row=[];value=""}
   else value+=char;
  }
  if(quoted)throw new Error("The CSV contains an unclosed quoted field.");
