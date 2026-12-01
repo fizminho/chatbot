@@ -30,6 +30,9 @@ export interface ManagementInput {
   atrPeriod?: number | null;
   rsiPeriod?: number | null;
   swingPeriod?: number | null;
+  anchoredVwap?: number | null;
+  aboveVwapSessions?: number | null;
+  higherSwingLow?: boolean | null;
 }
 
 export interface ManagementAdvice {
@@ -39,6 +42,9 @@ export interface ManagementAdvice {
   reasons: string[];
   flags: string[];
   stopDistanceAtr: number | null;
+  actionLabel: "Hold" | "Wait" | "Add Candidate" | "Reduce Risk" | "Exit Review";
+  recoveryStatus: "confirmed" | "building" | "weak" | "unavailable" | "not_applicable";
+  recoverySignals: string[];
 }
 
 /**
@@ -46,8 +52,29 @@ export interface ManagementAdvice {
  * Price comparisons use the latest available daily close, not an intraday quote.
  */
 export function advisePosition(input: ManagementInput): ManagementAdvice {
+  const recoveryChecks = [
+    { label: "Latest close above anchored VWAP", passed: input.last !== null && input.anchoredVwap != null && input.last > input.anchoredVwap },
+    { label: "At least 3 consecutive closes above anchored VWAP", passed: input.aboveVwapSessions !== null && input.aboveVwapSessions !== undefined && input.aboveVwapSessions >= 3 },
+    { label: "Adaptive RSI at or above 50", passed: input.rsi14 !== null && input.rsi14 >= 50 },
+    { label: "Higher recent 5-session swing low", passed: input.higherSwingLow === true },
+  ];
+  const mode = input.analysisMode ?? "standard";
+  const recoveryAvailable = input.anchoredVwap != null && input.aboveVwapSessions != null;
+  const recoveryCount = recoveryChecks.filter(check => check.passed).length;
+  const recoveryStatus = mode === "standard" || input.assetType === "mmf" ? "not_applicable"
+    : !recoveryAvailable ? "unavailable"
+    : recoveryCount === recoveryChecks.length ? "confirmed"
+    : recoveryCount >= 2 ? "building" : "weak";
+  const actionFor = (status: ManagementStatus): ManagementAdvice["actionLabel"] => {
+    if (status === "stop_breached" || status === "stop_watch") return "Reduce Risk";
+    if (status === "review_risk") return "Exit Review";
+    if (status === "monitor" || status === "protect_gains" || status === "tp1_reached" || status === "tp2_reached" || status === "cash_equivalent") return "Hold";
+    if (status === "limited_history" || status === "ipo_early_stage" || status === "insufficient_data") return "Wait";
+    return "Wait";
+  };
   const empty = (status: ManagementStatus, title: string, action: string, reasons: string[] = [], flags: string[] = [], stopDistanceAtr: number | null = null): ManagementAdvice =>
-    ({ status, title, action, reasons, flags, stopDistanceAtr });
+    ({ status, title, action, reasons, flags, stopDistanceAtr, actionLabel: actionFor(status), recoveryStatus,
+      recoverySignals: recoveryChecks.filter(check => check.passed).map(check => check.label) });
 
   if (input.assetType === "mmf") {
     return empty("cash_equivalent", "Cash equivalent", "No trading bracket or equity-style profit-taking plan is generated for this money-market fund.");
@@ -71,7 +98,13 @@ export function advisePosition(input: ManagementInput): ManagementAdvice {
   }
 
   const flags: string[] = [];
-  if (analysisMode === "limited_history") flags.push("Limited-history mode: " + barsAvailable + " daily bars. Confidence is " + (input.confidence ?? "low") + "; provisional levels use ATR(" + (input.atrPeriod ?? "N/A") + ") and " + (input.swingPeriod ?? "N/A") + "-bar swing data, not the standard 20-bar setup.");
+  if (analysisMode === "limited_history") {
+    flags.push("Limited-history mode: " + barsAvailable + " daily bars. Confidence is " + (input.confidence ?? "low") + "; provisional levels use ATR(" + (input.atrPeriod ?? "N/A") + ") and " + (input.swingPeriod ?? "N/A") + "-bar swing data, not the standard 20-bar setup.");
+    flags.push(recoveryStatus === "confirmed" ? "Recovery confirmation: all four VWAP, persistence, RSI and higher-low checks are met. This is not a buy guarantee; wait for mature history and assess portfolio fit."
+      : recoveryStatus === "building" ? "Recovery is building: " + recoveryCount + " of 4 confirmation checks are met. Continue waiting; do not treat this as a buy signal."
+      : recoveryStatus === "unavailable" ? "Recovery confirmation is unavailable because anchored VWAP or volume history is missing."
+      : "Recovery confirmation is weak: fewer than two checks are currently met.");
+  }
   if (input.bracketStatus === "weak_reward_risk") flags.push("TP1 offers less than 1R from the latest close because nearby resistance limits the reward.");
   if (input.signal === "Negative") flags.push("The technical rule-count signal is Negative; review the position thesis and risk rather than relying on targets alone.");
   if (input.rsi14 !== null && input.rsi14 >= 70) flags.push("RSI(" + (input.rsiPeriod ?? 14) + ") is at or above 70, indicating an overbought reading, not a sell signal by itself.");
