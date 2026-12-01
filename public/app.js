@@ -383,7 +383,7 @@ $$("[data-range]").forEach(button=>button.addEventListener("click",()=>{position
 
 async function loadPosition(ticker){
  activePositionTicker=ticker;positionChartData=null;$("#position-loading").hidden=false;$("#position-error").hidden=true;$("#position-content").hidden=true;$("#position-actions").hidden=true;
- showView("position");$(".nav-item[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view==="holdings"));
+ showView("position");$$(".nav-item[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view==="holdings"));
  $("#position-title").textContent=ticker;$("#position-subtitle").textContent="Loading position details…";
  try{
   const summary=dashboardData?.report.positions.find(item=>item.portfolio.ticker===ticker);
