@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS portfolio_value_history (
   position_count INTEGER NOT NULL DEFAULT 0,
   priced_positions INTEGER NOT NULL DEFAULT 0,
   unpriced_positions INTEGER NOT NULL DEFAULT 0,
-  completeness TEXT NOT NULL CHECK (completeness IN ('complete', 'incomplete', 'manual_nav')),
+  completeness TEXT NOT NULL CHECK (completeness IN ('complete', 'incomplete', 'manual_data')),
   UNIQUE(currency, snapshot_date)
 );
 CREATE INDEX IF NOT EXISTS idx_portfolio_value_history_date
