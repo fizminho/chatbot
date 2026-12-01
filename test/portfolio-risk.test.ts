@@ -70,6 +70,17 @@ describe("native-currency portfolio stop risk", () => {
     expect(myr.provisionalTickers).toEqual(["IPO"]);
   });
 
+  it("separates current-price-to-stop exposure from cost-basis P/L at stop", () => {
+    const result = calculatePortfolioRisk([
+      { ticker: "NVDA", currency: "USD", assetType: "equity", quantity: 3,
+        averageCost: 156.42, currentPrice: 152.55, stopLoss: 122.04 },
+    ], [{ currency: "USD", totalValue: 1288.28 }]);
+    const position = result.currencies[0].positions[0];
+    expect(position.grossLoss).toBeCloseTo(103.14);
+    expect(position.pnlAtStop).toBeCloseTo(-103.14);
+    expect(position.priceToStopExposure).toBeCloseTo(91.53);
+  });
+
   it("ignores empty zero-quantity position definitions", () => {
     const result = calculatePortfolioRisk([
       { ticker: "EMPTY", currency: "USD", assetType: "equity", quantity: 0, averageCost: 0, stopLoss: null },
