@@ -38,7 +38,7 @@ describe("Gemini portfolio prose", () => {
       expect(body.model).toBe(GEMINI_MODEL);
       expect(body.store).toBe(false);
       expect(body.tools).toBeUndefined();
-      expect(body.generation_config).toEqual({ temperature: 0.2, max_output_tokens: 900 });
+      expect(body.generation_config).toEqual({ temperature: 0.2, max_output_tokens: 1600 });
       expect(JSON.stringify(body)).not.toContain("thinking_level");
       expect(JSON.stringify(body)).not.toContain("thinking_budget");
       expect(body.input).toContain('"user_question":"Why is AAPL up?"');
@@ -55,7 +55,9 @@ describe("Gemini portfolio prose", () => {
       ticker: "NVDA", currency: "USD" as const,
       current: { quantity: 3, averageCost: 156.42, marketPrice: 152.55, stopLoss: 122.04 },
       addMoreAssessment: "not_assessed_without_purchase_size" as const,
-      scenarios: [{ action: "HOLD" as const, quantity: 3, averageCost: 156.42, positionValue: 457.65, positionWeightPct: 35.52, cashAfter: 0, stopRiskFromCurrentPrice: 91.53, grossTrimProceeds: 0, note: "Keep the existing position and current stop unchanged." }],
+      weightBasis: "native_currency_sleeve_including_cash" as const,
+      quantityIncrement: 1,
+      scenarios: [{ action: "HOLD" as const, quantity: 3, averageCost: 156.42, positionValue: 457.65, positionWeightPct: 35.52, cashAfter: 0, priceToStopExposure: 91.53, grossLossAtStop: 103.14, gainAtStop: 0, netPnlAtStop: -103.14, grossTrimProceeds: 0, note: "Keep the existing position and current stop unchanged." }],
     }];
     const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body));
@@ -145,6 +147,29 @@ describe("Gemini portfolio prose", () => {
     const fetcher = vi.fn(async () => new Response(JSON.stringify({ status: "completed", steps: [] }), { status: 200 }));
     const result = await generatePortfolioAdvice("Review", report, "test-secret", fetcher);
     expect(result).toMatchObject({ ok: false, reason: "invalid_response" });
+  });
+
+  it("returns safe shape diagnostics for HTTP 200 incomplete interactions", async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({
+      status: "incomplete",
+      steps: [{ type: "model_output", content: [{ type: "text", text: "private generated text" }] }],
+      usage: { total_output_tokens: 1600 },
+    }), { status: 200 }));
+    const result = await generatePortfolioAdvice("Review", report, "test-secret", fetcher);
+    expect(result).toMatchObject({ ok: false, reason: "invalid_response", providerStatus: 200 });
+    expect(result.providerMessage).toContain("status=incomplete");
+    expect(result.providerMessage).toContain("textBlocks=1");
+    expect(result.providerMessage).not.toContain("private generated text");
+    expect(fetcher).toHaveBeenCalledTimes(5);
+  });
+
+  it("accepts the documented output_text convenience field on a completed interaction", async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({
+      status: "completed", output_text: "AAPL commentary from Gemini.",
+    }), { status: 200 }));
+    const result = await generatePortfolioAdvice("Review", report, "test-secret", fetcher);
+    expect(result).toEqual({ ok: true, text: "AAPL commentary from Gemini." });
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
   it("does not call Google when no API key is configured", async () => {

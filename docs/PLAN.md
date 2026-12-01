@@ -941,3 +941,17 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - [ ] Verify Cloudflare production deployment and live AI response separately; no holdings, cash, stop, trade or order data is changed by this feature.
 
 **Interpretation:** REDUCE_25 is a mathematical 25% trim at the latest daily close before fees and broker lot-size checks, not a sell instruction. HOLD and WAIT preserve current quantity and stop. BUY_MORE is withheld in general portfolio chat because no purchase size was supplied; it must not be inferred from cash balance alone.
+
+
+## Position scenario reconciliation and Gemini response diagnostics
+
+- [x] Align scenario gross loss/gain/net P&L at stop with the report's cost-basis stop-risk calculation; keep current-price-to-stop exposure as a separately named distance measure.
+- [x] Use only a known exit-plan quantity increment for report-level REDUCE_25. Round the trim down to a valid increment; suppress it when the increment is unknown or the rounded trim is zero (for example, 3 whole NVDA shares).
+- [x] Keep scenario weights explicitly based on the native-currency sleeve including cash. USD and MYR remain separate.
+- [x] Explain WAIT as the same unchanged position/cash exposure as HOLD, but with action deferred pending evidence.
+- [x] Increase Gemini response budget and capture safe shape-only diagnostics for HTTP 200 but incomplete/empty responses. Do not log raw prompts, generated text or provider response bodies.
+- [x] Add tests for report-risk reconciliation, lot increments, unknown ETF increments, Gemini incomplete interactions and documented output_text responses.
+- [ ] GitHub Actions CI and Validate, review and merge.
+- [ ] Verify live /report and AI analysis after Cloudflare deploy. No holding, cash, bracket, trade or order is changed by this feature.
+
+**Risk definitions:** grossLossAtStop, gainAtStop and netPnlAtStop are cost-basis-to-stop figures and must reconcile with /report. priceToStopExposure is current close minus stop multiplied by quantity, floored at zero; it is a price-distance exposure, not the portfolio's cost-basis loss.

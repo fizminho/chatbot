@@ -21,7 +21,7 @@ const SYSTEM_INSTRUCTION = [
   "Use the separate news context only as dated external headline evidence. Treat headlines and keyword tone labels as unverified clues, not established facts.",
   "Compare relevant headlines with the position's existing indicators, trend, market-data freshness, stop-loss, TP1, TP2 and trailing stop from the computed report. State whether the news supports, conflicts with, or does not change the existing technical picture.",
   "A deterministic news-aware decision overlay is supplied separately. Treat its per-position decision, hard risk gates, reasons, levelConfidence, levelBasis and concentration fields as authoritative; explain them rather than inventing a different action. Explicitly label provisional or unavailable technical levels and state the concentration basis. Never promote supportive headlines into an Add/Buy instruction.",
-  "A separate read-only position-scenario comparison may also be supplied. Explain HOLD, REDUCE_25 and WAIT using only its precomputed quantities, average cost, position value/weight, cash-after and stop-risk values. REDUCE_25 is illustrative before fees and lot-size checks, never an order instruction. BUY_MORE must be described as not assessed unless a separately sized scenario is explicitly supplied and passes native-currency cash checks. Never invent a purchase budget or quantity. Exclude any holding whose scenario context says it is not eligible, especially non-sellable/MMF assets.",
+  "A separate read-only position-scenario comparison may also be supplied. Explain HOLD, REDUCE_25 and WAIT using only its precomputed quantities, average cost, position value/weight, cash-after, cost-basis gross loss at stop, gain at stop and net P/L at stop. Price-to-stop exposure is a separate distance measure, not portfolio loss. REDUCE_25 uses a known tradable increment only, before fees and execution, never an order instruction. WAIT preserves the same quantity, cash and risk as HOLD; explain it as deferring action pending evidence, not a different financial outcome. BUY_MORE must be described as not assessed unless a separately sized scenario is explicitly supplied and passes native-currency cash checks. Never invent a purchase budget or quantity. Exclude any holding whose scenario context says it is not eligible, especially non-sellable/MMF assets.",
   "If the overlay says add-more is not assessed without a purchase size, say that a sized scenario is required before cash and concentration can be approved.",
   "Explicitly identify the headline date, publisher and source link. Distinguish confirmed primary-source filings from media headlines; never claim a headline is verified unless the supplied data says so.",
   "Do not infer that no news means positive news. Flag ambiguous ticker matches, stale or undated headlines, missing coverage and provider failures.",
@@ -77,7 +77,7 @@ function extractOutputText(data: unknown): string | null {
       for (const content of item.content) {
         if (content && typeof content === "object") {
           const block = content as Record<string, unknown>;
-          if (block.type === "text" && typeof block.text === "string") parts.push(block.text);
+          if ((block.type === "text" || block.type === "output_text") && typeof block.text === "string") parts.push(block.text);
         }
       }
     }
@@ -85,6 +85,43 @@ function extractOutputText(data: unknown): string | null {
     return text || null;
   }
   return null;
+}
+
+/** Shape-only diagnostics. Never logs prompts, generated text, keys or raw provider bodies. */
+function describeInvalidInteraction(data: unknown): string {
+  if (!data || typeof data !== "object") return "Gemini returned a non-object JSON response.";
+  const root = data as Record<string, unknown>;
+  const keys = Object.keys(root).sort().slice(0, 16);
+  const status = typeof root.status === "string" ? root.status : "missing";
+  const stepTypes = Array.isArray(root.steps)
+    ? root.steps.slice(0, 12).map(step => step && typeof step === "object" && typeof (step as Record<string, unknown>).type === "string" ? String((step as Record<string, unknown>).type) : "unknown")
+    : [];
+  const contentTypes = Array.isArray(root.steps) ? root.steps.flatMap(step => {
+    if (!step || typeof step !== "object") return [];
+    const item = step as Record<string, unknown>;
+    return Array.isArray(item.content) ? item.content.slice(0, 12).map(block => block && typeof block === "object" && typeof (block as Record<string, unknown>).type === "string" ? String((block as Record<string, unknown>).type) : "unknown") : [];
+  }).slice(0, 16) : [];
+  const outputTextChars = typeof root.output_text === "string" ? root.output_text.length : 0;
+  const usage = root.usage && typeof root.usage === "object" ? root.usage as Record<string, unknown> : {};
+  const outputTokens = typeof usage.total_output_tokens === "number" ? usage.total_output_tokens : null;
+  const textBlocks = Array.isArray(root.steps) ? root.steps.reduce((count, step) => {
+    if (!step || typeof step !== "object") return count;
+    const item = step as Record<string, unknown>;
+    if (!Array.isArray(item.content)) return count;
+    return count + item.content.filter(block => block && typeof block === "object" && ["text", "output_text"].includes(String((block as Record<string, unknown>).type)) && typeof (block as Record<string, unknown>).text === "string").length;
+  }, 0) : 0;
+  const providerError = root.error && typeof root.error === "object" ? root.error as Record<string, unknown> : null;
+  const errorCode = providerError && (typeof providerError.code === "string" || typeof providerError.code === "number") ? String(providerError.code) : null;
+  const errorMessage = providerError && typeof providerError.message === "string"
+    ? providerError.message.replace(/\s+/g, " ").replace(/(?:AIza[0-9A-Za-z_-]{20,})/g, "[redacted]").slice(0, 120)
+    : null;
+  return [
+    "Gemini response not usable", "status=" + status,
+    "steps=" + (stepTypes.join(",") || "none"), "textBlocks=" + textBlocks,
+    "outputTextChars=" + outputTextChars, outputTokens !== null ? "outputTokens=" + outputTokens : "", "contentTypes=" + (contentTypes.join(",") || "none"),
+    "topLevelKeys=" + keys.join(","), errorCode ? "errorCode=" + errorCode : "",
+    errorMessage ? "error=" + errorMessage : "",
+  ].filter(Boolean).join("; ").slice(0, 500);
 }
 
 function numericTokens(value: string): Set<string> {
@@ -171,7 +208,7 @@ export async function generatePortfolioAdvice(
             store: false,
             system_instruction: SYSTEM_INSTRUCTION,
             input: payload,
-            generation_config: { temperature: 0.2, max_output_tokens: 900 },
+            generation_config: { temperature: 0.2, max_output_tokens: 1600 },
           }),
           signal: AbortSignal.timeout(options.timeoutMs ?? 12_000),
         });
@@ -217,20 +254,22 @@ export async function generatePortfolioAdvice(
       let data: unknown;
       try { data = await response.json(); } catch {
         sawInvalid = true;
-        console.warn("[gemini] invalid JSON response", { model, attempt });
+        lastProviderMessage = "Gemini returned HTTP 200 with a non-JSON response (content-type=" + (response.headers.get("content-type") ?? "missing") + ").";
+        console.warn("[gemini] invalid JSON response", { model, attempt, contentType: response.headers.get("content-type") ?? "missing" });
         break;
       }
       const root = data && typeof data === "object" ? data as Record<string, unknown> : {};
+      const text = extractOutputText(data);
       if (typeof root.status === "string" && root.status !== "completed") {
         sawInvalid = true;
-        lastProviderMessage = "Gemini interaction status: " + root.status;
-        console.warn("[gemini] incomplete interaction", { model, status: root.status });
+        lastProviderMessage = describeInvalidInteraction(data);
+        console.warn("[gemini] interaction not completed", { model, status: root.status, hasText: !!text, diagnostic: lastProviderMessage });
         break;
       }
-      const text = extractOutputText(data);
       if (!text || text.length > 12_000) {
         sawInvalid = true;
-        console.warn("[gemini] empty or oversized model output", { model });
+        lastProviderMessage = describeInvalidInteraction(data);
+        console.warn("[gemini] empty or oversized model output", { model, diagnostic: lastProviderMessage });
         break;
       }
       const unsupported = unsupportedNumericClaims(text, report);
@@ -249,5 +288,6 @@ export async function generatePortfolioAdvice(
     attemptedModels,
     retryAfterMs: maxRetryAfterMs || null,
     providerStatus: lastStatus,
+    providerMessage: lastProviderMessage || undefined,
   };
 }

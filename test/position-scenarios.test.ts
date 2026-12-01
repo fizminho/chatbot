@@ -13,7 +13,7 @@ describe("read-only position decision scenarios", () => {
     expect(result.scenarios[0].quantity).toBe(3);
     expect(result.scenarios[1].quantity).toBe(2.25);
     expect(result.scenarios[1].cashAfter).toBeCloseTo(214.4125);
-    expect(result.scenarios[1].stopRiskFromCurrentPrice).toBeLessThan(result.scenarios[0].stopRiskFromCurrentPrice!);
+    expect(result.scenarios[1].priceToStopExposure).toBeLessThan(result.scenarios[0].priceToStopExposure!);
     expect(result.scenarios[2].quantity).toBe(3);
   });
 
@@ -28,7 +28,7 @@ describe("read-only position decision scenarios", () => {
     expect(add.quantity).toBe(4);
     expect(add.averageCost).toBeCloseTo(97.75);
     expect(add.cashAfter).toBe(109);
-    expect(add.stopRiskFromCurrentPrice).toBe(40);
+    expect(add.priceToStopExposure).toBe(40);
   });
 
   it("withholds buy-more comparison when cash or portfolio values are incomplete", () => {
@@ -40,6 +40,24 @@ describe("read-only position decision scenarios", () => {
     expect(result.addScenarioAvailable).toBe(false);
     expect(result.scenarios).toHaveLength(3);
     expect(result.scenarios[0].positionWeightPct).toBeNull();
-    expect(result.scenarios[0].stopRiskFromCurrentPrice).toBeNull();
+    expect(result.scenarios[0].priceToStopExposure).toBeNull();
+  });
+
+  it("rounds a known-lot trim down and suppresses a trim below one full lot", () => {
+    const lotAware = comparePositionScenarios({
+      currentQuantity: 2900, averageCost: 0.39, currentPrice: 0.405, stopLoss: 0.324,
+      proposedAddQuantity: null, purchaseFee: 0, cashAvailable: 100, cashAfterProposedAdd: null,
+      currencyPortfolioValue: 4640.85, quantityIncrement: 100,
+      currentGrossLossAtStop: 191.4, currentGainAtStop: 0, currentNetPnlAtStop: -191.4,
+    });
+    const reduce = lotAware.scenarios.find(row => row.action === "REDUCE_25")!;
+    expect(reduce.quantity).toBe(2200);
+    expect(reduce.grossLossAtStop).toBeCloseTo(145.2);
+    const threeShares = comparePositionScenarios({
+      currentQuantity: 3, averageCost: 156.42, currentPrice: 152.55, stopLoss: 122.04,
+      proposedAddQuantity: null, purchaseFee: 0, cashAvailable: 0, cashAfterProposedAdd: null,
+      currencyPortfolioValue: 1000, quantityIncrement: 1,
+    });
+    expect(threeShares.scenarios.map(row => row.action)).toEqual(["HOLD", "WAIT"]);
   });
 });
