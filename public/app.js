@@ -132,7 +132,7 @@ function renderHoldings(){
   for(const [label,amount] of [["Stop",b.stopLoss],["TP1",b.takeProfit1],["TP2",b.takeProfit2]]){const cell=el("div","level-cell");cell.append(el("span","",label),el("strong","",amount===null?"N/A":money(amount,v.currency, v.currency==="MYR"&&amount<1?3:2)));levels.append(cell)}
   card.append(levels);const actions=el("div","holding-actions");
   const open=el("button","holding-open","Chart & analysis");open.type="button";open.dataset.position=v.ticker;actions.append(open);
-  if(p.assetType==="mmf"){const nav=el("button","holding-action","Update NAV");nav.type="button";nav.dataset.action="nav";nav.dataset.ticker=v.ticker;actions.append(nav);const sell=el("button","holding-action","Sell / Redeem");sell.type="button";sell.dataset.action="trade";sell.dataset.ticker=v.ticker;sell.dataset.side="sell";actions.append(sell)}
+  if(p.assetType==="mmf"){const nav=el("button","holding-action","Update NAV");nav.type="button";nav.dataset.action="nav";nav.dataset.ticker=v.ticker;actions.append(nav);if(p.sellable!==false){const sell=el("button","holding-action","Sell / Redeem");sell.type="button";sell.dataset.action="trade";sell.dataset.ticker=v.ticker;sell.dataset.side="sell";actions.append(sell)}else{actions.append(el("span","status-chip warning","Non-sellable · NAV tracking only"))}}
   else{for(const side of ["Buy","Sell"]){const trade=el("button","holding-action",side);trade.type="button";trade.dataset.action="trade";trade.dataset.ticker=v.ticker;actions.append(trade)}}
   const edit=el("button","holding-action","Edit details");edit.type="button";edit.dataset.action="edit";edit.dataset.ticker=v.ticker;actions.append(edit);
   card.append(actions);root.append(card);
