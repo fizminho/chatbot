@@ -52,7 +52,7 @@ export function calculateExitPlan(input:{
     configured:true,quantity,lotSize:input.policy.lotSize,tp1Fraction:input.policy.tp1Fraction,tp1AlreadyFilled,
     tp1Quantity,tp1Remaining,tp2QuantityAfterTp1,
     slQuantity:quantity,
-    tp1EstimatedProceeds:input.tp1Price===null?null:tp1Quantity*input.tp1Price,
+    tp1EstimatedProceeds:tp1AlreadyFilled||input.tp1Price===null?null:tp1Quantity*input.tp1Price,
     tp2EstimatedProceedsAfterTp1:input.tp2Price===null?null:tp2QuantityAfterTp1*input.tp2Price,
     slEstimatedProceeds:input.stopPrice===null?null:quantity*input.stopPrice,
     notes,
