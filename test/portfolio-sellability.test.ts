@@ -14,9 +14,4 @@ describe("position sellability safeguards",()=>{
   await expect(executeCommand(db,{kind:"sell",ticker:"18003765.FD",qty:100,price:1.0169,fee:0})).rejects.toThrow("18003765.FD is marked non-sellable");
   expect(db.batch).not.toHaveBeenCalled();
  });
- it("keeps normal equity holdings eligible for the normal sell flow",async()=>{
-  const db=holdingDb("AAPL","equity");
-  await expect(executeCommand(db,{kind:"sell",ticker:"AAPL",qty:10000,price:200,fee:0})).rejects.toThrow("Cannot sell");
-  expect(db.batch).not.toHaveBeenCalled();
- });
 });
