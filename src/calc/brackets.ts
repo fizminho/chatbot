@@ -18,8 +18,12 @@ export interface BracketInput {
   profitLockRatio?: number;
   adaptive?: {
     mode: "standard" | "limited_history" | "ipo_early_stage";
+    maturityStage: "ipo_discovery" | "early_technical" | "developing" | "mature";
     confidence: "standard" | "moderate" | "low" | "very_low";
     barsAvailable: number;
+    anchoredVwap: number | null;
+    listingDayHigh: number | null;
+    listingDayLow: number | null;
     atr: number | null;
     atrPeriod: number | null;
     swingLow: number | null;
@@ -48,7 +52,11 @@ export interface BracketResult {
   takeProfit2PctFromAverageCost: number | null;
   note: string;
   analysisMode: "standard" | "limited_history" | "ipo_early_stage";
+  maturityStage: "ipo_discovery" | "early_technical" | "developing" | "mature";
   confidence: "standard" | "moderate" | "low" | "very_low";
+  anchoredVwap: number | null;
+  listingDayHigh: number | null;
+  listingDayLow: number | null;
   barsAvailable: number;
   atrPeriod: number | null;
   swingPeriod: number | null;
@@ -62,7 +70,8 @@ const empty = (status: BracketStatus, note: string): BracketResult => ({
   stopPctFromAverageCost: null, takeProfit1PctFromAverageCost: null, takeProfit2PctFromAverageCost: null,
   profitLockLevel: null, profitLockGainPerShare: null, profitLockPctFromLast: null,
   note,
-  analysisMode: "standard", confidence: "standard", barsAvailable: 0,
+  analysisMode: "standard", maturityStage: "developing", confidence: "standard", barsAvailable: 0,
+  anchoredVwap: null, listingDayHigh: null, listingDayLow: null,
   atrPeriod: null, swingPeriod: null, targetMethod: "risk_multiple",
 });
 
@@ -156,7 +165,10 @@ export function calculateBracket(input: BracketInput): BracketResult {
     note: status === "weak_reward_risk"
       ? "TP1 is less than 1R above the latest close because nearby resistance limits the reward."
       : "The gain-lock floor protects the configured share of current unrealised gain relative to average cost. It recalculates from the latest close and is not a high-watermark trailing stop. Levels are educational references, not order instructions.",
-    analysisMode, confidence, barsAvailable, atrPeriod, swingPeriod,
+    analysisMode, maturityStage: adaptive?.maturityStage ?? (barsAvailable >= 60 ? "mature" : "developing"),
+    confidence, barsAvailable, anchoredVwap: adaptive?.anchoredVwap ?? null,
+    listingDayHigh: adaptive?.listingDayHigh ?? null, listingDayLow: adaptive?.listingDayLow ?? null,
+    atrPeriod, swingPeriod,
     targetMethod: resistance === null ? "risk_multiple" : "technical_resistance",
   };
 }
