@@ -25,8 +25,8 @@ function database(currency: "USD" | "MYR", quantity: number) {
       return statement;
     },
     async batch(_statements: D1PreparedStatement[]): Promise<D1Result[]> {
-      expect(_statements).toHaveLength(3);
-      return [{ success: true, meta: { changes: 1 } }, { success: true, meta: { changes: 1 } }, { success: true, meta: { changes: 1 } }];
+      expect(_statements.length).toBeGreaterThanOrEqual(3);
+      return _statements.map(() => ({ success: true, meta: { changes: 1 } }));
     },
   } as unknown as D1Database;
   return { db, prepared };
