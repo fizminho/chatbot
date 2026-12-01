@@ -71,6 +71,13 @@ describe("Gemini portfolio prose", () => {
       expect(body.system_instruction).toContain("HOLD is not advice to hold and REDUCE_RISK remains the authoritative decision");
       expect(body.system_instruction).toContain("Never describe a native-currency position weight as a percentage of the combined MYR-converted portfolio");
       expect(body.system_instruction).toContain("indicative combined MYR value is display-only");
+      expect(body.system_instruction).toContain("deterministic_position_scenarios[].scenarios[HOLD].positionWeightPct");
+      expect(body.system_instruction).toContain("do not substitute deterministic_news_decision.positions[].concentration.weightPct when its basis is combined_myr");
+      expect(body.system_instruction).toContain("a 25% risk threshold, or a decision rationale");
+      expect(body.system_instruction).toContain("The indicative combined MYR value and any combined_myr concentration field are display-only");
+      expect(body.system_instruction).toContain("the first sentence immediately after the scenario heading must state");
+      expect(body.system_instruction).toContain("HOLD is a hypothetical financial baseline, not advice to maintain this position. REDUCE_RISK remains the authoritative decision.");
+      expect(body.system_instruction).toContain("Do not describe HOLD as \\"maintain\\", \\"keep\\", or \\"continue holding\\");
       return success();
     });
     const result = await generatePortfolioAdvice("Should I add NVDA?", report, "test-secret", fetcher, { positionScenarios });
