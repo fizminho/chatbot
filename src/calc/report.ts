@@ -12,9 +12,9 @@ export interface TrailingReportData {
   highWatermarkDate: string;
   chandelierCandidate: number | null;
   effectiveStop: number | null;
-  technicalStop: number | null;
-  previousStop: number | null;
-  stopSource: string;
+  technicalStop?: number | null;
+  previousStop?: number | null;
+  stopSource?: string;
   atrMultiplier: number;
   resetReason: "new_position" | "added_shares" | "cost_basis_changed" | "split_adjusted" | null;
 }
