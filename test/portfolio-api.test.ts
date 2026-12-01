@@ -310,4 +310,47 @@ describe("portfolio management APIs", () => {
     expect(await history.json()).toMatchObject({ currency: "USD", points: [], summary: null });
   });
 
+
+  it("reports authenticated D1 schema readiness without returning portfolio records", async () => {
+    const schema: Record<string, string[]> = {
+      holdings: ["ticker","qty","avg_cost","currency"],
+      transactions: ["id","ticker","side","qty","price","fee","ts","currency"],
+      settings: ["key","value"],
+      chat_messages: ["session_id","role","content","ts"],
+      position_monitoring_history: ["ticker","as_of_date","recorded_at","close_price","status"],
+      position_trailing_state: ["ticker","quantity","average_cost","highest_close","high_watermark_date","trailing_stop","updated_at"],
+      portfolio_mutations: ["actor","idempotency_key","request_hash","operation","request_json","status","created_at"],
+      cash_movements: ["id","currency","movement_type","amount","description","ts","actor"],
+      portfolio_value_history: ["currency","snapshot_date","recorded_at","total_value","net_external_flow","completeness"],
+    };
+    const makeDb = (columns: Record<string, string[]>): D1Database => ({
+      prepare(sql: string) {
+        const statement: D1PreparedStatement = {
+          bind() { return statement; },
+          async first<T = Record<string, unknown>>() { return null as T | null; },
+          async all<T = Record<string, unknown>>() {
+            if (sql.includes("sqlite_master")) return { results: Object.keys(columns).map(name => ({ name })) as T[] };
+            const table = sql.match(/PRAGMA table_info\(([^)]+)\)/)?.[1] ?? "";
+            return { results: (columns[table] ?? []).map(name => ({ name })) as T[] };
+          },
+          async run() { return { success: true, meta: { changes: 0 } }; },
+        };
+        return statement;
+      },
+      async batch() { return []; },
+    } as D1Database);
+    const ready = await worker.fetch(new Request("https://sembang.example/api/diagnostics"), requestEnv(makeDb(schema)));
+    expect(ready.status).toBe(200);
+    expect(await ready.json()).toMatchObject({ status: "ready", database: { ready: true } });
+
+    const incompleteSchema = { ...schema, transactions: schema.transactions.filter(column => column !== "currency") };
+    const incomplete = await worker.fetch(new Request("https://sembang.example/api/diagnostics"), requestEnv(makeDb(incompleteSchema)));
+    expect(incomplete.status).toBe(200);
+    expect(await incomplete.json()).toMatchObject({
+      status: "incomplete",
+      database: { ready: false, tables: expect.arrayContaining([{ table: "transactions", ready: false, missingColumns: ["currency"] }]) },
+    });
+  });
+
+
 });
