@@ -1,12 +1,14 @@
 export interface ExitPolicy {
   tp1Fraction: number;
   lotSize: number;
+  tp1Filled?: boolean;
 }
 export interface ExitPlan {
   configured: boolean;
   quantity: number;
   lotSize: number | null;
   tp1Fraction: number | null;
+  tp1AlreadyFilled: boolean;
   tp1Quantity: number | null;
   tp1Remaining: number | null;
   tp2QuantityAfterTp1: number | null;
@@ -35,17 +37,19 @@ export function calculateExitPlan(input:{
 }):ExitPlan {
   const quantity=valid(input.quantity)?input.quantity:0;
   if(!input.policy||!Number.isFinite(input.policy.tp1Fraction)||input.policy.tp1Fraction<=0||input.policy.tp1Fraction>=1||!valid(input.policy.lotSize)){
-    return {configured:false,quantity,lotSize:null,tp1Fraction:null,tp1Quantity:null,tp1Remaining:null,tp2QuantityAfterTp1:null,slQuantity:null,tp1EstimatedProceeds:null,tp2EstimatedProceedsAfterTp1:null,slEstimatedProceeds:null,notes:["Exit quantities are not configured. Set a TP1 percentage and lot size with /exitpolicy. No default trim or lot size is assumed."]};
+    return {configured:false,quantity,lotSize:null,tp1Fraction:null,tp1AlreadyFilled:false,tp1Quantity:null,tp1Remaining:null,tp2QuantityAfterTp1:null,slQuantity:null,tp1EstimatedProceeds:null,tp2EstimatedProceedsAfterTp1:null,slEstimatedProceeds:null,notes:["Exit quantities are not configured. Set a TP1 percentage and lot size with /exitpolicy. No default trim or lot size is assumed."]};
   }
-  const tp1Quantity=floorToLot(quantity*input.policy.tp1Fraction,input.policy.lotSize);
-  const tp1Remaining=Number((quantity-tp1Quantity).toFixed(8));
+  const tp1AlreadyFilled=input.policy.tp1Filled===true;
+  const tp1Quantity=tp1AlreadyFilled?0:floorToLot(quantity*input.policy.tp1Fraction,input.policy.lotSize);
+  const tp1Remaining=tp1AlreadyFilled?quantity:Number((quantity-tp1Quantity).toFixed(8));
   const tp2QuantityAfterTp1=tp1Remaining;
   const notes:string[]=[];
-  if(tp1Quantity===0)notes.push("TP1 partial quantity rounds down to zero at the configured lot size; adjust the TP1 percentage or lot size.");
+  if(tp1AlreadyFilled)notes.push("TP1 is manually marked as filled. TP2 now applies to the full current remaining quantity.");
+  else if(tp1Quantity===0)notes.push("TP1 partial quantity rounds down to zero at the configured lot size; adjust the TP1 percentage or lot size.");
   if(tp1Quantity>0&&tp1Remaining>0)notes.push("TP2 quantity assumes TP1 has already filled. If price reaches TP2 before TP1, TP2 applies to the full then-remaining quantity.");
   if(tp1Quantity===quantity)notes.push("TP1 would close the entire position after lot rounding; review the configured percentage.");
   return {
-    configured:true,quantity,lotSize:input.policy.lotSize,tp1Fraction:input.policy.tp1Fraction,
+    configured:true,quantity,lotSize:input.policy.lotSize,tp1Fraction:input.policy.tp1Fraction,tp1AlreadyFilled,
     tp1Quantity,tp1Remaining,tp2QuantityAfterTp1,
     slQuantity:quantity,
     tp1EstimatedProceeds:input.tp1Price===null?null:tp1Quantity*input.tp1Price,
