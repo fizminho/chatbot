@@ -2,6 +2,8 @@ export interface ExitPolicy {
   tp1Fraction: number;
   lotSize: number;
   tp1Filled?: boolean;
+  /** Optional minimum partial quantity when a position can retain at least one unit. */
+  minimumTp1Quantity?: number;
 }
 export interface ExitPlan {
   configured: boolean;
@@ -32,7 +34,7 @@ export function defaultExitPolicy(input:{ticker:string;assetType:"equity"|"etf"|
   if(ticker==="18003765.FD"||input.assetType==="mmf"||!Number.isInteger(input.quantity)||input.quantity<=0)return null;
   if(input.assetType!=="equity")return null;
   if(input.currency==="MYR")return {tp1Fraction:0.30,lotSize:100};
-  if(input.currency==="USD")return {tp1Fraction:0.30,lotSize:1};
+  if(input.currency==="USD")return {tp1Fraction:0.30,lotSize:1,minimumTp1Quantity:1};
   return null;
 }
 
@@ -58,13 +60,16 @@ export function calculateExitPlan(input:{
     return {configured:false,policySource:"unavailable",quantity,lotSize:null,tp1Fraction:null,tp1AlreadyFilled:false,tp1Quantity:null,tp1Remaining:null,tp2QuantityAfterTp1:null,slQuantity:null,tp1EstimatedProceeds:null,tp2EstimatedProceedsAfterTp1:null,slEstimatedProceeds:null,notes:["Automatic sizing is unavailable because the instrument lot increment is not safely known. Confirm broker rules before configuring an override."]};
   }
   const tp1AlreadyFilled=input.policy.tp1Filled===true;
-  const tp1Quantity=tp1AlreadyFilled?0:floorToLot(quantity*input.policy.tp1Fraction,input.policy.lotSize);
+  let tp1Quantity=tp1AlreadyFilled?0:floorToLot(quantity*input.policy.tp1Fraction,input.policy.lotSize);
+  const minimumTp1Quantity=input.policy.minimumTp1Quantity;
+  if(!tp1AlreadyFilled&&tp1Quantity===0&&minimumTp1Quantity!==undefined&&Number.isFinite(minimumTp1Quantity)&&minimumTp1Quantity>0&&quantity>=minimumTp1Quantity*2)tp1Quantity=minimumTp1Quantity;
   const tp1Remaining=tp1AlreadyFilled?quantity:Number((quantity-tp1Quantity).toFixed(8));
   const tp2QuantityAfterTp1=tp1Remaining;
   const notes:string[]=[];
   if(input.policySource==="default")notes.push("Automatic conservative default: TP1 30%, rounded down to the standard whole-unit increment. A per-ticker /exitpolicy setting can override this.");
   if(tp1AlreadyFilled)notes.push("TP1 is manually marked as filled. TP2 now applies to the full current remaining quantity.");
   else if(tp1Quantity===0)notes.push("TP1 partial quantity rounds down to zero at the configured lot size. Skip the TP1 partial trim; TP2 applies to the full current quantity if reached.");
+  else if(minimumTp1Quantity!==undefined&&tp1Quantity===minimumTp1Quantity&&floorToLot(quantity*input.policy.tp1Fraction,input.policy.lotSize)===0)notes.push("The 30% TP1 calculation rounded to zero, so the configured minimum partial quantity is used while retaining at least one unit.");
   if(tp1Quantity>0&&tp1Remaining>0)notes.push("TP2 quantity assumes TP1 has already filled. If price reaches TP2 before TP1, TP2 applies to the full then-remaining quantity.");
   if(tp2QuantityAfterTp1>0&&Math.abs(tp2QuantityAfterTp1/input.policy.lotSize-Math.round(tp2QuantityAfterTp1/input.policy.lotSize))>1e-8)notes.push("The TP2 remainder is not a whole configured lot; broker odd-lot rules may apply. SL still covers the full current remaining quantity.");
   if(tp1Quantity===quantity)notes.push("TP1 would close the entire position after lot rounding; review the configured percentage.");

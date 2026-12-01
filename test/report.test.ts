@@ -77,6 +77,16 @@ describe("computeReport deterministic orchestration", () => {
     expect(paapl.policySource).toBe("default"); expect(paapl.tp1Quantity).toBe(2); expect(paapl.tp2QuantityAfterTp1).toBe(5);
   });
 
+  it("uses one TP1 share for a three-share USD equity while retaining two shares", () => {
+    const nvda = { ...base.positions[0], ticker: "NVDA", qty: 3 };
+    const plan = computeReport({ ...base, positions: [nvda], exitPolicies: {} }).positions[0].exitPlan!;
+    expect(plan.tp1Quantity).toBe(1);
+    expect(plan.tp1Remaining).toBe(2);
+    expect(plan.tp2QuantityAfterTp1).toBe(2);
+    expect(plan.slQuantity).toBe(3);
+    expect(plan.notes.join(" ")).toContain("minimum partial quantity");
+  });
+
   it("leaves ETFs unconfigured and permits custom overrides", () => {
     const spus = { ...base.positions[0], ticker: "SPUS", assetType: "etf" as const, qty: 15.0997 };
     const automatic = computeReport({ ...base, positions: [spus], exitPolicies: {} }).positions[0].exitPlan!;
