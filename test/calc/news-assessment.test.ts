@@ -33,6 +33,10 @@ function news(tone: "potentially_positive" | "potentially_negative" | "mixed_or_
         publisher: "Example News", publishedAt: "2026-12-01T10:00:00.000Z",
         retrievedAt: "2026-12-01T12:00:00.000Z", freshness: "fresh", ageHours: 2,
         source: "google_news_rss", categories: [category as never], headlineTone: tone,
+        eventNature: category === "sector_or_macro" ? "sector_or_macro" : "company_specific",
+        materiality: category === "capital_raise" ? "high" : category === "contract_or_order" ? "medium" : "unverified",
+        thesisRelevance: category === "sector_or_macro" ? "indirect_context" : "direct_fundamental",
+        primarySourceVerified: false,
       }],
     }],
     limitations: [],
@@ -63,6 +67,7 @@ describe("deterministic news-aware decision overlay", () => {
     expect(result.positions[0].decision).toBe("hold");
     expect(result.positions[0].addMoreAssessment).toBe("not_assessed_without_purchase_size");
     expect(result.positions[0].levelConfidence).toBe("verified");
+    expect(result.positions[0].evidence[0]).toMatchObject({eventNature:"company_specific",materiality:"medium",thesisRelevance:"direct_fundamental",primarySourceVerified:false});
   });
 
   it("marks short-history brackets provisional and includes the available bar count", () => {
