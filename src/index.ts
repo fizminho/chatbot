@@ -39,7 +39,7 @@ async function persistPortfolioValueSnapshots(db:D1Database,report:ComputedRepor
   const members=positions.filter(position=>position.portfolio.currency===currency.currency&&position.portfolio.quantity>0);
   const priced=members.filter(position=>position.portfolio.marketValue!==null);
   const unpriced=members.length-priced.length;
-  const completeness=currency.totalValue===null?"incomplete":members.some(position=>position.assetType==="mmf")?"manual_data":"complete";
+  const completeness=currency.totalValue===null?"incomplete":members.some(position=>position.source==="manual")?"manual_data":"complete";
   const previous=await db.prepare("SELECT recorded_at FROM portfolio_value_history WHERE currency=? AND snapshot_date<? ORDER BY snapshot_date DESC LIMIT 1").bind(currency.currency,snapshotDate).first<{recorded_at:string}>();
   const previousTime=previous?.recorded_at??null;
   const flow=await db.prepare("SELECT COALESCE(SUM(amount),0) AS amount FROM cash_movements WHERE currency=? AND movement_type IN ('deposit','withdrawal','adjustment') AND ts>? AND ts<=?").bind(currency.currency,previousTime??"0000-01-01T00:00:00.000Z",recordedAt).first<{amount:number}>();
