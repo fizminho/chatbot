@@ -348,7 +348,7 @@ describe("portfolio management APIs", () => {
     expect(incomplete.status).toBe(200);
     expect(await incomplete.json()).toMatchObject({
       status: "incomplete",
-      database: { ready: false, tables: expect.arrayContaining([{ table: "transactions", ready: false, missingColumns: ["currency"] }]) },
+      database: { ready: false, tables: expect.arrayContaining([expect.objectContaining({ table: "transactions", ready: false, missingColumns: ["currency"] })]) },
     });
   });
 
