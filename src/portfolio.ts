@@ -27,7 +27,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const holdings=await db.prepare("SELECT ticker,name,yahoo_symbol,asset_type,currency,qty,avg_cost,manual_price,vol_class FROM holdings ORDER BY ticker").all<{ticker:string;name:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR";qty:number;avg_cost:number;manual_price:number|null;vol_class:VolClass}>();
  const rows=holdings.results??[];
  const marketData=new Map<string,{source:string;date:string;exchangeTimezone:string|null;splits:Array<{date:string;ratio:number}>;indicators:ReturnType<typeof calculateIndicators>;bracket:BracketResult}>();
- const trailingByTicker=new Map<string,{state:TrailingState|null;resetReason:"new_position"|"added_shares"|"cost_basis_changed"|"split_adjusted"|null;candidateChandelier:number|null;effectiveStop:number|null}>();
+ const trailingByTicker=new Map<string,{state:TrailingState|null;resetReason:"new_position"|"added_shares"|"cost_basis_changed"|"split_adjusted"|null;candidateChandelier:number|null;effectiveStop:number|null;technicalStop:number|null;previousStop:number|null}>();
  const bracketByTicker=new Map<string,BracketResult>();
  const managementByTicker=new Map<string,ManagementAdvice>();
  const priceByTicker=new Map<string,number|null>();
@@ -91,7 +91,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   }
   const md=marketData.get(h.ticker);
   if(!md){
-   trailingByTicker.set(h.ticker,{state:previousState,resetReason:null,candidateChandelier:null,effectiveStop:previousState?.trailingStop??null});
+   trailingByTicker.set(h.ticker,{state:previousState,resetReason:null,candidateChandelier:null,effectiveStop:previousState?.trailingStop??null,technicalStop:null,previousStop:previousState?.trailingStop??null});
    continue;
   }
   const ipoDiscoveryWithoutBracket=md.indicators.adaptive.mode==="ipo_early_stage"&&md.indicators.barsAvailable<5;
@@ -104,7 +104,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    technicalStop:ipoDiscoveryWithoutBracket?null:md.bracket.stopLoss,asOf:md.date,updatedAt:recordedAt,previous:trailingPrevious,
    atrMultiplier:previousState?.atrMultiplier??2.5,splitRatioSincePrevious:splitRatio,
   });
-  trailingByTicker.set(h.ticker,{state:update.state,resetReason:update.resetReason,candidateChandelier:update.candidateChandelier,effectiveStop:update.effectiveStop});
+  trailingByTicker.set(h.ticker,{state:update.state,resetReason:update.resetReason,candidateChandelier:update.candidateChandelier,effectiveStop:update.effectiveStop,technicalStop:ipoDiscoveryWithoutBracket?null:md.bracket.stopLoss,previousStop:update.previousStop});
   const currentBracket=bracketByTicker.get(h.ticker)!;
   if(update.effectiveStop!==null&&(currentBracket.stopLoss===null||update.effectiveStop>currentBracket.stopLoss)){
    const last=priceByTicker.get(h.ticker)!;
@@ -176,7 +176,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     exchangeTimezone:market?.exchangeTimezone??null,
     bracket:bracketByTicker.get(h.ticker)!,
     indicators:market?.indicators??null,
-    trailing:(()=>{const t=trailingByTicker.get(h.ticker);return t?.state?{highestClose:t.state.highestClose,highWatermarkDate:t.state.highWatermarkDate,chandelierCandidate:t.candidateChandelier,effectiveStop:t.effectiveStop,atrMultiplier:t.state.atrMultiplier,resetReason:t.resetReason}:null})(),
+    trailing:(()=>{const t=trailingByTicker.get(h.ticker);return t?.state?{highestClose:t.state.highestClose,highWatermarkDate:t.state.highWatermarkDate,chandelierCandidate:t.candidateChandelier,effectiveStop:t.effectiveStop,technicalStop:t.technicalStop,previousStop:t.previousStop,atrMultiplier:t.state.atrMultiplier,resetReason:t.resetReason}:null})(),
    };
   }),
   cash:[
@@ -227,8 +227,8 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   lines.push("  - TP1 method: "+(b.takeProfit1Method==="technical_resistance"?"capped by observed technical resistance at "+(b.takeProfit1Reference===null?"N/A":n(b.takeProfit1Reference)):"configured minimum reward/risk multiple from latest close")+".");
   lines.push("  - TP2 method: "+(b.takeProfit2Method==="risk_multiple_capped_by_52_week_high"?"2.5R objective capped by the 52-week high at "+(b.takeProfit2Reference===null?"N/A":n(b.takeProfit2Reference)):"2.5R objective from latest close")+".");
  }
- lines.push("","","### High-watermark trailing stop","","Daily-close chandelier stop = highest valid close since position tracking began minus 2.5 × ATR(14). The effective stop is the highest of the current technical stop, chandelier candidate and previously stored stop. It only ratchets upward within the position lifecycle; it does not automatically loosen. A new position/additional purchase or changed average cost resets the watermark reference to the current close, while retaining the already established stop. A full exit clears the stored state. Yahoo split events adjust the prior watermark and stop into the post-split price scale.","","Ticker | Highest close | Watermark date | ATR multiplier | Chandelier candidate | Effective ratcheting stop | Tracking state","--- | ---: | --- | ---: | ---: | ---: | ---");
- for(const h of rows){if(h.asset_type==="mmf")continue;const t=trailingByTicker.get(h.ticker);const state=t?.state;const md=marketData.get(h.ticker);const ipoDiscoveryWithoutBracket=md?.indicators.adaptive.mode==="ipo_early_stage"&&(md?.indicators.barsAvailable??0)<5;const decimals=h.currency==="MYR"&&(priceByTicker.get(h.ticker)??1)<1?3:2;const n=(v:number|null|undefined)=>v==null?"N/A":v.toFixed(decimals);lines.push(h.ticker+" | "+n(state?.highestClose)+" | "+(state?.highWatermarkDate??"N/A")+" | "+(state?.atrMultiplier.toFixed(2)??"N/A")+" | "+n(ipoDiscoveryWithoutBracket?null:t?.candidateChandelier)+" | "+n(ipoDiscoveryWithoutBracket?null:t?.effectiveStop)+" | "+(ipoDiscoveryWithoutBracket?"Stop withheld: IPO discovery":t?.resetReason??(state?"Continuing":"Not started")));} lines.push("","","### Concentration review","","Position weights are measured against the total portfolio value in the same currency, including cash and MMFs. USD and MYR are assessed separately.");
+ lines.push("","","### High-watermark trailing stop","","Daily-close chandelier stop = highest valid close since position tracking began minus 2.5 × ATR(14). The effective stop is the highest of the current technical stop, chandelier candidate and previously stored stop. It only ratchets upward within the position lifecycle; it does not automatically loosen. A new position/additional purchase or changed average cost resets the watermark reference to the current close, while retaining the already established stop. A full exit clears the stored state. Yahoo split events adjust the prior watermark and stop into the post-split price scale.","","Ticker | Bars / confidence | Highest close | Watermark date | ATR multiplier | Technical stop | Chandelier candidate | Previous stop | Effective stop | Stop source","--- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---");
+ for(const h of rows){if(h.asset_type==="mmf")continue;const t=trailingByTicker.get(h.ticker);const state=t?.state;const md=marketData.get(h.ticker);const indicators=md?.indicators;const bars=indicators?.barsAvailable??null;const mode=indicators?.adaptive.mode??bracketByTicker.get(h.ticker)?.analysisMode??null;const confidence=indicators?.adaptive.confidence??bracketByTicker.get(h.ticker)?.confidence??null;const ipoDiscoveryWithoutBracket=mode==="ipo_early_stage"&&(bars??0)<5;const decimals=h.currency==="MYR"&&(priceByTicker.get(h.ticker)??1)<1?3:2;const n=(v:number|null|undefined)=>v==null?"N/A":v.toFixed(decimals);const effective=ipoDiscoveryWithoutBracket?null:t?.effectiveStop??null;const source=ipoDiscoveryWithoutBracket?"Withheld: IPO discovery (<5 bars)":effective===null?"Unavailable":(mode&&mode!=="standard"?"Provisional ":"")+(t?.technicalStop!==null&&t?.technicalStop!==undefined&&Math.abs(effective-t.technicalStop)<1e-8?"Technical bracket":t?.candidateChandelier!==null&&t?.candidateChandelier!==undefined&&Math.abs(effective-t.candidateChandelier)<1e-8?"Chandelier":t?.previousStop!==null&&t?.previousStop!==undefined&&Math.abs(effective-t.previousStop)<1e-8?"Previously ratcheted stop":"Combined / source overlap");lines.push(h.ticker+" | "+(bars===null?"N/A":bars+" bars / "+(confidence??"unknown"))+" | "+n(state?.highestClose)+" | "+(state?.highWatermarkDate??"N/A")+" | "+(state?.atrMultiplier.toFixed(2)??"N/A")+" | "+n(t?.technicalStop)+" | "+n(ipoDiscoveryWithoutBracket?null:t?.candidateChandelier)+" | "+n(t?.previousStop)+" | "+n(effective)+" | "+source);} lines.push("","","### Concentration review","","Position weights are measured against the total portfolio value in the same currency, including cash and MMFs. USD and MYR are assessed separately.");
  const concentrated=report.positions.filter(p=>p.weightPct!==null&&p.weightPct>25);
  if(concentrated.length) for(const p of concentrated) lines.push("- **"+p.ticker+" ("+p.currency+"):** "+p.weightPct!.toFixed(2)+"%, above the 25% single-position review threshold.");
  else lines.push("- No priced position exceeds 25% of its native-currency portfolio. Concentration cannot be confirmed where valuation is incomplete.");
