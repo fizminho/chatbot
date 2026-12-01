@@ -13,7 +13,7 @@ function statusClass(status){if(["stop_breached","stale"].includes(status))retur
 function chip(status){const node=document.createElement("span");node.className="status-chip "+statusClass(status);node.textContent=String(status||"unknown").replaceAll("_"," ");return node}
 function el(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node}
 function showView(name){$$(".view").forEach(view=>view.classList.toggle("active",view.id==="view-"+name));$$("[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view===name));const main=$("#main-content");if(main)window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})}
-$$("[data-view]").forEach(button=>button.addEventListener("click",()=>{showView(button.dataset.view);if(button.dataset.view==="activity")void loadActivity(false)}));
+$$("[data-view]").forEach(button=>button.addEventListener("click",()=>{showView(button.dataset.view);if(button.dataset.view==="activity"){void loadActivity(false);void loadCashMovements()}else if(button.dataset.view==="performance")void loadPortfolioHistory()}));
 $("#refresh-button").addEventListener("click",()=>void loadDashboard(true));
 $("#retry-button").addEventListener("click",()=>void loadDashboard(true));
 $("#holding-search").addEventListener("input",renderHoldings);
@@ -177,9 +177,10 @@ function renderDataQuality(report){
 
 
 
-let actionMode=null,actionTicker=null,actionReviewed=false,actionPayload=null,actionIdempotencyKey=null,activityCursor=null,activityLoading=false;
+let actionMode=null,actionTicker=null,actionReviewed=false,actionPayload=null,actionIdempotencyKey=null,activityCursor=null,activityLoading=false,historyCurrency="USD",cashMovementsLoading=false;
 $("#add-position-button").addEventListener("click",()=>openAction("create"));
-$("#activity-refresh").addEventListener("click",()=>void loadActivity(false));
+$("#activity-refresh").addEventListener("click",()=>{void loadActivity(false);void loadCashMovements()});
+$("#add-cash-movement").addEventListener("click",()=>openAction("cash"));
 $("#action-close").addEventListener("click",closeAction);
 $("#action-cancel").addEventListener("click",()=>{if(actionReviewed){actionReviewed=false;actionPayload=null;$("#action-fields").hidden=false;$("#action-review").hidden=true;$("#action-review").replaceChildren();$("#action-error").hidden=true;$("#action-submit").textContent="Review";$("#action-cancel").textContent="Cancel"}else closeAction()});
 $("#action-modal").addEventListener("click",event=>{if(event.target===$("#action-modal"))closeAction()});
@@ -194,7 +195,7 @@ function field(label,name,type="text",options){
 function openAction(mode,ticker){
  actionMode=mode;actionTicker=ticker||null;actionReviewed=false;actionPayload=null;actionIdempotencyKey=null;
  const fields=$("#action-fields");fields.replaceChildren();$("#action-review").hidden=true;$("#action-review").replaceChildren();$("#action-error").hidden=true;
- const titles={create:"Add position",trade:"Record transaction",nav:"Update MMF NAV",edit:"Edit position details"};
+ const titles={create:"Add position",trade:"Record transaction",nav:"Update MMF NAV",edit:"Edit position details",cash:"Record cash movement"};
  $("#action-title").textContent=titles[mode]||"Portfolio action";
  if(mode==="create"){
   fields.append(field("Ticker","ticker"),field("Instrument name","name"),field("Asset type","assetType","select",[{value:"equity",label:"Equity"},{value:"etf",label:"ETF"},{value:"mmf",label:"Money market fund"}]),field("Currency","currency","select",[{value:"USD",label:"USD"},{value:"MYR",label:"MYR"}]),field("Yahoo Finance symbol (optional)","yahooSymbol","optional"));
@@ -209,6 +210,11 @@ function openAction(mode,ticker){
   fields.append(el("p","form-context",ticker+" · Manual NAV"),field("NAV per unit","price","number"));
  }else if(mode==="edit"){
   fields.append(el("p","form-context",ticker+" · Metadata only. Quantity and average cost are never edited here."),field("New instrument name (optional)","name","optional"),field("New Yahoo symbol (optional)","yahooSymbol","optional"),field("Volatility class","volClass","select",[{value:"unchanged",label:"Keep current"},{value:"low",label:"Low"},{value:"normal",label:"Normal"},{value:"high",label:"High"}]));
+ }else if(mode==="cash"){
+  fields.append(field("Currency","currency","select",[{value:"USD",label:"USD"},{value:"MYR",label:"MYR"}]),field("Movement type","type","select",[{value:"deposit",label:"Deposit"},{value:"withdrawal",label:"Withdrawal"},{value:"dividend",label:"Dividend"},{value:"interest",label:"Interest"},{value:"fee",label:"Fee"},{value:"adjustment",label:"Balance adjustment"}]),field("Amount","amount","number"),field("Description","description"));
+  const type=fields.querySelector('[name="type"]'),amount=fields.querySelector('[name="amount"]');
+  type.addEventListener("change",()=>{amount.min=type.value==="adjustment"?"-1000000000":"0";amount.placeholder=type.value==="adjustment"?"Use negative to reduce cash":"Enter a positive amount"});
+  amount.min="0";
  }
  $("#action-submit").textContent="Review";$("#action-submit").disabled=false;
  $("#action-modal").hidden=false;document.body.classList.add("modal-open");
@@ -223,6 +229,7 @@ function readActionPayload(){
  if(actionMode==="trade")return{side:formData.get("side"),quantity:Number(formData.get("quantity")),price:Number(formData.get("price")),fee:Number(formData.get("fee")||0)};
  if(actionMode==="nav")return{price:Number(formData.get("price"))};
  if(actionMode==="edit"){const value={};const name=String(formData.get("name")||"").trim(),yahooSymbol=String(formData.get("yahooSymbol")||"").trim(),volClass=formData.get("volClass");if(name)value.name=name;if(yahooSymbol)value.yahooSymbol=yahooSymbol;if(volClass&&volClass!=="unchanged")value.volClass=volClass;return value}
+ if(actionMode==="cash")return{currency:formData.get("currency"),type:formData.get("type"),amount:Number(formData.get("amount")),description:String(formData.get("description")||"").trim()};
  return null;
 }
 function reviewAction(){
@@ -232,11 +239,13 @@ function reviewAction(){
  if(actionMode==="trade"&&(!Number.isFinite(payload.quantity)||payload.quantity<=0||!Number.isFinite(payload.price)||payload.price<=0||!Number.isFinite(payload.fee)||payload.fee<0)){showActionError("Enter a positive quantity and price, and a non-negative fee.");return false}
  if(actionMode==="nav"&&(!Number.isFinite(payload.price)||payload.price<=0)){showActionError("Enter a valid NAV greater than zero.");return false}
  if(actionMode==="edit"&&!Object.keys(payload).length){showActionError("Enter at least one metadata change.");return false}
+ if(actionMode==="cash"&&(!Number.isFinite(payload.amount)||payload.amount===0||(payload.type!=="adjustment"&&payload.amount<0)||!payload.description||payload.description.length>120)){showActionError("Enter a valid non-zero amount and a description up to 120 characters. Use a positive amount for normal movements; adjustments may be negative.");return false}
  actionPayload=payload;actionReviewed=true;actionIdempotencyKey=crypto.randomUUID();
  const summary=$("#action-review");summary.replaceChildren();summary.hidden=false;summary.append(el("strong","","Please confirm this action"));
  const details=actionMode==="create"?[["Ticker",payload.ticker],["Name",payload.name],["Type",payload.assetType],["Currency",payload.currency],["Yahoo symbol",payload.yahooSymbol||"Use ticker"]]:
   actionMode==="trade"?[["Ticker",actionTicker],["Action",payload.side],["Quantity",number(payload.quantity,4)],["Price",number(payload.price,4)],["Fee",number(payload.fee,2)]]:
   actionMode==="nav"?[["Ticker",actionTicker],["New NAV",number(payload.price,4)]]:
+  actionMode==="cash"?[["Currency",payload.currency],["Type",payload.type],["Amount",number(payload.amount,2)],["Description",payload.description]]:
   [["Ticker",actionTicker],...Object.entries(payload).map(([key,value])=>[key,value])];
  for(const [label,value] of details){const row=el("div","review-row");row.append(el("span","",label),el("strong","",String(value)));summary.append(row)}
  summary.append(el("p","form-warning","This updates your portfolio records. Check the details before confirming. A completed action cannot be undone from this form. If the connection fails during submission, check Holdings and Activity before trying again."));
@@ -246,16 +255,93 @@ function reviewAction(){
 function showActionError(message){const node=$("#action-error");node.textContent=message;node.hidden=false}
 async function confirmAction(){
  const button=$("#action-submit");button.disabled=true;button.textContent="Saving…";$("#action-error").hidden=true;
- let url="/api/positions",method="POST",body=actionPayload;
+ let url=actionMode==="cash"?"/api/cash-movements":"/api/positions",method="POST",body=actionPayload;
  if(actionMode==="trade"){url+="/"+encodeURIComponent(actionTicker)+"/trades"}
  else if(actionMode==="nav"){url+="/"+encodeURIComponent(actionTicker)+"/nav";method="PUT"}
  else if(actionMode==="edit"){url+="/"+encodeURIComponent(actionTicker);method="PATCH"}
  try{
   const response=await fetch(url,{method,headers:{"Content-Type":"application/json",Accept:"application/json","Idempotency-Key":actionIdempotencyKey},body:JSON.stringify(body)});
   const data=await response.json();if(!response.ok)throw new Error(data.message||data.error||"Action could not be saved.");
-  closeAction();notify(data.message||"Portfolio updated.");await loadDashboard(false);if(!$("#view-activity").classList.contains("active"))return;await loadActivity(false);
+  const savedMode=actionMode;closeAction();notify(data.message||"Portfolio updated.");await loadDashboard(false);if(savedMode==="cash"){await loadCashMovements();}if($("#view-activity").classList.contains("active"))await loadActivity(false);
  }catch(error){showActionError(error instanceof Error?error.message:"Please try again.");button.disabled=false;button.textContent="Confirm and save"}
 }
+async function loadCashMovements(){
+ if(cashMovementsLoading)return;cashMovementsLoading=true;
+ const list=$("#cash-movement-list"),cards=$("#cash-balance-cards");
+ list.replaceChildren(el("p","empty-note","Loading cash movements…"));
+ try{
+  const response=await fetch("/api/cash-movements?limit=50",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
+  if(!response.ok)throw new Error(data.error||"Cash ledger could not be loaded.");
+  cards.replaceChildren();
+  for(const currency of ["USD","MYR"]){
+   const balance=(data.balances||[]).find(item=>item.currency===currency)?.balance??0;
+   const card=el("article","cash-balance-card");card.append(el("span","",currency+" cash"),el("strong","",money(balance,currency)));
+   if(balance<0)card.append(el("small","negative-cash","Negative balance · review funding"));
+   cards.append(card);
+  }
+  list.replaceChildren();
+  const rows=data.movements||[];
+  if(!rows.length){list.append(el("p","empty-note","No cash movements recorded yet."));return}
+  for(const item of rows){
+   const row=el("article","cash-movement-row"),main=el("div","cash-movement-main");
+   const label=String(item.movement_type||"movement").replaceAll("_"," ");
+   main.append(el("strong","",label),el("span","muted",item.currency+" · "+item.description));
+   const amount=el("strong","cash-movement-amount",(Number(item.amount)>0?"+":"")+money(item.amount,item.currency));
+   if(Number(item.amount)<0)amount.classList.add("pnl-negative");else amount.classList.add("pnl-positive");
+   row.append(main,amount,el("small","",new Date(item.ts).toLocaleString("en-MY",{dateStyle:"medium",timeStyle:"short"})));
+   list.append(row);
+  }
+ }catch(error){
+  list.replaceChildren(el("p","form-error",error instanceof Error?error.message:"Cash ledger could not be loaded."));
+ }finally{cashMovementsLoading=false}
+}
+
+function renderPortfolioHistory(data){
+ const summary=$("#performance-summary"),root=$("#portfolio-history-chart"),status=$("#portfolio-history-status");
+ summary.replaceChildren();root.replaceChildren();status.replaceChildren();
+ const s=data.summary;
+ if(!data.points?.length){root.append(el("p","empty-note","No portfolio snapshots yet. The first snapshot is recorded by the next scheduled weekday run after deployment."));$("#performance-asof").textContent="No snapshots";return}
+ const cards=[
+  ["Latest value",s?.latestValue===null||s?.latestValue===undefined?"Incomplete":money(s.latestValue,data.currency)],
+  ["Net external flows",s?.netExternalFlowSinceBaseline===null||s?.netExternalFlowSinceBaseline===undefined?"N/A":signedMoney(s.netExternalFlowSinceBaseline,data.currency)],
+  ["Change excluding flows",s?.changeExcludingExternalFlows===null||s?.changeExcludingExternalFlows===undefined?"N/A":signedMoney(s.changeExcludingExternalFlows,data.currency)]
+ ];
+ for(const [label,value] of cards){const card=el("article","performance-metric");card.append(el("span","",label),el("strong","",value));summary.append(card)}
+ $("#performance-chart-title").textContent=data.currency+" portfolio value";
+ $("#performance-asof").textContent="Latest snapshot · "+(s?.latestDate||"N/A");
+ const points=data.points,valid=points.filter(point=>point.totalValue!==null&&Number.isFinite(Number(point.totalValue)));
+ if(!valid.length){root.append(el("p","empty-note","Portfolio value is incomplete for every recorded snapshot. Review Holdings and the Data Quality Centre."));}
+ else{
+  const width=900,height=280,left=42,right=860,top=22,bottom=220;
+  const values=valid.map(point=>Number(point.totalValue)),min=Math.min(...values),max=Math.max(...values),range=max-min||Math.max(1,Math.abs(max)*.05),low=min-range*.12,high=max+range*.12;
+  const x=index=>left+(points.length<=1?0:index/(points.length-1))*(right-left),y=value=>bottom-((value-low)/(high-low))*(bottom-top);
+  const svg=svgNode("svg",{viewBox:"0 0 900 280",class:"chart-svg portfolio-history-svg",role:"img","aria-label":data.currency+" daily portfolio value history"});
+  for(let i=0;i<=4;i++){const value=low+(high-low)*i/4,yy=y(value);svg.append(svgNode("line",{x1:left,y1:yy,x2:right,y2:yy,class:"chart-gridline"}));svg.append(svgNode("text",{x:left-7,y:yy-5,class:"chart-axis-label","text-anchor":"end"},number(value,2)))}
+  let segment=[];
+  const flush=()=>{if(segment.length>1)svg.append(svgNode("path",{d:segment.map((point,index)=>(index?"L":"M")+x(point.index).toFixed(2)+" "+y(Number(point.item.totalValue)).toFixed(2)).join(" "),class:"chart-price-line"}));segment=[]};
+  points.forEach((item,index)=>{if(item.totalValue===null){flush();return}segment.push({item,index})});flush();
+  points.forEach((item,index)=>{if(item.totalValue===null)return;svg.append(svgNode("circle",{cx:x(index),cy:y(Number(item.totalValue)),r:3.5,class:"chart-selected-dot"}))});
+  svg.append(svgNode("text",{x:left,y:255,class:"chart-axis-label"},points[0].snapshotDate));
+  svg.append(svgNode("text",{x:right,y:255,class:"chart-axis-label","text-anchor":"end"},points[points.length-1].snapshotDate));
+  root.append(svg);
+ }
+ const flagged=points.filter(point=>point.completeness!=="complete");
+ status.append(el("p","history-status-note","Baseline: "+(data.baselineDate||"not established")+" · "+points.length+" recorded weekday snapshots."));
+ if(flagged.length)status.append(el("p","history-status-note","Quality labels: "+flagged.map(point=>point.snapshotDate+" "+point.completeness.replaceAll("_"," ")).join(" · ")));
+ const flows=points.filter(point=>Math.abs(point.netExternalFlow)>1e-8);
+ if(flows.length){const list=el("div","history-flow-list");list.append(el("strong","","External cash flows"));for(const point of flows.slice(-8).reverse())list.append(el("div","history-flow-row",point.snapshotDate+" · "+signedMoney(point.netExternalFlow,data.currency)));status.append(list)}
+}
+
+async function loadPortfolioHistory(){
+ const root=$("#portfolio-history-chart");root.replaceChildren(el("p","empty-note","Loading portfolio history…"));
+ try{
+  const response=await fetch("/api/portfolio-history?currency="+historyCurrency+"&limit=180",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
+  if(!response.ok)throw new Error(data.error||"Portfolio history could not be loaded.");
+  renderPortfolioHistory(data);
+ }catch(error){root.replaceChildren(el("p","form-error",error instanceof Error?error.message:"Portfolio history could not be loaded."))}
+}
+$("[data-history-currency]").forEach(button=>button.addEventListener("click",()=>{historyCurrency=button.dataset.historyCurrency;$("[data-history-currency]").forEach(item=>item.classList.toggle("active",item===button));void loadPortfolioHistory()}));
+
 async function loadActivity(append=false){
  if(activityLoading)return;activityLoading=true;
  if(!append){activityCursor=null;$("#activity-list").replaceChildren(el("p","empty-note","Loading transactions…"))}
