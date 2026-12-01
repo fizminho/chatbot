@@ -1,7 +1,7 @@
 def advise_accumulation(freshness, asset_type, current_price, stop_loss, take_profit1, reward_risk1, signal, rsi14, management_status, cash_after, projected_weight_pct, projected_quantity, fee=0):
     if asset_type == "mmf":
         return {"verdict":"insufficient_data","title":"Not applicable to a money-market fund","projected_stop_risk":None,"reasons":["MMFs are cash equivalents and do not use equity accumulation or stop-loss analysis."]}
-    if freshness != "fresh" or current_price is None or current_price <= 0 or projected_quantity is None:
+    if freshness != "fresh" or current_price is None or current_price <= 0 or projected_quantity is None or cash_after is None or projected_weight_pct is None:
         return {"verdict":"insufficient_data","title":"Insufficient current data","projected_stop_risk":None,"reasons":["A fresh daily close and a valid hypothetical purchase size are required before assessing whether to add."]}
     if management_status == "stop_breached" or (stop_loss is not None and current_price <= stop_loss):
         return {"verdict":"reduce_risk","title":"Do not average down into a breached stop","projected_stop_risk":0,"reasons":["The latest daily close is at or below the existing reference stop.","Adding shares must not move the existing stop lower."]}
