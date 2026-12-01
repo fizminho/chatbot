@@ -489,13 +489,9 @@ async function positionChart(request:Request,env:Env,ticker:string):Promise<Resp
   }));
   const latest=market.candles[market.candles.length-1];
   const indicators=calculateIndicators(market.candles);
-  const high52Week=market.candles.length>=200?Math.max(...market.candles.map(candle=>candle.high)):null;
-  const calculated=calculateBracket({
-   assetType:holding.asset_type as "equity"|"etf"|"mmf",currency:holding.currency,
-   last:latest?.close??null,averageCost:holding.avg_cost,volatilityClass:holding.vol_class,
-   atr14:indicators.atr14,swingLow20:indicators.swing20.low,bollingerUpper20:indicators.bollinger20.upper,
-   sma30:indicators.sma[30],high52Week,
-  });
+  // Reuse the dashboard's adaptive bracket and management result. Recalculating
+  // here with only standard indicators would silently hide IPO provisional levels.
+  const calculated=position.bracket;
   const trailingState=await env.DB.prepare("SELECT trailing_stop FROM position_trailing_state WHERE ticker=?").bind(normalized).first<{trailing_stop:number|null}>();
   const effectiveStop=calculated.stopLoss===null?trailingState?.trailing_stop??null:
    trailingState?.trailing_stop===null||trailingState?.trailing_stop===undefined?calculated.stopLoss:
@@ -523,9 +519,23 @@ async function positionChart(request:Request,env:Env,ticker:string):Promise<Resp
     gainLockFloor:calculated.profitLockLevel,
     support:calculated.support,
     resistance:calculated.resistance,
+    targetMethod:calculated.targetMethod,
+    takeProfit1Method:calculated.takeProfit1Method,
+    takeProfit1Reference:calculated.takeProfit1Reference,
+    takeProfit2Method:calculated.takeProfit2Method,
+    takeProfit2Reference:calculated.takeProfit2Reference,
+    analysisMode:calculated.analysisMode,
+    maturityStage:calculated.maturityStage,
+    confidence:calculated.confidence,
+    barsAvailable:calculated.barsAvailable,
+    atrPeriod:calculated.atrPeriod,
+    swingPeriod:calculated.swingPeriod,
+    anchoredVwap:calculated.anchoredVwap,
+    listingDayHigh:calculated.listingDayHigh,
+    listingDayLow:calculated.listingDayLow,
    },
-   indicators,
-   management:advisePosition({assetType:holding.asset_type as "equity"|"etf"|"mmf",quantity:holding.qty,averageCost:holding.avg_cost,last:latest?.close??null,atr14:indicators.atr14,stopLoss:effectiveStop,takeProfit1:calculated.takeProfit1,takeProfit2:calculated.takeProfit2,stopAboveCost:effectiveStop!==null&&effectiveStop>holding.avg_cost,bracketStatus:calculated.status,signal:indicators.signal.label,rsi14:indicators.rsi14}),
+   indicators:position.indicators??indicators,
+   management:position.management,
    trailing:position.trailing??null,
    history:(history.results??[]).reverse(),
    generatedAt:reportResult.report?.generatedAt??new Date().toISOString(),

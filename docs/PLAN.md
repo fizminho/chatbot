@@ -900,3 +900,18 @@ Short lookbacks are labelled with their actual periods. The standard ATR(14), RS
 - [ ] Verify production deployment and iPhone Safari layout separately.
 
 **Guardrail:** Recovery checks are descriptive confirmation evidence. They do not override a breached stop, short-history buy gate, stale-data warning, cash sufficiency or concentration limits. Missing volume means VWAP recovery is unavailable, not assumed.
+
+
+## UI-14: IPO maturity progress and target-method transparency
+
+- [x] Add a mobile-first 0–20 valid daily-session progress bar to limited-history holding cards and the position detail view.
+- [x] Explain that 20 sessions unlock the standard 20-session technical lookback; 60 sessions are required for the mature-history classification.
+- [x] Correct TP1 classification: call it technical-resistance-capped only when observed resistance actually limits the configured reward/risk objective.
+- [x] Identify TP2 independently as a 2.5R objective, optionally capped by an available 52-week high.
+- [x] Expose TP1/TP2 methods and their reference levels through the position chart API.
+- [x] Reuse the dashboard's adaptive bracket and management result in the position chart API rather than silently recalculating a standard-only bracket.
+- [x] Add regression tests for target-method classification and chart API maturity/target metadata.
+- [ ] Run GitHub Actions validation and review failures before merge.
+- [ ] Verify deployed production behaviour and iPhone Safari layout separately.
+
+**Interpretation:** The maturity bar counts valid daily candles returned by the market-data provider, not calendar days. TP1/TP2 are price scenarios derived from current close and stop distance. A resistance-capped target is not the same as a risk-multiple target; TP2 may be constrained by a 52-week high. These are analytical reference levels, not guaranteed fills or broker orders.

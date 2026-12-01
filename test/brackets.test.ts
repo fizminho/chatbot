@@ -30,6 +30,28 @@ describe("deterministic portfolio brackets", () => {
     expect(result.profitLockPctFromLast).toBeCloseTo(-5);
   });
 
+  it("labels TP1 as a risk multiple when observed resistance is above the calculated objective", () => {
+    const result = calculateBracket(base);
+    expect(result.takeProfit1Method).toBe("risk_multiple");
+    expect(result.targetMethod).toBe("risk_multiple");
+    expect(result.takeProfit1Reference).toBeNull();
+    expect(result.takeProfit2Method).toBe("risk_multiple");
+  });
+
+  it("labels TP1 as resistance-capped only when resistance actually limits the target", () => {
+    const result = calculateBracket({ ...base, bollingerUpper20: 101, sma30: null, high52Week: null });
+    expect(result.takeProfit1Method).toBe("technical_resistance");
+    expect(result.takeProfit1Reference).toBe(101);
+    expect(result.targetMethod).toBe("technical_resistance");
+  });
+
+  it("identifies a TP2 risk-multiple target capped by the 52-week high", () => {
+    const result = calculateBracket({ ...base, high52Week: 110.5 });
+    expect(result.takeProfit2Method).toBe("risk_multiple_capped_by_52_week_high");
+    expect(result.takeProfit2Reference).toBe(110.5);
+    expect(result.takeProfit2).toBe(110.5);
+  });
+
   it("does not create a gain-lock floor when the position is at or below cost", () => {
     const result = calculateBracket({ ...base, last: 80 });
     expect(result.profitLockLevel).toBeNull();

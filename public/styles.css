@@ -147,3 +147,14 @@
 .activity-more{width:100%;margin-top:12px;min-height:42px}
 @media(min-width:620px){.activity-filters{grid-template-columns:1fr 1fr 2fr}.activity-search-field{grid-column:auto}.snapshot-table-row{grid-template-columns:1fr auto minmax(220px,1.2fr) auto;align-items:center}.snapshot-table-row>.status-chip{grid-column:auto;grid-row:auto}.snapshot-detail{grid-column:auto}}
 @media(max-width:360px){.performance-controls{align-items:stretch}.history-currency-switch,.history-range-switch{max-width:none}.activity-filters{grid-template-columns:1fr}.activity-search-field{grid-column:auto}}
+
+/* UI-14: IPO maturity and target-method explanations */
+.maturity-progress{display:grid;gap:6px;margin:10px 0 12px;padding:10px 11px;border:1px solid var(--line);border-radius:11px;background:rgba(23,38,58,.45)}
+.maturity-progress-label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px}
+.maturity-progress-label strong{font-size:11px;font-variant-numeric:tabular-nums}
+.maturity-progress-label span,.maturity-progress small{color:var(--muted);font-size:9px;line-height:1.45}
+.maturity-progress-track{height:7px;overflow:hidden;border-radius:999px;background:rgba(190,210,233,.12)}
+.maturity-progress-fill{height:100%;border-radius:999px;background:var(--accent);transition:width .2s ease}
+.target-method-guidance{display:grid;gap:7px;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:11px;background:rgba(23,38,58,.38)}
+.target-method-guidance strong{font-size:11px}
+.target-method-guidance p{margin:0;color:var(--muted);font-size:10px;line-height:1.55}
