@@ -27,7 +27,6 @@
         <button class="nav-item active" type="button" data-view="overview"><span aria-hidden="true">▦</span>Overview</button>
         <button class="nav-item" type="button" data-view="holdings"><span aria-hidden="true">◫</span>Holdings</button>
         <button class="nav-item" type="button" data-view="analysis"><span aria-hidden="true">⌁</span>Analysis</button>
-        <button class="nav-item" type="button" data-view="opportunities"><span aria-hidden="true">✚</span>Opportunities</button>
         <button class="nav-item" type="button" data-view="performance"><span aria-hidden="true">⌁</span>Performance</button>
         <button class="nav-item" type="button" data-view="activity"><span aria-hidden="true">↗</span>Activity</button>
         <button class="nav-item" type="button" data-view="assistant"><span aria-hidden="true">✳</span>Assistant</button>
@@ -65,13 +64,13 @@
         </section>
 
         <section id="view-holdings" class="view" aria-labelledby="holdings-title">
-          <div class="page-heading"><div><p class="eyebrow">POSITIONS</p><h1 id="holdings-title">Holdings</h1><p class="muted">Your positions, current value and management status.</p></div><button id="add-position-button" class="primary-button" type="button">+ Add</button></div>
+          <div class="page-heading"><div><p class="eyebrow">POSITIONS</p><h1 id="holdings-title">Holdings</h1><p class="muted">Your positions, current value and management status.</p></div><div class="heading-actions"><button class="secondary-button" type="button" data-view="opportunities">Analyse idea</button><button id="add-position-button" class="primary-button" type="button">+ Add</button></div></div>
           <div class="toolbar"><label class="search-box"><span aria-hidden="true">⌕</span><input id="holding-search" type="search" placeholder="Search ticker or name" autocomplete="off"></label><select id="currency-filter" aria-label="Filter by currency"><option value="all">All currencies</option><option value="USD">USD</option><option value="MYR">MYR</option></select></div>
           <div id="holdings-list" class="holdings-list"><div class="state-card">Holdings will appear here after the dashboard loads.</div></div>
         </section>
 
         <section id="view-analysis" class="view" aria-labelledby="analysis-title">
-          <div class="page-heading"><div><p class="eyebrow">RISK & EXPOSURE</p><h1 id="analysis-title">Analysis</h1><p class="muted">Native-currency risk and concentration review.</p></div></div>
+          <div class="page-heading"><div><p class="eyebrow">RISK & EXPOSURE</p><h1 id="analysis-title">Analysis</h1><p class="muted">Native-currency risk and concentration review.</p></div><button class="secondary-button" type="button" data-view="opportunities">Analyse an idea</button></div>
           <div id="risk-content" class="analysis-grid"></div>
           <div class="panel"><div class="panel-heading"><div><p class="eyebrow">CONCENTRATION</p><h2>Position concentration</h2></div></div><div id="concentration-content"></div></div>
           <section class="panel quality-panel"><div class="panel-heading"><div><p class="eyebrow">SOURCE & COMPLETENESS</p><h2>Data quality centre</h2></div><span id="quality-summary" class="muted"></span></div><div id="quality-summary-grid" class="quality-summary-grid"></div><div id="quality-list" class="quality-list"></div><p class="disclaimer">Data quality flags describe the records and daily market observations currently available. An incomplete realised-P/L history does not change the recorded quantity or average cost.</p></section>
@@ -173,7 +172,6 @@
       <button class="nav-item active" type="button" data-view="overview"><span aria-hidden="true">▦</span><small>Overview</small></button>
       <button class="nav-item" type="button" data-view="holdings"><span aria-hidden="true">◫</span><small>Holdings</small></button>
       <button class="nav-item" type="button" data-view="analysis"><span aria-hidden="true">⌁</span><small>Analysis</small></button>
-      <button class="nav-item" type="button" data-view="opportunities"><span aria-hidden="true">✚</span><small>Ideas</small></button>
       <button class="nav-item" type="button" data-view="performance"><span aria-hidden="true">⌁</span><small>Performance</small></button>
       <button class="nav-item" type="button" data-view="activity"><span aria-hidden="true">↗</span><small>Activity</small></button>
       <button class="nav-item" type="button" data-view="assistant"><span aria-hidden="true">✳</span><small>Assistant</small></button>
