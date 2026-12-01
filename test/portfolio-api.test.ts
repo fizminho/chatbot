@@ -147,6 +147,48 @@ describe("portfolio management APIs", () => {
     expect(executeCommand).not.toHaveBeenCalled();
   });
 
+  it("previews zero-quantity position imports without overwriting existing tickers", async () => {
+    const response = await worker.fetch(new Request("https://sembang.example/api/import/preview", {
+      method: "POST",
+      headers: { Origin: "https://sembang.example", "Content-Type": "application/json" },
+      body: JSON.stringify({ positions: [{ ticker: "NVDA", name: "NVIDIA", assetType: "equity", currency: "USD", yahooSymbol: "NVDA", volClass: "normal" }] }),
+    }), requestEnv());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ valid: true, createdCount: 1, rows: [{ ticker: "NVDA", yahooSymbol: "NVDA" }] });
+  });
+
+  it("rejects duplicate tickers and invalid metadata in an import preview", async () => {
+    const response = await worker.fetch(new Request("https://sembang.example/api/import/preview", {
+      method: "POST",
+      headers: { Origin: "https://sembang.example", "Content-Type": "application/json" },
+      body: JSON.stringify({ positions: [
+        { ticker: "NVDA", name: "NVIDIA", assetType: "equity", currency: "USD" },
+        { ticker: "NVDA", name: "Duplicate", assetType: "equity", currency: "USD" },
+      ] }),
+    }), requestEnv());
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ valid: false, errors: [expect.stringContaining("duplicate ticker")] });
+  });
+
+  it("imports new position drafts through audited idempotent confirmation", async () => {
+    const response = await worker.fetch(new Request("https://sembang.example/api/import/confirm", {
+      method: "POST",
+      headers: { Origin: "https://sembang.example", "Content-Type": "application/json", "Idempotency-Key": "portfolio-import-request-0001" },
+      body: JSON.stringify({ positions: [{ ticker: "NVDA", name: "NVIDIA", assetType: "equity", currency: "USD", yahooSymbol: "NVDA", volClass: "normal" }] }),
+    }), requestEnv());
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ imported: 1, tickers: ["NVDA"] });
+  });
+
+  it("exports a private JSON backup without exposing chat or audit tables", async () => {
+    const response = await worker.fetch(new Request("https://sembang.example/api/export"), requestEnv());
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Disposition")).toContain("sembang-portfolio-backup.json");
+    const backup = await response.json() as { format: string; schemaVersion: number; data: Record<string, unknown> };
+    expect(backup).toMatchObject({ format: "sembang-portfolio-backup", schemaVersion: 1 });
+    expect(Object.keys(backup.data)).toEqual(["holdings", "transactions", "cashMovements", "settings", "monitoringHistory", "trailingState", "portfolioValueHistory"]);
+  });
+
   it("serves paginated activity without requiring a GET Origin header", async () => {
     const db = {
       prepare(sql: string) {
