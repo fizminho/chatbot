@@ -9,8 +9,14 @@ function emptyDatabase() {
       queries.push(sql);
       const statement: D1PreparedStatement = {
         bind() { return statement; },
-        async first<T = Record<string, unknown>>() { return null as T | null; },
-        async all<T = Record<string, unknown>>() { return { results: [] as T[] }; },
+        async first<T = Record<string, unknown>>() {
+          if (sql.includes("SUM(amount)")) return { amount: 0 } as T;
+          return null as T | null;
+        },
+        async all<T = Record<string, unknown>>() {
+          if (sql.includes("FROM cash_movements GROUP BY currency")) return { results: [{ currency: "USD", amount: 100 }] as T[] };
+          return { results: [] as T[] };
+        },
         async run() { return { success: true, meta: { changes: 0 } }; },
       };
       return statement;
@@ -38,6 +44,7 @@ describe("Cloudflare daily portfolio snapshot trigger", () => {
     expect(queries.some(sql => sql.includes("FROM holdings"))).toBe(true);
     expect(queries.some(sql => sql.includes("FROM transactions"))).toBe(true);
     expect(queries.some(sql => sql.includes("FROM cash_movements"))).toBe(true);
+    expect(queries.some(sql => sql.includes("INSERT INTO portfolio_value_history"))).toBe(true);
     expect(log).toHaveBeenCalledWith("Daily portfolio and position snapshots completed", {
       scheduledAt: "2026-12-01T00:30:00.000Z",
     });
