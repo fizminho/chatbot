@@ -69,7 +69,7 @@ describe("aggregated portfolio news discovery", () => {
     ]);
 
     await expect(fetchGoogleNewsRss("ACME", "Acme Berhad", fetcher, NOW))
-      .rejects.toMatchObject({ name: "NewsRetrievalError", attempts: ["Bing News RSS: Bing unavailable"] });
+      .rejects.toMatchObject({ name: "NewsRetrievalError", attempts: ["Google News RSS: successful feed returned no usable articles", "Bing News RSS: Bing unavailable"] });
   });
 
   it("parses Atom entries and their href links when a provider returns an Atom feed", async () => {
