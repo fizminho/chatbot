@@ -841,3 +841,35 @@ The UI-11A through UI-11E implementation slices are committed on main. UI-11F co
 - UI-11F fixed the six-destination mobile navigation grid, added regression coverage for the mobile shell and unauthenticated dashboard reads, and configured Worker APP_VERSION as ui11-full-portfolio-20261201.
 - The UI-11 implementation preserves native USD/MYR accounting, existing cash ledger authority, server-side calculations and no-trade/no-broker boundaries. No migration or production portfolio mutation was performed.
 - Cloudflare Workers Builds production deployment, deployed /health version, authenticated read-only diagnostics/report reconciliation, and physical iPhone Safari plus desktop acceptance have not yet been independently verified. Do not describe the release as production-accepted until those checks are recorded in docs/UI11_FULL_PORTFOLIO_MANAGEMENT_PLAN.md.
+
+## IPO / limited-trading-history analysis — implementation
+
+**Status: implemented in PR #7; CI validation pending.** This is an additive analysis layer. The standard 20-bar+ indicator and bracket path remains unchanged.
+
+### Adaptive lookbacks
+
+| Valid daily bars | Mode / maturity | ATR | RSI | Swing range | Confidence |
+|---:|---|---:|---:|---:|---|
+| 1–4 | IPO discovery | withheld | withheld | listing-day range only | Very low |
+| 5–9 | IPO discovery | 5 | 5 (from 6 closes) | 5 bars | Very low |
+| 10–14 | Early technical | 7 | 7 | 10 bars | Low |
+| 15–19 | Early technical | 10 | 14 | 15 bars | Moderate |
+| 20–59 | Developing | 14 | 14 | 20 bars | Standard |
+| 60+ | Mature | 14 | 14 | 20 bars | Standard |
+
+Short lookbacks are labelled with their actual periods. The standard ATR(14), RSI(14), Bollinger and 20-bar swing values remain null when their true lookback is unavailable; adaptive values are separate fields and are never mislabelled as standard indicators.
+
+### IPO-specific references
+
+- First available session high/low is shown as the listing-day range. It is not represented as the official IPO offer price.
+- Anchored VWAP is calculated from the first available candle through the latest candle only when Yahoo supplies valid volume for every included session. Otherwise it is unavailable.
+- For short-history brackets, observed resistance can cap TP1; if no resistance exists, TP1/TP2 use 1.5R/2.5R risk multiples and are labelled as calculated targets, not historical resistance.
+- A complete provisional bracket requires at least five valid daily bars. Under five bars, stop and target levels remain withheld.
+- Short-history setups cannot be labelled potential_setup for a new purchase. Existing-position accumulation advice waits for more history. This avoids turning a provisional bracket into an automatic buy signal.
+- The analysis mode is inferred from available Yahoo bars. It does not prove the security is a new IPO; suspended, renamed or data-limited securities can also have short histories. The official IPO date and offer price are not currently supplied by Yahoo and are not invented.
+- No order, holding, cash balance or production D1 record is changed by this feature.
+
+### Validation
+
+- Added Vitest coverage for 4-, 11- and 15-bar scenarios, adaptive periods, volume VWAP, provisional brackets and the buy-safety gate.
+- GitHub Actions Validate workflow is being used for npm audit, TypeScript build, browser JavaScript syntax, Vitest, Python unit tests and Wrangler deploy dry-run. Production deployment and live iPhone QA remain separate checks.
