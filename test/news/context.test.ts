@@ -55,5 +55,19 @@ describe("portfolio news context", () => {
       undefined, async () => new Response("unavailable", {status:503}));
     expect(result.coverage.unavailableTickers).toEqual(["ABC"]);
     expect(result.positions[0].newsStatus).toBe("unavailable");
+    expect(result.positions[0].retrievalError).toContain("HTTP 503");
+  });
+
+  it("does not cache provider failures and retries on the next chat request", async () => {
+    const cache = memoryCache();
+    let calls = 0;
+    const failed = await loadPortfolioNews(report([{ticker:"ABC",name:"ABC",quantity:1}]), cache,
+      async () => { calls++; return new Response("unavailable", {status:503}); }, new Date("2026-12-01T12:00:00.000Z"));
+    const recovered = await loadPortfolioNews(report([{ticker:"ABC",name:"ABC",quantity:1}]), cache,
+      async () => { calls++; return new Response('<rss><channel><item><title>ABC update</title><link>https://example.com/a</link><pubDate>Tue, 01 Dec 2026 10:00:00 GMT</pubDate></item></channel></rss>', {status:200}); }, new Date("2026-12-01T12:01:00.000Z"));
+    expect(failed.positions[0].newsStatus).toBe("unavailable");
+    expect(recovered.positions[0].newsStatus).toBe("available");
+    expect(calls).toBe(3);
+  });
   });
 });
