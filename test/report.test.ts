@@ -46,6 +46,18 @@ describe("computeReport deterministic orchestration", () => {
     expect(report.risk.find(c => c.currency === "MYR")?.incompleteTickers).toContain("BBB");
   });
 
+  it("includes an advisory stop protection review without changing the effective stop", () => {
+    const report = computeReport(base);
+    const position = report.positions.find(row => row.portfolio.ticker === "AAA")!;
+    expect(position.stopProtection.gainLockFloor).toBe(107.9);
+    expect(position.stopProtection.effectiveStop).toBe(position.bracket.stopLoss);
+    expect(position.stopProtection.floorToStopGapPerShare).toBeCloseTo(14.4);
+    expect(position.stopProtection.floorToStopGapTotal).toBeCloseTo(28.8);
+    expect(position.stopProtection.status).toBe("effective_stop_below_floor");
+    expect(position.stopProtection.enforcement).toBe("advisory_only");
+    expect(position.bracket.stopLoss).toBe(bracket.stopLoss);
+  });
+
   it("includes MMF in allocation but excludes it from stop risk", () => {
     const report = computeReport(base);
     const myr = report.currencies.find(c => c.currency === "MYR")!;
