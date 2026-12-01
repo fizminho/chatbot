@@ -21,13 +21,13 @@ class PortfolioHistoryReferenceTests(unittest.TestCase):
         self.assertIsNone(rows[1]["change_excluding_external_flows"])
         self.assertEqual(rows[2]["change_excluding_external_flows"], 50.0)
 
-    def test_manual_nav_is_marked_comparable_but_retains_quality_label(self):
+    def test_manual_data_is_marked_comparable_but_retains_quality_label(self):
         rows = enrich_history([
-            {"snapshot_date": "2026-12-01", "total_value": 1000.0, "net_external_flow": 0.0, "completeness": "manual_nav"},
+            {"snapshot_date": "2026-12-01", "total_value": 1000.0, "net_external_flow": 0.0, "completeness": "manual_data"},
             {"snapshot_date": "2026-12-02", "total_value": 1050.0, "net_external_flow": 0.0, "completeness": "complete"},
         ])
         self.assertEqual(rows[1]["change_excluding_external_flows"], 50.0)
-        self.assertEqual(rows[0]["completeness"], "manual_nav")
+        self.assertEqual(rows[0]["completeness"], "manual_data")
 
     def test_no_complete_baseline_means_no_adjusted_change(self):
         rows = enrich_history([
