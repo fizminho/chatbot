@@ -565,6 +565,11 @@ Do not start by rebuilding every page or adding all CRUD endpoints at once. Firs
 - Added `APP_VERSION = "ui8-readiness-20261201"` to `wrangler.toml`; `GET /health` exposes this version after deployment.
 - Added automated coverage for a fully ready schema and a missing `transactions.currency` column. No writes or production mutations are part of the diagnostic path.
 
+### Automated validation
+
+- GitHub Actions run [#46554473482](https://github.com/fizminho/chatbot/actions/runs/46554473482) passed on code commit `9d4a99771976a78c7cc952bb29b96a78704dd024`: npm audit, TypeScript build, JavaScript syntax, all 128 Vitest tests, Python reference tests and Wrangler deploy dry-run.
+- The first run exposed an overly strict nested-array test matcher. The assertion was corrected to use partial object matching, then the full workflow passed.
+
 ### Manual release checklist
 
 1. Verify GitHub Actions passes on the latest main commit.
