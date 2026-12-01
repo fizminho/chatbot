@@ -169,7 +169,7 @@ export async function generatePortfolioAdvice(
             store: false,
             system_instruction: SYSTEM_INSTRUCTION,
             input: payload,
-            generation_config: { temperature: 0.2, thinking_level: "low", max_output_tokens: 900 },
+            generation_config: { temperature: 0.2, max_output_tokens: 900 },
           }),
           signal: AbortSignal.timeout(options.timeoutMs ?? 12_000),
         });
