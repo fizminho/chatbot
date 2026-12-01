@@ -662,4 +662,7 @@ Implemented 1 December 2026. Added `src/data/fx.ts` and a configurable cache TTL
 
 - Fixed the app-shell navigation crash reported on the deployed site: `$("[data-view]")` returned one Element, so calling `.forEach()` threw before the UI could initialise. Navigation now uses the existing `$$()` helper, which wraps `document.querySelectorAll()` as an array.
 - Applied the same correction to chart range-selector updates and the position-detail navigation active-state update. Audited `public/app.js` for other single-element `$()` calls followed by `.forEach()`; none remain.
-- Automated validation and Cloudflare deployment status are pending. Cloudflare deployment must be checked separately from GitHub CI.
+- Cloudflare production deployment and live browser verification remain pending.
+
+- Validation completed successfully in GitHub Actions run [#46542645283](https://github.com/fizminho/chatbot/actions/runs/46542645283) for commit `f96329b688b54f59b9832b5ff7a3e9cb1246c85d`: npm audit, TypeScript build, JavaScript syntax check, Vitest, Python unit tests and Wrangler deploy dry-run all passed.
+- This validates the source and deployment bundle, but does not prove that Cloudflare has published the new build. Production deployment and live browser verification remain pending.
