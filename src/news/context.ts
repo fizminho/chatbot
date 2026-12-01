@@ -112,7 +112,6 @@ export async function loadPortfolioNews(
         }
       } catch {
         unavailable = true;
-        unavailableTickers.push(ticker);
         if (cache) {
           try {
             await cache.put(key, JSON.stringify({ articles: [], unavailable: true }), {
@@ -124,6 +123,7 @@ export async function loadPortfolioNews(
     }
 
     if (!unavailable) successful++;
+    else if (!unavailableTickers.includes(ticker)) unavailableTickers.push(ticker);
     const safeArticles = (articles ?? []).slice(0, 8).map(classifyHeadline);
     output.push({
       ticker,
