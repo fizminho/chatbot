@@ -38,6 +38,7 @@ export interface ComputedReportPosition {
   name: string;
   portfolio: PortfolioCalculation["positions"][number];
   assetType: ComputeReportPosition["assetType"];
+  sellable: boolean;
   source: ComputeReportPosition["source"];
   asOf: string | null;
   freshness: MarketFreshness;
@@ -120,6 +121,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       name: source.name ?? source.ticker,
       portfolio: result,
       assetType: source.assetType,
+      sellable: source.ticker.toUpperCase() !== "18003765.FD",
       source: source.source,
       asOf: source.asOf,
       freshness: source.assetType === "mmf"
