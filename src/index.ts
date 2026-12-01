@@ -121,6 +121,31 @@ async function updatePositionNav(request:Request,env:Env,ticker:string):Promise<
  if(!Number.isFinite(price)||price<=0)return json({error:"invalid_nav"},400);
  const normalized=ticker.toUpperCase();if(!/^[A-Z0-9.^_-]{1,24}$/.test(normalized))return json({error:"invalid_ticker"},400);return auditedMutation(request,env,user.subject,"position.nav",normalized,{price},async()=>{try{return json({message:await executeCommand(env.DB!,{kind:"nav",ticker:normalized,price},env.CACHE),ticker:normalized})}catch(error){return json({error:"nav_update_failed",message:error instanceof CommandInputError?error.message:"The NAV could not be updated."},400)}})
 }
+async function deletePosition(request:Request,env:Env,ticker:string):Promise<Response>{
+ if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
+ const user=await requireAccess(request,env);if(user instanceof Response)return user;
+ if(!env.DB)return json({error:"database_not_configured"},503);
+ const normalized=ticker.toUpperCase();if(!/^[A-Z0-9.^_-]{1,24}$/.test(normalized))return json({error:"invalid_ticker"},400);
+ let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}
+ if(!body||typeof body!=="object"||Array.isArray(body)||(body as Record<string,unknown>).confirmation!=="DELETE HOLDING")return json({error:"confirmation_required",message:"Confirm deletion of this empty holding draft."},400);
+ return auditedMutation(request,env,user.subject,"position.delete",normalized,{confirmation:"DELETE HOLDING"},async()=>{
+  try{
+   const holding=await env.DB!.prepare("SELECT qty FROM holdings WHERE ticker=?").bind(normalized).first<{qty:number}>();
+   if(!holding)return json({error:"position_not_found",message:"This holding no longer exists. Refresh Holdings."},404);
+   if(Number(holding.qty)!==0)return json({error:"position_not_empty",message:"This holding has a non-zero quantity. Record a sell transaction to close it; deletion is blocked to protect your portfolio accounting."},409);
+   const [trades,cash,monitoring,trailing]=await Promise.all([
+    env.DB!.prepare("SELECT COUNT(*) AS count FROM transactions WHERE ticker=?").bind(normalized).first<{count:number}>(),
+    env.DB!.prepare("SELECT COUNT(*) AS count FROM cash_movements WHERE reference_ticker=?").bind(normalized).first<{count:number}>(),
+    env.DB!.prepare("SELECT COUNT(*) AS count FROM position_monitoring_history WHERE ticker=?").bind(normalized).first<{count:number}>(),
+    env.DB!.prepare("SELECT COUNT(*) AS count FROM position_trailing_state WHERE ticker=?").bind(normalized).first<{count:number}>()
+   ]);
+   if((trades?.count??0)>0||(cash?.count??0)>0||(monitoring?.count??0)>0||(trailing?.count??0)>0)return json({error:"position_has_history",message:"This holding has linked transaction, cash or monitoring history. It cannot be deleted without damaging your portfolio records. Keep it in the portfolio history."},409);
+   const result=await env.DB!.prepare("DELETE FROM holdings WHERE ticker=? AND qty=0").bind(normalized).run();
+   if((result.meta?.changes??0)!==1)return json({error:"position_not_deleted",message:"The holding changed before deletion. Refresh Holdings and try again."},409);
+   return json({deleted:true,ticker:normalized,message:"Empty holding draft deleted. Portfolio transactions and cash history were not changed."});
+  }catch(error){console.error("Position deletion failed",{ticker:normalized,reason:error instanceof Error?error.message:"unknown"});return json({error:"position_delete_failed",message:"The holding could not be deleted safely. Refresh Holdings and try again."},500)}
+ });
+}
 async function updatePositionMetadata(request:Request,env:Env,ticker:string):Promise<Response>{
  if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
