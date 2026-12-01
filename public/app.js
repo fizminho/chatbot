@@ -642,7 +642,7 @@ function renderOpportunity(data){
  const root=$("#opportunity-result"),a=data.analysis,b=data.bracket,currency=data.currency,fmt=v=>v===null||v===undefined?"N/A":money(v,currency,currency==="MYR"&&v<1?3:2);
  root.hidden=false;$("#opportunity-name").textContent=(data.name||data.ticker)+" · "+data.ticker;
  $("#opportunity-meta").textContent=data.yahooSymbol+" · "+data.assetType.toUpperCase()+" · "+data.currency+" · "+data.asOf+" · "+data.freshness.status+" market data · "+data.exchangeTimezone;
- $("#opportunity-verdict").textContent=a.verdict.replaceAll("_"," ");$("#opportunity-verdict").className="status-chip "+(a.verdict==="potential_setup"?"positive":a.verdict==="insufficient_data"?"neutral":"warning");
+ $("#opportunity-verdict").textContent=a.verdict.replaceAll("_"," ");$("#opportunity-verdict").className="status-chip "+(a.verdict==="potential_setup"?"positive":a.verdict==="insufficient_data"||a.verdict==="hold_manage_existing"?"neutral":"warning");
  $("#opportunity-price").textContent="Hypothetical entry reference · "+fmt(data.latestClose);
  $("#opportunity-setup").textContent=a.setupStatus.replaceAll("_"," ");$("#opportunity-fit").textContent=a.portfolioFit.replaceAll("_"," ");
  $("#opportunity-setup-note").textContent=b.note+(data.freshness.status!=="fresh"?" Freshness is not confirmed, so the setup verdict is withheld.":"");
