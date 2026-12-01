@@ -29,7 +29,7 @@ export interface OpportunityResult {
  potentialGainTp2:number|null;
  setupStatus:"potential_setup"|"wait_for_better_entry"|"insufficient_data";
  portfolioFit:"fits"|"insufficient_cash"|"concentration_review"|"insufficient_data";
- verdict:"potential_setup"|"wait_for_better_entry"|"avoid_adding_risk"|"insufficient_data";
+ verdict:"potential_setup"|"wait_for_better_entry"|"hold_manage_existing"|"avoid_adding_risk"|"insufficient_data";
  reasons:string[];
 }
 const valid=(v:number|null):v is number=>v!==null&&Number.isFinite(v);
