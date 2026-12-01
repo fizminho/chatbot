@@ -3,7 +3,7 @@
 **Target:** 100% Cloudflare free tier + Gemini API free tier. The Worker itself is the chatbot: it serves the chat web page and the `/api/chat` endpoint. No Telegram. No Moomoo link in v1 (holdings are entered manually).
 **For:** an implementing agent. Follow phases in order. Tick each checklist item. Do not skip acceptance tests.
 
-> **New UI workstream:** The full portfolio management workspace is planned separately in [`docs/UI_IMPROVEMENT_PLAN.md`](./UI_IMPROVEMENT_PLAN.md). UI-0 audit is complete. UI-1's mobile-first app shell, authenticated dashboard API, Overview, Holdings and Analysis read views are implemented. UI-2's position detail chart, daily candles, TP/SL overlays, level toggles, range selection and monitoring-history view are implemented. UI-3 includes create-position, metadata edit, buy/sell, MMF NAV, paginated activity, server-side idempotency and mutation audit. UI-4 adds a native-currency analysis/data-quality centre. UI-5 adds an audited cash movement ledger, trade cash settlement and daily native-currency portfolio value history with a Performance view. Import/export and constrained draft deletion remain outstanding. Production migrations/deployment, live retry behaviour, first live Cron snapshot and manual iPhone QA remain unverified. Existing calculation features remain intact; no production portfolio mutation has been performed.
+> **New UI workstream:** The full portfolio management workspace is planned separately in [`docs/UI_IMPROVEMENT_PLAN.md`](./UI_IMPROVEMENT_PLAN.md). UI-0 audit is complete. UI-1's mobile-first app shell, authenticated dashboard API, Overview, Holdings and Analysis read views are implemented. UI-2's position detail chart, daily candles, TP/SL overlays, level toggles, range selection and monitoring-history view are implemented. UI-3 includes create-position, metadata edit, buy/sell, MMF NAV, paginated activity, server-side idempotency and mutation audit. UI-4 adds a native-currency analysis/data-quality centre. UI-5 adds an audited cash movement ledger, trade cash settlement and daily native-currency portfolio value history with a Performance view. UI-6 adds a versioned JSON portfolio backup export and preview/confirm CSV import for new zero-quantity position drafts only. Full backup restore and constrained draft deletion remain outstanding. Production migrations/deployment, live retry behaviour, first live Cron snapshot and manual iPhone QA remain unverified. Existing calculation features remain intact; no production portfolio mutation has been performed.
 
 
 > **Implementation status: 1 December 2026**
@@ -699,3 +699,21 @@ Implemented 1 December 2026. Added `src/data/fx.ts` and a configurable cache TTL
 - [ ] Complete manual iPhone Safari review of six-tab navigation, cash movement bottom sheet, Performance chart and small-screen scrolling.
 
 **Scope:** implementation has not applied migration 0007 to production and has not modified live cash balances, holdings, trades or NAV. No pre-activation portfolio history is reconstructed. Negative cash is permitted and flagged rather than blocked because the app cannot determine broker buying-power or financing rules.
+
+
+### UI-6 backup and safe position import — 1 December 2026
+
+- [x] Add authenticated, no-store JSON backup export for holdings, transactions, cash movements, supported settings, monitoring history, trailing state and portfolio value history.
+- [x] Exclude chat history, credentials, API keys and mutation audit/idempotency records from the export.
+- [x] Add CSV template and mobile-first import preview in Activity.
+- [x] Validate up to 50 new instrument rows, including required fields, duplicate tickers, existing ticker conflicts and Yahoo symbol normalisation.
+- [x] Restrict import to additive zero-quantity position drafts. Existing holdings, quantities, average costs, cash and transaction history cannot be overwritten.
+- [x] Require explicit confirmation, same-origin Access authentication, server-side idempotency/audit and D1 batch writes.
+- [x] Add API tests for preview, duplicate rejection, confirmation and backup shape.
+- [x] Update docs/UI_IMPROVEMENT_PLAN.md and this plan.
+- [ ] Validate latest-main GitHub Actions, TypeScript, JavaScript syntax, Vitest, Python tests and Wrangler deploy dry-run.
+- [ ] Verify Cloudflare production deployment separately.
+- [ ] Complete manual iPhone Safari QA for CSV file selection, preview scrolling, confirm state and backup download.
+- [ ] Design full backup restore only after a safe atomic strategy can preserve transaction IDs, cash ledger integrity, portfolio history and trailing state without partial writes or silent conflicts.
+
+**Scope:** UI-6 adds no D1 migration and does not modify production portfolio data. CSV import creates zero-quantity drafts only. Full restore, position deletion and replace-all behaviour are intentionally not implemented.
