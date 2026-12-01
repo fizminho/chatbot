@@ -6,9 +6,9 @@ const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8
 
 describe("mobile navigation shell", () => {
   it("keeps all six primary destinations in one bottom-navigation row", () => {
-    const nav = html.match(/<nav class="bottom-nav"[^>]*>([\\s\\S]*?)<\\/nav>/)?.[1] ?? "";
+    const nav = html.match(/<nav class="bottom-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
     expect([...nav.matchAll(/class="nav-item"/g)]).toHaveLength(6);
-    expect(css).toMatch(/\\.bottom-nav\\{[^}]*grid-template-columns:repeat\\(6,minmax\\(0,1fr\\)\\)/);
+    expect(css).toMatch(/\.bottom-nav\{[^}]*grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/);
   });
 
   it("keeps the primary navigation aligned with the six main views", () => {
