@@ -1,0 +1,70 @@
+import type {Currency,VolClass} from "../commands";
+import type {BracketResult} from "./brackets";
+
+export interface OpportunityInput {
+ currency:Currency;
+ entry:number;
+ quantity:number|null;
+ spend:number|null;
+ fee:number;
+ cash:number;
+ existingQuantity:number;
+ existingAverageCost:number;
+ existingMarketValue:number|null;
+ currencyPortfolioValue:number|null;
+ bracket:BracketResult;
+}
+export interface OpportunityResult {
+ estimatedQuantity:number|null;
+ estimatedSpend:number|null;
+ cashAfter:number|null;
+ cashSufficient:boolean|null;
+ projectedQuantity:number|null;
+ projectedAverageCost:number|null;
+ projectedMarketValue:number|null;
+ projectedWeightPct:number|null;
+ potentialLoss:number|null;
+ potentialGainTp1:number|null;
+ potentialGainTp2:number|null;
+ setupStatus:"potential_setup"|"wait_for_better_entry"|"insufficient_data";
+ portfolioFit:"fits"|"insufficient_cash"|"concentration_review"|"insufficient_data";
+ verdict:"potential_setup"|"wait_for_better_entry"|"avoid_adding_risk"|"insufficient_data";
+ reasons:string[];
+}
+const valid=(v:number|null):v is number=>v!==null&&Number.isFinite(v);
+export function analyseOpportunity(input:OpportunityInput):OpportunityResult{
+ const reasons:string[]=[];
+ const q=input.quantity!==null?input.quantity:
+  input.spend!==null&&input.spend>input.fee?(input.spend-input.fee)/input.entry:null;
+ const spend=q===null?null:q*input.entry+input.fee;
+ const cashAfter=spend===null?null:input.cash-spend;
+ const cashSufficient=cashAfter===null?null:cashAfter>=-1e-8;
+ const bracket=input.bracket;
+ const setupStatus=bracket.stopLoss===null||bracket.takeProfit1===null||bracket.takeProfit2===null
+  ?"insufficient_data":bracket.status==="weak_reward_risk"||bracket.riskReward1===null||bracket.riskReward1<1
+  ?"wait_for_better_entry":"potential_setup";
+ if(setupStatus==="insufficient_data")reasons.push("Technical history is insufficient to calculate a complete stop and target plan.");
+ if(setupStatus==="wait_for_better_entry")reasons.push("TP1 offers less than 1R of reward relative to the proposed stop.");
+ if(bracket.status==="ready")reasons.push("The reference bracket has at least 1R to TP1; this is not a prediction or a buy signal.");
+ if(cashSufficient===false)reasons.push("The proposed purchase exceeds available cash in this currency.");
+ const projectedQuantity=q===null?null:input.existingQuantity+q;
+ const projectedAverageCost=projectedQuantity!==null&&projectedQuantity>0&&q!==null
+  ?(input.existingQuantity*input.existingAverageCost+q*input.entry+input.fee)/projectedQuantity:null;
+ const projectedMarketValue=input.existingMarketValue===null||q===null?null:input.existingMarketValue+q*input.entry;
+ const projectedWeightPct=projectedMarketValue!==null&&input.currencyPortfolioValue!==null&&
+  input.currencyPortfolioValue>0&&spend!==null
+  ?((projectedMarketValue)/(input.currencyPortfolioValue+Math.max(0,spend-input.fee)))*100:null;
+ const potentialLoss=q!==null&&bracket.stopLoss!==null?Math.max(0,(input.entry-bracket.stopLoss)*q+input.fee):null;
+ const potentialGainTp1=q!==null&&bracket.takeProfit1!==null?(bracket.takeProfit1-input.entry)*q-input.fee:null;
+ const potentialGainTp2=q!==null&&bracket.takeProfit2!==null?(bracket.takeProfit2-input.entry)*q-input.fee:null;
+ let portfolioFit:OpportunityResult["portfolioFit"]="insufficient_data";
+ if(cashSufficient===false)portfolioFit="insufficient_cash";
+ else if(cashSufficient===true&&projectedWeightPct!==null)portfolioFit=projectedWeightPct>25?"concentration_review":"fits";
+ if(portfolioFit==="concentration_review")reasons.push("The simulated position would exceed the 25% single-position review threshold in this currency portfolio.");
+ if(portfolioFit==="insufficient_data")reasons.push("Portfolio fit cannot be fully assessed because quantity, cash or portfolio valuation data is incomplete.");
+ let verdict:OpportunityResult["verdict"]="insufficient_data";
+ if(cashSufficient===false||portfolioFit==="concentration_review")verdict="avoid_adding_risk";
+ else if(setupStatus==="wait_for_better_entry")verdict="wait_for_better_entry";
+ else if(setupStatus==="potential_setup"&&portfolioFit==="fits")verdict="potential_setup";
+ return {estimatedQuantity:q,estimatedSpend:spend,cashAfter,cashSufficient,projectedQuantity,projectedAverageCost,projectedMarketValue,projectedWeightPct,potentialLoss,potentialGainTp1,potentialGainTp2,setupStatus,portfolioFit,verdict,reasons};
+}
