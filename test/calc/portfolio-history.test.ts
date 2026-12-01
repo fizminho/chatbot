@@ -21,12 +21,22 @@ describe("portfolio value history", () => {
     expect(result[2].changeExcludingExternalFlows).toBe(50);
   });
 
-  it("uses manual-NAV snapshots but keeps their quality label", () => {
+  it("uses manual-data observations after a complete baseline but keeps their quality label", () => {
     const result = enrichPortfolioValueHistory([
-      { snapshotDate: "2026-12-01", totalValue: 1000, netExternalFlow: 0, completeness: "manual_data" },
-      { snapshotDate: "2026-12-02", totalValue: 1050, netExternalFlow: 0, completeness: "complete" },
+      { snapshotDate: "2026-12-01", totalValue: 1000, netExternalFlow: 0, completeness: "complete" },
+      { snapshotDate: "2026-12-02", totalValue: 1050, netExternalFlow: 0, completeness: "manual_data" },
+      { snapshotDate: "2026-12-03", totalValue: 1100, netExternalFlow: 0, completeness: "complete" },
     ]);
     expect(result[1].changeExcludingExternalFlows).toBe(50);
-    expect(result[0].completeness).toBe("manual_data");
+    expect(result[1].completeness).toBe("manual_data");
+    expect(result[2].changeExcludingExternalFlows).toBe(100);
+  });
+
+  it("does not establish a baseline from manual-only valuations", () => {
+    const result = enrichPortfolioValueHistory([
+      { snapshotDate: "2026-12-01", totalValue: 1000, netExternalFlow: 0, completeness: "manual_data" },
+      { snapshotDate: "2026-12-02", totalValue: 1050, netExternalFlow: 0, completeness: "manual_data" },
+    ]);
+    expect(result.every(row => row.changeExcludingExternalFlows === null)).toBe(true);
   });
 });
