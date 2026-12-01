@@ -50,6 +50,24 @@ describe("Gemini portfolio prose", () => {
     expect(result).toEqual({ ok: true, text: "AAPL has a market value of 123.45." });
   });
 
+  it("passes deterministic position scenario comparisons to Gemini as separate trusted context", async () => {
+    const positionScenarios = [{
+      ticker: "NVDA", currency: "USD" as const,
+      current: { quantity: 3, averageCost: 156.42, marketPrice: 152.55, stopLoss: 122.04 },
+      addMoreAssessment: "not_assessed_without_purchase_size" as const,
+      scenarios: [{ action: "HOLD" as const, quantity: 3, averageCost: 156.42, positionValue: 457.65, positionWeightPct: 35.52, cashAfter: 0, stopRiskFromCurrentPrice: 91.53, grossTrimProceeds: 0, note: "Keep the existing position and current stop unchanged." }],
+    }];
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      const payload = JSON.parse(body.input);
+      expect(payload.deterministic_position_scenarios).toEqual(positionScenarios);
+      expect(body.system_instruction).toContain("BUY_MORE must be described as not assessed");
+      return success();
+    });
+    const result = await generatePortfolioAdvice("Should I add NVDA?", report, "test-secret", fetcher, { positionScenarios });
+    expect(result.ok).toBe(true);
+  });
+
   it("moves to the next free model on quota/rate-limit and exposes Retry-After", async () => {
     const calls: string[] = [];
     const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
