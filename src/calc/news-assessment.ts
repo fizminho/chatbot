@@ -188,8 +188,8 @@ export function buildNewsAwarePortfolioDecision(
   const hasMyr = report.currencies.some(currency => currency.currency === "MYR");
   const usd = report.currencies.find(currency => currency.currency === "USD")?.totalValue ?? (hasUsd ? null : 0);
   const myr = report.currencies.find(currency => currency.currency === "MYR")?.totalValue ?? (hasMyr ? null : 0);
-  const canCombine = usd !== null && myr !== null && (!hasUsd || !hasMyr || (!!fx && Number.isFinite(fx.rate) && fx.rate > 0));
-  const combinedMyr = canCombine ? myr + usd * (hasUsd && hasMyr ? fx!.rate : hasUsd && !hasMyr ? fx?.rate ?? 1 : 1) : null;
+  const canCombine = hasUsd && hasMyr && usd !== null && myr !== null && !!fx && Number.isFinite(fx.rate) && fx.rate > 0;
+  const combinedMyr = canCombine ? myr + usd * fx!.rate : null;
   const combinedFxRate = hasUsd && hasMyr && fx ? fx.rate : null;
   const positions = report.positions
     .filter(position => position.assetType !== "mmf" && position.portfolio.quantity > 0)
