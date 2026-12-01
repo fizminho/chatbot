@@ -101,7 +101,7 @@ function describeInvalidInteraction(data: unknown): string {
     const item = step as Record<string, unknown>;
     return Array.isArray(item.content) ? item.content.slice(0, 12).map(block => block && typeof block === "object" && typeof (block as Record<string, unknown>).type === "string" ? String((block as Record<string, unknown>).type) : "unknown") : [];
   }).slice(0, 16) : [];
-  const outputTextChars = typeof root.output_text === "string" ? root.output_text.length : 0;
+  const outputTextChars = typeof root.output_text === "string" ? root.output_text.length : 0;\n  const usage = root.usage && typeof root.usage === "object" ? root.usage as Record<string, unknown> : {};\n  const outputTokens = typeof usage.total_output_tokens === "number" ? usage.total_output_tokens : null;
   const textBlocks = Array.isArray(root.steps) ? root.steps.reduce((count, step) => {
     if (!step || typeof step !== "object") return count;
     const item = step as Record<string, unknown>;
@@ -116,7 +116,7 @@ function describeInvalidInteraction(data: unknown): string {
   return [
     "Gemini response not usable", "status=" + status,
     "steps=" + (stepTypes.join(",") || "none"), "textBlocks=" + textBlocks,
-    "outputTextChars=" + outputTextChars, "contentTypes=" + (contentTypes.join(",") || "none"),
+    "outputTextChars=" + outputTextChars, outputTokens !== null ? "outputTokens=" + outputTokens : "", "contentTypes=" + (contentTypes.join(",") || "none"),
     "topLevelKeys=" + keys.join(","), errorCode ? "errorCode=" + errorCode : "",
     errorMessage ? "error=" + errorMessage : "",
   ].filter(Boolean).join("; ").slice(0, 500);
