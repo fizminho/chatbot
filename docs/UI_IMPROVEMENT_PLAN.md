@@ -649,3 +649,34 @@ A user can enter a potential stock ticker and ask: “If I buy at the latest ava
 - [ ] API/calculation tests for incomplete data, stale data, weak R/R, insufficient cash, concentration and currency separation.
 - [ ] Update docs/PLAN.md after each completed implementation slice.
 - [ ] GitHub Actions validation, deployment verification and iPhone Safari acceptance.
+
+
+---
+
+## UI-10 — implementation delivered; release QA pending
+
+### Implemented
+
+- Added pure deterministic calculations in `src/calc/opportunity.ts` and a Python reference/test harness. Sizing accepts either a proposed quantity or a proposed budget, adds the optional fee, and calculates estimated quantity/spend, remaining native-currency cash, potential loss at stop, potential gains at TP1/TP2, projected average cost and post-purchase concentration.
+- Added Access-authenticated, same-origin `POST /api/opportunities/analyse`. It fetches Yahoo Finance daily candles, uses the existing indicator/bracket engines, reads current holdings and the existing cash ledger, and returns a no-store analysis response. It does not call the normal report pipeline, which can update trailing/monitoring state, and does not write to D1.
+- Candidate entry reference is the latest valid Yahoo daily close, clearly dated in the exchange timezone. Freshness is checked; stale/unknown data withholds a confident setup verdict. Yahoo currency mismatches are rejected.
+- Portfolio fit uses only the candidate's native currency. It includes current cash and same-currency holding market values; stale/unavailable valuations or more than 12 same-currency holdings produce an incomplete valuation rather than a guessed concentration result.
+- Existing positions show their current management advice beside the hypothetical addition. A breached existing stop results in an avoid-adding-risk outcome; a currently managed existing holding can return hold/manage-existing instead of treating it as a fresh buy.
+- Added the mobile-first Opportunities destination and candidate form. It shows stop loss, TP1, TP2, reward/risk, RSI, ATR, signal, cash after purchase, estimated quantity/spend, stop loss amount, target gains, projected average cost and post-purchase position weight.
+- Added USD/MYR available-cash cards and a shortcut to the existing cash-movement form. Existing cash ledger remains the single source of truth. No duplicate cash records or migration.
+- Static asset version is `20261201-ui10`.
+
+### Automated validation
+
+- GitHub Actions run [#46560688272](https://github.com/fizminho/chatbot/actions/runs/46560688272) passed for commit `6236878b6ffdf26b1648b99a7534cc7d07acb3ba`: npm audit, TypeScript build, `node --check public/app.js`, Vitest, Python reference tests and Wrangler deploy dry-run.
+- Opportunity API tests verify a valid daily-close analysis response and that no D1 write method is called. Calculation tests cover budget sizing, cash sufficiency, concentration, missing technical data and stale data.
+- No D1 migration was added and no production portfolio data was changed.
+
+### Remaining release gates
+
+- Verify Cloudflare Workers Builds deploys the latest main commit. GitHub Actions and Wrangler dry-run are not proof of production deployment.
+- On iPhone Safari, test opening Opportunities, entering a US ticker (for example NVDA with Yahoo symbol NVDA) and a Bursa ticker (for example 0480 with Yahoo symbol 0480.KL), switching quantity/budget sizing, checking TP/SL levels, reviewing cash impact and using Add cash.
+- Confirm an existing ticker displays current management advice and that insufficient cash, stale data, incomplete valuation and concentration warnings are understandable.
+- Confirm cash movements recorded from Opportunities refresh the same USD/MYR balances shown in Activity.
+
+**Safety:** Opportunity analysis is hypothetical and read-only. It never creates a holding, transaction, cash movement or broker order. Latest daily close is not a live quote. Levels are educational formula outputs, not predictions or investment instructions.
