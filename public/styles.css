@@ -5,3 +5,36 @@
 /* UI-4: data quality centre */
 .quality-panel{margin-top:16px;padding:15px}.quality-summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.quality-metric{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px;border:1px solid var(--line);border-radius:12px;background:rgba(23,38,58,.72)}.quality-metric span{font-size:11px;color:var(--muted)}.quality-metric strong{font-size:18px;font-variant-numeric:tabular-nums}.quality-list{display:grid;gap:9px}.quality-row{min-width:0;padding:12px;border:1px solid var(--line);border-radius:13px;background:rgba(11,18,32,.38)}.quality-heading{display:flex;align-items:center;flex-wrap:wrap;gap:7px}.quality-heading>strong{font-size:13px}.quality-heading>.muted{margin:0;flex:1 1 120px}.quality-source{margin:8px 0;color:var(--muted);font-size:11px;line-height:1.5;overflow-wrap:anywhere}.quality-issues{margin:7px 0 0;padding-left:18px;color:#d5e0ec;font-size:11px;line-height:1.65}.quality-issues li::marker{color:var(--amber)}
 @media(min-width:700px){.quality-summary-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.quality-row{padding:14px}}
+
+
+/* UI-5: cash ledger and portfolio timeline */
+.bottom-nav{grid-template-columns:repeat(6,minmax(0,1fr));gap:1px;padding-left:3px;padding-right:3px}
+.bottom-nav .nav-item{font-size:9px;gap:3px}
+.bottom-nav .nav-item span{font-size:16px}
+.bottom-nav .nav-item small{font-size:8px}
+.cash-ledger-panel{margin-bottom:14px}
+.cash-balance-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.cash-balance-card{min-width:0;padding:12px;border:1px solid var(--line);border-radius:13px;background:#152438}
+.cash-balance-card span{display:block;color:var(--muted);font-size:10px}
+.cash-balance-card strong{display:block;margin-top:6px;font-size:19px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.cash-balance-card small{display:block;margin-top:6px;color:#ffb4a9;font-size:10px}
+.cash-movement-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.cash-movement-main{display:flex;min-width:0;flex-direction:column;gap:4px}
+.cash-movement-main strong{font-size:12px;text-transform:capitalize}
+.cash-movement-main .muted{font-size:10px;overflow-wrap:anywhere}
+.cash-movement-amount{align-self:center;font-size:12px;font-variant-numeric:tabular-nums;text-align:right}
+.cash-movement-row>small{grid-column:1/-1;color:var(--muted);font-size:10px}
+.performance-summary{display:grid;grid-template-columns:1fr;gap:8px;margin:12px 0}
+.performance-metric{min-width:0;padding:13px;border:1px solid var(--line);border-radius:13px;background:#152438}
+.performance-metric span{display:block;color:var(--muted);font-size:10px}
+.performance-metric strong{display:block;margin-top:6px;font-size:18px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.history-currency-switch{max-width:240px}
+.history-status{margin-top:10px}
+.history-status-note{margin:6px 0;color:var(--muted);font-size:10px;line-height:1.5;overflow-wrap:anywhere}
+.history-flow-list{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.history-flow-list>strong{display:block;margin-bottom:8px;font-size:11px}
+.history-flow-row{display:flex;justify-content:space-between;gap:12px;padding:5px 0;color:var(--muted);font-size:10px;font-variant-numeric:tabular-nums}
+.portfolio-history-svg{min-height:210px}
+@media(min-width:520px){.performance-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:760px){.bottom-nav{grid-template-columns:repeat(6,minmax(0,1fr))}.bottom-nav .nav-item{font-size:10px}.bottom-nav .nav-item small{font-size:9px}.cash-balance-grid{max-width:520px}.performance-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:360px){.bottom-nav .nav-item small{font-size:7px}.bottom-nav .nav-item span{font-size:14px}.cash-balance-card strong{font-size:16px}}
