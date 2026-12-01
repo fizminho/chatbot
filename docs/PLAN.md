@@ -770,7 +770,7 @@ Implemented 1 December 2026. Added `src/data/fx.ts` and a configurable cache TTL
 - [x] Show brief copied/error feedback and keep the action available for replies loaded from chat history.
 - [x] Add mobile sizing rules for the reply body and copy action; bump static asset version to `20261201-ui9`.
 - [x] Update both plan documents.
-- [ ] Run GitHub Actions validation for the latest UI-9 changes.
+- [x] GitHub Actions run [#46557505606](https://github.com/fizminho/chatbot/actions/runs/46557505606) passed for commit `2857d8d02e78cdc859499c2d7bd2b8298317019c`: npm audit, TypeScript build, JavaScript syntax check, Vitest, Python reference tests and Wrangler deploy dry-run.
 - [ ] Verify Cloudflare deployment of UI-9 and manually confirm report text retains its first/last characters and Copy all works in iPhone Safari.
 
 **QA finding:** UI-8 Worker deployment and production D1 diagnostics are confirmed ready. The first mobile report inspection found a frontend Markdown parsing bug. No portfolio data or database schema was changed by UI-9.
