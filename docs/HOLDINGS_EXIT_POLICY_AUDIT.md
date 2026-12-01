@@ -23,6 +23,23 @@ Cash snapshot: USD 0 and MYR 0.
 - Gemini is instructed to respect the report sellability flag and never recommend selling or redeeming this fund.
 - The fund remains included in MYR allocation and NAV valuation, but excluded from equity-style stop risk and exit brackets.
 
+## Recommended conservative exit policy
+
+**Recommended TP1 fraction: 30% of the position**, rounded down to the configured lot increment. TP2 sells the remaining quantity only after TP1 is marked filled. The stop-loss applies to the full quantity still held. This is a planning convention, not a guarantee that a target will execute or that a partial sale is optimal.
+
+For the supplied snapshot:
+
+| Ticker | TP1 fraction | Lot increment | TP1 quantity on snapshot | Remaining for TP2 | Decision |
+|---|---:|---:|---:|---:|---|
+| 0480 | 30% | 100 | 800 | 2,100 | Configure. 870 rounds down to 800 standard-board-lot units. |
+| 0482 | 30% | 100 | 600 | 1,500 | Configure. 630 rounds down to 600 standard-board-lot units. |
+| AAPL | 30% | 1 | 2 | 5 | Configure. 2.1 rounds down to 2 whole shares. |
+| NVDA | 30% | 1 | 0 | 3 | Do not configure a partial TP1 yet. A 3-share position cannot produce a positive whole-share TP1 at 30% when rounded down. Revisit if quantity changes. |
+| SPUS | 30% | Unconfirmed | Not calculated | Not calculated | Do not configure until the broker confirms fractional ETF sell increments and eligibility. |
+| 18003765.FD | N/A | N/A | N/A | N/A | Non-sellable; no exit policy. |
+
+The snapshot quantities are illustrative only. Reconcile them against live holdings before entering any /exitpolicy commands. The policy stores a sizing rule, not an order or trade.
+
 ## Lot-size policy
 
 - Bursa Malaysia's normal board lot is 100 units. Bursa also has a separate odd-lot market for 1–99 units. Sources: [Bursa Malaysia Trading Manual](https://www.bursamalaysia.com/sites/5d809dcf39fba22790cad230/assets/65ead6cbe6414a1e16de8b8e/POs_Trading_Manual_v36_4_March_2024.pdf#page=23) and [Bursa odd-lot market description](https://www.bursamalaysia.com/sites/5d809dcf39fba22790cad230/assets/60a22fd439fba25c7b58035c/Annexure_2_-_POs_Trading_Manual.pdf#page=21).
