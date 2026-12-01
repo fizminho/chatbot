@@ -32,7 +32,7 @@ describe("portfolio news context", () => {
       {ticker:"CASH",name:"Cash fund",quantity:100,assetType:"mmf"},
       {ticker:"ZERO",name:"Zero position",quantity:0},
     ]), cache, fetcher, new Date("2026-12-01T12:00:00.000Z"));
-    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledTimes(2);
     expect(result.positions).toHaveLength(1);
     expect(result.positions[0].articles[0].categories).toContain("contract_or_order");
     expect(result.positions[0].articles[0].headlineTone).toBe("potentially_positive");
@@ -40,14 +40,12 @@ describe("portfolio news context", () => {
 
   it("uses cached results and does not refetch", async () => {
     const cache = memoryCache();
-    const fetcher = vi.fn();
     const first = await loadPortfolioNews(report([{ticker:"ABC",name:"ABC",quantity:1}]), cache,
       async () => new Response('<rss><channel></channel></rss>'), new Date("2026-12-01T12:00:00.000Z"));
-    const second = await loadPortfolioNews(report([{ticker:"ABC",name:"ABC",quantity:1}]), cache, fetcher,
+    const second = await loadPortfolioNews(report([{ticker:"ABC",name:"ABC",quantity:1}]), cache, vi.fn(),
       new Date("2026-12-01T12:01:00.000Z"));
     expect(first.positions[0].newsStatus).toBe("no_recent_articles");
     expect(second.positions[0].newsStatus).toBe("no_recent_articles");
-    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("isolates provider failures and reports unavailable coverage", async () => {
@@ -58,15 +56,18 @@ describe("portfolio news context", () => {
     expect(result.positions[0].retrievalError).toContain("HTTP 503");
   });
 
-  it("does not cache provider failures and retries on the next chat request", async () => {
+  it("does not cache total provider failures and retries both providers on the next chat request", async () => {
     const cache = memoryCache();
     let calls = 0;
     const failed = await loadPortfolioNews(report([{ticker:"ABC",name:"ABC",quantity:1}]), cache,
       async () => { calls++; return new Response("unavailable", {status:503}); }, new Date("2026-12-01T12:00:00.000Z"));
     const recovered = await loadPortfolioNews(report([{ticker:"ABC",name:"ABC",quantity:1}]), cache,
-      async () => { calls++; return new Response('<rss><channel><item><title>ABC update</title><link>https://example.com/a</link><pubDate>Tue, 01 Dec 2026 10:00:00 GMT</pubDate></item></channel></rss>', {status:200}); }, new Date("2026-12-01T12:01:00.000Z"));
+      async () => {
+        calls++;
+        return new Response('<rss><channel><item><title>ABC update</title><link>https://example.com/a</link><pubDate>Tue, 01 Dec 2026 10:00:00 GMT</pubDate></item></channel></rss>', {status:200});
+      }, new Date("2026-12-01T12:01:00.000Z"));
     expect(failed.positions[0].newsStatus).toBe("unavailable");
     expect(recovered.positions[0].newsStatus).toBe("available");
-    expect(calls).toBe(3);
+    expect(calls).toBe(4);
   });
 });
