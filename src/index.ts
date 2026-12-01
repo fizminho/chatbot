@@ -30,6 +30,35 @@ async function requireAccess(request:Request,env:Env):Promise<{subject:string}|R
 async function rateLimit(env:Env,subject:string):Promise<Response|null>{if(!env.CACHE)return json({error:"rate_limit_storage_not_configured"},503);const bucket=Math.floor(Date.now()/3600000),key=`rate:${subject}:${bucket}`,count=Number(await env.CACHE.get(key)??"0");if(!Number.isFinite(count)||count>=RATE_LIMIT_PER_HOUR)return json({error:"rate_limit_exceeded"},429);await env.CACHE.put(key,String(count+1),{expirationTtl:3600});return null}
 async function chat(request:Request,env:Env):Promise<Response>{if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);const user=await requireAccess(request,env);if(user instanceof Response)return user;if(!env.DB)return json({error:"database_not_configured"},503);const limited=await rateLimit(env,user.subject);if(limited)return limited;let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}const payload=parseChatPayload(body);if(!payload)return json({error:"invalid_request",message:"Message must contain 1 to 4000 characters and session_id must be a UUID."},400);const sessionId=payload.session_id??crypto.randomUUID(),ts=new Date().toISOString();let reply:string;let replySource="commands";try{if(payload.message.startsWith("/"))reply=await executeCommand(env.DB,parseCommand(payload.message),env.CACHE);else if(!env.GEMINI_API_KEY){replySource="configuration";reply="Gemini is not configured yet. Add GEMINI_API_KEY as a Cloudflare Worker secret to enable portfolio questions. You can still use /report and the other commands.";}else {replySource="gemini";reply=await executeCommand(env.DB,{kind:"report"},env.CACHE,async(report,fallback)=>{const result=await generatePortfolioAdvice(payload.message,report,env.GEMINI_API_KEY,fetch,{primaryModel:env.GEMINI_MODEL,fallbackModels:env.GEMINI_MODEL_FALLBACKS});if(result.ok&&result.text)return result.text;replySource="report_fallback";const retry=result.retryAfterMs?" Provider retry window: about "+Math.ceil(result.retryAfterMs/60000)+" minute(s).":"";return fallback+"\n\nGemini commentary is unavailable ("+(result.reason??"unknown error")+", "+(result.attemptedModels?.length??0)+" free model(s) attempted)."+retry+" The deterministic report is shown instead.";})} }catch(error){reply=error instanceof CommandInputError?error.message:"The command could not be completed. Check the input and try again."}try{await saveMessage(env.DB,sessionId,"user",payload.message,ts);await saveMessage(env.DB,sessionId,"assistant",reply,new Date().toISOString())}catch{return json({error:"message_persistence_failed"},500)}return json({reply,session_id:sessionId,meta:{source:replySource,as_of:ts}})}
 
+
+async function auditedMutation(request:Request,env:Env,actor:string,operation:string,ticker:string|null,payload:unknown,action:()=>Promise<Response>):Promise<Response>{
+ if(!env.DB)return json({error:"database_not_configured"},503);
+ const key=request.headers.get("Idempotency-Key")??"";
+ if(!/^[A-Za-z0-9._:-]{16,128}$/.test(key))return json({error:"idempotency_key_required",message:"Refresh the review step and confirm again to create a safe request key."},400);
+ let requestJson:string;
+ try{requestJson=JSON.stringify({method:request.method,path:new URL(request.url).pathname,payload});if(requestJson.length>12000)return json({error:"mutation_payload_too_large"},413)}catch{return json({error:"invalid_request"},400)}
+ const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(requestJson));
+ const requestHash=Array.from(new Uint8Array(digest)).map(value=>value.toString(16).padStart(2,"0")).join("");
+ const createdAt=new Date().toISOString();
+ try{
+  const inserted=await env.DB.prepare("INSERT OR IGNORE INTO portfolio_mutations (actor,idempotency_key,request_hash,operation,ticker,request_json,status,created_at) VALUES (?,?,?,?,?,?,'processing',?)").bind(actor,key,requestHash,operation,ticker,requestJson,createdAt).run();
+  if((inserted.meta?.changes??0)!==1){
+   const existing=await env.DB.prepare("SELECT request_hash,status,response_status,response_body FROM portfolio_mutations WHERE actor=? AND idempotency_key=?").bind(actor,key).first<{request_hash:string;status:string;response_status:number|null;response_body:string|null}>();
+   if(!existing)return json({error:"mutation_state_unavailable"},503);
+   if(existing.request_hash!==requestHash)return json({error:"idempotency_key_conflict",message:"This request key was already used for different portfolio details."},409);
+   if(existing.status==="completed"&&existing.response_status!==null&&existing.response_body!==null)return new Response(existing.response_body,{status:existing.response_status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Idempotency-Replayed":"true"}});
+   return json({error:"mutation_in_progress",message:"This action is already being processed. Check Holdings and Activity before trying again."},409);
+  }
+  const response=await action();
+  const responseBody=await response.text();
+  await env.DB.prepare("UPDATE portfolio_mutations SET status='completed',response_status=?,response_body=?,completed_at=? WHERE actor=? AND idempotency_key=? AND status='processing'").bind(response.status,responseBody,new Date().toISOString(),actor,key).run();
+  return new Response(responseBody,{status:response.status,headers:response.headers});
+ }catch(error){
+  console.error("Portfolio mutation audit failed",{operation,ticker,reason:error instanceof Error?error.message:"unknown"});
+  return json({error:"mutation_audit_unavailable",message:"The action could not be safely confirmed. Check Holdings and Activity before retrying."},503);
+ }
+}
+
 async function createPosition(request:Request,env:Env):Promise<Response>{
  if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
@@ -43,8 +72,7 @@ async function createPosition(request:Request,env:Env):Promise<Response>{
  if(!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)||!name||name.length>120||!["equity","etf","mmf"].includes(String(assetType))||!["USD","MYR"].includes(String(currency)))return json({error:"invalid_request",message:"Enter a valid ticker, name, asset type and currency."},400);
  let yahooSymbol:string|null=null;
  if(assetType!=="mmf"){const raw=typeof input.yahooSymbol==="string"&&input.yahooSymbol.trim()?input.yahooSymbol.trim().toUpperCase():ticker;if(!/^[A-Z0-9.^=_-]{1,32}$/.test(raw))return json({error:"invalid_yahoo_symbol"},400);yahooSymbol=raw.replace(/\.BMS$/,".KL")}
- try{const message=await executeCommand(env.DB,{kind:"newpos",ticker,yahooSymbol,assetType:assetType as "equity"|"etf"|"mmf",currency:currency as "USD"|"MYR",name},env.CACHE);return json({message,ticker},201)}
- catch(error){return json({error:"position_create_failed",message:error instanceof CommandInputError?error.message:"The position could not be created."},400)}
+ return auditedMutation(request,env,user.subject,"position.create",ticker,input,async()=>{try{const message=await executeCommand(env.DB!,{kind:"newpos",ticker,yahooSymbol,assetType:assetType as "equity"|"etf"|"mmf",currency:currency as "USD"|"MYR",name},env.CACHE);return json({message,ticker},201)}catch(error){return json({error:"position_create_failed",message:error instanceof CommandInputError?error.message:"The position could not be created."},400)}})
 }
 async function tradePosition(request:Request,env:Env,ticker:string):Promise<Response>{
  if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
@@ -55,8 +83,7 @@ async function tradePosition(request:Request,env:Env,ticker:string):Promise<Resp
  if(!body||typeof body!=="object"||Array.isArray(body))return json({error:"invalid_request"},400);
  const input=body as Record<string,unknown>,side=input.side,qty=Number(input.quantity),price=Number(input.price),fee=Number(input.fee??0);
  if(!["buy","sell"].includes(String(side))||!Number.isFinite(qty)||qty<=0||!Number.isFinite(price)||price<=0||!Number.isFinite(fee)||fee<0)return json({error:"invalid_trade",message:"Enter a valid buy/sell action, positive quantity and price, and a non-negative fee."},400);
- try{const kind=side==="buy"?"add":"sell";const message=await executeCommand(env.DB,{kind,ticker:normalized,qty,price,fee},env.CACHE);return json({message,ticker:normalized,side},201)}
- catch(error){return json({error:"trade_failed",message:error instanceof CommandInputError?error.message:"The transaction could not be recorded."},400)}
+ return auditedMutation(request,env,user.subject,"position.trade",normalized,input,async()=>{try{const kind=side==="buy"?"add":"sell";const message=await executeCommand(env.DB!,{kind,ticker:normalized,qty,price,fee},env.CACHE);return json({message,ticker:normalized,side},201)}catch(error){return json({error:"trade_failed",message:error instanceof CommandInputError?error.message:"The transaction could not be recorded."},400)}})
 }
 async function updatePositionNav(request:Request,env:Env,ticker:string):Promise<Response>{
  if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
@@ -65,7 +92,7 @@ async function updatePositionNav(request:Request,env:Env,ticker:string):Promise<
  let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}
  const price=body&&typeof body==="object"&&!Array.isArray(body)?Number((body as Record<string,unknown>).price):NaN;
  if(!Number.isFinite(price)||price<=0)return json({error:"invalid_nav"},400);
- try{return json({message:await executeCommand(env.DB,{kind:"nav",ticker:ticker.toUpperCase(),price},env.CACHE),ticker:ticker.toUpperCase()})}catch(error){return json({error:"nav_update_failed",message:error instanceof CommandInputError?error.message:"The NAV could not be updated."},400)}
+ const normalized=ticker.toUpperCase();if(!/^[A-Z0-9.^_-]{1,24}$/.test(normalized))return json({error:"invalid_ticker"},400);return auditedMutation(request,env,user.subject,"position.nav",normalized,{price},async()=>{try{return json({message:await executeCommand(env.DB!,{kind:"nav",ticker:normalized,price},env.CACHE),ticker:normalized})}catch(error){return json({error:"nav_update_failed",message:error instanceof CommandInputError?error.message:"The NAV could not be updated."},400)}})
 }
 async function updatePositionMetadata(request:Request,env:Env,ticker:string):Promise<Response>{
  if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
@@ -79,7 +106,7 @@ async function updatePositionMetadata(request:Request,env:Env,ticker:string):Pro
  if(input.yahooSymbol!==undefined){if(input.yahooSymbol!==null&&(typeof input.yahooSymbol!=="string"||! /^[A-Z0-9.^=_-]{1,32}$/i.test(input.yahooSymbol.trim())))return json({error:"invalid_yahoo_symbol"},400);sets.push("yahoo_symbol=?");values.push(typeof input.yahooSymbol==="string"?input.yahooSymbol.trim().toUpperCase().replace(/\.BMS$/,".KL"):null)}
  if(input.volClass!==undefined){if(!["low","normal","high"].includes(String(input.volClass)))return json({error:"invalid_volatility_class"},400);sets.push("vol_class=?");values.push(input.volClass)}
  if(!sets.length)return json({error:"no_changes"},400);
- try{values.push(new Date().toISOString(),normalized);const result=await env.DB.prepare("UPDATE holdings SET "+sets.join(",")+",updated_at=? WHERE ticker=?").bind(...values).run();if((result.meta?.changes??0)!==1)return json({error:"position_not_found"},404);return json({message:"Position details updated.",ticker:normalized})}catch{return json({error:"position_update_failed"},500)}
+ return auditedMutation(request,env,user.subject,"position.update",normalized,input,async()=>{try{const updateValues=[...values,new Date().toISOString(),normalized];const result=await env.DB!.prepare("UPDATE holdings SET "+sets.join(",")+",updated_at=? WHERE ticker=?").bind(...updateValues).run();if((result.meta?.changes??0)!==1)return json({error:"position_not_found"},404);return json({message:"Position details updated.",ticker:normalized})}catch{return json({error:"position_update_failed"},500)}})
 }
 async function activity(request:Request,env:Env):Promise<Response>{
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
