@@ -77,6 +77,14 @@ describe("computeReport deterministic orchestration", () => {
     expect(paapl.policySource).toBe("default"); expect(paapl.tp1Quantity).toBe(2); expect(paapl.tp2QuantityAfterTp1).toBe(5);
   });
 
+  it("reports actual TP1 percentage after lot rounding", () => {
+    const holding = { ...base.positions[0], ticker: "0480", qty: 2900, currency: "MYR" as const };
+    const plan = computeReport({ ...base, positions: [holding], exitPolicies: {} }).positions[0].exitPlan!;
+    expect(plan.tp1Fraction).toBe(0.3);
+    expect(plan.tp1Quantity).toBe(800);
+    expect(plan.tp1ActualFraction).toBeCloseTo(800 / 2900);
+  });
+
   it("uses one TP1 share for a three-share USD equity while retaining two shares", () => {
     const nvda = { ...base.positions[0], ticker: "NVDA", qty: 3 };
     const plan = computeReport({ ...base, positions: [nvda], exitPolicies: {} }).positions[0].exitPlan!;
@@ -101,6 +109,34 @@ describe("computeReport deterministic orchestration", () => {
     expect(report.positions[0].trailing?.highestClose).toBe(125);
     expect(report.positions[0].management.stopDistanceAtr).toBeCloseTo((115.8 - 117.5) / indicators.atr14!);
     expect(report.risk[0].coveredPositions).toBe(1);
+  });
+
+  it("withholds an IPO-discovery trailing stop from the bracket and stop-risk coverage", () => {
+    const ipoIndicators = calculateIndicators([{ high: 21.5, low: 19, close: 20.5 }]);
+    const ipoBracket = calculateBracket({
+      assetType: "equity", currency: "MYR", last: 20.5, averageCost: 22,
+      volatilityClass: "normal", atr14: null, swingLow20: null,
+      bollingerUpper20: null, sma30: null, high52Week: null,
+      adaptive: { ...ipoIndicators.adaptive, barsAvailable: 1 },
+    });
+    const report = computeReport({
+      ...base,
+      positions: [{
+        ...base.positions[0], ticker: "IPO", currency: "MYR", qty: 4000,
+        avgCost: 0.22, marketPrice: 0.205, bracket: ipoBracket, indicators: ipoIndicators,
+        trailing: { highestClose: 0.205, highWatermarkDate: "2026-12-01", chandelierCandidate: null,
+          effectiveStop: 0.163, atrMultiplier: 2.5, resetReason: null },
+      }],
+      cash: [{ currency: "MYR", amount: 1000 }],
+    });
+    expect(report.positions[0].bracket.status).toBe("insufficient_data");
+    expect(report.positions[0].bracket.stopLoss).toBeNull();
+    expect(report.positions[0].exitPlan?.slQuantity).toBe(4000);
+    expect(report.positions[0].exitPlan?.slEstimatedProceeds).toBeNull();
+    const myr = report.risk.find(row => row.currency === "MYR")!;
+    expect(myr.coveredPositions).toBe(0);
+    expect(myr.incompleteTickers).toContain("IPO");
+    expect(myr.worstCaseLoss).toBeNull();
   });
 
   it("separates limited-history stop exposure from confirmed portfolio risk", () => {
