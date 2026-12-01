@@ -26,7 +26,7 @@ export function adviseAccumulation(input: AccumulationInput): AccumulationAdvice
  const reasons: string[] = [];
  const validPrice = input.currentPrice !== null && Number.isFinite(input.currentPrice) && input.currentPrice > 0;
  if (input.assetType === "mmf") return { verdict:"insufficient_data", title:"Not applicable to a money-market fund", reasons:["MMFs are cash equivalents and do not use equity accumulation or stop-loss analysis."], projectedStopRisk:null, stopDistancePct:null };
- if (input.freshness !== "fresh" || !validPrice || input.projectedQuantity === null || input.projectedAverageCost === null) {
+ if (input.freshness !== "fresh" || !validPrice || input.projectedQuantity === null || input.projectedAverageCost === null || input.cashAfter === null || input.projectedWeightPct === null) {
   return { verdict:"insufficient_data", title:"Insufficient current data", reasons:["A fresh daily close and a valid hypothetical purchase size are required before assessing whether to add."], projectedStopRisk:null, stopDistancePct:null };
  }
  if (input.managementStatus === "stop_breached" || (input.stopLoss !== null && input.currentPrice <= input.stopLoss)) {
