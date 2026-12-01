@@ -717,3 +717,23 @@ Implemented 1 December 2026. Added `src/data/fx.ts` and a configurable cache TTL
 - [ ] Design full backup restore only after a safe atomic strategy can preserve transaction IDs, cash ledger integrity, portfolio history and trailing state without partial writes or silent conflicts.
 
 **Scope:** UI-6 adds no D1 migration and does not modify production portfolio data. CSV import creates zero-quantity drafts only. Full restore, position deletion and replace-all behaviour are intentionally not implemented.
+
+
+### UI-7 complete portfolio backup restoration — 1 December 2026
+
+- [x] Add JSON restore preview for Sembang backup format v1.
+- [x] Validate all seven record collections, unique tickers/IDs, allowed settings, numeric constraints and ticker references.
+- [x] Show current and incoming record counts before any mutation.
+- [x] Require exact `RESTORE PORTFOLIO` confirmation.
+- [x] Preserve ledger/history IDs and restore holdings, transactions, cash ledger, settings, monitoring, trailing state and portfolio value history.
+- [x] Execute replacement deletes and chunked inserts in one D1 batch to preserve atomicity.
+- [x] Retain chat messages and portfolio mutation audit/idempotency rows.
+- [x] Use Access authentication, same-origin validation, audit logging and stable idempotency keys.
+- [x] Keep export and restore limits aligned: 5 MB and up to 750 rows per collection.
+- [x] Update docs/UI_IMPROVEMENT_PLAN.md and this plan.
+- [ ] Validate latest-main GitHub Actions: TypeScript build, JavaScript syntax, Vitest, Python tests and Wrangler deploy dry-run.
+- [ ] Verify Cloudflare production deployment separately.
+- [ ] Complete manual iPhone Safari QA, including backup export, file selection, preview, exact confirmation and post-restore refresh.
+- [ ] Perform a controlled restore rehearsal only after a fresh backup is downloaded and safely stored.
+
+**Scope:** UI-7 adds no D1 migration and has not changed production portfolio data. Restore is an explicit destructive replacement of portfolio financial records, not chat history or audit records.
