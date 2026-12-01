@@ -27,6 +27,7 @@
         <button class="nav-item active" type="button" data-view="overview"><span aria-hidden="true">▦</span>Overview</button>
         <button class="nav-item" type="button" data-view="holdings"><span aria-hidden="true">◫</span>Holdings</button>
         <button class="nav-item" type="button" data-view="analysis"><span aria-hidden="true">⌁</span>Analysis</button>
+        <button class="nav-item" type="button" data-view="performance"><span aria-hidden="true">⌁</span>Performance</button>
         <button class="nav-item" type="button" data-view="activity"><span aria-hidden="true">↗</span>Activity</button>
         <button class="nav-item" type="button" data-view="assistant"><span aria-hidden="true">✳</span>Assistant</button>
       </aside>
@@ -76,6 +77,15 @@
           <p class="disclaimer">Stop-risk is a scenario assuming positions exit at current calculated stops. It excludes fees, slippage, gaps and liquidity. It is not a forecast.</p>
         </section>
 
+
+        <section id="view-performance" class="view" aria-labelledby="performance-title">
+          <div class="page-heading"><div><p class="eyebrow">PORTFOLIO TIMELINE</p><h1 id="performance-title">Performance</h1><p class="muted">Daily portfolio value with external cash flows shown separately.</p></div></div>
+          <div class="chart-ranges history-currency-switch" role="group" aria-label="Portfolio currency"><button type="button" data-history-currency="USD" class="active">USD</button><button type="button" data-history-currency="MYR">MYR</button></div>
+          <div id="performance-summary" class="performance-summary"></div>
+          <section class="panel"><div class="panel-heading"><div><p class="eyebrow">DAILY SNAPSHOTS</p><h2 id="performance-chart-title">USD portfolio value</h2></div><span id="performance-asof" class="muted"></span></div><div id="portfolio-history-chart" class="price-chart"></div><div id="portfolio-history-status" class="history-status"></div></section>
+          <p class="disclaimer">History begins when the cash ledger is activated. One snapshot is recorded on scheduled weekdays after the market sessions. The adjusted change subtracts net deposits, withdrawals and balance adjustments since the first complete snapshot. It is an absolute currency amount, not a time-weighted or annualised return. Incomplete valuations are shown as gaps; manual MMF NAV snapshots are labelled.</p>
+        </section>
+
         <section id="view-position" class="view" aria-labelledby="position-title">
           <div class="page-heading position-heading"><div><button id="position-back" class="back-button" type="button">← Holdings</button><p class="eyebrow">POSITION ANALYSIS</p><h1 id="position-title">Position</h1><p id="position-subtitle" class="muted">Daily price history and calculated levels.</p></div></div>
           <div id="position-loading" class="state-card loading-state"><span class="loader"></span><strong>Loading position chart</strong><p>Fetching daily candles and current bracket levels.</p></div>
@@ -97,7 +107,8 @@
 
         <section id="view-activity" class="view" aria-labelledby="activity-title">
           <div class="page-heading"><div><p class="eyebrow">PORTFOLIO LEDGER</p><h1 id="activity-title">Activity</h1><p class="muted">Transaction history and cash movements.</p></div></div>
-          <section class="panel"><div class="panel-heading"><div><p class="eyebrow">TRANSACTION LEDGER</p><h2>Recent trades</h2></div><button id="activity-refresh" class="secondary-button" type="button">Refresh</button></div><div id="activity-list"><p class="empty-note">Loading transactions…</p></div><p class="disclaimer">Buys and sells are recorded in the existing transaction ledger. Cash movement history is not available yet, so cash balances are not editable here.</p></section>
+          <section class="panel cash-ledger-panel"><div class="panel-heading"><div><p class="eyebrow">CASH LEDGER</p><h2>Cash balances</h2></div><button id="add-cash-movement" class="primary-button" type="button">+ Movement</button></div><div id="cash-balance-cards" class="cash-balance-grid"></div><div id="cash-movement-list"><p class="empty-note">Loading cash movements…</p></div><p class="disclaimer">Deposits, withdrawals, dividends, interest, fees and balance adjustments are recorded here. Buy/sell transactions also settle against the same currency cash balance. Negative cash indicates a shortfall or broker financing and is not blocked by this tracker.</p></section>
+          <section class="panel"><div class="panel-heading"><div><p class="eyebrow">TRANSACTION LEDGER</p><h2>Recent trades</h2></div><button id="activity-refresh" class="secondary-button" type="button">Refresh</button></div><div id="activity-list"><p class="empty-note">Loading transactions…</p></div><p class="disclaimer">Trade quantities, average cost and realised P/L continue to use the transaction ledger.</p></section>
         </section>
 
         <section id="view-assistant" class="view" aria-labelledby="assistant-title">
@@ -116,6 +127,7 @@
       <button class="nav-item active" type="button" data-view="overview"><span aria-hidden="true">▦</span><small>Overview</small></button>
       <button class="nav-item" type="button" data-view="holdings"><span aria-hidden="true">◫</span><small>Holdings</small></button>
       <button class="nav-item" type="button" data-view="analysis"><span aria-hidden="true">⌁</span><small>Analysis</small></button>
+      <button class="nav-item" type="button" data-view="performance"><span aria-hidden="true">⌁</span><small>Performance</small></button>
       <button class="nav-item" type="button" data-view="activity"><span aria-hidden="true">↗</span><small>Activity</small></button>
       <button class="nav-item" type="button" data-view="assistant"><span aria-hidden="true">✳</span><small>Assistant</small></button>
     </nav>
