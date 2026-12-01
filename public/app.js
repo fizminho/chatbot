@@ -106,7 +106,7 @@ function renderAttention(positions,concentration){
 function renderHoldings(){
  if(!dashboardData)return;
  const positions=dashboardData.report.positions||[],search=($("#holding-search").value||"").trim().toLowerCase(),currency=$("#currency-filter").value;
- const filtered=positions.filter(p=>(currency==="all"||p.portfolio.currency===currency)&&(!search||p.portfolio.ticker.toLowerCase().includes(search)));
+ const filtered=positions.filter(p=>(currency==="all"||p.portfolio.currency===currency)&&(!search||p.portfolio.ticker.toLowerCase().includes(search)||String(p.name||"").toLowerCase().includes(search)));
  const root=$("#holdings-list");root.replaceChildren();
  if(!filtered.length){root.append(el("div","state-card","No matching positions."));return}
  for(const p of filtered){
@@ -374,29 +374,60 @@ async function loadActivity(append=false){
 let positionChartData=null,activePositionTicker=null,positionChartRange="1y",activeChartLevels=new Set(["averageCost","stopLoss","technicalStop","trailingStop","gainLockFloor","takeProfit1","takeProfit2"]);
 $("#holdings-list").addEventListener("click",event=>{const button=event.target.closest("button");if(!button)return;if(button.dataset.position)void loadPosition(button.dataset.position);else if(button.dataset.action)openAction(button.dataset.action,button.dataset.ticker)});
 $("#position-back").addEventListener("click",()=>showView("holdings"));
+$("#position-buy").addEventListener("click",()=>openAction("trade",activePositionTicker));
+$("#position-sell").addEventListener("click",()=>openAction("trade",activePositionTicker));
+$("#position-edit").addEventListener("click",()=>openAction("edit",activePositionTicker));
+$("#position-nav").addEventListener("click",()=>openAction("nav",activePositionTicker));
 $("#position-retry").addEventListener("click",()=>{if(activePositionTicker)void loadPosition(activePositionTicker)});
 $$("[data-range]").forEach(button=>button.addEventListener("click",()=>{positionChartRange=button.dataset.range;$$("[data-range]").forEach(item=>item.classList.toggle("active",item===button));if(positionChartData)renderPriceChart()}));
 
 async function loadPosition(ticker){
- activePositionTicker=ticker;positionChartData=null;$("#position-loading").hidden=false;$("#position-error").hidden=true;$("#position-content").hidden=true;
- showView("position");$$(".nav-item[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view==="holdings"));
- $("#position-title").textContent=ticker;$("#position-subtitle").textContent="Loading daily price history and calculated levels…";
+ activePositionTicker=ticker;positionChartData=null;$("#position-loading").hidden=false;$("#position-error").hidden=true;$("#position-content").hidden=true;$("#position-actions").hidden=true;
+ showView("position");$(".nav-item[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view==="holdings"));
+ $("#position-title").textContent=ticker;$("#position-subtitle").textContent="Loading position details…";
  try{
-  const response=await fetch("/api/positions/"+encodeURIComponent(ticker)+"/chart",{headers:{Accept:"application/json"},cache:"no-store"});
-  const data=await response.json();if(!response.ok)throw new Error(data.message||data.error||"Position chart could not be loaded.");
+  const summary=dashboardData?.report.positions.find(item=>item.portfolio.ticker===ticker);
+  if(!summary)throw new Error("This position is not present in the latest portfolio report. Refresh Holdings and try again.");
+  const isMmf=summary.assetType==="mmf";
+  const response=isMmf?null:await fetch("/api/positions/"+encodeURIComponent(ticker)+"/chart",{headers:{Accept:"application/json"},cache:"no-store"});
+  const data=isMmf?null:await response.json();
+  if(response&&!response.ok)throw new Error(data.message||data.error||"Position analysis could not be loaded.");
   positionChartData=data;activeChartLevels=new Set(["averageCost","stopLoss","technicalStop","trailingStop","gainLockFloor","takeProfit1","takeProfit2"]);
-  $("#position-title").textContent=data.name||data.ticker;
-  $("#position-subtitle").textContent=data.ticker+" · "+data.assetType.toUpperCase()+" · "+data.currency+" · "+data.source;
-  $("#chart-title").textContent=data.ticker+" price and TP/SL levels";
-  $("#chart-asof").textContent="Daily close · "+(data.asOf||"undated");
-  $("#position-advice-title").textContent=data.management?.title||"Management view";
-  $("#position-advice").textContent=data.management?.action||"No management note available.";
-  renderPositionLevels(data);renderIndicators(data);renderPositionHistory(data);renderPriceChart();
+  $("#position-title").textContent=summary.name||ticker;
+  $("#position-subtitle").textContent=ticker+" · "+summary.assetType.toUpperCase()+" · "+summary.portfolio.currency+" · "+(isMmf?"Manual NAV valuation":(data.source||"unavailable")+" · "+(data.asOf||"undated"));
+  const p=summary.portfolio,currency=p.currency,format=value=>value===null||value===undefined?"N/A":money(value,currency,currency==="MYR"&&value<1?3:2);
+  $("#position-management-chip").textContent=summary.management.status.replaceAll("_"," ");$("#position-management-chip").className="status-chip "+statusClass(summary.management.status);
+  const accounting=$("#position-accounting");accounting.replaceChildren();
+  const facts=[["Quantity",number(p.quantity,4)],["Average cost",format(p.averageCost)],["Cost basis",format(p.costBasis)],["Latest value",format(p.marketValue)],["Unrealised P/L",p.unrealizedPnl===null?"N/A":signedMoney(p.unrealizedPnl,currency)],["Return",p.unrealizedReturnPct===null?"N/A":(p.unrealizedReturnPct>0?"+":"")+number(p.unrealizedReturnPct,2)+"%"],["Portfolio weight",p.weightPct===null?"N/A":number(p.weightPct,2)+"%"],["Realised P/L",p.realizedHistoryComplete?signedMoney(p.realizedPnl??0,currency):"History incomplete"]];
+  for(const [label,value] of facts){const cell=el("div","position-accounting-cell");cell.append(el("span","",label),el("strong","",value));accounting.append(cell)}
+  $("#position-actions").hidden=false;$("#position-nav").hidden=!isMmf;$("#position-buy").hidden=isMmf;$("#position-sell").hidden=isMmf;
+  $("#mmf-detail-panel").hidden=!isMmf;$("#equity-analysis-content").hidden=isMmf;
+  if(isMmf){
+   $("#mmf-detail-note").textContent="Money-market fund valuation uses the recorded manual NAV. There is no Yahoo equity candle chart or technical TP/SL overlay. Update NAV to record a new valuation.";
+   $("#position-advice-title").textContent=summary.management.title;$("#position-advice").textContent=summary.management.action;
+   $("#position-indicators").replaceChildren(el("p","empty-note","Technical indicators are not applicable to manual MMF NAV."));
+   $("#position-history").replaceChildren(el("p","empty-note","No equity-style TP/SL monitoring history applies to this fund."));
+  }else{
+   $("#chart-title").textContent=ticker+" price and TP/SL levels";$("#chart-asof").textContent="Daily close · "+(data.asOf||"undated");
+   $("#position-advice-title").textContent=data.management?.title||"Management view";$("#position-advice").textContent=data.management?.action||"No management note available.";
+   renderPositionLevels(data);renderIndicators(data);renderPositionHistory(data);renderPriceChart();
+  }
+  await loadPositionTransactions(ticker);
   $("#position-loading").hidden=true;$("#position-content").hidden=false;
  }catch(error){
   $("#position-loading").hidden=true;$("#position-error").hidden=false;
   $("#position-error-message").textContent=error instanceof Error?error.message:"Please try again.";
  }
+}
+async function loadPositionTransactions(ticker){
+ const root=$("#position-transactions");root.replaceChildren(el("p","empty-note","Loading transactions…"));
+ try{
+  const response=await fetch("/api/activity?ticker="+encodeURIComponent(ticker)+"&limit=100",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
+  if(!response.ok)throw new Error(data.message||data.error||"Position activity could not be loaded.");
+  root.replaceChildren();const rows=data.transactions||[];
+  if(!rows.length){root.append(el("p","empty-note","No buy or sell transactions recorded for this position."));return}
+  for(const item of rows){const row=el("article","activity-row"),main=el("div","activity-main");main.append(el("strong","",item.ticker),el("span","status-chip "+(item.side==="buy"?"positive":"warning"),item.side.toUpperCase()));row.append(main,el("strong","",money(item.qty*item.price,item.currency||"USD")),el("p","",number(item.qty,4)+" units × "+money(item.price,item.currency||"USD")+" · Fee "+number(item.fee,2)),el("small","",new Date(item.ts).toLocaleString("en-MY",{dateStyle:"medium",timeStyle:"short"})));root.append(row)}
+ }catch(error){root.replaceChildren(el("p","form-error",error instanceof Error?error.message:"Position activity could not be loaded."))}
 }
 
 function svgNode(tag,attributes={},text){
