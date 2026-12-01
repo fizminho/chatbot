@@ -1,0 +1,217 @@
+# UI-11 — Full Portfolio Management Dashboard
+
+**Status:** Planning baseline approved for implementation sequencing. UI-10 source implementation is committed and latest-main GitHub Actions validation passed. Production deployment and hands-on iPhone Safari acceptance remain external release gates; do not treat them as complete.
+
+**Repository:** `fizminho/chatbot`  
+**Date:** 1 December 2026  
+**Target:** Make the portfolio workspace useful without requiring the user to type into Assistant for routine portfolio review and management.
+
+## 1. Product outcome
+
+The app opens to a trustworthy portfolio overview. From there the user can inspect holdings, understand performance and risk, manage cash and transactions, evaluate a potential purchase, and review position-level TP/SL levels. Assistant remains available for questions, not as the primary interface.
+
+The existing TypeScript calculation engine and D1 ledger remain authoritative. This phase is primarily presentation, structured read APIs, and workflow completion. Do not duplicate accounting or risk calculations in browser JavaScript.
+
+## 2. Scope and guardrails
+
+- Mobile-first, designed and acceptance-tested at 320–430 CSS px before desktop polish.
+- Retain Cloudflare Workers + D1 + KV, Yahoo daily data and optional Gemini prose. No paid services or new paid dependencies.
+- No broker connection, order placement, auto-trading or automatic financial decisions.
+- No live portfolio mutation during implementation or QA. Use mocked fixtures or an isolated test database.
+- Keep USD and MYR accounting, P/L, allocation, concentration, cash sufficiency and stop-risk separate. Existing combined MYR estimate remains display-only and must disclose FX date/source.
+- All market-derived data must show source, candle date and freshness. A daily close must never be called a live price.
+- All financial mutations require review/confirmation, Access authentication, same-origin validation, server-side idempotency and audit.
+- Preserve existing holdings, transaction, cash-movement, monitoring, trailing-stop and portfolio-history semantics. No silent rewrite or destructive cleanup.
+- Use the existing cash ledger as the sole cash source. Do not add a second cash balance.
+- No migration unless an implemented screen demonstrably needs new persisted data. Every migration must be additive, documented and exercised by Wrangler CI/deploy workflow.
+
+## 3. Information architecture
+
+Keep the existing mobile bottom navigation and desktop side navigation. The primary destinations are:
+
+1. **Overview** — total picture, currency summaries, allocation and attention items.
+2. **Holdings** — searchable positions and quick access to detail.
+3. **Analysis** — portfolio risk, concentration, allocation and data quality.
+4. **Performance** — native-currency history and flow-adjusted absolute change.
+5. **Activity** — trades, cash ledger, import/export and audit-friendly history.
+6. **Assistant** — existing chat and session history.
+
+Opportunities remains reachable from Analysis/Holdings as a focused workflow; do not crowd the primary navigation with another top-level tab. Settings and portfolio controls can live behind a clearly labelled settings action.
+
+## 4. Overview — decision-ready portfolio snapshot
+
+### Required content
+- Separate USD and MYR cards: market value, invested value/cost, cash, unrealised P/L and realised P/L where history is complete.
+- Optional combined MYR estimate only when both currency totals and a valid fresh FX quote exist. Display rate, quote date and source beside it.
+- Counts: open positions, stale/unpriced positions, positions with missing stop levels and incomplete transaction history.
+- Allocation by holding and asset type within each currency.
+- Risk/attention list: stop breached/near stop, TP1/TP2 reached, gain protected, weak reward/risk, stale prices and concentration flags.
+- Quick actions: record buy/sell, cash movement, add position draft, export backup and analyse opportunity.
+
+### Acceptance
+- A user can understand the current portfolio without opening Assistant.
+- No USD/MYR addition is presented as accounting value.
+- Incomplete data is visible and not silently removed from denominators.
+- Every attention item opens the relevant detail or explains why it cannot.
+
+## 5. Holdings — fast portfolio scanning
+
+- Mobile cards show ticker/name, currency, quantity, latest daily close/date, market value, P/L and %, currency weight, management state and stop/TP summary.
+- Desktop table supports sort/filter by currency, asset type, status, stale data and incomplete valuation.
+- Search by ticker and display name.
+- Show manual NAV/manual fallback distinctly from Yahoo observations.
+- Existing metadata edit, buy, sell and NAV flows remain the only mutation paths; preserve review and idempotency.
+- Draft positions with zero quantity must be visually distinct from active holdings.
+
+### Acceptance
+- A position can be identified and its main risk understood from the mobile card without horizontal scrolling.
+- Sorting/filtering is presentation-only and cannot alter financial values.
+- Buy/sell results reconcile to Activity and cash ledger.
+
+## 6. Position detail — single-position command centre
+
+Reuse the existing chart API and server-calculated levels:
+- Daily close history with 1M/3M/6M/1Y range.
+- Average cost, technical stop, effective stop, trailing stop, gain-lock floor, TP1 and TP2 overlays.
+- Label price, date and percentage distance for each active level.
+- Indicator summary and management state.
+- Dated monitoring-history observations; never interpolate or fabricate missing dates.
+- Transaction history for that ticker and a concise accounting summary.
+- Clear action entry points for buy, sell, edit metadata and MMF NAV.
+- MMF positions show NAV and accounting details, not a misleading equity candle chart.
+
+### Acceptance
+- Chart levels match the API/report values exactly.
+- Every overlay can be toggled and has a text equivalent.
+- Chart remains usable with touch, keyboard and reduced motion.
+
+## 7. Analysis — portfolio-level risk and quality
+
+- Currency-separated allocation and concentration.
+- Stop-risk amount and coverage by currency, including missing-stop positions.
+- Data quality centre: stale/undated prices, manual fallbacks, unpriced assets, missing levels, unsupported symbols and transaction replay mismatches.
+- Show methodology and completeness beside every aggregate.
+- Add scenario analysis only as a separate, explicitly hypothetical view; never save a scenario as actual performance.
+- Do not introduce beta screening in this release.
+
+### Acceptance
+- Analysis values are sourced from ComputedReport or deterministic server calculations.
+- Partial valuations are labelled incomplete and never presented as a complete risk total.
+- User can navigate from each warning to the affected holding.
+
+## 8. Performance — honest portfolio history
+
+- Keep USD and MYR histories separate with a currency selector.
+- Display daily portfolio value and cash/invested components when available.
+- Retain the existing baseline and net-external-flow adjusted absolute change formula.
+- Explicitly state that the current metric is not TWR, IRR, CAGR or a percentage return.
+- Mark manual-data snapshots and show gaps for incomplete valuations.
+- Do not fabricate pre-activation history or backfill from current prices.
+
+### Acceptance
+- Contributions and withdrawals are not reported as investment profit.
+- The displayed value and adjusted change reconcile to stored snapshots and cash movements.
+- No cross-currency performance aggregation is introduced.
+
+## 9. Activity and cash management
+
+- Unified chronological view with clear transaction/cash movement type, ticker where relevant, quantity, price, fee, amount, currency and timestamp.
+- Filter by currency, ticker and activity type.
+- Make cash balances visible by currency and link to the authoritative cash ledger.
+- Deposit, withdrawal, dividend, interest, fee and adjustment actions retain review/confirm, audit and idempotency.
+- Buy/sell settlements must continue to reconcile atomically with holdings and transactions.
+- Backup export and restore controls must explain scope and destructive consequences. Never run restore against production as part of ordinary QA.
+- Keep CSV import constrained to its documented safe semantics unless a separate migration-safe import design is approved.
+
+### Acceptance
+- Every balance reconciles to the sum of cash movements.
+- Every trade is traceable to its transaction and corresponding settlement.
+- Retry after network ambiguity cannot duplicate a movement.
+
+## 10. Opportunities integration
+
+Retain UI-10 as the candidate evaluation workflow:
+- Analyse a potential ticker without creating a holding.
+- Show reference entry at latest daily close, TP/SL, risk/reward, setup quality and portfolio fit.
+- Simulate planned quantity or spend, fee and remaining cash in the matching currency.
+- Compare an additional purchase with the current position and existing management/trailing stop.
+- Clearly distinguish technical setup quality from portfolio fit.
+- Never submit an order or mutate holdings/cash/trailing state.
+
+The Opportunities entry point should be discoverable from Analysis and Holdings and should return to the originating context.
+
+## 11. Structured API and calculation architecture
+
+- Reuse `GET /api/dashboard`, holdings/chart/activity/history/settings/export APIs and existing UI-10 `POST /api/opportunities/analyse` where contracts are adequate.
+- Prefer extending a typed response over creating duplicate endpoints.
+- Keep report orchestration, accounting, indicators, brackets, risk and sizing in `src/calc/*` and Worker services.
+- Browser code is responsible for rendering, form validation hints and interaction state only. Server validation remains authoritative.
+- Every read endpoint is Access-authenticated and no-store.
+- Every mutation is Access-authenticated, same-origin checked, bounded, idempotent and audited.
+- Do not expose secrets, Access tokens, raw provider payloads or sensitive chat/portfolio data in logs.
+- Avoid Gemini calls for dashboard rendering and deterministic calculations.
+
+## 12. Delivery sequence
+
+Implement in small slices. Validate each slice before moving on.
+
+### UI-11A — Release baseline and mobile shell audit
+- [ ] Confirm latest-main validation and record exact commit/run.
+- [ ] Verify Cloudflare /health reports the expected UI-10 version.
+- [ ] Verify authenticated read-only diagnostics reports all required tables/columns ready.
+- [ ] Verify current production migration state through the established Wrangler workflow; do not manually run SQL.
+- [ ] Complete iPhone Safari smoke test of navigation, dashboard, holdings, charts, Activity, Performance and Opportunities.
+- [ ] Confirm backup export can be downloaded and stored privately; do not perform production restore.
+- [ ] Record all findings before making UI-11 changes.
+
+### UI-11B — Overview and navigation polish
+- [ ] Audit current Overview against section 4 and remove redundant or misleading metrics.
+- [ ] Add accessible allocation visualisations with exact-value text equivalents.
+- [ ] Improve attention cards and navigation to affected holdings.
+- [ ] Add loading, empty, stale, partial, provider-error and auth-error states.
+- [ ] Validate 320–430px, iOS safe areas, keyboard, desktop and reduced motion.
+
+### UI-11C — Holdings and position detail completion
+- [ ] Complete mobile card hierarchy and desktop sorting/filtering.
+- [ ] Improve position detail level labels, chart touch interaction and transaction context.
+- [ ] Verify all level values against server API fixtures.
+- [ ] Verify MMF-specific detail state and unpriced/stale cases.
+
+### UI-11D — Analysis and risk centre
+- [ ] Improve per-currency allocation, concentration and stop-risk presentation.
+- [ ] Make coverage and incomplete-data states prominent.
+- [ ] Link warnings to position detail.
+- [ ] Add deterministic scenario analysis only if it can be isolated from actual portfolio state.
+
+### UI-11E — Performance and Activity
+- [ ] Improve performance chart/table, baseline explanation and external-flow disclosure.
+- [ ] Unify transaction and cash movement activity presentation without losing record type.
+- [ ] Add useful filters and pagination.
+- [ ] Verify ledger reconciliation with fixtures and API tests.
+
+### UI-11F — Final acceptance and release
+- [ ] TypeScript build, JavaScript syntax, Vitest, Python reference tests, npm audit and Wrangler deploy dry-run pass.
+- [ ] Add/maintain API tests for auth, same-origin, idempotency, validation and accounting invariants.
+- [ ] Complete iPhone Safari acceptance at 320–430px and desktop smoke test.
+- [ ] Verify Cloudflare production deployment separately from GitHub CI.
+- [ ] Verify read-only production diagnostics and a read-only report reconciliation.
+- [ ] Obtain explicit user approval before any production import, restore, trade, cash movement or portfolio data mutation.
+- [ ] Update `docs/PLAN.md` and this document with commit SHA, CI run, production version and QA evidence.
+
+## 13. Out of scope
+
+- Automated trading, broker connectivity or order placement.
+- Paid market-data/charting services.
+- Guaranteed live/intraday quotes.
+- Automatic tax calculations or tax-lot optimisation.
+- Beta-based risk scoring.
+- Invented historical performance or reconstructed cash history.
+- Multi-currency accounting consolidation without a separately specified and tested FX methodology.
+
+## 14. Current release facts at planning start
+
+- UI-10 implementation is committed on main. The latest main commit at planning time is `aaee035e6b70f7be9fb96603be7fb509c9716d1a`.
+- GitHub Actions run [#46561048949](https://github.com/fizminho/chatbot/actions/runs/46561048949) for that latest commit completed successfully.
+- UI-10 release version configured in Wrangler is `ui10-opportunities-20261201`.
+- Cloudflare production deployment and manual iPhone Safari acceptance have not been independently verified in this planning pass.
+- No production portfolio mutation was performed.
