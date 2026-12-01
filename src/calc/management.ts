@@ -57,6 +57,9 @@ export function advisePosition(input: ManagementInput): ManagementAdvice {
   if (analysisMode === "ipo_early_stage" || barsAvailable < 5) {
     return empty("ipo_early_stage", "IPO early stage", "There are fewer than five valid daily bars. Track the listing range and liquidity; do not manufacture ATR, support, resistance or a stop/target bracket yet.", [], ["Very low confidence: initial price discovery can be unusually volatile."]);
   }
+  if (analysisMode === "limited_history" && (input.atr14 === null || input.stopLoss === null || input.takeProfit1 === null || input.takeProfit2 === null)) {
+    return empty("limited_history", "Limited trading history", "The available short chart still cannot produce a complete provisional bracket. Continue monitoring the listing range; stop and target levels remain unavailable.", [], ["Low-confidence short history: do not treat missing levels as zero risk."]);
+  }
   if (!Number.isFinite(input.quantity) || input.quantity <= 0 ||
       !Number.isFinite(input.averageCost) || input.averageCost <= 0 ||
       input.last === null || !Number.isFinite(input.last) || input.last <= 0 ||
