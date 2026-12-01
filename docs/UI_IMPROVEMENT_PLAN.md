@@ -451,3 +451,10 @@ Do not start by rebuilding every page or adding all CRUD endpoints at once. Firs
 - The mobile confirm flow creates a UUID at confirmation and retains it after a network error so retrying the same action is safe. A new review generates a new key.
 - Fail-closed behaviour: if audit storage is unavailable, the portfolio mutation is not run. If execution is interrupted after the claim, the record stays processing and needs reconciliation rather than risking a duplicate.
 - Production migration/deployment is not verified. Manual iPhone retry testing remains outstanding.
+
+
+### Frontend navigation selector hotfix
+
+- Corrected all three collection iterations that mistakenly used the single-element `$()` helper: primary navigation buttons, chart range buttons and position-detail navigation buttons now use `$$()` (the array-returning `querySelectorAll` helper).
+- The reported line-16 crash occurred during script initialisation and prevented navigation setup. The hotfix also addresses the same latent exception paths in chart range changes and opening a position detail screen.
+- Static audit found no remaining single-element `$().forEach()` patterns in `public/app.js`. Automated CI and production deployment verification are pending.
