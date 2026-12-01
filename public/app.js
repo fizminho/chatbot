@@ -510,3 +510,65 @@ input.addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.shiftKey
 $$("[data-prompt]").forEach(button=>button.addEventListener("click",()=>void sendMessage(button.dataset.prompt)));
 void loadDashboard();
 void loadHistory();
+
+let pendingImportRows=[];
+$("#export-backup").addEventListener("click",()=>{
+ window.location.assign("/api/export");
+});
+function parseCsv(text){
+ const rows=[];let row=[],value="",quoted=false;
+ for(let i=0;i<text.length;i++){
+  const char=text[i];
+  if(quoted){if(char==='"'&&text[i+1]==='"'){value+='"';i++}else if(char==='"')quoted=false;else value+=char}
+  else if(char==='"'&&value==="")quoted=true;
+  else if(char===","){row.push(value);value=""}
+  else if(char==="\n"){row.push(value.replace(/\r$/,""));if(row.some(cell=>cell.trim()!==""))rows.push(row);row=[];value=""}
+  else value+=char;
+ }
+ if(quoted)throw new Error("The CSV contains an unclosed quoted field.");
+ if(value!==""||row.length){row.push(value.replace(/\r$/,""));if(row.some(cell=>cell.trim()!==""))rows.push(row)}
+ if(!rows.length)throw new Error("The CSV file is empty.");
+ const headers=rows.shift().map(item=>item.trim().toLowerCase());
+ const expected=["ticker","name","asset_type","currency","yahoo_symbol","vol_class"];
+ if(expected.some(key=>!headers.includes(key)))throw new Error("CSV headers must include: "+expected.join(", ")+".");
+ return rows.map(cells=>{
+  const item={};headers.forEach((key,index)=>item[key]=String(cells[index]??"").trim());
+  return{ticker:item.ticker,name:item.name,assetType:item.asset_type,currency:item.currency,yahooSymbol:item.yahoo_symbol||"",volClass:item.vol_class||"normal"};
+ });
+}
+function showImportPreview(data){
+ const root=$("#import-preview");root.replaceChildren();root.hidden=false;
+ const summary=el("p","",data.valid?data.createdCount+" new position draft(s) ready to import.":"Import needs attention.");
+ root.append(summary);
+ if(data.conflicts?.length)root.append(el("p","form-error","Already exist and will not be overwritten: "+data.conflicts.join(", ")));
+ for(const error of data.errors||[])root.append(el("p","form-error",error));
+ if(data.rows?.length){
+  const list=el("div","import-preview-list");
+  for(const row of data.rows){const item=el("div","import-preview-row");item.append(el("strong","",row.ticker),el("span","",row.name+" · "+row.assetType.toUpperCase()+" · "+row.currency+" · zero quantity"));list.append(item)}
+  root.append(list);
+ }
+ $("#confirm-import").hidden=!data.valid;$("#confirm-import").disabled=!data.valid||!data.createdCount;
+}
+$("#import-file").addEventListener("change",async event=>{
+ const file=event.target.files?.[0];pendingImportRows=[];$("#confirm-import").hidden=true;$("#import-preview").hidden=true;
+ if(!file)return;
+ if(file.size>256000){notify("CSV must be smaller than 256 KB.");event.target.value="";return}
+ try{
+  const positions=parseCsv(await file.text());
+  const response=await fetch("/api/import/preview",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({positions}),cache:"no-store"});
+  const data=await response.json();
+  if(!response.ok&& !Array.isArray(data.errors))throw new Error(data.message||data.error||"Import preview failed.");
+  pendingImportRows=data.rows||positions;
+  showImportPreview(data);
+ }catch(error){$("#import-preview").hidden=false;$("#import-preview").replaceChildren(el("p","form-error",error instanceof Error?error.message:"Could not read the CSV file."));}
+});
+$("#confirm-import").addEventListener("click",async()=>{
+ if(!pendingImportRows.length)return;
+ const button=$("#confirm-import");button.disabled=true;button.textContent="Importing…";
+ try{
+  const response=await fetch("/api/import/confirm",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({positions:pendingImportRows}),cache:"no-store"});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.message||data.error||"Import could not be completed.");
+  pendingImportRows=[];$("#import-file").value="";$("#import-preview").replaceChildren(el("p","status-chip positive",data.message));button.hidden=true;notify("Import completed.");await loadDashboard();
+ }catch(error){notify(error instanceof Error?error.message:"Import failed. Refresh Holdings before retrying.");button.disabled=false;button.textContent="Confirm import";}
+});
