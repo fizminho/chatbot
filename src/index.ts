@@ -300,7 +300,7 @@ async function restoreConfirm(request:Request,env:Env):Promise<Response>{
  if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
  if(!env.DB)return json({error:"database_not_configured"},503);
- let raw:string,body:unknown;try{raw=await request.text();if(raw.length>2_500_000)return json({error:"backup_too_large",message:"Backup files must be smaller than 2.5 MB."},413);body=JSON.parse(raw)}catch{return json({error:"invalid_json"},400)}
+ let raw:string,body:unknown;try{raw=await request.text();if(new TextEncoder().encode(raw).byteLength>5_000_000)return json({error:"backup_too_large",message:"Backup files must be smaller than 5 MB."},413);body=JSON.parse(raw)}catch{return json({error:"invalid_json"},400)}
  if(!isRecord(body)||body.confirmation!==RESTORE_CONFIRMATION)return json({error:"confirmation_required",message:"Type RESTORE PORTFOLIO to confirm replacement of the current portfolio."},400);
  const parsed=parseBackup(body.backup);
  if(parsed.errors.length||!parsed.backup)return json({error:"invalid_backup",errors:parsed.errors},400);
