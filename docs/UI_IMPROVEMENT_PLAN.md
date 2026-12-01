@@ -1,6 +1,6 @@
 # Sembang Portfolio Workspace — UI Improvement Plan
 
-**Status:** UI-0 through UI-6 are implemented in source. Latest-main CI validation, Cloudflare migration/deployment and manual iPhone visual QA remain release gates. No production holdings, cash or trade data were modified by this implementation.
+**Status:** UI-0 through UI-8 are implemented in source. Latest-main GitHub Actions validation passed (run #46554588287, commit `c32056b6fe639adfddef8a1836cd646c247245aa`). Cloudflare production deployment, remote D1 migration status, authenticated diagnostics result, first live Cron snapshot and manual iPhone Safari QA remain unverified. No production holdings, cash, trade or restore operations were performed.
 **Target:** Turn Sembang from a chat-first portfolio bracket advisor into a mobile-first portfolio management and analysis workspace. Chat remains available as an optional assistant.
 **Repository:** `fizminho/chatbot`
 **Primary constraint:** Reuse the existing deterministic TypeScript portfolio engine and D1 data. The browser displays and submits data; it must not independently calculate portfolio accounting, brackets, trailing stops, indicators, or risk.
