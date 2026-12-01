@@ -71,9 +71,9 @@ export function parseCommand(input: string): Command {
   if (text === "/help") return { kind: "help" };
   if (text === "/holdings") return { kind: "holdings" };
   if (text === "/report") return { kind: "report" };
-  let policyMatch = text.match(/^\/exitpolicy\\s+([A-Z0-9.^_-]{1,24})(?:\\s+(clear))?$/i);
+  let policyMatch = text.match(/^\/exitpolicy\s+([A-Z0-9.^_-]{1,24})(?:\s+(clear))?$/i);
   if (policyMatch) return { kind: "exitpolicy", ticker: policyMatch[1].toUpperCase(), action: policyMatch[2] ? "clear" : "show" };
-  policyMatch = text.match(/^\/exitpolicy\\s+([A-Z0-9.^_-]{1,24})\\s+(\\d+(?:\\.\\d+)?)\\s+(\\d+(?:\\.\\d+)?)$/i);
+  policyMatch = text.match(/^\/exitpolicy\s+([A-Z0-9.^_-]{1,24})\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)$/i);
   if (policyMatch) {
     const percent = number(policyMatch[2], "TP1 percentage", Number.MIN_VALUE);
     const lotSize = number(policyMatch[3], "Lot size", Number.MIN_VALUE);
