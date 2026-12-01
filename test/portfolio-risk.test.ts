@@ -21,6 +21,19 @@ describe("native-currency portfolio stop risk", () => {
     expect(result.currencies[0].worstCaseLoss).toBe(0);
   });
 
+  it("breaks stop risk into gross losses, gain offsets and per-position contributions", () => {
+    const result = calculatePortfolioRisk([
+      { ticker: "LOSS", currency: "USD", assetType: "equity", quantity: 10, averageCost: 100, stopLoss: 90 },
+      { ticker: "GAIN", currency: "USD", assetType: "equity", quantity: 5, averageCost: 100, stopLoss: 110 },
+    ], [{ currency: "USD", totalValue: 2000 }]);
+    const usd = result.currencies[0];
+    expect(usd.grossLoss).toBe(100);
+    expect(usd.gainOffset).toBe(50);
+    expect(usd.worstCaseLoss).toBe(50);
+    expect(usd.positions.find(p => p.ticker === "LOSS")?.grossLossContributionPct).toBe(100);
+    expect(usd.positions.find(p => p.ticker === "GAIN")?.gainAtStop).toBe(50);
+  });
+
   it("withholds risk when any equity or ETF has no valid stop", () => {
     const result = calculatePortfolioRisk([
       { ticker: "AAPL", currency: "USD", assetType: "equity", quantity: 10, averageCost: 100, stopLoss: 90 },
