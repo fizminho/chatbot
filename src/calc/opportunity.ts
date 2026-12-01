@@ -12,7 +12,7 @@ export interface OpportunityInput {
  existingAverageCost:number;
  existingMarketValue:number|null;
  currencyPortfolioValue:number|null;
- bracket:BracketResult;
+ bracket:BracketResult;\n freshnessStatus:"fresh"|"stale"|"unknown";
 }
 export interface OpportunityResult {
  estimatedQuantity:number|null;
