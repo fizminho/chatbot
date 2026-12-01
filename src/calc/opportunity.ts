@@ -42,7 +42,7 @@ export function analyseOpportunity(input:OpportunityInput):OpportunityResult{
   input.spend!==null&&input.spend>input.fee?(input.spend-input.fee)/input.entry:null;
  const lotSize=input.lotSize!==undefined&&input.lotSize!==null&&Number.isFinite(input.lotSize)&&input.lotSize>0?input.lotSize:null;
  const q=rawQuantity===null?null:input.quantity===null&&lotSize!==null?Math.floor((rawQuantity+1e-10)/lotSize)*lotSize:rawQuantity;
- const lotSizeValid=q===null||lotSize===null?null:Math.abs(q/lotSize-Math.round(q/lotSize))<1e-8;
+ const lotSizeValid=q===null||lotSize===null?null:q>0&&Math.abs(q/lotSize-Math.round(q/lotSize))<1e-8;
  const spend=q===null?null:q*input.entry+input.fee;
  const cashAfter=spend===null?null:input.cash-spend;
  const cashSufficient=cashAfter===null?null:cashAfter>=-1e-8;
