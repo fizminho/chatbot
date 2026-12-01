@@ -7,6 +7,7 @@ export interface PortfolioRiskPosition {
   quantity: number;
   averageCost: number;
   stopLoss: number | null;
+  currentPrice?: number | null;
   /** Short-history/IPO-derived stops are provisional, not confirmed risk controls. */
   provisional?: boolean;
 }
@@ -17,6 +18,8 @@ export interface PositionStopRisk {
   pnlAtStop: number | null;
   grossLoss: number | null;
   gainAtStop: number | null;
+  /** Current market value minus stop value; distinct from cost-basis P/L at stop. */
+  priceToStopExposure: number | null;
   grossLossContributionPct: number | null;
 }
 export interface RiskScenario {
@@ -47,14 +50,16 @@ function scenario(positions: PortfolioRiskPosition[], totalValue: number | null)
     if (!Number.isFinite(p.quantity) || p.quantity < 0 || !Number.isFinite(p.averageCost) ||
         p.averageCost < 0 || p.stopLoss === null || !Number.isFinite(p.stopLoss) || p.stopLoss <= 0) {
       incompleteTickers.push(p.ticker);
-      positionRisks.push({ticker:p.ticker,provisional:p.provisional===true,pnlAtStop:null,grossLoss:null,gainAtStop:null,grossLossContributionPct:null});
+      positionRisks.push({ticker:p.ticker,provisional:p.provisional===true,pnlAtStop:null,grossLoss:null,gainAtStop:null,priceToStopExposure:null,grossLossContributionPct:null});
       continue;
     }
     coveredPositions++;
     const pnl=(p.stopLoss-p.averageCost)*p.quantity;
     const loss=Math.max(0,-pnl), gain=Math.max(0,pnl);
     net+=pnl;grossLoss+=loss;gainOffset+=gain;
-    positionRisks.push({ticker:p.ticker,provisional:p.provisional===true,pnlAtStop:pnl,grossLoss:loss,gainAtStop:gain,grossLossContributionPct:null});
+    const exposure = p.currentPrice !== null && p.currentPrice !== undefined && Number.isFinite(p.currentPrice) && p.currentPrice > p.stopLoss
+      ? (p.currentPrice - p.stopLoss) * p.quantity : null;
+    positionRisks.push({ticker:p.ticker,provisional:p.provisional===true,pnlAtStop:pnl,grossLoss:loss,gainAtStop:gain,priceToStopExposure:exposure,grossLossContributionPct:null});
   }
   const complete = incompleteTickers.length === 0;
   const roundedNet = Math.round((net + Number.EPSILON) * 1e8) / 1e8;
