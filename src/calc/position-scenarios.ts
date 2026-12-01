@@ -76,3 +76,67 @@ export function comparePositionScenarios(input: PositionScenarioInput): Position
   };
   return { scenarios: [hold, ...(add ? [add] : []), reduce, wait], proposedAddQuantity: addQuantity, addScenarioAvailable: !!add };
 }
+
+
+import type { ComputedReport } from "./report";
+
+export interface ReportPositionScenarioContext {
+  ticker: string;
+  currency: "USD" | "MYR";
+  current: {
+    quantity: number;
+    averageCost: number;
+    marketPrice: number | null;
+    stopLoss: number | null;
+  };
+  addMoreAssessment: "not_assessed_without_purchase_size";
+  scenarios: PositionScenario[];
+  limitation?: string;
+}
+
+/** Builds read-only scenario context for every sellable, priced equity/ETF holding.
+ * No purchase size is assumed, so BUY_MORE is deliberately withheld.
+ */
+export function buildReportPositionScenarioContext(report: ComputedReport): ReportPositionScenarioContext[] {
+  return report.positions
+    .filter(position => position.portfolio.quantity > 0)
+    .map(position => {
+      const ticker = position.portfolio.ticker;
+      const currency = position.portfolio.currency;
+      const current = {
+        quantity: position.portfolio.quantity,
+        averageCost: position.portfolio.averageCost,
+        marketPrice: position.portfolio.marketPrice,
+        stopLoss: position.bracket.stopLoss,
+      };
+      if (position.assetType === "mmf" || !position.sellable) {
+        return {
+          ticker, currency, current, addMoreAssessment: "not_assessed_without_purchase_size" as const,
+          scenarios: [], limitation: "This holding is not eligible for equity-style trim or add scenarios.",
+        };
+      }
+      if (current.marketPrice === null || !Number.isFinite(current.marketPrice) || current.marketPrice <= 0) {
+        return {
+          ticker, currency, current, addMoreAssessment: "not_assessed_without_purchase_size" as const,
+          scenarios: [], limitation: "A valid current market price is unavailable; scenario values are withheld.",
+        };
+      }
+      const sleeve = report.currencies.find(item => item.currency === currency);
+      const comparison = comparePositionScenarios({
+        currentQuantity: current.quantity,
+        averageCost: current.averageCost,
+        currentPrice: current.marketPrice,
+        stopLoss: current.stopLoss,
+        proposedAddQuantity: null,
+        purchaseFee: 0,
+        cashAvailable: sleeve?.cash ?? 0,
+        cashAfterProposedAdd: null,
+        currencyPortfolioValue: sleeve?.totalValue ?? null,
+      });
+      return {
+        ticker, currency, current, addMoreAssessment: "not_assessed_without_purchase_size" as const,
+        scenarios: comparison.scenarios,
+        limitation: "BUY_MORE is not assessed until a purchase quantity or budget is supplied. REDUCE_25 is illustrative before fees and broker lot-size checks.",
+      };
+    });
+}

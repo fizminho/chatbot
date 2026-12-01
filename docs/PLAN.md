@@ -927,3 +927,16 @@ Implemented on feature branch `feat/portfolio-decision-risk-upgrade`:
 - Added regression tests for minimum-one-share TP1 sizing, per-position risk attribution, and scenario calculations.
 
 Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e9443a`. Post-merge CI run `46644195101` and Validate run `46644195134` both passed, including TypeScript build, all Vitest tests, Python unit tests, npm audit and Wrangler deployment dry-run. No production D1 data, holdings, cash, brackets or stop state were changed by this work. Cloudflare production deployment and live API behaviour remain unverified.
+
+
+## AI decision response: deterministic position scenario context
+
+- [x] Attach read-only HOLD, REDUCE_25 and WAIT comparisons for each priced, sellable equity/ETF holding to the Gemini decision context.
+- [x] Keep scenario values in each holding's native currency sleeve; use report-calculated current quantity, average cost, close, stop, cash and portfolio value only.
+- [x] Do not invent a BUY_MORE budget or quantity. Mark it not assessed until the user supplies a purchase size; the existing sized opportunity API remains the only path that can produce a cash-checked BUY_MORE comparison.
+- [x] Exclude non-sellable/MMF holdings from equity-style trim/add scenarios, including 18003765.FD. Withhold scenario values when a valid market price is missing.
+- [x] Add deterministic scenario-context and Gemini-payload regression tests.
+- [ ] GitHub Actions Validate, PR review and merge.
+- [ ] Verify Cloudflare production deployment and live AI response separately; no holdings, cash, stop, trade or order data is changed by this feature.
+
+**Interpretation:** REDUCE_25 is a mathematical 25% trim at the latest daily close before fees and broker lot-size checks, not a sell instruction. HOLD and WAIT preserve current quantity and stop. BUY_MORE is withheld in general portfolio chat because no purchase size was supplied; it must not be inferred from cash balance alone.
