@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#0b1220">
   <meta name="description" content="Private portfolio management and analysis workspace.">
   <title>Sembang · Portfolio</title>
-  <link rel="stylesheet" href="/styles.css?v=20261201-ui6">
-  <script src="/app.js?v=20261201-ui6" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261201-ui7">
+  <script src="/app.js?v=20261201-ui7" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -113,6 +113,13 @@
             <label class="form-field backup-file">Import new position drafts (CSV)<input id="import-file" type="file" accept=".csv,text/csv"></label>
             <p class="backup-copy muted">Imports create new zero-quantity positions only. Existing tickers are never overwritten. Record each purchase from Holdings after import. This is not a full restore tool.</p>
             <div id="import-preview" class="import-preview" aria-live="polite" hidden></div>
+            <div class="restore-divider"></div>
+            <h3>Restore a complete backup</h3>
+            <p class="backup-copy muted">This replaces your current holdings, trades, cash ledger, settings and portfolio history with the selected backup. Chat history and audit records are retained. Export a fresh backup first.</p>
+            <label class="form-field backup-file">Choose Sembang JSON backup<input id="restore-file" type="file" accept=".json,application/json"></label>
+            <div id="restore-preview" class="import-preview" aria-live="polite" hidden></div>
+            <label id="restore-confirm-label" class="form-field" hidden>Type RESTORE PORTFOLIO to confirm<input id="restore-confirmation" type="text" autocomplete="off" autocapitalize="characters" placeholder="RESTORE PORTFOLIO"></label>
+            <button id="confirm-restore" class="danger-button" type="button" hidden disabled>Restore portfolio</button>
             <button id="confirm-import" class="primary-button" type="button" hidden disabled>Confirm import</button>
           </section>
           <section class="panel cash-ledger-panel"><div class="panel-heading"><div><p class="eyebrow">CASH LEDGER</p><h2>Cash balances</h2></div><button id="add-cash-movement" class="primary-button" type="button">+ Movement</button></div><div id="cash-balance-cards" class="cash-balance-grid"></div><div id="cash-movement-list"><p class="empty-note">Loading cash movements…</p></div><p class="disclaimer">Deposits, withdrawals, dividends, interest, fees and balance adjustments are recorded here. Buy/sell transactions also settle against the same currency cash balance. Negative cash indicates a shortfall or broker financing and is not blocked by this tracker.</p></section>
