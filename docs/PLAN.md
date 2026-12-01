@@ -751,7 +751,7 @@ Implemented 1 December 2026. Added `src/data/fx.ts` and a configurable cache TTL
 
 ### Release verification still required
 
-- Run GitHub Actions validation on the UI-8 commit and fix any failures.
+- GitHub Actions validation passed in run [#46554473482](https://github.com/fizminho/chatbot/actions/runs/46554473482) for code commit `9d4a99771976a78c7cc952bb29b96a78704dd024`: npm audit, TypeScript build, JavaScript syntax, Vitest (128 tests), Python reference tests and Wrangler deploy dry-run. An initial test-only matcher failure was corrected before this successful run.
 - Confirm Cloudflare Workers Builds deployed the exact UI-8 commit. GitHub Actions validation and Wrangler dry-run are not deployment evidence.
 - Open `/health` on the deployed app and confirm the version is `ui8-readiness-20261201`.
 - Sign in through Cloudflare Access and open `/api/diagnostics`. Require `status: ready` and all nine tables ready before exercising portfolio features.
