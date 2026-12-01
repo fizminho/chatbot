@@ -65,6 +65,8 @@ describe("Gemini portfolio prose", () => {
       expect(body.system_instruction).toContain("using exitPlan.tp1ActualFraction");
       expect(body.system_instruction).toContain("exact TP2 quantity");
       expect(body.system_instruction).toContain("An /exitpolicy override is optional, not required");
+      expect(body.system_instruction).toContain("Illustrative position scenarios (not recommendations)");
+      expect(body.system_instruction).toContain("only the hold/defer comparison baseline");
       return success();
     });
     const result = await generatePortfolioAdvice("Should I add NVDA?", report, "test-secret", fetcher, { positionScenarios });
