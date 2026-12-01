@@ -142,7 +142,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
         : assessMarketFreshness(source.asOf, source.exchangeTimezone, now),
       bracket,
       indicators,
-      trailing: trailing ? { ...trailing, stopSource: describeTrailingStopSource({ effectiveStop: trailing.effectiveStop, technicalStop: trailing.technicalStop, chandelierCandidate: trailing.chandelierCandidate, previousStop: trailing.previousStop, analysisMode, barsAvailable: barsAvailable ?? null, confidence: indicators?.adaptive.confidence ?? baseBracket.confidence }) } : null,
+      trailing: trailing ? { ...trailing, stopSource: describeTrailingStopSource({ effectiveStop: trailing.effectiveStop, technicalStop: trailing.technicalStop ?? null, chandelierCandidate: trailing.chandelierCandidate ?? null, previousStop: trailing.previousStop ?? null, analysisMode, barsAvailable: barsAvailable ?? null, confidence: indicators?.adaptive.confidence ?? baseBracket.confidence }) } : null,
       management,
       exitPlan: source.assetType === "mmf" || source.ticker.toUpperCase() === "18003765.FD" ? null : (() => {
         const customPolicy = input.exitPolicies?.[source.ticker.toUpperCase()] ?? null;
