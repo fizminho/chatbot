@@ -13,7 +13,7 @@ describe("read-only position decision scenarios", () => {
     expect(result.scenarios[0].quantity).toBe(3);
     expect(result.scenarios[1].quantity).toBe(2.25);
     expect(result.scenarios[1].cashAfter).toBeCloseTo(214.4125);
-    expect(result.scenarios[1].stopRiskFromCurrentPrice).toBeLessThan(result.scenarios[0].stopRiskFromCurrentPrice!);
+    expect(result.scenarios[1].priceToStopExposure).toBeLessThan(result.scenarios[0].stopRiskFromCurrentPrice!);
     expect(result.scenarios[2].quantity).toBe(3);
   });
 
