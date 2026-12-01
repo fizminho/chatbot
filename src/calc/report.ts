@@ -45,7 +45,7 @@ export interface ComputedReportPosition {
   indicators: IndicatorSnapshot | null;
   trailing: TrailingReportData | null;
   management: ManagementAdvice;
-  exitPlan: ExitPlan | null;
+  exitPlan?: ExitPlan | null;
 }
 
 export interface ComputedReport {
