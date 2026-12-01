@@ -62,13 +62,33 @@ describe("aggregated portfolio news discovery", () => {
     expect(articles[0].source).toBe("bing_news_rss");
   });
 
-  it("returns an empty list only when at least one provider successfully returns an empty feed", async () => {
+  it("does not label coverage as empty when one provider fails and the other returns no articles", async () => {
     const fetcher = mockFetch([
       new Response("<rss><channel></channel></rss>", { status: 200 }),
       new Error("Bing unavailable"),
     ]);
 
-    await expect(fetchGoogleNewsRss("ACME", "Acme Berhad", fetcher, NOW)).resolves.toEqual([]);
+    await expect(fetchGoogleNewsRss("ACME", "Acme Berhad", fetcher, NOW))
+      .rejects.toMatchObject({ name: "NewsRetrievalError", attempts: ["Bing News RSS: Bing unavailable"] });
+  });
+
+  it("parses Atom entries and their href links when a provider returns an Atom feed", async () => {
+    const atom = new Response(
+      '<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Acme wins a major contract</title><link rel="alternate" href="https://news.example.com/atom-story"/><published>2026-12-01T10:00:00Z</published><source><title>Example News</title></source></entry></feed>',
+      { status: 200, headers: { "Content-Type": "application/atom+xml" } },
+    );
+    const fetcher = mockFetch([atom, new Response("<rss><channel></channel></rss>", { status: 200 })]);
+
+    const articles = await fetchGoogleNewsRss("ACME", "Acme Berhad", fetcher, NOW);
+
+    expect(articles).toHaveLength(1);
+    expect(articles[0]).toMatchObject({
+      title: "Acme wins a major contract",
+      url: "https://news.example.com/atom-story",
+      publisher: "Example News",
+      publishedAt: "2026-12-01T10:00:00.000Z",
+      source: "google_news_rss",
+    });
   });
 
   it("reports retrieval unavailable only when both providers fail", async () => {

@@ -5,7 +5,7 @@
 1. The Worker builds the deterministic portfolio report from D1 and Yahoo daily candles.
 2. For each positive-quantity equity or ETF holding (up to eight tickers), src/news/context.ts retrieves keyless RSS discovery results. MMFs are excluded.
 3. src/news/rss.ts queries Google News RSS and Bing News RSS independently, sequentially, with a 7-second timeout and bounded feed size.
-4. Articles are limited to the latest 14 days, merged, deduplicated by normalized headline and publisher, sorted newest-first, and capped at 12 per ticker. A failure from one provider does not discard the other provider's usable results. Retrieval is unavailable only if both providers fail.
+4. RSS and Atom entries are parsed, and articles are limited to the latest 14 days, merged, deduplicated by normalized headline and publisher, sorted newest-first, and capped at 12 per ticker. A failure from one provider does not discard the other provider's usable articles. If the surviving provider returns zero articles while the other provider fails, coverage is marked unavailable rather than incorrectly reported as a successful empty search.
 5. Headline categories and tone are keyword hints only. src/calc/news-assessment.ts combines those hints with deterministic management status, market-data freshness, technical signal, SL/TP/trailing levels, exit plan and concentration.
 6. Gemini receives the computed report, sourced news context, deterministic news overlay and position scenarios. It writes commentary only. It cannot change calculated values or place orders.
 
