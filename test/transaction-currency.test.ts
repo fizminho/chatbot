@@ -25,7 +25,8 @@ function database(currency: "USD" | "MYR", quantity: number) {
       return statement;
     },
     async batch(_statements: D1PreparedStatement[]): Promise<D1Result[]> {
-      return [{ success: true, meta: { changes: 1 } }, { success: true, meta: { changes: 1 } }];
+      expect(_statements).toHaveLength(3);
+      return [{ success: true, meta: { changes: 1 } }, { success: true, meta: { changes: 1 } }, { success: true, meta: { changes: 1 } }];
     },
   } as unknown as D1Database;
   return { db, prepared };
@@ -38,6 +39,9 @@ describe("transaction currency ledger", () => {
     const insert = prepared.find(item => item.sql.includes("INSERT INTO transactions"));
     expect(insert?.sql).toContain("currency");
     expect(insert?.values.at(-1)).toBe("MYR");
+    const cash = prepared.find(item => item.sql.includes("INSERT INTO cash_movements"));
+    expect(cash?.sql).toContain("trade_buy");
+    expect(cash?.values).toEqual(["MYR", 2, 11, 0.5, "Buy ABC", "ABC", expect.any(String)]);
   });
 
   it("stores the holding's native currency when recording a sell", async () => {
@@ -46,5 +50,8 @@ describe("transaction currency ledger", () => {
     const insert = prepared.find(item => item.sql.includes("INSERT INTO transactions"));
     expect(insert?.sql).toContain("currency");
     expect(insert?.values.at(-1)).toBe("USD");
+    const cash = prepared.find(item => item.sql.includes("INSERT INTO cash_movements"));
+    expect(cash?.sql).toContain("trade_sell");
+    expect(cash?.values).toEqual(["USD", 2, 12, 0.5, "Sell ABC", "ABC", expect.any(String)]);
   });
 });
