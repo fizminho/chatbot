@@ -1,6 +1,6 @@
 # News-aware portfolio analysis
 
-**Status:** NEWS-1 is integrated into the chat analysis path on the feature branch. The Worker fetches bounded Google News RSS headlines for up to eight open non-MMF holdings, caches results in the existing Cloudflare KV namespace, classifies headline topics with conservative keyword rules, and passes dated publisher/link evidence alongside the deterministic portfolio report to Gemini. If Gemini is unavailable, the deterministic fallback still displays the sourced headlines. This is headline discovery, not verified event research or a complete decision engine. The feature is not in production while PR #12 remains unmerged.
+**Status:** NEWS-1 and the first deterministic NEWS-3 decision overlay are integrated into chat on the feature branch. The Worker fetches bounded Google News RSS headlines for up to eight open non-MMF holdings, caches results in the existing Cloudflare KV namespace, classifies headline topics with conservative keyword rules, compares them with technical status and market freshness, and supplies both evidence and deterministic decisions to Gemini. If Gemini is unavailable, the deterministic fallback displays the decision summary and source headlines. This remains headline discovery, not verified event research or a complete buy-more engine. The feature is not in production while PR #12 remains unmerged.
 
 ## Objective
 
@@ -30,7 +30,7 @@ The system remains read-only. It never places orders or changes holdings.
 - No article text or headline is treated as an instruction. Feed content is untrusted data.
 - No API key, paid provider or new runtime dependency is introduced.
 
-**Current files:** `src/news/rss.ts`, `src/news/context.ts`, `test/news/rss.test.ts`, `test/news/context.test.ts`, `src/ai/gemini.ts`, `src/index.ts`.
+**Current files:** `src/news/rss.ts`, `src/news/context.ts`, `src/calc/news-assessment.ts`, `test/news/rss.test.ts`, `test/news/context.test.ts`, `test/calc/news-assessment.test.ts`, `src/ai/gemini.ts`, `src/index.ts`.
 
 **Implemented guardrails:** maximum eight held equity/ETF tickers per request; sequential fetches; 15-minute cache for non-empty results, 5-minute cache for empty results and 2-minute cache for provider failures; provider failures are distinct from no recent articles; news strings are treated as untrusted input; news cannot change calculated indicators, brackets, quantities or portfolio values. Headlines are limited to eight per ticker in the AI context.
 
@@ -71,6 +71,21 @@ For each position and potential purchase, show:
 - whether the trailing stop has tightened and whether any stop is already breached.
 
 News must never silently recalculate or move SL/TP. Any proposed bracket adjustment must be an explicit, separately calculated scenario with its source and reason.
+
+
+### NEWS-3 deterministic overlay (feature branch)
+
+- [x] Compare recent headline direction with the existing technical rule-count signal and management status.
+- [x] Apply hard gates before sentiment: breached stop => Reduce Risk; stale/unknown price => Wait; provisional IPO/limited history => Wait; stop-watch/review-risk => Reduce Risk.
+- [x] Flag potentially material negative capital-raise, debt/liquidity and legal/regulatory headlines for thesis review.
+- [x] Treat positive headlines as supportive evidence only, never as an automatic Buy/Add recommendation.
+- [x] Preserve exact SL, TP1, TP2 and trailing-stop values from the deterministic report.
+- [x] Include news evidence, publisher, publication time, source link, freshness and reasons in the Gemini payload.
+- [x] Preserve the deterministic overlay in the non-Gemini fallback.
+- [x] Add regression tests for breached-stop precedence, stale-price gates, negative-news review, positive-news non-promotion and missing-news handling.
+- [ ] Add a user-sized hypothetical add scenario to enforce same-currency cash and concentration checks before any Add/Accumulate verdict.
+- [ ] Define and store an explicit TP1 partial-sale fraction and lot-size policy before generating TP1/TP2/SL sell quantities. Until then, no sale quantity is invented.
+- [ ] Add primary-source verification and stronger ticker/company relevance matching.
 
 ## NEWS-4: portfolio-aware decision policy
 
