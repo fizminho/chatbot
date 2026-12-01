@@ -119,6 +119,15 @@ function renderHoldings(){
   if(v.unrealizedPnl!==null)pnl.classList.add(v.unrealizedPnl>=0?"pnl-positive":"pnl-negative");
   const valueWrap=el("div","");valueWrap.append(value,pnl);main.append(title,valueWrap);card.append(main);
   const meta=el("div","holding-meta");meta.append(chip(a.status),el("span","status-chip neutral",a.actionLabel||"Review"),chip(p.freshness.status));meta.append(el("span","muted",(p.source||"unavailable")+" · "+(p.asOf||"undated")));if(p.bracket.analysisMode!=="standard"){meta.append(el("span","muted",p.bracket.barsAvailable+" bars · "+p.bracket.confidence+" confidence · "+p.bracket.maturityStage.replaceAll("_"," ")));meta.append(el("span","muted","Recovery: "+(a.recoveryStatus||"unavailable").replaceAll("_"," ")+" · "+(a.recoverySignals?.length||0)+"/4 checks"));}card.append(meta);
+  if(p.bracket.analysisMode!=="standard"){
+   const progress=el("div","maturity-progress"),labels=el("div","maturity-progress-label");
+   const bars=Math.max(0,Math.min(20,Number(p.bracket.barsAvailable)||0)),pct=Math.round(bars/20*100);
+   labels.append(el("strong","",bars+"/20 sessions"),el("span","",bars>=20?"Standard lookback available":"Building IPO chart history"));
+   const track=el("div","maturity-progress-track");track.setAttribute("role","progressbar");track.setAttribute("aria-label","Daily sessions toward standard technical lookback");track.setAttribute("aria-valuemin","0");track.setAttribute("aria-valuemax","20");track.setAttribute("aria-valuenow",String(bars));
+   const fill=el("div","maturity-progress-fill");fill.style.width=pct+"%";track.append(fill);progress.append(labels,track);
+   progress.append(el("small","",bars>=20?"Standard 20-session indicators are available. Mature-history classification begins at 60 sessions.":"Collecting "+(20-bars)+" more valid daily sessions before standard 20-session indicators are available."));
+   card.append(progress);
+  }
   const levels=el("div","holding-levels");
   for(const [label,amount] of [["Stop",b.stopLoss],["TP1",b.takeProfit1],["TP2",b.takeProfit2]]){const cell=el("div","level-cell");cell.append(el("span","",label),el("strong","",amount===null?"N/A":money(amount,v.currency, v.currency==="MYR"&&amount<1?3:2)));levels.append(cell)}
   card.append(levels);const actions=el("div","holding-actions");
@@ -597,6 +606,23 @@ function renderPositionLevels(data){
   if(latest>0&&value!==null&&value!==undefined&&label!=="Latest close")detail.append(el("small","",((value/latest-1)>0?"+":"")+number((value/latest-1)*100,2)+"% from latest close"));
   row.append(el("span","",label),detail);root.append(row);
  }
+ const guidance=el("div","target-method-guidance");
+ const tp1=data.levels?.takeProfit1Method==="technical_resistance"
+  ?"TP1 is capped by observed technical resistance at "+money(data.levels.takeProfit1Reference,data.currency,data.currency==="MYR"&&data.levels.takeProfit1Reference<1?3:2)+". This may place TP1 below the normal risk-multiple objective."
+  :"TP1 is calculated from the configured minimum reward-to-risk multiple. No nearer observed resistance capped this target.";
+ const tp2=data.levels?.takeProfit2Method==="risk_multiple_capped_by_52_week_high"
+  ?"TP2 starts from the 2.5R risk-multiple objective and is capped by the available 52-week high at "+money(data.levels.takeProfit2Reference,data.currency,data.currency==="MYR"&&data.levels.takeProfit2Reference<1?3:2)+"."
+  :"TP2 is calculated at 2.5R from the latest close and current reference stop.";
+ guidance.append(el("strong","","How targets are calculated"),el("p","",tp1),el("p","",tp2));
+ if(data.levels?.analysisMode!=="standard"){
+  const bars=Math.max(0,Math.min(20,Number(data.levels?.barsAvailable)||0));
+  const progress=el("div","maturity-progress"),labels=el("div","maturity-progress-label");
+  labels.append(el("strong","",bars+"/20 sessions"),el("span","",data.levels?.confidence+" confidence"));
+  const track=el("div","maturity-progress-track");track.setAttribute("role","progressbar");track.setAttribute("aria-label","Daily sessions toward standard technical lookback");track.setAttribute("aria-valuemin","0");track.setAttribute("aria-valuemax","20");track.setAttribute("aria-valuenow",String(bars));
+  const fill=el("div","maturity-progress-fill");fill.style.width=Math.round(bars/20*100)+"%";track.append(fill);progress.append(labels,track,el("small","", "Standard 20-session indicators unlock at 20 bars; mature-history classification begins at 60."));
+  guidance.append(progress);
+ }
+ root.append(guidance);
 }
 function renderIndicators(data){
  const root=$("#position-indicators");root.replaceChildren();const i=data.indicators||{};
