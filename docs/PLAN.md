@@ -3,7 +3,7 @@
 **Target:** 100% Cloudflare free tier + Gemini API free tier. The Worker itself is the chatbot: it serves the chat web page and the `/api/chat` endpoint. No Telegram. No Moomoo link in v1 (holdings are entered manually).
 **For:** an implementing agent. Follow phases in order. Tick each checklist item. Do not skip acceptance tests.
 
-> **New UI workstream:** The full portfolio management workspace is implemented through UI-7: mobile-first Overview, Holdings, Analysis, Position Detail TP/SL chart, Activity, Performance, audited CRUD/cash ledger, CSV import, JSON backup export and full version-1 backup restore. UI-8 release verification is in progress. An authenticated read-only `/api/diagnostics` endpoint now checks the required D1 tables/columns, and `/health` reports the configured Worker build version. Automated schema-check tests are being validated. Cloudflare production deployment, production migration status, first live Cron snapshot and manual iPhone Safari QA remain unverified. No production restore or portfolio mutation has been performed.
+> **New UI workstream:** UI-0 through UI-8 are implemented in source: mobile-first Overview, Holdings, Analysis, Position Detail TP/SL chart, Activity, Performance, audited CRUD/cash ledger, CSV import, JSON backup export, full version-1 backup restore and authenticated read-only D1 schema diagnostics. Latest-main GitHub Actions validation passed (run #46554588287, commit `c32056b6fe639adfddef8a1836cd646c247245aa`). Cloudflare production deployment, remote D1 migration status, authenticated diagnostics result, first live Cron snapshot and manual iPhone Safari QA remain unverified. No production restore or portfolio mutation has been performed.
 
 
 > **Implementation status: 1 December 2026**
