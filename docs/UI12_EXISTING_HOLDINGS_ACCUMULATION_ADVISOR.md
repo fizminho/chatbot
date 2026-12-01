@@ -33,3 +33,12 @@ The advisor reports the hypothetical total-position loss to the unchanged existi
 - Python reference tests: `python/test_accumulation_reference.py`.
 - Existing opportunity API tests continue to cover the read-only sizing endpoint.
 - Run the repository's GitHub Actions Validate workflow before treating the feature as accepted.
+
+
+## UI-12A — Delete holding safeguards
+
+- Position detail includes a Delete holding action with an explicit confirmation.
+- Deletion is permitted only for a zero-quantity draft with no linked transactions, cash movements, monitoring history or trailing-stop state.
+- Active/non-zero positions must be closed through a recorded sell transaction. Historical holdings remain visible so portfolio performance, realised P/L and cash reconciliation are not silently destroyed.
+- The endpoint is Access-authenticated, same-origin checked, idempotent and audited. It deletes only the matching zero-quantity holding row.
+- No migration is required. No trade, cash movement or historical snapshot is deleted.
