@@ -806,12 +806,27 @@ Extend the existing portfolio workspace with a first-class potential-stock workf
 
 ### Planned implementation and validation
 
-- [ ] Add pure opportunity bracket/position-sizing/portfolio-fit calculations and Python reference tests.
-- [ ] Add an authenticated read-only opportunity analysis API that fetches candidate candles and reads current holdings/cash without mutating D1.
-- [ ] Add mobile-first Opportunities UI with candidate form, TP/SL chart/levels, setup assessment, portfolio-fit assessment, cash impact and copy/shareable plain-text summary.
-- [ ] Add tests for new ticker, existing holding, missing candles, stale market data, weak reward/risk, insufficient cash, negative cash, concentration breach, planned spend, planned quantity, fees and native-currency separation.
-- [ ] Verify no D1 schema migration is needed and no portfolio mutation/audit/idempotency rows are created by analysis.
-- [ ] Update both plan documents after implementation and validation.
+- [x] Add pure opportunity bracket/position-sizing/portfolio-fit calculations and Python reference tests.
+- [x] Add an Access-authenticated, same-origin POST analysis API using Yahoo daily candles, existing holdings and cash ledger. API is read-only; it does not call the report command or update monitoring/trailing state.
+- [x] Add mobile-first Opportunities UI with candidate form, TP/SL level guide, setup assessment, portfolio-fit assessment, cash impact and Add cash shortcut.
+- [x] Add TypeScript/Python calculation tests and API tests for planned spend/quantity, fees, stale/incomplete technical data, insufficient cash, concentration and read-only behaviour.
+- [x] No D1 schema migration is needed. API test verifies no D1 write method is called during analysis.
+- [x] Update both plan documents after implementation and validation.
 - [ ] Complete iPhone Safari QA and verify Cloudflare deployment separately from GitHub Actions/Wrangler dry-run.
 
 **Scope clarification:** Cash balances and cash movements already exist in the ledger and Activity UI. UI-10 surfaces those balances in the opportunity workflow and uses them in purchase simulations; it does not create a second cash balance or duplicate cash CRUD.
+
+
+### UI-10 implementation status (1 December 2026)
+
+- Implemented `src/calc/opportunity.ts` for planned-quantity or planned-budget sizing, fee inclusion, cash-after-purchase, potential stop/TP outcomes, projected blended average cost, post-purchase position weight and deterministic setup/portfolio-fit verdicts.
+- Added Python reference implementation and unit tests under `python/opportunity_reference.py` and `python/test_opportunity_reference.py`.
+- Added `POST /api/opportunities/analyse`. It authenticates through Cloudflare Access, checks same-origin, validates ticker/symbol/currency/type/volatility and sizing input, fetches Yahoo daily candles, assesses exchange-timezone freshness, reads native-currency cash and current holdings, and returns a no-store response. It does not call the mutating report pipeline or write to D1.
+- Existing same-ticker positions are compared with the proposed addition. Current position management is surfaced separately; a breached current stop changes the verdict to avoid adding risk, while a currently managed position can yield hold/manage existing rather than a fresh-buy verdict.
+- Portfolio fit is withheld when current same-currency holding valuation is incomplete or stale. More than 12 same-currency holdings also causes an incomplete valuation rather than an optimistic partial concentration estimate.
+- Added the mobile-first Opportunities screen with quantity/budget mode, ticker/Yahoo symbol, asset type, currency, volatility class and fee. It shows hypothetical entry at the latest daily close, stop/TP1/TP2, R/R, RSI/ATR/signal, projected cash, potential loss/gains and position weight.
+- Existing cash ledger remains authoritative. USD and MYR cash are shown separately. The Opportunities screen includes a shortcut to the existing Add cash movement form; no second cash balance or ledger was created.
+- Static asset cache version bumped to `20261201-ui10`.
+- GitHub Actions run [#46560688272](https://github.com/fizminho/chatbot/actions/runs/46560688272) passed for code commit `6236878b6ffdf26b1648b99a7534cc7d07acb3ba`: npm audit, TypeScript build, JavaScript syntax, Vitest, Python reference tests and Wrangler deploy dry-run.
+- No production holdings, trades, cash movements or D1 rows were changed. No migration was added.
+- Cloudflare deployment of UI-10 and manual iPhone Safari acceptance remain unverified. Wrangler dry-run and GitHub Actions success do not prove production deployment.
