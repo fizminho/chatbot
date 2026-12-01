@@ -131,7 +131,7 @@ export async function loadPortfolioNews(
   }
 
   return {
-    provider: "Google News RSS",
+    provider: "Google News RSS + Bing News RSS",
     retrievedAt: now.toISOString(),
     coverage: { requested: positions.length, successful, unavailableTickers },
     positions: output,
