@@ -1,6 +1,6 @@
 # News-aware portfolio analysis
 
-**Status:** NEWS-1, the deterministic NEWS-3 decision overlay, and configurable per-ticker purchase/exit sizing are integrated on the feature branch. The Worker fetches bounded Google News RSS headlines for up to eight open non-MMF holdings, caches results in the existing Cloudflare KV namespace, classifies headline topics with conservative keyword rules, compares them with technical status and market freshness, and supplies both evidence and deterministic decisions to Gemini. If Gemini is unavailable, the deterministic fallback displays the decision summary and source headlines. This remains headline discovery, not verified event research or a complete buy-more engine. The feature is not in production while PR #12 remains unmerged.
+**Status:** NEWS-1, the deterministic NEWS-3 decision overlay, configurable per-ticker purchase/exit sizing, and the explicit non-sellable Maybank fund safeguard are integrated on the feature branch. The Worker fetches bounded Google News RSS headlines for up to eight open non-MMF holdings, caches results in the existing Cloudflare KV namespace, classifies headline topics with conservative keyword rules, compares them with technical status and market freshness, and supplies both evidence and deterministic decisions to Gemini. If Gemini is unavailable, the deterministic fallback displays the decision summary and source headlines. This remains headline discovery, not verified event research or a complete buy-more engine. The feature is not in production while PR #12 remains unmerged.
 
 ## Objective
 
@@ -85,6 +85,7 @@ News must never silently recalculate or move SL/TP. Any proposed bracket adjustm
 - [x] Add regression tests for breached-stop precedence, stale-price gates, negative-news review, positive-news non-promotion and missing-news handling.
 - [x] Add a user-sized hypothetical add scenario to enforce same-currency cash and concentration checks before any Add/Accumulate verdict; configured lot size rounds budget-based quantity down and rejects explicit quantities that do not match the configured increment.
 - [x] Store a per-ticker TP1 partial-sale fraction and lot-size policy in the existing D1 `settings` table via `/exitpolicy TICKER TP1_PERCENT LOT_SIZE`; no migration is required. TP1 rounds down to the configured lot size, TP2 is the remaining quantity after TP1 fills, and SL covers the full current remaining position. TP1 completion can be marked/reset with `/exitpolicy TICKER tp1-filled` and `/exitpolicy TICKER tp1-pending` so later TP2 sizing does not repeat the TP1 trim. Unconfigured quantities remain explicitly unavailable.
+- [x] Respect the user-declared non-sellable `18003765.FD` in report output, UI and sell-command backend guard; keep NAV tracking and cash-equivalent valuation.
 - [ ] Add primary-source verification and stronger ticker/company relevance matching.
 
 ## NEWS-4: portfolio-aware decision policy
@@ -160,3 +161,8 @@ CI success, production deployment and live provider availability are separate ve
 - `/exitpolicy TICKER clear` removes the policy.
 - TP1 is rounded down to the configured lot increment. TP2 quantity is conditional on TP1 having filled; if TP2 is reached first, the then-current full remaining holding applies. SL quantity is the full current remaining position.
 - The lot increment is user-supplied per ticker. It is not inferred from the exchange, and no order is created. The policy and TP1 stage are stored in the existing D1 `settings` table; no schema migration is required.
+
+
+## Holdings sellability and lot-size audit
+
+See [HOLDINGS_EXIT_POLICY_AUDIT.md](./HOLDINGS_EXIT_POLICY_AUDIT.md) for the 30 November 2026 holdings snapshot and per-position checks. `18003765.FD` is explicitly non-sellable and blocked before any sell write. Bursa normal board lot is 100 units, while odd-lot orders are handled on a separate market; SPUS fractional sale increments remain unconfigured pending the user's broker rules. The snapshot is not a live D1 read, and no TP1 percentage has been invented.
