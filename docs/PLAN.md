@@ -987,3 +987,15 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - [ ] Run CI and Validate workflows; verify production report output separately.
 
 **Guardrail:** The provenance display is descriptive only. It does not change the five-bar IPO bracket eligibility threshold, stop calculation, high-watermark ratchet, risk sizing, holdings, or orders.
+
+
+## Stop protection review and gain-lock clarity
+
+- [x] Calculate the distance from the latest price to the gain-lock reference and effective stop, in native currency and as a percentage of current price.
+- [x] Calculate the positive per-share gap between the gain-lock reference and effective stop, plus the current-quantity display total.
+- [x] Distinguish an unavailable effective stop, no available gain-lock reference, a stop below the reference, and a stop at/above the reference.
+- [x] Explicitly state that the gain-lock reference is advisory only: it is not persisted, does not participate in the trailing-stop ratchet, and does not place or modify broker orders.
+- [x] Keep the existing technical bracket, trailing-stop ratchet, position sizing, holdings, cash, and risk calculations unchanged.
+- [x] Add unit tests for gap/distance calculations and report integration.
+
+**Interpretation guardrail:** The floor-to-stop gap is only the distance between two analytical levels multiplied by current quantity. It is not a forecast loss, guaranteed exit price, or amount that can be recovered. The effective stop remains governed by the existing technical/chandelier/previous-stop logic.
