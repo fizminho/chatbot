@@ -47,7 +47,15 @@ describe("computeReport deterministic orchestration", () => {
   });
 
   it("includes an advisory stop protection review without changing the effective stop", () => {
-    const report = computeReport(base);
+    const lowerStopBracket = calculateBracket({
+      assetType: "equity", currency: "USD", last: 115.8, averageCost: 100,
+      volatilityClass: "normal", atr14: 2, swingLow20: 94,
+      bollingerUpper20: 110, sma30: 98, high52Week: 120,
+    });
+    const report = computeReport({
+      ...base,
+      positions: [{ ...base.positions[0], bracket: lowerStopBracket }],
+    });
     const position = report.positions.find(row => row.portfolio.ticker === "AAA")!;
     expect(position.stopProtection.gainLockFloor).toBe(107.9);
     expect(position.stopProtection.effectiveStop).toBe(position.bracket.stopLoss);
