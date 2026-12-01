@@ -86,6 +86,7 @@ News must never silently recalculate or move SL/TP. Any proposed bracket adjustm
 - [x] Add a user-sized hypothetical add scenario to enforce same-currency cash and concentration checks before any Add/Accumulate verdict; configured lot size rounds budget-based quantity down and rejects explicit quantities that do not match the configured increment.
 - [x] Store a per-ticker TP1 partial-sale fraction and lot-size policy in the existing D1 `settings` table via `/exitpolicy TICKER TP1_PERCENT LOT_SIZE`; no migration is required. TP1 rounds down to the configured lot size, TP2 is the remaining quantity after TP1 fills, and SL covers the full current remaining position. TP1 completion can be marked/reset with `/exitpolicy TICKER tp1-filled` and `/exitpolicy TICKER tp1-pending` so later TP2 sizing does not repeat the TP1 trim. Unconfigured quantities remain explicitly unavailable.
 - [x] Respect the user-declared non-sellable `18003765.FD` in report output, UI and sell-command backend guard; keep NAV tracking and cash-equivalent valuation.
+- [x] Recommend a conservative 30% TP1 partial-sale fraction, rounded down to verified/conservative lot increments. Do not configure a TP1 quantity that rounds to zero (NVDA at 3 whole shares), do not assume SPUS fractional increments, and keep `18003765.FD` non-sellable.
 - [ ] Add primary-source verification and stronger ticker/company relevance matching.
 
 ## NEWS-4: portfolio-aware decision policy
@@ -165,4 +166,4 @@ CI success, production deployment and live provider availability are separate ve
 
 ## Holdings sellability and lot-size audit
 
-See [HOLDINGS_EXIT_POLICY_AUDIT.md](./HOLDINGS_EXIT_POLICY_AUDIT.md) for the 30 November 2026 holdings snapshot and per-position checks. `18003765.FD` is explicitly non-sellable and blocked before any sell write. Bursa normal board lot is 100 units, while odd-lot orders are handled on a separate market; SPUS fractional sale increments remain unconfigured pending the user's broker rules. The snapshot is not a live D1 read, and no TP1 percentage has been invented.
+See [HOLDINGS_EXIT_POLICY_AUDIT.md](./HOLDINGS_EXIT_POLICY_AUDIT.md) for the 30 November 2026 holdings snapshot and per-position checks. `18003765.FD` is explicitly non-sellable and blocked before any sell write. Bursa normal board lot is 100 units, while odd-lot orders are handled on a separate market; SPUS fractional sale increments remain unconfigured pending the user's broker rules. The snapshot is not a live D1 read, and the recommended TP1 percentage is 30%, subject to per-ticker lot-size eligibility.
