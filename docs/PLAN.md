@@ -936,7 +936,8 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - [x] Do not invent a BUY_MORE budget or quantity. Mark it not assessed until the user supplies a purchase size; the existing sized opportunity API remains the only path that can produce a cash-checked BUY_MORE comparison.
 - [x] Exclude non-sellable/MMF holdings from equity-style trim/add scenarios, including 18003765.FD. Withhold scenario values when a valid market price is missing.
 - [x] Add deterministic scenario-context and Gemini-payload regression tests.
-- [ ] GitHub Actions Validate, PR review and merge.
+- [x] GitHub Actions Validate run [#638](https://github.com/fizminho/chatbot/actions/runs/46645632865) and CI run [#187](https://github.com/fizminho/chatbot/actions/runs/46645632952) passed: npm audit, TypeScript build, JavaScript syntax, Vitest, Python reference tests and Wrangler deployment dry-run.
+- [x] PR [#18](https://github.com/fizminho/chatbot/pull/18) merged to `main` as `0c015ec64fe9e92d444f09111726a22f9997c59a`.
 - [ ] Verify Cloudflare production deployment and live AI response separately; no holdings, cash, stop, trade or order data is changed by this feature.
 
 **Interpretation:** REDUCE_25 is a mathematical 25% trim at the latest daily close before fees and broker lot-size checks, not a sell instruction. HOLD and WAIT preserve current quantity and stop. BUY_MORE is withheld in general portfolio chat because no purchase size was supplied; it must not be inferred from cash balance alone.
