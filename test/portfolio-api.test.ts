@@ -164,4 +164,43 @@ describe("portfolio management APIs", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ transactions: [{ ticker: "NVDA", currency: "USD" }], nextCursor: null });
   });
+  it("records cash movements through an audited same-origin mutation", async () => {
+    const response = await worker.fetch(new Request("https://sembang.example/api/cash-movements", {
+      method: "POST",
+      headers: { Origin: "https://sembang.example", "Content-Type": "application/json", "Idempotency-Key": "cash-deposit-request-0001" },
+      body: JSON.stringify({ currency: "MYR", type: "deposit", amount: 500, description: "Monthly funding" }),
+    }), requestEnv());
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ currency: "MYR", amount: 500 });
+  });
+
+  it("converts withdrawals and fees into negative cash movements", async () => {
+    const withdrawal = await worker.fetch(new Request("https://sembang.example/api/cash-movements", {
+      method: "POST",
+      headers: { Origin: "https://sembang.example", "Content-Type": "application/json", "Idempotency-Key": "cash-withdrawal-0001" },
+      body: JSON.stringify({ currency: "USD", type: "withdrawal", amount: 25, description: "Transfer out" }),
+    }), requestEnv());
+    expect(withdrawal.status).toBe(201);
+    expect(await withdrawal.json()).toMatchObject({ amount: -25 });
+  });
+
+  it("rejects negative amounts for normal cash movement types", async () => {
+    const response = await worker.fetch(new Request("https://sembang.example/api/cash-movements", {
+      method: "POST",
+      headers: { Origin: "https://sembang.example", "Content-Type": "application/json", "Idempotency-Key": "cash-invalid-request-01" },
+      body: JSON.stringify({ currency: "USD", type: "deposit", amount: -10, description: "Invalid deposit" }),
+    }), requestEnv());
+    expect(response.status).toBe(400);
+  });
+
+  it("serves the cash ledger and portfolio history without requiring a GET Origin header", async () => {
+    const db = requestEnv().DB!;
+    const cash = await worker.fetch(new Request("https://sembang.example/api/cash-movements"), requestEnv(db));
+    expect(cash.status).toBe(200);
+    expect(await cash.json()).toMatchObject({ movements: [], balances: [] });
+    const history = await worker.fetch(new Request("https://sembang.example/api/portfolio-history?currency=USD"), requestEnv(db));
+    expect(history.status).toBe(200);
+    expect(await history.json()).toMatchObject({ currency: "USD", points: [], summary: null });
+  });
+
 });
