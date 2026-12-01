@@ -31,6 +31,7 @@ export interface TrailingUpdate {
   resetReason: "new_position" | "added_shares" | "cost_basis_changed" | "split_adjusted" | null;
   effectiveStop: number | null;
   candidateChandelier: number | null;
+  previousStop: number | null;
   changed: boolean;
 }
 
@@ -54,7 +55,7 @@ export function updateTrailingState(input: TrailingUpdateInput): TrailingUpdate 
       (input.splitRatioSincePrevious != null && (!Number.isFinite(input.splitRatioSincePrevious) || input.splitRatioSincePrevious <= 0))) {
     throw new Error("Invalid trailing-stop input.");
   }
-  if (input.quantity === 0) return { state: null, resetReason: null, effectiveStop: null, candidateChandelier: null, changed: input.previous !== null };
+  if (input.quantity === 0) return { state: null, resetReason: null, effectiveStop: null, candidateChandelier: null, previousStop: null, changed: input.previous !== null };
 
   const previous = input.previous;
   let resetReason: TrailingUpdate["resetReason"] = previous ? null : "new_position";
@@ -62,7 +63,7 @@ export function updateTrailingState(input: TrailingUpdateInput): TrailingUpdate 
   let highWatermarkDate = input.asOf;
   let priorStop: number | null = null;
   if (previous && input.asOf < previous.lastCandleDate) {
-    return { state: previous, resetReason: null, effectiveStop: previous.trailingStop, candidateChandelier: null, changed: false };
+    return { state: previous, resetReason: null, effectiveStop: previous.trailingStop, candidateChandelier: null, previousStop: previous.trailingStop, changed: false };
   }
 
   if (previous) {
@@ -109,5 +110,34 @@ export function updateTrailingState(input: TrailingUpdateInput): TrailingUpdate 
     previous.averageCost !== state.averageCost || previous.highestClose !== state.highestClose ||
     previous.highWatermarkDate !== state.highWatermarkDate || previous.trailingStop !== state.trailingStop ||
     previous.lastCandleDate !== state.lastCandleDate || previous.lastClose !== state.lastClose;
-  return { state, resetReason, effectiveStop, candidateChandelier, changed };
+  return { state, resetReason, effectiveStop, candidateChandelier, previousStop: priorStop, changed };
+}
+
+
+export interface TrailingStopSourceInput {
+  effectiveStop: number | null;
+  technicalStop: number | null;
+  chandelierCandidate: number | null;
+  previousStop: number | null;
+  analysisMode: string | null;
+  barsAvailable: number | null;
+  confidence: string | null;
+}
+
+/** Explain which independently calculated/persisted component set the effective stop. */
+export function describeTrailingStopSource(input: TrailingStopSourceInput): string {
+  if (input.effectiveStop === null || !Number.isFinite(input.effectiveStop)) return "Unavailable";
+  const matches = (value: number | null) => value !== null && Number.isFinite(value) &&
+    Math.abs(value - input.effectiveStop!) <= Math.max(1, Math.abs(input.effectiveStop!)) * 1e-8;
+  const sources: string[] = [];
+  if (matches(input.technicalStop)) sources.push("technical bracket");
+  if (matches(input.chandelierCandidate)) sources.push("chandelier");
+  if (matches(input.previousStop)) sources.push("previously ratcheted stop");
+  const origin = sources.length > 1 ? "Combined: " + sources.join(" + ")
+    : sources[0] ?? "Effective stop (source not independently identified)";
+  if (input.analysisMode && input.analysisMode !== "standard") {
+    return "Provisional " + origin + " (" + input.analysisMode.replaceAll("_", " ") +
+      "; " + (input.barsAvailable ?? "unknown") + " bars; " + (input.confidence ?? "unknown") + " confidence)";
+  }
+  return origin.charAt(0).toUpperCase() + origin.slice(1);
 }
