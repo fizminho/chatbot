@@ -605,5 +605,5 @@ Do not start by rebuilding every page or adding all CRUD endpoints at once. Firs
 
 - UI-8 deployment was confirmed by the user: `/health` returned `ui8-readiness-20261201`.
 - Production schema diagnostics were confirmed by the user: `status: ready`, with all nine required tables and critical columns ready.
-- The user's first mobile report review identified the Markdown truncation bug. UI-9 corrects the root cause; the fix still requires GitHub Actions validation, Cloudflare deployment verification and a repeat iPhone Safari check.
+- The user's first mobile report review identified the Markdown truncation bug. UI-9 corrects the root cause. GitHub Actions run [#46557505606](https://github.com/fizminho/chatbot/actions/runs/46557505606) passed npm audit, TypeScript build, JavaScript syntax check, Vitest, Python reference tests and Wrangler deploy dry-run. Cloudflare deployment verification and a repeat iPhone Safari check remain open.
 - No D1 migration or production portfolio data change was made.
