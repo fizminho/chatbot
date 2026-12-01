@@ -33,9 +33,9 @@ For the supplied snapshot:
 |---|---:|---:|---:|---:|---|
 | 0480 | 30% | 100 | 800 | 2,100 | Configure. 870 rounds down to 800 standard-board-lot units. |
 | 0482 | 30% | 100 | 600 | 1,500 | Configure. 630 rounds down to 600 standard-board-lot units. |
-| AAPL | 30% | 1 | 2 | 5 | Configure. 2.1 rounds down to 2 whole shares. |
-| NVDA | 30% | 1 | 0 | 3 | Do not configure a partial TP1 yet. A 3-share position cannot produce a positive whole-share TP1 at 30% when rounded down. Revisit if quantity changes. |
-| SPUS | 30% | Unconfirmed | Not calculated | Not calculated | Do not configure until the broker confirms fractional ETF sell increments and eligibility. |
+| AAPL | 30% | 1 | 2 | 5 | Automatic default. 2.1 rounds down to 2 whole shares. |
+| NVDA | 30% automatic default | 1 | 0 | 3 | Automatic sizing applies, but 30% rounds down to zero whole shares. The report shows TP1 as 0 and TP2 as the full 3 shares; no fractional share is invented. |
+| SPUS | 30% | Unconfirmed | Not calculated | Not calculated | Keep automatic sizing unavailable until the broker confirms fractional ETF sell increments and eligibility. |
 | 18003765.FD | N/A | N/A | N/A | N/A | Non-sellable; no exit policy. |
 
 The snapshot quantities are illustrative only. Reconcile them against live holdings after deployment. These are automatic read-only defaults, not stored per-ticker settings, orders or trades. Optional per-ticker overrides are available only when broker rules differ.
