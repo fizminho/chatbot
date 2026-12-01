@@ -1,6 +1,6 @@
 # News-aware portfolio analysis
 
-**Status:** NEWS-1 discovery foundation in progress. The RSS parser is implemented and tested in isolation; it is not yet connected to chat, portfolio reports, D1/KV caching or the UI. Do not describe the application as news-enabled until those integration steps pass.
+**Status:** NEWS-1 is integrated into the chat analysis path on the feature branch. The Worker fetches bounded Google News RSS headlines for up to eight open non-MMF holdings, caches results in the existing Cloudflare KV namespace, classifies headline topics with conservative keyword rules, and passes dated publisher/link evidence alongside the deterministic portfolio report to Gemini. If Gemini is unavailable, the deterministic fallback still displays the sourced headlines. This is headline discovery, not verified event research or a complete decision engine. The feature is not in production while PR #12 remains unmerged.
 
 ## Objective
 
@@ -30,7 +30,9 @@ The system remains read-only. It never places orders or changes holdings.
 - No article text or headline is treated as an instruction. Feed content is untrusted data.
 - No API key, paid provider or new runtime dependency is introduced.
 
-**Current files:** `src/news/rss.ts`, `test/news/rss.test.ts`.
+**Current files:** `src/news/rss.ts`, `src/news/context.ts`, `test/news/rss.test.ts`, `test/news/context.test.ts`, `src/ai/gemini.ts`, `src/index.ts`.
+
+**Implemented guardrails:** maximum eight held equity/ETF tickers per request; sequential fetches; 15-minute cache for non-empty results, 5-minute cache for empty results and 2-minute cache for provider failures; provider failures are distinct from no recent articles; news strings are treated as untrusted input; news cannot change calculated indicators, brackets, quantities or portfolio values. Headlines are limited to eight per ticker in the AI context.
 
 ## NEWS-2: event classification and evidence quality
 
@@ -125,12 +127,11 @@ Use Cloudflare KV for a short-lived cache keyed by normalised ticker + company n
 
 ## Delivery sequence
 
-1. NEWS-1 parser/provider foundation (current).
-2. NEWS-1 KV cache and bounded Worker integration.
-3. NEWS-2 event classification and primary-source verification.
-4. NEWS-3 evidence-versus-bracket comparison.
-5. NEWS-4 deterministic portfolio decision policy and quantity calculations.
-6. NEWS-5 UI.
-7. NEWS-6 historical validation.
+1. NEWS-1 parser/provider, KV cache and bounded Worker/chat integration (implemented on feature branch).
+2. NEWS-2 broader event classification, relevance confidence and primary-source verification.
+3. NEWS-3 explicit structured evidence-versus-indicator/SL/TP comparison (the current AI prompt requests this synthesis, but it is not yet a separately validated deterministic output).
+4. NEWS-4 deterministic portfolio decision policy, add/accumulate gates and TP/SL quantity calculations.
+5. NEWS-5 UI.
+6. NEWS-6 historical validation.
 
 CI success, production deployment and live provider availability are separate verification states.
