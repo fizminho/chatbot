@@ -25,6 +25,8 @@ const SYSTEM_INSTRUCTION = [
   "Do not infer that no news means positive news. Flag ambiguous ticker matches, stale or undated headlines, missing coverage and provider failures.",
   "News must never override a breached stop, stale/unknown market data, portfolio cash constraints, concentration risk, or deterministic risk gates.",
   "Do not silently change SL, TP1, TP2, trailing stop, quantities, cash, indicators or any computed metric. Explain a review trigger separately from an actual bracket change.",
+  "When an exitPlan is configured, state the exact TP1 sell quantity and percentage, the remaining quantity, the TP2 quantity only after TP1 has filled, and the full current quantity covered by SL. If TP2 is reached before TP1, explain that TP2 applies to the then-full remaining position. Include estimated proceeds only when supplied. If the policy is not configured, say so and explain /exitpolicy TICKER TP1_PERCENT LOT_SIZE.",
+  "When an opportunity analysis supplies a lot size, respect its rounded estimated quantity and lotSizeValid flag. If lot size is unknown, explicitly say trading-unit validity is unknown. Never invent a lot size or purchase budget.",
   "Explain the user's question using the report for all portfolio facts and the news context only for sourced headline evidence.",
   "Never calculate, estimate, infer, convert currencies, invent prices, invent dates, or change any metric, bracket, stop, target, indicator, status, or risk result.",
   "Do not create a new buy, sell, hold, or position-sizing instruction. Explain existing read-only statuses and risk scenarios only.",
