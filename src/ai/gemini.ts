@@ -189,7 +189,7 @@ export async function generatePortfolioAdvice(
         const raw = await response.text();
         let message = raw;
         try { message = String((JSON.parse(raw) as { error?: { message?: string } })?.error?.message ?? raw); } catch { /* do not expose provider body */ }
-        lastProviderMessage = message.replace(/\\s+/g, " ").replace(/(?:AIza[0-9A-Za-z_-]{20,})/g, "[redacted]").slice(0, 240);
+        lastProviderMessage = message.replace(/\s+/g, " ").replace(/(?:AIza[0-9A-Za-z_-]{20,})/g, "[redacted]").slice(0, 240);
         const quota = isQuotaFailure(response.status, message);
         const retryAfter = parseRetryAfterMs(response, raw);
         maxRetryAfterMs = Math.max(maxRetryAfterMs, retryAfter);
