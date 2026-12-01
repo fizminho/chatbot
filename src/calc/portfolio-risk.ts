@@ -11,6 +11,14 @@ export interface PortfolioRiskPosition {
   provisional?: boolean;
 }
 export interface PortfolioRiskTotal { currency: Currency; totalValue: number | null }
+export interface PositionStopRisk {
+  ticker: string;
+  provisional: boolean;
+  pnlAtStop: number | null;
+  grossLoss: number | null;
+  gainAtStop: number | null;
+  grossLossContributionPct: number | null;
+}
 export interface RiskScenario {
   totalValue: number | null;
   eligiblePositions: number;
@@ -19,6 +27,9 @@ export interface RiskScenario {
   netPnlAtStops: number | null;
   worstCaseLoss: number | null;
   worstCaseLossPct: number | null;
+  grossLoss: number | null;
+  gainOffset: number | null;
+  positions: PositionStopRisk[];
 }
 export interface CurrencyRiskResult extends RiskScenario {
   currency: Currency;
@@ -30,24 +41,34 @@ export interface CurrencyRiskResult extends RiskScenario {
 function scenario(positions: PortfolioRiskPosition[], totalValue: number | null): RiskScenario {
   const eligible = positions.filter(p => p.assetType !== "mmf" && p.quantity !== 0);
   const incompleteTickers: string[] = [];
-  let coveredPositions = 0, net = 0;
+  let coveredPositions = 0, net = 0, grossLoss = 0, gainOffset = 0;
+  const positions: PositionStopRisk[] = [];
   for (const p of eligible) {
     if (!Number.isFinite(p.quantity) || p.quantity < 0 || !Number.isFinite(p.averageCost) ||
         p.averageCost < 0 || p.stopLoss === null || !Number.isFinite(p.stopLoss) || p.stopLoss <= 0) {
-      incompleteTickers.push(p.ticker); continue;
+      incompleteTickers.push(p.ticker);
+      positions.push({ticker:p.ticker,provisional:p.provisional===true,pnlAtStop:null,grossLoss:null,gainAtStop:null,grossLossContributionPct:null});
+      continue;
     }
     coveredPositions++;
-    net += (p.stopLoss - p.averageCost) * p.quantity;
+    const pnl=(p.stopLoss-p.averageCost)*p.quantity;
+    const loss=Math.max(0,-pnl), gain=Math.max(0,pnl);
+    net+=pnl;grossLoss+=loss;gainOffset+=gain;
+    positions.push({ticker:p.ticker,provisional:p.provisional===true,pnlAtStop:pnl,grossLoss:loss,gainAtStop:gain,grossLossContributionPct:null});
   }
   const complete = incompleteTickers.length === 0;
   const roundedNet = Math.round((net + Number.EPSILON) * 1e8) / 1e8;
   const loss = complete ? Math.max(0, -roundedNet) : null;
+  if(complete&&grossLoss>0)for(const position of positions)if(position.grossLoss!==null)position.grossLossContributionPct=Math.round((position.grossLoss/grossLoss*100+Number.EPSILON)*1e8)/1e8;
   return {
     totalValue, eligiblePositions: eligible.length, coveredPositions, incompleteTickers,
     netPnlAtStops: complete ? roundedNet : null,
     worstCaseLoss: loss,
     worstCaseLossPct: loss !== null && totalValue !== null && Number.isFinite(totalValue) && totalValue > 0
       ? Math.round((loss / totalValue * 100 + Number.EPSILON) * 1e8) / 1e8 : null,
+    grossLoss:complete?Math.round((grossLoss+Number.EPSILON)*1e8)/1e8:null,
+    gainOffset:complete?Math.round((gainOffset+Number.EPSILON)*1e8)/1e8:null,
+    positions,
   };
 }
 /**
