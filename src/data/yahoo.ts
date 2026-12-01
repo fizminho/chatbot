@@ -94,7 +94,7 @@ export async function getYahooDailyData(
     if (high === null || low === null || close === null ||
         !Number.isFinite(high) || !Number.isFinite(low) || !Number.isFinite(close) ||
         high <= 0 || low <= 0 || close <= 0 || high < low) continue;
-    candles.push({ timestamp: timestamps[i], high, low, close, ...(Number.isFinite(volume) && volume! >= 0 ? { volume } : {}) });
+    candles.push({ timestamp: timestamps[i], high, low, close, ...(typeof volume === "number" && Number.isFinite(volume) && volume >= 0 ? { volume } : {}) });
   }
   const limited = candles.slice(-MAX_CANDLES);
   if (!limited.length) throw new Error(`Yahoo Finance returned no usable daily candles for ${symbol}.`);
