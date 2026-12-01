@@ -13,7 +13,7 @@ function statusClass(status){if(["stop_breached","stale"].includes(status))retur
 function chip(status){const node=document.createElement("span");node.className="status-chip "+statusClass(status);node.textContent=String(status||"unknown").replaceAll("_"," ");return node}
 function el(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node}
 function showView(name){$$(".view").forEach(view=>view.classList.toggle("active",view.id==="view-"+name));$$("[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view===name));const main=$("#main-content");if(main)window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})}
-$("[data-view]").forEach(button=>button.addEventListener("click",()=>{showView(button.dataset.view);if(button.dataset.view==="activity")void loadActivity(false)}));
+$$("[data-view]").forEach(button=>button.addEventListener("click",()=>{showView(button.dataset.view);if(button.dataset.view==="activity")void loadActivity(false)}));
 $("#refresh-button").addEventListener("click",()=>void loadDashboard(true));
 $("#retry-button").addEventListener("click",()=>void loadDashboard(true));
 $("#holding-search").addEventListener("input",renderHoldings);
@@ -248,11 +248,11 @@ let positionChartData=null,activePositionTicker=null,positionChartRange="1y",act
 $("#holdings-list").addEventListener("click",event=>{const button=event.target.closest("button");if(!button)return;if(button.dataset.position)void loadPosition(button.dataset.position);else if(button.dataset.action)openAction(button.dataset.action,button.dataset.ticker)});
 $("#position-back").addEventListener("click",()=>showView("holdings"));
 $("#position-retry").addEventListener("click",()=>{if(activePositionTicker)void loadPosition(activePositionTicker)});
-$("[data-range]").forEach(button=>button.addEventListener("click",()=>{positionChartRange=button.dataset.range;$("[data-range]").forEach(item=>item.classList.toggle("active",item===button));if(positionChartData)renderPriceChart()}));
+$$("[data-range]").forEach(button=>button.addEventListener("click",()=>{positionChartRange=button.dataset.range;$$("[data-range]").forEach(item=>item.classList.toggle("active",item===button));if(positionChartData)renderPriceChart()}));
 
 async function loadPosition(ticker){
  activePositionTicker=ticker;positionChartData=null;$("#position-loading").hidden=false;$("#position-error").hidden=true;$("#position-content").hidden=true;
- showView("position");$(".nav-item[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view==="holdings"));
+ showView("position");$$(".nav-item[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view==="holdings"));
  $("#position-title").textContent=ticker;$("#position-subtitle").textContent="Loading daily price history and calculated levels…";
  try{
   const response=await fetch("/api/positions/"+encodeURIComponent(ticker)+"/chart",{headers:{Accept:"application/json"},cache:"no-store"});
