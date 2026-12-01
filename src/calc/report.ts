@@ -133,6 +133,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       quantity: position.portfolio.quantity,
       averageCost: position.portfolio.averageCost,
       stopLoss: position.bracket.stopLoss,
+      provisional: position.bracket.analysisMode !== "standard",
     })),
     portfolio.currencies.map(currency => ({ currency: currency.currency, totalValue: currency.totalValue })),
   ).currencies;
