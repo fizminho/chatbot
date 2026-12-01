@@ -76,7 +76,7 @@ describe("IPO and limited-history analysis", () => {
     expect(result.confidence).toBe("low");
     expect(result.targetMethod).toBe("risk_multiple");
     expect(result.stopLoss).toBeLessThan(0.50);
-    expect(result.takeProfit1).toBeGreaterThan(0.50);
+    expect(result.takeProfit1!).toBeGreaterThan(0.50);
     expect(result.takeProfit2).toBeGreaterThan(result.takeProfit1!);
     const management = advisePosition({
       assetType: "equity", quantity: 100, averageCost: 0.45, last: 0.50,
