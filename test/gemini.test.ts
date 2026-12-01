@@ -38,6 +38,9 @@ describe("Gemini portfolio prose", () => {
       expect(body.model).toBe(GEMINI_MODEL);
       expect(body.store).toBe(false);
       expect(body.tools).toBeUndefined();
+      expect(body.generation_config).toEqual({ temperature: 0.2, max_output_tokens: 900 });
+      expect(JSON.stringify(body)).not.toContain("thinking_level");
+      expect(JSON.stringify(body)).not.toContain("thinking_budget");
       expect(body.input).toContain('"user_question":"Why is AAPL up?"');
       expect(body.input).toContain('"marketValue":123.45');
       return success();

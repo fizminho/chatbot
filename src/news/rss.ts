@@ -137,7 +137,12 @@ export async function fetchGoogleNewsRss(
   const normalizedTicker = ticker.trim().toUpperCase();
   if (!/^[A-Z0-9.^_-]{1,24}$/.test(normalizedTicker)) throw new Error("Invalid ticker.");
   const company = companyName.trim();
-  const terms = [normalizedTicker, company].filter(Boolean).join(" ");
+  // Joining ticker + issuer with whitespace makes most RSS engines interpret them as AND.
+  // Use an explicit OR so a story mentioning either identifier can be discovered.
+  const escapedCompany = company.replace(/"/g, " ").replace(/\s+/g, " ").trim();
+  const terms = company
+    ? `("${escapedCompany}" OR ${normalizedTicker})`
+    : normalizedTicker;
   const query = terms + " when:14d";
   const googleUrl = "https://news.google.com/rss/search?" + new URLSearchParams({
     q: query, hl: "en-MY", gl: "MY", ceid: "MY:en",

@@ -56,6 +56,9 @@ describe("Google News RSS normalisation", () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       expect(String(input)).toContain("news.google.com/rss/search?");
       expect(String(input)).toContain("gl=MY");
+      const query = new URL(String(input)).searchParams.get("q") ?? "";
+      expect(query).toContain('"ABC Berhad" OR ABC');
+      expect(query).not.toContain("ABC ABC Berhad");
       return new Response(feed(item("ABC update", "https://example.com/abc", "Tue, 01 Dec 2026 10:00:00 GMT")), { status: 200 });
     });
     const result = await fetchGoogleNewsRss("ABC", "ABC Berhad", fetcher, new Date(now));
