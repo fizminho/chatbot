@@ -254,7 +254,8 @@ export async function generatePortfolioAdvice(
       let data: unknown;
       try { data = await response.json(); } catch {
         sawInvalid = true;
-        console.warn("[gemini] invalid JSON response", { model, attempt });
+        lastProviderMessage = "Gemini returned HTTP 200 with a non-JSON response (content-type=" + (response.headers.get("content-type") ?? "missing") + ").";
+        console.warn("[gemini] invalid JSON response", { model, attempt, contentType: response.headers.get("content-type") ?? "missing" });
         break;
       }
       const root = data && typeof data === "object" ? data as Record<string, unknown> : {};
