@@ -1,6 +1,6 @@
 # Sembang Portfolio Workspace — UI Improvement Plan
 
-**Status:** UI-0 through UI-5 are implemented in source. Latest-main CI validation, Cloudflare migration/deployment and manual iPhone visual QA remain release gates. No production holdings, cash or trade data were modified by this implementation.
+**Status:** UI-0 through UI-6 are implemented in source. Latest-main CI validation, Cloudflare migration/deployment and manual iPhone visual QA remain release gates. No production holdings, cash or trade data were modified by this implementation.
 **Target:** Turn Sembang from a chat-first portfolio bracket advisor into a mobile-first portfolio management and analysis workspace. Chat remains available as an optional assistant.
 **Repository:** `fizminho/chatbot`
 **Primary constraint:** Reuse the existing deterministic TypeScript portfolio engine and D1 data. The browser displays and submits data; it must not independently calculate portfolio accounting, brackets, trailing stops, indicators, or risk.
@@ -491,3 +491,31 @@ Do not start by rebuilding every page or adding all CRUD endpoints at once. Firs
 - Added GET /api/portfolio-history?currency=USD|MYR, TypeScript/Python reference implementations and tests, plus mobile-first Performance and Cash Ledger screens. The currency selector uses the array-returning DOM helper; a static audit found no single-element querySelector helper followed by forEach in public/app.js.
 - USD and MYR history remains separate. No cross-currency performance aggregation is introduced.
 - CI validation, Wrangler dry-run, Cloudflare production migration/deployment, first live Cron snapshot and manual iPhone Safari QA remain release gates. No production cash/holding/trade data was mutated during implementation.
+
+
+---
+
+## UI-6 — portable backup and safe position import
+
+### Delivered
+
+- Added Access-authenticated `GET /api/export`, returning a versioned JSON backup with holdings, transactions (including recorded currency), cash movements, supported settings, dated position monitoring history, trailing-stop state and portfolio value history.
+- Backup files explicitly exclude chat conversations, Cloudflare Access credentials, API keys and mutation audit/idempotency records. The export is no-store and downloads as `sembang-portfolio-backup.json`.
+- Added a mobile-first Backup & Import panel in Activity, with a downloadable CSV template, JSON backup export and CSV import preview.
+- CSV schema: `ticker,name,asset_type,currency,yahoo_symbol,vol_class`. Import accepts up to 50 rows and validates ticker syntax, duplicate tickers, names, asset type, currency, Yahoo symbol and volatility class.
+- Import is deliberately additive and creates zero-quantity position drafts only. It does not import quantity, average cost, prices, cash, trades or overwrite existing holdings. Users record purchases through the normal audited Buy flow after import, preserving the transaction and cash ledgers.
+- Existing tickers and duplicates inside the same file are rejected. Preview is read-only; confirm revalidates conflicts, requires a same-origin Access-authenticated request and uses the existing server-side idempotency/audit mechanism. D1 batch inserts keep the accepted draft rows together.
+- UI explicitly explains that this is not a full restore tool. The JSON backup is a portable archive for safekeeping, not an automatic restore payload. Full restore remains deferred until a safe, atomic, conflict-aware restore design can preserve ledger identities and history.
+
+### Safety and limitations
+
+- No hard delete, replace-all, overwrite or cash/trade replay is exposed.
+- Importing a row creates a zero-quantity draft. It cannot change existing position quantity or average cost.
+- Export contains financial records. Users should store the file privately and avoid sharing it publicly.
+- No production portfolio data was imported or modified during implementation.
+
+### Validation and release gates
+
+- Added API tests for import preview validation, draft import confirmation and backup export shape/exclusions.
+- Run CI and review any failures before treating UI-6 as validated.
+- Cloudflare production deployment, production migration status (no new migration in UI-6), and manual iPhone Safari testing remain separate release gates.
