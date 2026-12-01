@@ -178,9 +178,9 @@ Implement in small slices. Validate each slice before moving on.
 - [ ] Verify MMF-specific detail state and unpriced/stale cases.
 
 ### UI-11D — Analysis and risk centre
-- [ ] Improve per-currency allocation, concentration and stop-risk presentation.
-- [ ] Make coverage and incomplete-data states prominent.
-- [ ] Link warnings to position detail.
+- [x] Improve per-currency stop-risk presentation with explicit covered/eligible counts and missing-stop drill-down.
+- [x] Make coverage, incomplete valuation and manual-source states prominent.
+- [x] Link risk, concentration and data-quality warnings to position detail.
 - [ ] Add deterministic scenario analysis only if it can be isolated from actual portfolio state.
 
 ### UI-11E — Performance and Activity
@@ -215,3 +215,14 @@ Implement in small slices. Validate each slice before moving on.
 - UI-10 release version configured in Wrangler is `ui10-opportunities-20261201`.
 - Cloudflare production deployment and manual iPhone Safari acceptance have not been independently verified in this planning pass.
 - No production portfolio mutation was performed.
+
+
+## UI-11D implementation record — 1 December 2026
+
+- Portfolio stop-risk cards now show native-currency worst-case loss, percentage of that currency's portfolio value, covered/eligible counts, and explicit incomplete coverage.
+- Missing-stop tickers and covered positions can be opened directly from Analysis.
+- Concentration warnings and every data-quality row link to the affected position detail.
+- Data quality now distinguishes manual valuations and unavailable provider observations from dated market data, and exposes five summary counts.
+- Analysis remains read-only and uses the existing ComputedReport values. No new accounting or risk calculation, D1 schema, migration, paid dependency, or portfolio mutation was introduced.
+- UI assets use cache version `20261201-ui11d`.
+- Automated validation and production deployment are release gates and must be recorded after the commit.
