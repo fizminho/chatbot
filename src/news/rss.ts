@@ -123,6 +123,7 @@ async function requestFeed(
   const declaredLength = Number(response.headers.get("content-length") ?? "0");
   if (declaredLength > MAX_FEED_BYTES) throw new Error("response exceeded size limit");
   const xml = await response.text();
+  if (!/<(?:rss|feed)\\b/i.test(xml.trim())) throw new Error("provider response was not valid RSS/XML");
   return parseNewsRss(xml, ticker, now.toISOString(), source);
 }
 
