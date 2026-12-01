@@ -4,7 +4,7 @@ import { advisePosition, type ManagementAdvice } from "./management";
 import type { BracketResult } from "./brackets";
 import type { IndicatorSnapshot } from "./indicators";
 import { assessMarketFreshness, type MarketFreshness } from "./freshness";
-import { calculateExitPlan, type ExitPolicy, type ExitPlan } from "./exit-plan";
+import { calculateExitPlan, defaultExitPolicy, type ExitPolicy, type ExitPlan } from "./exit-plan";
 
 export interface TrailingReportData {
   highestClose: number;
@@ -131,13 +131,20 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       indicators,
       trailing,
       management,
-      exitPlan: source.assetType === "mmf" ? null : calculateExitPlan({
-        quantity: result.quantity,
-        policy: input.exitPolicies?.[source.ticker.toUpperCase()] ?? null,
-        tp1Price: bracket.takeProfit1,
-        tp2Price: bracket.takeProfit2,
-        stopPrice: bracket.stopLoss,
-      }),
+      exitPlan: source.assetType === "mmf" || source.ticker.toUpperCase() === "18003765.FD" ? null : (() => {
+        const customPolicy = input.exitPolicies?.[source.ticker.toUpperCase()] ?? null;
+        const policy = customPolicy ?? defaultExitPolicy({
+          ticker: source.ticker, assetType: source.assetType, currency: source.currency, quantity: result.quantity,
+        });
+        return calculateExitPlan({
+          quantity: result.quantity,
+          policy,
+          policySource: customPolicy ? "custom" : policy ? "default" : undefined,
+          tp1Price: bracket.takeProfit1,
+          tp2Price: bracket.takeProfit2,
+          stopPrice: bracket.stopLoss,
+        });
+      })(),
     };
   });
   const risk = calculatePortfolioRisk(
