@@ -518,9 +518,7 @@ void loadHistory();
 
 let pendingImportRows=[],importIdempotencyKey=null;
 $("#download-template").addEventListener("click",()=>{
- const blob=new Blob(["ticker,name,asset_type,currency,yahoo_symbol,vol_class
-NVDA,NVIDIA,equity,USD,NVDA,normal
-"],{type:"text/csv;charset=utf-8"});
+ const blob=new Blob(["ticker,name,asset_type,currency,yahoo_symbol,vol_class\nNVDA,NVIDIA,equity,USD,NVDA,normal\n"],{type:"text/csv;charset=utf-8"});
  const url=URL.createObjectURL(blob),link=document.createElement("a");
  link.href=url;link.download="sembang-position-template.csv";link.click();URL.revokeObjectURL(url);
 });
