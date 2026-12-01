@@ -5,7 +5,21 @@ import type { D1Database, D1PreparedStatement, Env } from "../src/types";
 
 const report = {
   generatedAt: "2026-12-01T12:00:00.000Z",
-  positions: [{ portfolio: { ticker: "NVDA", averageCost: 100, marketPrice: 139 }, trailing: null }],
+  positions: [{
+    portfolio: { ticker: "NVDA", averageCost: 100, marketPrice: 139 },
+    bracket: {
+      stopLoss: 120, takeProfit1: 150, takeProfit2: 180, technicalStop: 120,
+      profitLockLevel: null, support: 115, resistance: 160,
+      targetMethod: "technical_resistance", takeProfit1Method: "technical_resistance",
+      takeProfit1Reference: 150, takeProfit2Method: "risk_multiple_capped_by_52_week_high",
+      takeProfit2Reference: 180, analysisMode: "limited_history", maturityStage: "early_technical",
+      confidence: "moderate", barsAvailable: 15, atrPeriod: 10, swingPeriod: 15,
+      anchoredVwap: 130, listingDayHigh: 140, listingDayLow: 95,
+    },
+    indicators: null,
+    management: { status: "limited_history", title: "Limited history", action: "Wait" },
+    trailing: null,
+  }],
 } as unknown as ComputedReport;
 
 const candles = Array.from({ length: 40 }, (_, index) => {
@@ -66,12 +80,16 @@ describe("GET /api/positions/:ticker/chart", () => {
       { DB: db, ACCESS_TEAM_DOMAIN: "team.example", ACCESS_AUD: "aud" } as Env,
     );
     expect(response.status).toBe(200);
-    const body = await response.json() as { ticker: string; candles: unknown[]; levels: { averageCost: number; latestClose: number; takeProfit1: number | null; stopLoss: number | null }; source: string };
+    const body = await response.json() as { ticker: string; candles: unknown[]; levels: { averageCost: number; latestClose: number; takeProfit1: number | null; stopLoss: number | null; takeProfit1Method: string; takeProfit2Method: string; analysisMode: string; barsAvailable: number }; source: string };
     expect(body.ticker).toBe("NVDA");
     expect(body.candles).toHaveLength(40);
     expect(body.levels.averageCost).toBe(100);
     expect(body.levels.latestClose).toBe(139);
     expect(body.levels.stopLoss).not.toBeNull();
+    expect(body.levels.analysisMode).toBe("limited_history");
+    expect(body.levels.barsAvailable).toBe(15);
+    expect(body.levels.takeProfit1Method).toBe("technical_resistance");
+    expect(body.levels.takeProfit2Method).toBe("risk_multiple_capped_by_52_week_high");
     expect(body.source).toBe("cache");
   });
 
