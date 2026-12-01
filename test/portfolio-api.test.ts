@@ -12,10 +12,43 @@ vi.mock("../src/portfolio", () => ({
   executeCommand: vi.fn(async () => "Portfolio action saved."),
 }));
 
-function requestEnv(db: D1Database = {} as D1Database): Env {
-  return { DB: db, ACCESS_TEAM_DOMAIN: "team.example", ACCESS_AUD: "aud" } as Env;
+function mutationDb(): D1Database {
+  const records = new Map<string, { request_hash: string; status: string; response_status: number | null; response_body: string | null }>();
+  return {
+    prepare(sql: string) {
+      let values: unknown[] = [];
+      const statement: D1PreparedStatement = {
+        bind(...args: unknown[]) { values = args; return statement; },
+        async first<T = Record<string, unknown>>() {
+          const key = String(values[1] ?? "");
+          return (records.get(key) ?? null) as T | null;
+        },
+        async all<T = Record<string, unknown>>() { return { results: [] as T[] }; },
+        async run() {
+          if (sql.startsWith("INSERT OR IGNORE INTO portfolio_mutations")) {
+            const key = String(values[1]);
+            if (records.has(key)) return { success: true, meta: { changes: 0 } };
+            records.set(key, { request_hash: String(values[2]), status: "processing", response_status: null, response_body: null });
+            return { success: true, meta: { changes: 1 } };
+          }
+          if (sql.startsWith("UPDATE portfolio_mutations")) {
+            const key = String(values[4]);
+            const record = records.get(key);
+            if (record) { record.status = "completed"; record.response_status = Number(values[0]); record.response_body = String(values[1]); }
+            return { success: true, meta: { changes: 1 } };
+          }
+          return { success: true, meta: { changes: 1 } };
+        },
+      };
+      return statement;
+    },
+    async batch() { return []; },
+  } as D1Database;
 }
 
+function requestEnv(db: D1Database = mutationDb()): Env {
+  return { DB: db, ACCESS_TEAM_DOMAIN: "team.example", ACCESS_AUD: "aud" } as Env;
+}
 describe("portfolio management APIs", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -23,7 +56,7 @@ describe("portfolio management APIs", () => {
     const response = await worker.fetch(
       new Request("https://sembang.example/api/positions", {
         method: "POST",
-        headers: { Origin: "https://sembang.example", "Content-Type": "application/json" },
+        headers: { Origin: "https://sembang.example", "Content-Type": "application/json", "Idempotency-Key": "create-position-000001" },
         body: JSON.stringify({ ticker: "0482", yahooSymbol: "0482.BMS", name: "Example Berhad", assetType: "equity", currency: "MYR" }),
       }),
       requestEnv(),
@@ -39,7 +72,7 @@ describe("portfolio management APIs", () => {
       const response = await worker.fetch(
         new Request("https://sembang.example/api/positions/NVDA/trades", {
           method: "POST",
-          headers: { Origin: "https://sembang.example", "Content-Type": "application/json" },
+          headers: { Origin: "https://sembang.example", "Content-Type": "application/json", "Idempotency-Key": "trade-action-00000001" },
           body: JSON.stringify({ side, quantity: 2, price: 150, fee: 1 }),
         }),
         requestEnv(),
@@ -74,6 +107,44 @@ describe("portfolio management APIs", () => {
       requestEnv(),
     );
     expect(response.status).toBe(400);
+  });
+
+  it("replays an identical retry without executing the portfolio command twice", async () => {
+    const db = mutationDb();
+    const makeRequest = () => new Request("https://sembang.example/api/positions", {
+      method: "POST",
+      headers: { Origin: "https://sembang.example", "Content-Type": "application/json", "Idempotency-Key": "same-create-key-00001" },
+      body: JSON.stringify({ ticker: "NVDA", name: "NVIDIA", assetType: "equity", currency: "USD" }),
+    });
+    const first = await worker.fetch(makeRequest(), requestEnv(db));
+    const second = await worker.fetch(makeRequest(), requestEnv(db));
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    expect(second.headers.get("Idempotency-Replayed")).toBe("true");
+    expect(executeCommand).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects reuse of an idempotency key for different portfolio details", async () => {
+    const db = mutationDb();
+    const makeRequest = (name: string) => new Request("https://sembang.example/api/positions", {
+      method: "POST",
+      headers: { Origin: "https://sembang.example", "Content-Type": "application/json", "Idempotency-Key": "conflicting-create-0001" },
+      body: JSON.stringify({ ticker: "NVDA", name, assetType: "equity", currency: "USD" }),
+    });
+    expect((await worker.fetch(makeRequest("NVIDIA"), requestEnv(db))).status).toBe(201);
+    const conflict = await worker.fetch(makeRequest("NVIDIA Corporation"), requestEnv(db));
+    expect(conflict.status).toBe(409);
+    expect(executeCommand).toHaveBeenCalledTimes(1);
+  });
+
+  it("requires an idempotency key before any portfolio mutation", async () => {
+    const response = await worker.fetch(new Request("https://sembang.example/api/positions", {
+      method: "POST",
+      headers: { Origin: "https://sembang.example", "Content-Type": "application/json" },
+      body: JSON.stringify({ ticker: "NVDA", name: "NVIDIA", assetType: "equity", currency: "USD" }),
+    }), requestEnv());
+    expect(response.status).toBe(400);
+    expect(executeCommand).not.toHaveBeenCalled();
   });
 
   it("serves paginated activity without requiring a GET Origin header", async () => {
