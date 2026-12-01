@@ -184,7 +184,7 @@ export function calculateBracket(input: BracketInput): BracketResult {
     takeProfit2PctFromAverageCost: pct(tp2, averageCost),
     note: status === "weak_reward_risk"
       ? "TP1 is less than 1R above the latest close because nearby resistance limits the reward."
-      : "The gain-lock floor protects the configured share of current unrealised gain relative to average cost. It recalculates from the latest close and is not a high-watermark trailing stop. Levels are educational references, not order instructions.",
+      : "The gain-lock floor is an advisory reference for the configured share of current unrealised gain relative to average cost. It recalculates from the latest close and is not enforced by the effective trailing stop or broker. Levels are educational references, not order instructions.",
     analysisMode, maturityStage: adaptive?.maturityStage ?? (barsAvailable >= 60 ? "mature" : "developing"),
     confidence, barsAvailable, anchoredVwap: adaptive?.anchoredVwap ?? null,
     listingDayHigh: adaptive?.listingDayHigh ?? null, listingDayLow: adaptive?.listingDayLow ?? null,
