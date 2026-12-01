@@ -10,7 +10,7 @@ export interface NewsArticle {
   retrievedAt: string;
   freshness: NewsFreshness;
   ageHours: number | null;
-  source: "google_news_rss";
+  source: "google_news_rss" | "bing_news_rss";
 }
 
 const MAX_FEED_BYTES = 300_000;
@@ -55,7 +55,7 @@ function freshness(publishedAt: string | null, nowMs: number): { freshness: News
 }
 
 /** Parse Google News RSS without trusting article markup or feed-provided instructions. */
-export function parseGoogleNewsRss(xml: string, ticker: string, retrievedAt = new Date().toISOString()): NewsArticle[] {
+function parseNewsRss(xml: string, ticker: string, retrievedAt: string, source: NewsArticle["source"]): NewsArticle[] {
   if (xml.length > MAX_FEED_BYTES) throw new Error("News feed exceeds the response size limit.");
   const nowMs = Date.parse(retrievedAt);
   if (!Number.isFinite(nowMs)) throw new Error("Invalid news retrieval timestamp.");
@@ -87,14 +87,46 @@ export function parseGoogleNewsRss(xml: string, ticker: string, retrievedAt = ne
       retrievedAt: new Date(nowMs).toISOString(),
       freshness: age.freshness,
       ageHours: age.ageHours,
-      source: "google_news_rss",
+      source,
     });
     if (articles.length >= MAX_ARTICLES) break;
   }
   return articles.sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
 }
 
-/** Free, keyless RSS discovery. This is discovery, not proof that a headline is accurate. */
+/** Public RSS discovery parser. The feed is untrusted and is never treated as a primary source. */
+export function parseGoogleNewsRss(xml: string, ticker: string, retrievedAt = new Date().toISOString()): NewsArticle[] {
+  return parseNewsRss(xml, ticker, retrievedAt, "google_news_rss");
+}
+
+export class NewsRetrievalError extends Error {
+  readonly attempts: string[];
+  constructor(attempts: string[]) {
+    super(attempts.join("; ").slice(0, 500) || "No news provider returned usable coverage.");
+    this.name = "NewsRetrievalError";
+    this.attempts = attempts.slice(0, 4);
+  }
+}
+
+async function requestFeed(
+  url: string,
+  ticker: string,
+  source: NewsArticle["source"],
+  fetcher: typeof fetch,
+  now: Date,
+): Promise<NewsArticle[]> {
+  const response = await fetcher(url, {
+    headers: { Accept: "application/rss+xml, application/xml, text/xml" },
+    signal: AbortSignal.timeout(7_000),
+  });
+  if (!response.ok) throw new Error("HTTP " + response.status);
+  const declaredLength = Number(response.headers.get("content-length") ?? "0");
+  if (declaredLength > MAX_FEED_BYTES) throw new Error("response exceeded size limit");
+  const xml = await response.text();
+  return parseNewsRss(xml, ticker, now.toISOString(), source);
+}
+
+/** Free, keyless RSS discovery with a second independent provider as fallback. */
 export async function fetchGoogleNewsRss(
   ticker: string,
   companyName: string,
@@ -103,21 +135,30 @@ export async function fetchGoogleNewsRss(
 ): Promise<NewsArticle[]> {
   const normalizedTicker = ticker.trim().toUpperCase();
   if (!/^[A-Z0-9.^_-]{1,24}$/.test(normalizedTicker)) throw new Error("Invalid ticker.");
-  const terms = [normalizedTicker, companyName.trim()].filter(Boolean).join(" ");
+  const company = companyName.trim();
+  const terms = [normalizedTicker, company].filter(Boolean).join(" ");
   const query = terms + " when:14d";
-  const url = "https://news.google.com/rss/search?" + new URLSearchParams({
-    q: query,
-    hl: "en-MY",
-    gl: "MY",
-    ceid: "MY:en",
+  const googleUrl = "https://news.google.com/rss/search?" + new URLSearchParams({
+    q: query, hl: "en-MY", gl: "MY", ceid: "MY:en",
   }).toString();
-  const response = await fetcher(url, {
-    headers: { Accept: "application/rss+xml, application/xml, text/xml" },
-    signal: AbortSignal.timeout(8_000),
-  });
-  if (!response.ok) throw new Error("News provider returned HTTP " + response.status + ".");
-  const declaredLength = Number(response.headers.get("content-length") ?? "0");
-  if (declaredLength > MAX_FEED_BYTES) throw new Error("News feed exceeds the response size limit.");
-  const xml = await response.text();
-  return parseGoogleNewsRss(xml, normalizedTicker, now.toISOString());
+  const bingUrl = "https://www.bing.com/news/search?" + new URLSearchParams({
+    q: terms + " freshness:14d", format: "rss", setlang: "en-MY",
+  }).toString();
+  const failures: string[] = [];
+
+  for (const provider of [
+    { name: "Google News RSS", url: googleUrl, source: "google_news_rss" as const },
+    { name: "Bing News RSS", url: bingUrl, source: "bing_news_rss" as const },
+  ]) {
+    try {
+      const articles = await requestFeed(provider.url, normalizedTicker, provider.source, fetcher, now);
+      if (articles.length) return articles;
+      failures.push(provider.name + ": feed returned no recent usable articles");
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "network error";
+      failures.push(provider.name + ": " + detail.slice(0, 160));
+      console.warn("[news] provider retrieval failed", { ticker: normalizedTicker, provider: provider.name, reason: detail.slice(0, 160) });
+    }
+  }
+  throw new NewsRetrievalError(failures);
 }
