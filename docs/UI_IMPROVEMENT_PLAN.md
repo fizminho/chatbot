@@ -517,5 +517,5 @@ Do not start by rebuilding every page or adding all CRUD endpoints at once. Firs
 ### Validation and release gates
 
 - Added API tests for import preview validation, draft import confirmation and backup export shape/exclusions.
-- Run CI and review any failures before treating UI-6 as validated.
+- Latest-main validation passed in GitHub Actions run [#46552176106](https://github.com/fizminho/chatbot/actions/runs/46552176106) for commit `f2c9fdedf28fabb509e2730cb952652f6291302b`: npm audit, TypeScript build, JavaScript syntax check, Vitest, Python reference tests and Wrangler deploy dry-run.
 - Cloudflare production deployment, production migration status (no new migration in UI-6), and manual iPhone Safari testing remain separate release gates.
