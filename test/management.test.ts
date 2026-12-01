@@ -42,6 +42,20 @@ describe("read-only position management advisor", () => {
     expect(result.status).toBe("monitor");
   });
 
+  it("shows recovery confirmation but still waits for limited IPO history to mature", () => {
+    const result = advisePosition({
+      ...base, last: 110, atr14: 10, stopLoss: 90, takeProfit1: 120, takeProfit2: 130,
+      stopAboveCost: false, bracketStatus: "ready", analysisMode: "limited_history",
+      barsAvailable: 15, anchoredVwap: 100, aboveVwapSessions: 3, rsi14: 55,
+      higherSwingLow: true, confidence: "moderate", atrPeriod: 10, swingPeriod: 15,
+    });
+    expect(result.status).toBe("limited_history");
+    expect(result.actionLabel).toBe("Wait");
+    expect(result.recoveryStatus).toBe("confirmed");
+    expect(result.recoverySignals).toHaveLength(4);
+    expect(result.flags.some(flag => flag.includes("not a buy guarantee"))).toBe(true);
+  });
+
   it("does not generate equity trade advice for money-market funds", () => {
     expect(advisePosition({ ...base, assetType: "mmf" }).status).toBe("cash_equivalent");
   });
