@@ -96,6 +96,7 @@ export function calculateBracket(input: BracketInput): BracketResult {
       !Number.isFinite(profitLockRatio) || profitLockRatio <= 0 || profitLockRatio >= 1) {
     throw new Error("Bracket settings must be positive, max loss cannot exceed 100%, and profit lock ratio must be between 0 and 1.");
   }
+  const { last, averageCost } = input;
   const adaptive = input.adaptive;
   const analysisMode = adaptive?.mode ?? "standard";
   const confidence = adaptive?.confidence ?? "standard";
@@ -137,7 +138,12 @@ export function calculateBracket(input: BracketInput): BracketResult {
     ? Math.min(rawTp2Target, input.high52Week)
     : rawTp2Target;
   const tp2 = roundUp(rawTp2, tick);
-  if (tp1 <= last || tp2 <= tp1) return empty("no_valid_bracket", "The available resistance levels do not produce valid upside targets.");
+  if (tp1 <= last || tp2 <= tp1) {
+    const result = empty("no_valid_bracket", "The available resistance levels do not produce valid upside targets.");
+    return { ...result, analysisMode, maturityStage: adaptive?.maturityStage ?? "developing", confidence, barsAvailable,
+      anchoredVwap: adaptive?.anchoredVwap ?? null, listingDayHigh: adaptive?.listingDayHigh ?? null,
+      listingDayLow: adaptive?.listingDayLow ?? null, atrPeriod, swingPeriod };
+  }
 
   const rr1 = (tp1 - last) / risk;
   const rawProfitLock = last > averageCost ? averageCost + (last - averageCost) * profitLockRatio : null;
