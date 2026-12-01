@@ -139,7 +139,7 @@ export async function fetchGoogleNewsRss(
   const company = companyName.trim();
   // Joining ticker + issuer with whitespace makes most RSS engines interpret them as AND.
   // Use an explicit OR so a story mentioning either identifier can be discovered.
-  const escapedCompany = company.replace(/"/g, \'\\\"\');
+  const escapedCompany = company.replace(/"/g, " ").replace(/\\s+/g, " ").trim();
   const terms = company
     ? `("${escapedCompany}" OR ${normalizedTicker})`
     : normalizedTicker;
