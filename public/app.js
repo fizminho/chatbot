@@ -374,8 +374,8 @@ async function loadActivity(append=false){
 let positionChartData=null,activePositionTicker=null,positionChartRange="1y",activeChartLevels=new Set(["averageCost","stopLoss","technicalStop","trailingStop","gainLockFloor","takeProfit1","takeProfit2"]);
 $("#holdings-list").addEventListener("click",event=>{const button=event.target.closest("button");if(!button)return;if(button.dataset.position)void loadPosition(button.dataset.position);else if(button.dataset.action)openAction(button.dataset.action,button.dataset.ticker)});
 $("#position-back").addEventListener("click",()=>showView("holdings"));
-$("#position-buy").addEventListener("click",()=>openAction("trade",activePositionTicker));
-$("#position-sell").addEventListener("click",()=>openAction("trade",activePositionTicker));
+$("#position-buy").addEventListener("click",()=>{openAction("trade",activePositionTicker);$("#action-fields [name=side]").value="buy"});
+$("#position-sell").addEventListener("click",()=>{openAction("trade",activePositionTicker);$("#action-fields [name=side]").value="sell"});
 $("#position-edit").addEventListener("click",()=>openAction("edit",activePositionTicker));
 $("#position-nav").addEventListener("click",()=>openAction("nav",activePositionTicker));
 $("#position-retry").addEventListener("click",()=>{if(activePositionTicker)void loadPosition(activePositionTicker)});
@@ -403,7 +403,7 @@ async function loadPosition(ticker){
   $("#position-actions").hidden=false;$("#position-nav").hidden=!isMmf;$("#position-buy").hidden=isMmf;$("#position-sell").hidden=isMmf;
   $("#mmf-detail-panel").hidden=!isMmf;$("#equity-analysis-content").hidden=isMmf;
   if(isMmf){
-   $("#mmf-detail-note").textContent="Money-market fund valuation uses the recorded manual NAV. There is no Yahoo equity candle chart or technical TP/SL overlay. Update NAV to record a new valuation.";
+   $("#mmf-detail-note").textContent=summary.management.title+". "+summary.management.action+" Money-market fund valuation uses the recorded manual NAV. There is no Yahoo equity candle chart or technical TP/SL overlay. Update NAV to record a new valuation.";
    $("#position-advice-title").textContent=summary.management.title;$("#position-advice").textContent=summary.management.action;
    $("#position-indicators").replaceChildren(el("p","empty-note","Technical indicators are not applicable to manual MMF NAV."));
    $("#position-history").replaceChildren(el("p","empty-note","No equity-style TP/SL monitoring history applies to this fund."));
@@ -450,7 +450,7 @@ function renderPriceChart(){
  let min=Math.min(...values),max=Math.max(...values);if(min===max){min*=.99;max*=1.01}const pad=(max-min)*.08;min-=pad;max+=pad;
  const x=index=>left+(candles.length<=1?0:index/(candles.length-1))*(right-left);
  const y=value=>bottom-((value-min)/(max-min))*(bottom-top);
- const svg=svgNode("svg",{viewBox:"0 0 900 330",class:"chart-svg",role:"img","aria-label":data.ticker+" daily closing price chart with selected stop and target levels"});
+ const svg=svgNode("svg",{viewBox:"0 0 900 330",class:"chart-svg",role:"slider",tabindex:"0","aria-label":data.ticker+" daily closing price history. Use left and right arrow keys to inspect dates.","aria-valuemin":"0","aria-valuemax":String(candles.length-1),"aria-valuenow":String(candles.length-1),"aria-valuetext":candles[candles.length-1].date+" close "+number(candles[candles.length-1].close,2)});
  for(let i=0;i<=4;i++){const val=min+(max-min)*i/4,yy=y(val);svg.append(svgNode("line",{x1:left,y1:yy,x2:right,y2:yy,class:"chart-gridline"}));svg.append(svgNode("text",{x:left,y:yy-5,class:"chart-axis-label"},number(val,data.currency==="MYR"&&max<1?3:2)))}
  const path=candles.map((c,i)=>(i?"L":"M")+x(i).toFixed(2)+" "+y(c.close).toFixed(2)).join(" ");
  svg.append(svgNode("path",{d:path,class:"chart-price-line"}));
@@ -466,9 +466,10 @@ function renderPriceChart(){
  svg.addEventListener("pointerdown",event=>{
   const rect=svg.getBoundingClientRect(),ratio=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));
   const index=Math.round(ratio*(candles.length-1)),candle=candles[index];
-  selected.setAttribute("cx",x(index));selected.setAttribute("cy",y(candle.close));
+  selected.setAttribute("cx",x(index));selected.setAttribute("cy",y(candle.close));svg.setAttribute("aria-valuenow",String(index));svg.setAttribute("aria-valuetext",candle.date+" close "+number(candle.close,2));
   showSelectedCandle(candle,data.currency);
  });
+ svg.addEventListener("keydown",event=>{if(!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;event.preventDefault();const current=Number(svg.getAttribute("aria-valuenow")||candles.length-1),next=event.key==="Home"?0:event.key==="End"?candles.length-1:Math.max(0,Math.min(candles.length-1,current+(event.key==="ArrowLeft"?-1:1))),candle=candles[next];selected.setAttribute("cx",x(next));selected.setAttribute("cy",y(candle.close));svg.setAttribute("aria-valuenow",String(next));svg.setAttribute("aria-valuetext",candle.date+" close "+number(candle.close,2));showSelectedCandle(candle,data.currency)});
  root.append(svg);
  showSelectedCandle(candles[candles.length-1],data.currency);
  renderChartLegend(levelDefs);
@@ -494,12 +495,17 @@ function renderChartLegend(defs){
 }
 function renderPositionLevels(data){
  const root=$("#position-levels");root.replaceChildren();
- const levels=data.levels||{},items=[
+ const levels=data.levels||{},latest=levels.latestClose,items=[
   ["Latest close",levels.latestClose],["Average cost",levels.averageCost],["Effective stop-loss",levels.stopLoss],
   ["Technical stop",levels.technicalStop],["Trailing stop",levels.trailingStop],["Gain-lock floor",levels.gainLockFloor],
   ["Take profit 1",levels.takeProfit1],["Take profit 2",levels.takeProfit2],["Support",levels.support],["Resistance",levels.resistance]
  ];
- for(const [label,value] of items){const row=el("div","level-row");row.append(el("span","",label),el("strong","",value===null||value===undefined?"N/A":money(value,data.currency,data.currency==="MYR"&&value<1?3:2)));root.append(row)}
+ for(const [label,value] of items){
+  const row=el("div","level-row"),detail=el("div","level-value-group");
+  detail.append(el("strong","",value===null||value===undefined?"N/A":money(value,data.currency,data.currency==="MYR"&&value<1?3:2)));
+  if(latest>0&&value!==null&&value!==undefined&&label!=="Latest close")detail.append(el("small","",((value/latest-1)>0?"+":"")+number((value/latest-1)*100,2)+"% from latest close"));
+  row.append(el("span","",label),detail);root.append(row);
+ }
 }
 function renderIndicators(data){
  const root=$("#position-indicators");root.replaceChildren();const i=data.indicators||{};
