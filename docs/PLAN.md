@@ -911,7 +911,7 @@ Short lookbacks are labelled with their actual periods. The standard ATR(14), RS
 - [x] Expose TP1/TP2 methods and their reference levels through the position chart API.
 - [x] Reuse the dashboard's adaptive bracket and management result in the position chart API rather than silently recalculating a standard-only bracket.
 - [x] Add regression tests for target-method classification and chart API maturity/target metadata.
-- [ ] Run GitHub Actions validation and review failures before merge.
+- [x] GitHub Actions Validate run [#553](https://github.com/fizminho/chatbot/actions/runs/46606203614) passed for commit `b76e1a25b880659aaa0f0d9a8b431f21422ab29a`: npm audit, TypeScript build, browser JavaScript syntax, Vitest, Python unit tests and Wrangler deploy dry-run.
 - [ ] Verify deployed production behaviour and iPhone Safari layout separately.
 
 **Interpretation:** The maturity bar counts valid daily candles returned by the market-data provider, not calendar days. TP1/TP2 are price scenarios derived from current close and stop distance. A resistance-capped target is not the same as a risk-multiple target; TP2 may be constrained by a 52-week high. These are analytical reference levels, not guaranteed fills or broker orders.
