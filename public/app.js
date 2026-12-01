@@ -267,7 +267,7 @@ async function confirmAction(){
  try{
   const response=await fetch(url,{method,headers:{"Content-Type":"application/json",Accept:"application/json","Idempotency-Key":actionIdempotencyKey},body:JSON.stringify(body)});
   const data=await response.json();if(!response.ok)throw new Error(data.message||data.error||"Action could not be saved.");
-  const savedMode=actionMode;closeAction();notify(data.message||"Portfolio updated.");await loadDashboard(false);if(savedMode==="cash"){await loadCashMovements();if($("#view-opportunities").classList.contains("active"))await loadOpportunityCash();}if($("#view-activity").classList.contains("active"))await loadActivity(false);
+  const savedMode=actionMode,savedTicker=actionTicker;closeAction();notify(data.message||"Portfolio updated.");await loadDashboard(false);if(savedMode==="cash"){await loadCashMovements();if($("#view-opportunities").classList.contains("active"))await loadOpportunityCash();}if($("#view-activity").classList.contains("active"))await loadActivity(false);if(savedTicker&&$("#view-position").classList.contains("active"))await loadPosition(savedTicker);
  }catch(error){showActionError(error instanceof Error?error.message:"Please try again.");button.disabled=false;button.textContent="Confirm and save"}
 }
 async function loadCashMovements(){
@@ -426,7 +426,7 @@ async function loadPositionTransactions(ticker){
   if(!response.ok)throw new Error(data.message||data.error||"Position activity could not be loaded.");
   root.replaceChildren();const rows=data.transactions||[];
   if(!rows.length){root.append(el("p","empty-note","No buy or sell transactions recorded for this position."));return}
-  for(const item of rows){const row=el("article","activity-row"),main=el("div","activity-main");main.append(el("strong","",item.ticker),el("span","status-chip "+(item.side==="buy"?"positive":"warning"),item.side.toUpperCase()));row.append(main,el("strong","",money(item.qty*item.price,item.currency||"USD")),el("p","",number(item.qty,4)+" units × "+money(item.price,item.currency||"USD")+" · Fee "+number(item.fee,2)),el("small","",new Date(item.ts).toLocaleString("en-MY",{dateStyle:"medium",timeStyle:"short"})));root.append(row)}
+  const positionCurrency=dashboardData?.report.positions.find(item=>item.portfolio.ticker===ticker)?.portfolio.currency||"USD";for(const item of rows){const row=el("article","activity-row"),main=el("div","activity-main"),currency=item.currency||positionCurrency;main.append(el("strong","",item.ticker),el("span","status-chip "+(item.side==="buy"?"positive":"warning"),item.side.toUpperCase()));row.append(main,el("strong","",money(item.qty*item.price,currency)),el("p","",number(item.qty,4)+" units × "+money(item.price,currency)+" · Fee "+number(item.fee,2)),el("small","",new Date(item.ts).toLocaleString("en-MY",{dateStyle:"medium",timeStyle:"short"})));root.append(row)}
  }catch(error){root.replaceChildren(el("p","form-error",error instanceof Error?error.message:"Position activity could not be loaded."))}
 }
 
@@ -464,7 +464,7 @@ function renderPriceChart(){
  svg.append(svgNode("text",{x:left,y:310,class:"chart-axis-label"},firstDate));
  svg.append(svgNode("text",{x:right,y:310,class:"chart-axis-label","text-anchor":"end"},lastDate));
  svg.addEventListener("pointerdown",event=>{
-  const rect=svg.getBoundingClientRect(),ratio=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));
+  const rect=svg.getBoundingClientRect(),plotLeft=rect.left+rect.width*left/900,plotWidth=rect.width*(right-left)/900,ratio=Math.max(0,Math.min(1,(event.clientX-plotLeft)/plotWidth));
   const index=Math.round(ratio*(candles.length-1)),candle=candles[index];
   selected.setAttribute("cx",x(index));selected.setAttribute("cy",y(candle.close));svg.setAttribute("aria-valuenow",String(index));svg.setAttribute("aria-valuetext",candle.date+" close "+number(candle.close,2));
   showSelectedCandle(candle,data.currency);
