@@ -338,8 +338,8 @@ function renderPortfolioHistory(data){
  if(!allPoints.length){root.append(el("p","empty-note","No portfolio snapshots yet. The first snapshot is recorded by the next scheduled weekday run after deployment."));$("#performance-asof").textContent="No snapshots";return}
  const cards=[
   ["Latest value",s?.latestValue===null||s?.latestValue===undefined?"Incomplete":money(s.latestValue,data.currency)],
-  ["Net external flows",s?.netExternalFlowSinceBaseline===null||s?.netExternalFlowSinceBaseline===undefined?"N/A":signedMoney(s.netExternalFlowSinceBaseline,data.currency)],
-  ["Change excluding flows",s?.changeExcludingExternalFlows===null||s?.changeExcludingExternalFlows===undefined?"N/A":signedMoney(s.changeExcludingExternalFlows,data.currency)]
+  ["Net external flows · since baseline",s?.netExternalFlowSinceBaseline===null||s?.netExternalFlowSinceBaseline===undefined?"N/A":signedMoney(s.netExternalFlowSinceBaseline,data.currency)],
+  ["Change excluding flows · since baseline",s?.changeExcludingExternalFlows===null||s?.changeExcludingExternalFlows===undefined?"N/A":signedMoney(s.changeExcludingExternalFlows,data.currency)]
  ];
  for(const [label,value] of cards){const card=el("article","performance-metric");card.append(el("span","",label),el("strong","",value));summary.append(card)}
  $("#performance-chart-title").textContent=data.currency+" portfolio value";
