@@ -125,3 +125,25 @@
 .quality-row .analysis-ticker-link{margin-top:10px}
 @media(min-width:700px){.analysis-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.quality-summary-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:360px){.risk-card{padding:11px}.risk-amount{font-size:22px}.concentration-row{align-items:flex-start;flex-direction:column}}
+
+
+/* UI-11E: performance history and unified ledger */
+.performance-controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:10px 0}
+.history-range-switch{max-width:220px}
+.snapshot-table{margin-top:15px;border-top:1px solid var(--line)}
+.snapshot-table-heading{display:flex;justify-content:space-between;align-items:center;padding:12px 0;font-size:11px}
+.snapshot-table-row{display:grid;grid-template-columns:1fr auto;gap:5px 10px;padding:10px 0;border-top:1px solid rgba(190,210,233,.08);font-size:10px}
+.snapshot-table-row>.status-chip{grid-column:2;grid-row:1;justify-self:end}
+.snapshot-date{color:var(--muted)}
+.snapshot-detail{grid-column:1/-1;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
+.activity-filters{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:12px 0}
+.activity-filters label{display:grid;gap:5px;color:var(--muted);font-size:10px;font-weight:700}
+.activity-filters select,.activity-filters input{width:100%;min-width:0;min-height:42px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#0d1827;color:var(--text);font:inherit;font-size:12px}
+.activity-search-field{grid-column:1/-1}
+.activity-result-count{margin:8px 0;color:var(--muted);font-size:10px}
+.unified-activity-row{align-items:center}
+.activity-kind-label{padding:3px 6px;border:1px solid var(--line);border-radius:6px;color:var(--muted);font-size:8px;font-weight:800;letter-spacing:.05em}
+.activity-entry-amount{font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}
+.activity-more{width:100%;margin-top:12px;min-height:42px}
+@media(min-width:620px){.activity-filters{grid-template-columns:1fr 1fr 2fr}.activity-search-field{grid-column:auto}.snapshot-table-row{grid-template-columns:1fr auto minmax(220px,1.2fr) auto;align-items:center}.snapshot-table-row>.status-chip{grid-column:auto;grid-row:auto}.snapshot-detail{grid-column:auto}}
+@media(max-width:360px){.performance-controls{align-items:stretch}.history-currency-switch,.history-range-switch{max-width:none}.activity-filters{grid-template-columns:1fr}.activity-search-field{grid-column:auto}}
