@@ -43,7 +43,7 @@ export function analyseOpportunity(input:OpportunityInput):OpportunityResult{
  const setupStatus=bracket.stopLoss===null||bracket.takeProfit1===null||bracket.takeProfit2===null
   ?"insufficient_data":bracket.status==="weak_reward_risk"||bracket.riskReward1===null||bracket.riskReward1<1
   ?"wait_for_better_entry":"potential_setup";
- if(setupStatus==="insufficient_data")reasons.push("Technical history is insufficient to calculate a complete stop and target plan.");
+ if(setupStatus==="insufficient_data")reasons.push(input.freshnessStatus!=="fresh"?"Market data is stale or freshness cannot be confirmed; a confident setup assessment is withheld.":"Technical history is insufficient to calculate a complete stop and target plan.");
  if(setupStatus==="wait_for_better_entry")reasons.push("TP1 offers less than 1R of reward relative to the proposed stop.");
  if(bracket.status==="ready")reasons.push("The reference bracket has at least 1R to TP1; this is not a prediction or a buy signal.");
  if(cashSufficient===false)reasons.push("The proposed purchase exceeds available cash in this currency.");
@@ -53,7 +53,7 @@ export function analyseOpportunity(input:OpportunityInput):OpportunityResult{
  const projectedMarketValue=input.existingMarketValue===null||q===null?null:input.existingMarketValue+q*input.entry;
  const projectedWeightPct=projectedMarketValue!==null&&input.currencyPortfolioValue!==null&&
   input.currencyPortfolioValue>0&&spend!==null
-  ?((projectedMarketValue)/(input.currencyPortfolioValue+Math.max(0,spend-input.fee)))*100:null;
+  ?((projectedMarketValue)/(input.currencyPortfolioValue-input.fee))*100:null;
  const potentialLoss=q!==null&&bracket.stopLoss!==null?Math.max(0,(input.entry-bracket.stopLoss)*q+input.fee):null;
  const potentialGainTp1=q!==null&&bracket.takeProfit1!==null?(bracket.takeProfit1-input.entry)*q-input.fee:null;
  const potentialGainTp2=q!==null&&bracket.takeProfit2!==null?(bracket.takeProfit2-input.entry)*q-input.fee:null;
