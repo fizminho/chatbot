@@ -519,3 +519,34 @@ Do not start by rebuilding every page or adding all CRUD endpoints at once. Firs
 - Added API tests for import preview validation, draft import confirmation and backup export shape/exclusions.
 - Latest-main validation passed in GitHub Actions run [#46552176106](https://github.com/fizminho/chatbot/actions/runs/46552176106) for commit `f2c9fdedf28fabb509e2730cb952652f6291302b`: npm audit, TypeScript build, JavaScript syntax check, Vitest, Python reference tests and Wrangler deploy dry-run.
 - Cloudflare production deployment, production migration status (no new migration in UI-6), and manual iPhone Safari testing remain separate release gates.
+
+
+---
+
+## UI-7 — complete portfolio backup restoration
+
+### Delivered
+
+- Added a version-1 JSON backup restore preview and confirmation flow to Activity.
+- Restore accepts only Sembang's own `sembang-portfolio-backup` format, schema version 1. It validates all record collections, numeric fields, unique row IDs/tickers, supported settings, allowed enum values and references from transactions/monitoring/trailing records back to known holdings.
+- Preview displays backup creation time, incoming record counts and current live record counts before any write.
+- Confirmation requires the exact phrase `RESTORE PORTFOLIO`. The user must select a JSON backup, review the replacement summary and type the phrase before the button becomes active.
+- Restore preserves original transaction IDs, cash movement IDs, settings, monitoring history, trailing-stop state and portfolio value history. It replaces holdings and their related financial history together.
+- All replacement deletes and inserts are submitted in one D1 batch. D1 batch transaction semantics ensure a failed statement rolls back the restore rather than leaving a partial portfolio.
+- Restore uses the existing Access authentication, same-origin check, server-side audit and idempotency mechanism. A stable client request key is retained after an uncertain network result to prevent duplicate execution.
+- Audit records and chat messages are deliberately retained. Access credentials, API keys and chat history are not part of the backup.
+- Restore is limited to 5 MB and 750 rows per exported collection. Export rejects portfolios that exceed those supported limits instead of producing a backup the restore UI cannot accept.
+- Full restore is intentionally a destructive replacement of portfolio records. The UI instructs the user to export a fresh backup first.
+
+### Safety and validation
+
+- No schema migration is required.
+- Restore only supports the current version-1 backup schema and the three known portfolio settings (`base_currency`, `max_loss_pct`, `rr_min`).
+- Restore does not import chat history, mutation audit/idempotency rows, secrets or legacy cash settings. Cash balances are reconstructed from the restored cash movement ledger.
+- The restore batch is capped below 1,000 D1 statements. Insert statements are chunked to keep bind-variable counts small.
+- No production restore or live portfolio mutation was performed during implementation.
+
+### Release gates
+
+- Added API tests for preview, invalid cross-references, explicit confirmation and single-batch restore.
+- GitHub Actions validation, Cloudflare production deployment and manual iPhone Safari QA remain separate release gates.
