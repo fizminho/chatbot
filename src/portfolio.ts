@@ -159,8 +159,8 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    };
   }),
   cash:[
-   {currency:"USD",amount:cashMap.get("cash_usd")??0},
-   {currency:"MYR",amount:cashMap.get("cash_myr")??0},
+   {currency:"USD",amount:cashMap.get("USD")??0},
+   {currency:"MYR",amount:cashMap.get("MYR")??0},
   ],
   trades:transactions.results??[],
  });
