@@ -607,3 +607,45 @@ Do not start by rebuilding every page or adding all CRUD endpoints at once. Firs
 - Production schema diagnostics were confirmed by the user: `status: ready`, with all nine required tables and critical columns ready.
 - The user's first mobile report review identified the Markdown truncation bug. UI-9 corrects the root cause. GitHub Actions run [#46557505606](https://github.com/fizminho/chatbot/actions/runs/46557505606) passed npm audit, TypeScript build, JavaScript syntax check, Vitest, Python reference tests and Wrangler deploy dry-run. Cloudflare deployment verification and a repeat iPhone Safari check remain open.
 - No D1 migration or production portfolio data change was made.
+
+---
+
+## UI-10 — opportunity analysis and cash-aware buy/hold decision support
+
+### User outcome
+
+A user can enter a potential stock ticker and ask: “If I buy at the latest available price, what are the reference stop-loss and take-profit levels, and does this purchase fit my existing portfolio?” The workflow also supports reviewing an existing holding before adding more.
+
+### Mobile-first screen
+
+- Add a dedicated Opportunities destination while retaining Overview, Holdings, Analysis, Performance, Activity and Assistant.
+- Candidate form fields: ticker, asset type, currency, Yahoo symbol, volatility class, planned quantity or planned spend, and optional fee. Keep inputs stacked on mobile with a review/analyse action.
+- Result sections: market data and freshness; hypothetical entry reference; stop loss / TP1 / TP2; risk and reward per share; reward/risk; planned trade estimate; setup quality; portfolio fit; native-currency cash before/after; existing position impact when applicable.
+- Show a chart with candidate close and proposed bracket levels using existing chart primitives where practical.
+- For an already-held ticker, compare current holding management with the proposed additional purchase and show estimated post-purchase position weight and blended average cost only when source data supports it.
+- Provide explicit reasons for Potential setup, Wait for better entry, Avoid adding risk, Hold / manage existing position, or Insufficient data. Labels are review outcomes, not trade orders.
+
+### Calculation policy
+
+- Use existing daily Yahoo Finance candles, indicators and deterministic bracket calculator. Hypothetical entry is the latest valid daily close, never an invented live price.
+- Candidate bracket is independent of the user's existing average cost. The candidate reference close is used as hypothetical entry/cost reference only to reuse the current bracket engine; gain-lock fields are not presented as a candidate entry feature.
+- Separate setup quality from portfolio fit. Evaluate freshness/completeness, ATR, support, resistance, reward/risk, rule-count signal and RSI; then evaluate native-currency cash, estimated spend, post-trade concentration and incremental stop-risk.
+- Reuse the existing cash ledger as the only source of cash balances. Cash stays USD/MYR native; indicative FX conversion is never used for buying power or risk.
+- Planned quantity mode estimates cash requirement including fee. Planned spend mode estimates quantity from latest close after fee. No broker lot-size or fractional-share assumptions are made.
+- Missing inputs, incomplete prices, stale candles, unavailable brackets or incomplete portfolio valuation must be visible and may block a confident portfolio-fit result.
+
+### Safety boundaries
+
+- Opportunity analysis is read-only. It does not add a holding, create a transaction, move cash, change trailing state or place an order.
+- No Gemini call is needed for deterministic TP/SL, sizing or portfolio fit. Narrative text must explain rule outputs and must not invent numbers.
+- A separate explicit Buy action remains the only way to record a purchase after the user independently decides to proceed.
+- No second cash balance or duplicate cash-management feature is introduced. Existing Activity cash ledger and cash movement controls remain authoritative.
+
+### Implementation checklist
+
+- [ ] Pure TypeScript calculation + Python reference/test harness.
+- [ ] Access-authenticated, read-only API using Yahoo candles and existing portfolio/cash data.
+- [ ] Mobile-first Opportunities UI and cash impact simulation.
+- [ ] API/calculation tests for incomplete data, stale data, weak R/R, insufficient cash, concentration and currency separation.
+- [ ] Update docs/PLAN.md after each completed implementation slice.
+- [ ] GitHub Actions validation, deployment verification and iPhone Safari acceptance.
