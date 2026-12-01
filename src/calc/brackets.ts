@@ -110,7 +110,9 @@ export function calculateBracket(input: BracketInput): BracketResult {
     const result = empty("insufficient_data", analysisMode === "ipo_early_stage"
       ? "IPO early stage: fewer than five valid daily bars. Provisional management levels are withheld until a usable range develops."
       : "A valid daily close, average cost and sufficient ATR/swing history are required.");
-    return { ...result, analysisMode, confidence, barsAvailable, atrPeriod, swingPeriod };
+    return { ...result, analysisMode, maturityStage: adaptive?.maturityStage ?? "ipo_discovery", confidence, barsAvailable,
+      anchoredVwap: adaptive?.anchoredVwap ?? null, listingDayHigh: adaptive?.listingDayHigh ?? null,
+      listingDayLow: adaptive?.listingDayLow ?? null, atrPeriod, swingPeriod };
   }
 
   const multiplier = input.volatilityClass === "low" ? 2 : input.volatilityClass === "high" ? 3 : 2.5;
