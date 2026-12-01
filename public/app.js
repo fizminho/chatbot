@@ -340,7 +340,7 @@ async function loadPortfolioHistory(){
   renderPortfolioHistory(data);
  }catch(error){root.replaceChildren(el("p","form-error",error instanceof Error?error.message:"Portfolio history could not be loaded."))}
 }
-$("[data-history-currency]").forEach(button=>button.addEventListener("click",()=>{historyCurrency=button.dataset.historyCurrency;$("[data-history-currency]").forEach(item=>item.classList.toggle("active",item===button));void loadPortfolioHistory()}));
+$$("[data-history-currency]").forEach(button=>button.addEventListener("click",()=>{historyCurrency=button.dataset.historyCurrency;$$("[data-history-currency]").forEach(item=>item.classList.toggle("active",item===button));void loadPortfolioHistory()}));
 
 async function loadActivity(append=false){
  if(activityLoading)return;activityLoading=true;
