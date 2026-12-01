@@ -194,13 +194,14 @@ async function exportBackup(request:Request,env:Env):Promise<Response>{
    env.DB.prepare("SELECT ticker,yahoo_symbol,name,asset_type,currency,qty,avg_cost,manual_price,vol_class,updated_at FROM holdings ORDER BY ticker").all(),
    env.DB.prepare("SELECT id,ticker,side,qty,price,fee,ts,currency FROM transactions ORDER BY id").all(),
    env.DB.prepare("SELECT id,currency,movement_type,amount,description,reference_ticker,ts,actor FROM cash_movements ORDER BY id").all(),
-   env.DB.prepare("SELECT key,value FROM settings WHERE key NOT IN ('cash_usd','cash_myr') ORDER BY key").all(),
+   env.DB.prepare("SELECT key,value FROM settings WHERE key IN ('base_currency','max_loss_pct','rr_min') ORDER BY key").all(),
    env.DB.prepare("SELECT ticker,as_of_date,recorded_at,close_price,status,stop_loss,take_profit1,take_profit2,gain_lock_floor,atr14,rsi14,signal,stop_distance_atr FROM position_monitoring_history ORDER BY ticker,as_of_date").all(),
    env.DB.prepare("SELECT ticker,quantity,average_cost,highest_close,high_watermark_date,trailing_stop,last_close,last_candle_date,atr_multiplier,updated_at FROM position_trailing_state ORDER BY ticker").all(),
    env.DB.prepare("SELECT currency,snapshot_date,recorded_at,total_value,invested_value,cash_balance,net_external_flow,position_count,priced_positions,unpriced_positions,completeness FROM portfolio_value_history ORDER BY currency,snapshot_date").all(),
   ]);
   const backup={format:"sembang-portfolio-backup",schemaVersion:1,exportedAt:new Date().toISOString(),notice:"Contains portfolio financial records. Store securely. Does not include chat history, authentication credentials, API keys or mutation audit records.",data:{holdings:holdings.results??[],transactions:transactions.results??[],cashMovements:cashMovements.results??[],settings:settings.results??[],monitoringHistory:monitoring.results??[],trailingState:trailing.results??[],portfolioValueHistory:history.results??[]}};
   const body=JSON.stringify(backup);
+  if(body.length>5_000_000||Object.values(backup.data).some(rows=>rows.length>750))return json({error:"backup_too_large",message:"This portfolio exceeds the current portable restore limits. Export a data report and contact support before attempting a full restore."},413);
   return new Response(body,{headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Disposition":"attachment; filename=\"sembang-portfolio-backup.json\""}});
  }catch{return json({error:"backup_export_failed",message:"The portfolio backup could not be generated."},500)}
 }
@@ -212,7 +213,7 @@ const BACKUP_ARRAYS=["holdings","transactions","cashMovements","settings","monit
 const RESTORE_CONFIRMATION="RESTORE PORTFOLIO";
 function isRecord(value:unknown):value is BackupRecord{return !!value&&typeof value==="object"&&!Array.isArray(value)}
 function finite(value:unknown,nullable=false):boolean{return(nullable&&value===null)||(typeof value==="number"&&Number.isFinite(value))}
-function validId(value:unknown):boolean{return Number.isSafeInteger(value)&&Number(value)>0}
+function validId(value:unknown):boolean{return typeof value==="number"&&Number.isSafeInteger(value)&&value>0}
 function parseBackup(value:unknown):{backup:BackupData|null;errors:string[];counts:Record<string,number>}{
  const errors:string[]=[],counts:Record<string,number>={};
  if(!isRecord(value)||value.format!=="sembang-portfolio-backup"||value.schemaVersion!==1||!isRecord(value.data))return{backup:null,errors:["This is not a supported Sembang portfolio backup (schema version 1)."],counts};
@@ -220,7 +221,7 @@ function parseBackup(value:unknown):{backup:BackupData|null;errors:string[];coun
  for(const key of BACKUP_ARRAYS){
   const rows=data[key];
   if(!Array.isArray(rows)){errors.push(key+" must be an array.");counts[key]=0;continue}
-  if(rows.length>500){errors.push(key+" exceeds the 500-record restore limit.");counts[key]=rows.length;continue}
+  if(rows.length>750){errors.push(key+" exceeds the 750-record restore limit.");counts[key]=rows.length;continue}
   if(rows.some(row=>!isRecord(row))){errors.push(key+" contains an invalid record.");counts[key]=rows.length;continue}
   parsed[key]=rows as BackupRecord[];counts[key]=rows.length;
  }
@@ -265,7 +266,7 @@ function parseBackup(value:unknown):{backup:BackupData|null;errors:string[];coun
  const historyKeys=new Set<string>();
  for(const [i,row] of parsed.portfolioValueHistory.entries()){
   const key=String(row.currency)+":"+String(row.snapshot_date);
-  if(!["USD","MYR"].includes(String(row.currency))||typeof row.snapshot_date!=="string"||historyKeys.has(key)||typeof row.recorded_at!=="string"||!finite(row.total_value,true)||!finite(row.invested_value)||!finite(row.cash_balance)||!finite(row.net_external_flow)||!Number.isSafeInteger(row.position_count)||Number(row.position_count)<0||!Number.isSafeInteger(row.priced_positions)||Number(row.priced_positions)<0||!Number.isSafeInteger(row.unpriced_positions)||Number(row.unpriced_positions)<0||!["complete","incomplete","manual_data"].includes(String(row.completeness)))errors.push("Portfolio history row "+(i+1)+" is invalid or duplicated.");
+  if(!["USD","MYR"].includes(String(row.currency))||typeof row.snapshot_date!=="string"||historyKeys.has(key)||typeof row.recorded_at!=="string"||!finite(row.total_value,true)||!finite(row.invested_value)||!finite(row.cash_balance)||!finite(row.net_external_flow)||!Number.isSafeInteger(Number(row.position_count))||Number(row.position_count)<0||!Number.isSafeInteger(Number(row.priced_positions))||Number(row.priced_positions)<0||!Number.isSafeInteger(Number(row.unpriced_positions))||Number(row.unpriced_positions)<0||!["complete","incomplete","manual_data"].includes(String(row.completeness)))errors.push("Portfolio history row "+(i+1)+" is invalid or duplicated.");
   historyKeys.add(key);
  }
  return{backup:errors.length?null:parsed,errors,counts};
@@ -274,7 +275,7 @@ async function restorePreview(request:Request,env:Env):Promise<Response>{
  if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
  if(!env.DB)return json({error:"database_not_configured"},503);
- let body:unknown;try{const raw=await request.text();if(raw.length>2_500_000)return json({error:"backup_too_large",message:"Backup files must be smaller than 2.5 MB."},413);body=JSON.parse(raw)}catch{return json({error:"invalid_json"},400)}
+ let body:unknown;try{const raw=await request.text();if(new TextEncoder().encode(raw).byteLength>5_000_000)return json({error:"backup_too_large",message:"Backup files must be smaller than 5 MB."},413);body=JSON.parse(raw)}catch{return json({error:"invalid_json"},400)}
  const parsed=parseBackup(isRecord(body)?body.backup:undefined);
  if(parsed.errors.length)return json({valid:false,errors:parsed.errors,counts:parsed.counts},400);
  try{
