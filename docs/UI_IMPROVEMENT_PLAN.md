@@ -551,3 +551,35 @@ Do not start by rebuilding every page or adding all CRUD endpoints at once. Firs
 - Added API tests for preview, invalid cross-references, explicit confirmation and single-batch restore.
 - GitHub Actions validation passed in run [#46553628365](https://github.com/fizminho/chatbot/actions/runs/46553628365) for commit `7efdd3d876742c427ecd4029c18e3262dd3ebac3`: npm audit, TypeScript build, JavaScript syntax check, Vitest, Python tests and Wrangler deploy dry-run.
 - Cloudflare production deployment and manual iPhone Safari QA remain separate release gates.
+
+
+---
+
+## UI-8 — release readiness and production diagnostics
+
+### Delivered in source
+
+- Added `GET /api/diagnostics`, protected by Cloudflare Access and marked no-store. It is a read-only D1 schema check.
+- Checks required tables and critical columns for all application features delivered through UI-7: holdings, transactions, settings, chat, position monitoring, trailing state, mutation audit, cash movements and portfolio value history.
+- Returns a concise `ready` / `incomplete` / `unavailable` status, Worker version, check timestamp and missing schema elements only. It never reads or returns portfolio records.
+- Added `APP_VERSION = "ui8-readiness-20261201"` to `wrangler.toml`; `GET /health` exposes this version after deployment.
+- Added automated coverage for a fully ready schema and a missing `transactions.currency` column. No writes or production mutations are part of the diagnostic path.
+
+### Manual release checklist
+
+1. Verify GitHub Actions passes on the latest main commit.
+2. Verify Cloudflare Workers Builds deployed that exact commit. CI and Wrangler dry-run do not prove deployment.
+3. Open `/health` and confirm `version: ui8-readiness-20261201`.
+4. Sign in through Access, then open `/api/diagnostics`; require `status: ready`.
+5. Confirm production schema includes migration 0005 transaction currency, 0006 mutation audit and 0007 cash ledger / portfolio history.
+6. Export a fresh JSON backup and store it privately. Check backup preview counts. Never use the live portfolio as a restore test target.
+7. On iPhone Safari, check all six bottom-nav destinations, scroll behaviour, chart range/level controls, buy/sell review sheets, cash movement forms, Activity pagination, Performance currency switching, CSV import preview and backup/restore preview.
+8. Verify the first natural weekday Cron snapshot after deployment. No manual history backfill.
+
+### Safety boundaries
+
+- Diagnostics is read-only and Access-authenticated.
+- No production migrations are manually triggered by this workstream. Existing deployment automation remains the migration owner.
+- No live restore, import, trade, cash movement or portfolio edit is performed during release verification.
+- Production deployment and manual iPhone QA remain unverified until separately observed and recorded.
+
