@@ -774,3 +774,44 @@ Implemented 1 December 2026. Added `src/data/fx.ts` and a configurable cache TTL
 - [ ] Verify Cloudflare deployment of UI-9 and manually confirm report text retains its first/last characters and Copy all works in iPhone Safari.
 
 **QA finding:** UI-8 Worker deployment and production D1 diagnostics are confirmed ready. The first mobile report inspection found a frontend Markdown parsing bug. No portfolio data or database schema was changed by UI-9.
+
+## UI-10 — opportunity analysis, buy/hold decision support and cash-aware sizing
+
+### Product goal
+
+Extend the existing portfolio workspace with a first-class potential-stock workflow. The user can test a ticker at its latest available daily close without first creating a holding, inspect reference entry/stop/target levels, and simulate the effect of a proposed purchase against existing holdings and native-currency cash.
+
+### UX and workflow
+
+- Add an **Opportunities** view reachable from Analysis and mobile navigation without removing existing destinations. Keep mobile controls touch-friendly and the candidate form short.
+- Candidate input: ticker, asset type (equity/ETF), market currency (USD/MYR), Yahoo Finance symbol (allow Bursa .KL mapping), volatility class, and either planned quantity or planned spend. Show which input is being used and estimated quantity/spend; do not assume broker lot sizes or fractional-share rules.
+- Candidate analysis uses the latest available Yahoo daily close and existing daily candle pipeline. Clearly label observation date, exchange timezone, freshness and 15-minute cache behaviour. Never describe a daily close as a live/intraday price.
+- Generate a candidate bracket with the existing deterministic calculateBracket engine, using the candidate reference price as hypothetical entry/cost reference. Show entry reference, stop loss, TP1, TP2, risk per share/unit, reward/risk, potential loss/gain for planned size, and underlying ATR/support/resistance inputs. If lookback or freshness is insufficient, withhold levels and state why.
+- Distinguish **setup quality** (technical/bracket evidence) and **portfolio fit** (cash availability, native-currency exposure, concentration and incremental stop-risk). Avoid collapsing these into a simplistic prediction or guaranteed buy/sell instruction.
+- Present a plain-language outcome such as Potential setup, Wait for better entry, Avoid adding risk, Hold / manage existing position, or Insufficient data, with explicit rule-based reasons and flags. Existing positions use the current management advisor; a candidate simulation must not overwrite or replace its existing holding advice.
+- For an existing ticker, show current position and proposed additional purchase side by side: current average cost/management status, proposed blended cost basis (only when quantity and cash data are complete), post-purchase market value/weight, and incremental stop-risk. Do not write any portfolio data.
+- Use the existing cash ledger as the sole cash source. Show available USD and MYR separately, estimated trade cash requirement including optional fee, and projected remaining cash in the matching currency. Never use indicative combined-MYR FX for buying power or merge native-currency cash.
+- If planned spend is entered, compute estimated quantity as spend divided by latest daily close after reserving the entered fee; explicitly label this as a mathematical estimate, not broker-accepted quantity. If planned quantity is entered, compute required cash including fee.
+- Add a compact cash summary to the Opportunities view and ensure existing Overview/Activity cash balances remain consistent. Do not create a second cash field or ledger.
+
+### Deterministic decision rules and safety
+
+- Reuse getYahooDailyData, calculateIndicators, calculateBracket, advisePosition, and calculatePortfolioRisk where current contracts fit. Use Python reference functions/tests for the new scenario and portfolio-fit rules where practical; Worker production remains TypeScript.
+- Setup quality considers data completeness/freshness, bracket availability, reward/risk, technical rule-count signal and RSI. Negative signal/overbought RSI are cautions, not standalone trade commands.
+- Portfolio fit considers native-currency cash after estimated cost, post-trade single-position weight against the existing 25% review threshold, and whether incremental downside can be quantified. Missing price/stop/cash inputs must produce Insufficient data or an explicit incomplete flag, never a guessed result.
+- Keep USD and MYR scenarios separate. No FX conversion for cash sufficiency, position sizing, portfolio weights or stop-risk.
+- Candidate analysis is read-only: no auto-add holding, no trade, no cash movement, no order placement and no trailing-state mutation. The user must separately use existing Buy flow if they choose to transact.
+- Use Access-authenticated API behaviour, same-origin validation for POST, strict ticker/symbol/input validation, request-size bounds, no-store responses, and no logging of sensitive portfolio payloads.
+- No Gemini dependency required for the core verdict. Any future narrative layer must remain secondary to deterministic figures and must not invent levels.
+
+### Planned implementation and validation
+
+- [ ] Add pure opportunity bracket/position-sizing/portfolio-fit calculations and Python reference tests.
+- [ ] Add an authenticated read-only opportunity analysis API that fetches candidate candles and reads current holdings/cash without mutating D1.
+- [ ] Add mobile-first Opportunities UI with candidate form, TP/SL chart/levels, setup assessment, portfolio-fit assessment, cash impact and copy/shareable plain-text summary.
+- [ ] Add tests for new ticker, existing holding, missing candles, stale market data, weak reward/risk, insufficient cash, negative cash, concentration breach, planned spend, planned quantity, fees and native-currency separation.
+- [ ] Verify no D1 schema migration is needed and no portfolio mutation/audit/idempotency rows are created by analysis.
+- [ ] Update both plan documents after implementation and validation.
+- [ ] Complete iPhone Safari QA and verify Cloudflare deployment separately from GitHub Actions/Wrangler dry-run.
+
+**Scope clarification:** Cash balances and cash movements already exist in the ledger and Activity UI. UI-10 surfaces those balances in the opportunity workflow and uses them in purchase simulations; it does not create a second cash balance or duplicate cash CRUD.
