@@ -54,7 +54,7 @@ function freshness(publishedAt: string | null, nowMs: number): { freshness: News
   };
 }
 
-/** Parse Google News RSS without trusting article markup or feed-provided instructions. */
+/** Parse an RSS feed without trusting article markup or feed-provided instructions. */
 function parseNewsRss(xml: string, ticker: string, retrievedAt: string, source: NewsArticle["source"]): NewsArticle[] {
   if (xml.length > MAX_FEED_BYTES) throw new Error("News feed exceeds the response size limit.");
   const nowMs = Date.parse(retrievedAt);
@@ -127,7 +127,11 @@ async function requestFeed(
   return parseNewsRss(xml, ticker, now.toISOString(), source);
 }
 
-/** Free, keyless RSS discovery with a second independent provider as fallback. */
+/**
+ * Free, keyless discovery from both Google News and Bing News RSS.
+ * Results are merged, deduplicated and sorted newest-first; one provider failing
+ * does not discard usable coverage from the other provider.
+ */
 export async function fetchGoogleNewsRss(
   ticker: string,
   companyName: string,
@@ -137,8 +141,6 @@ export async function fetchGoogleNewsRss(
   const normalizedTicker = ticker.trim().toUpperCase();
   if (!/^[A-Z0-9.^_-]{1,24}$/.test(normalizedTicker)) throw new Error("Invalid ticker.");
   const company = companyName.trim();
-  // Joining ticker + issuer with whitespace makes most RSS engines interpret them as AND.
-  // Use an explicit OR so a story mentioning either identifier can be discovered.
   const escapedCompany = company.replace(/"/g, " ").replace(/\s+/g, " ").trim();
   const terms = company
     ? `("${escapedCompany}" OR ${normalizedTicker})`
@@ -150,23 +152,41 @@ export async function fetchGoogleNewsRss(
   const bingUrl = "https://www.bing.com/news/search?" + new URLSearchParams({
     q: terms, format: "rss", setlang: "en-MY",
   }).toString();
-  const failures: string[] = [];
-  let successfulEmptyFeed = false;
 
-  for (const provider of [
+  const providers = [
     { name: "Google News RSS", url: googleUrl, source: "google_news_rss" as const },
     { name: "Bing News RSS", url: bingUrl, source: "bing_news_rss" as const },
-  ]) {
+  ];
+  const failures: string[] = [];
+  let successfulProviders = 0;
+  const combined: NewsArticle[] = [];
+
+  // Keep requests sequential and bounded for Cloudflare's free Worker subrequest budget.
+  for (const provider of providers) {
     try {
-      const articles = await requestFeed(provider.url, normalizedTicker, provider.source, fetcher, now);
-      if (articles.length) return articles;
-      successfulEmptyFeed = true;
+      combined.push(...await requestFeed(provider.url, normalizedTicker, provider.source, fetcher, now));
+      successfulProviders++;
     } catch (error) {
       const detail = error instanceof Error ? error.message : "network error";
       failures.push(provider.name + ": " + detail.slice(0, 160));
-      console.warn("[news] provider retrieval failed", { ticker: normalizedTicker, provider: provider.name, reason: detail.slice(0, 160) });
+      console.warn("[news] provider retrieval failed", {
+        ticker: normalizedTicker, provider: provider.name, reason: detail.slice(0, 160),
+      });
     }
   }
-  if (successfulEmptyFeed) return [];
-  throw new NewsRetrievalError(failures);
+
+  if (successfulProviders === 0) throw new NewsRetrievalError(failures);
+
+  // RSS providers often syndicate the same story with different tracking URLs.
+  // Deduplicate by normalized headline + publisher, retaining the freshest copy.
+  const unique = new Map<string, NewsArticle>();
+  for (const article of combined) {
+    const identity = article.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
+      + "|" + article.publisher.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const previous = unique.get(identity);
+    if (!previous || (article.publishedAt ?? "") > (previous.publishedAt ?? "")) unique.set(identity, article);
+  }
+  return [...unique.values()]
+    .sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""))
+    .slice(0, MAX_ARTICLES);
 }

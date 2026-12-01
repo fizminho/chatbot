@@ -52,17 +52,25 @@ describe("Google News RSS normalisation", () => {
     expect(() => parseGoogleNewsRss("x".repeat(300_001), "ABC", now)).toThrow("size limit");
   });
 
-  it("uses the Malaysia Google News RSS query and handles provider failures", async () => {
+  it("uses the Malaysia Google News RSS query and also queries Bing", async () => {
+    const calls: string[] = [];
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
-      expect(String(input)).toContain("news.google.com/rss/search?");
-      expect(String(input)).toContain("gl=MY");
-      const query = new URL(String(input)).searchParams.get("q") ?? "";
-      expect(query).toContain('"ABC Berhad" OR ABC');
-      expect(query).not.toContain("ABC ABC Berhad");
-      return new Response(feed(item("ABC update", "https://example.com/abc", "Tue, 01 Dec 2026 10:00:00 GMT")), { status: 200 });
+      calls.push(String(input));
+      if (calls.length === 1) {
+        const url = new URL(String(input));
+        expect(url.hostname).toBe("news.google.com");
+        expect(url.searchParams.get("gl")).toBe("MY");
+        const query = url.searchParams.get("q") ?? "";
+        expect(query).toContain('"ABC Berhad" OR ABC');
+        expect(query).toContain("when:14d");
+        return new Response(feed(item("ABC update", "https://example.com/abc", "Tue, 01 Dec 2026 10:00:00 GMT")), { status: 200 });
+      }
+      expect(new URL(String(input)).hostname).toBe("www.bing.com");
+      return new Response(feed(""), { status: 200 });
     });
     const result = await fetchGoogleNewsRss("ABC", "ABC Berhad", fetcher, new Date(now));
-    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(calls[1]).toContain("bing.com/news/search");
     expect(result[0].ticker).toBe("ABC");
 
     await expect(fetchGoogleNewsRss("ABC", "ABC", async () => new Response("unavailable", { status: 503 }), new Date(now)))
@@ -75,7 +83,7 @@ describe("Google News RSS normalisation", () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
-  it("falls back to Bing RSS when Google News is unavailable", async () => {
+  it("retains Bing RSS results when Google News is unavailable", async () => {
     const calls: string[] = [];
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       calls.push(String(input));
