@@ -123,7 +123,7 @@ function renderHoldings(){
   for(const [label,amount] of [["Stop",b.stopLoss],["TP1",b.takeProfit1],["TP2",b.takeProfit2]]){const cell=el("div","level-cell");cell.append(el("span","",label),el("strong","",amount===null?"N/A":money(amount,v.currency, v.currency==="MYR"&&amount<1?3:2)));levels.append(cell)}
   card.append(levels);const actions=el("div","holding-actions");
   const open=el("button","holding-open","Chart & analysis");open.type="button";open.dataset.position=v.ticker;actions.append(open);
-  if(p.assetType==="mmf"){const nav=el("button","holding-action","Update NAV");nav.type="button";nav.dataset.action="nav";nav.dataset.ticker=v.ticker;actions.append(nav)}
+  if(p.assetType==="mmf"){const nav=el("button","holding-action","Update NAV");nav.type="button";nav.dataset.action="nav";nav.dataset.ticker=v.ticker;actions.append(nav);const sell=el("button","holding-action","Sell / Redeem");sell.type="button";sell.dataset.action="trade";sell.dataset.ticker=v.ticker;sell.dataset.side="sell";actions.append(sell)}
   else{for(const side of ["Buy","Sell"]){const trade=el("button","holding-action",side);trade.type="button";trade.dataset.action="trade";trade.dataset.ticker=v.ticker;actions.append(trade)}}
   const edit=el("button","holding-action","Edit details");edit.type="button";edit.dataset.action="edit";edit.dataset.ticker=v.ticker;actions.append(edit);
   card.append(actions);root.append(card);
@@ -477,7 +477,7 @@ async function loadPosition(ticker){
   const accounting=$("#position-accounting");accounting.replaceChildren();
   const facts=[["Quantity",number(p.quantity,4)],["Average cost",format(p.averageCost)],["Cost basis",format(p.costBasis)],["Latest value",format(p.marketValue)],["Unrealised P/L",p.unrealizedPnl===null?"N/A":signedMoney(p.unrealizedPnl,currency)],["Return",p.unrealizedReturnPct===null?"N/A":(p.unrealizedReturnPct>0?"+":"")+number(p.unrealizedReturnPct,2)+"%"],["Portfolio weight",p.weightPct===null?"N/A":number(p.weightPct,2)+"%"],["Realised P/L",p.realizedHistoryComplete?signedMoney(p.realizedPnl??0,currency):"History incomplete"]];
   for(const [label,value] of facts){const cell=el("div","position-accounting-cell");cell.append(el("span","",label),el("strong","",value));accounting.append(cell)}
-  $("#position-actions").hidden=false;$("#position-nav").hidden=!isMmf;$("#position-accumulate").hidden=isMmf;$("#position-buy").hidden=isMmf;$("#position-sell").hidden=isMmf;
+  $("#position-actions").hidden=false;$("#position-nav").hidden=!isMmf;$("#position-accumulate").hidden=isMmf;$("#position-buy").hidden=isMmf;$("#position-sell").hidden=false;$("#position-sell").textContent=isMmf?"Sell / Redeem":"Sell";
   $("#mmf-detail-panel").hidden=!isMmf;$("#equity-analysis-content").hidden=isMmf;
   if(isMmf){
    $("#mmf-detail-note").textContent=summary.management.title+". "+summary.management.action+" Money-market fund valuation uses the recorded manual NAV. There is no Yahoo equity candle chart or technical TP/SL overlay. Update NAV to record a new valuation.";
