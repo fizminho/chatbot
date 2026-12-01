@@ -40,4 +40,5 @@
 - Commentary and broad sector stories are not treated as company announcements. They may provide context but cannot independently alter a position decision.
 - AI commentary must connect each relevant event to existing deterministic technical and risk evidence, identify what is unknown, and state what primary-source evidence is needed. It must not invent revenue, earnings, price impact or revised SL/TP values.
 - When explaining exit plans, AI commentary must distinguish the configured TP1 target from the actual rounded TP1 sell percentage, state the exact TP2 remainder after TP1 fills, and clarify that TP2 reached first applies to the full then-current quantity. An exit-policy override is optional and must never use a guessed broker trading increment.
+- Keep deterministic decision overlays separate from illustrative position scenarios. Scenario labels are not recommendations; label scenario tables accordingly and never use a generic "Action" heading that can be confused with the authoritative decision overlay.
 - Existing hard risk gates and no-auto-buy/no-order rules remain authoritative. The news layer remains read-only.
