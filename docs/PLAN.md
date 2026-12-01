@@ -882,7 +882,7 @@ Short lookbacks are labelled with their actual periods. The standard ATR(14), RS
 - [x] Show confirmed and provisional loss scenarios in Analysis, including a clear note that provisional levels are not confirmed risk controls.
 - [x] Keep USD and MYR isolated and retain incomplete-stop handling within each scenario.
 - [x] Add unit tests for the risk calculator and report orchestration.
-- [ ] Run GitHub Actions validation for this branch and review any failures before merge.
+- [x] GitHub Actions Validate run [#544](https://github.com/fizminho/chatbot/actions/runs/46604113437) passed for commit `5aeebee5819ccc3f58bda553a9eba20c47211c39`: npm audit, TypeScript build, JavaScript syntax, Vitest, Python unit tests and Wrangler deploy dry-run.
 - [ ] Verify production deployment and complete iPhone Safari QA separately.
 
 **Interpretation:** These figures compare average cost with reference stop levels and are scenario estimates, not guaranteed losses or execution prices. The confirmed-only figure deliberately excludes limited-history positions; the provisional-only figure isolates them. The combined figure includes both and must not be presented as a reliable maximum-loss guarantee.
