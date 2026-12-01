@@ -205,6 +205,135 @@ async function exportBackup(request:Request,env:Env):Promise<Response>{
  }catch{return json({error:"backup_export_failed",message:"The portfolio backup could not be generated."},500)}
 }
 
+
+type BackupRecord=Record<string,unknown>;
+type BackupData={holdings:BackupRecord[];transactions:BackupRecord[];cashMovements:BackupRecord[];settings:BackupRecord[];monitoringHistory:BackupRecord[];trailingState:BackupRecord[];portfolioValueHistory:BackupRecord[]};
+const BACKUP_ARRAYS=["holdings","transactions","cashMovements","settings","monitoringHistory","trailingState","portfolioValueHistory"] as const;
+const RESTORE_CONFIRMATION="RESTORE PORTFOLIO";
+function isRecord(value:unknown):value is BackupRecord{return !!value&&typeof value==="object"&&!Array.isArray(value)}
+function finite(value:unknown,nullable=false):boolean{return(nullable&&value===null)||(typeof value==="number"&&Number.isFinite(value))}
+function validId(value:unknown):boolean{return Number.isSafeInteger(value)&&Number(value)>0}
+function parseBackup(value:unknown):{backup:BackupData|null;errors:string[];counts:Record<string,number>}{
+ const errors:string[]=[],counts:Record<string,number>={};
+ if(!isRecord(value)||value.format!=="sembang-portfolio-backup"||value.schemaVersion!==1||!isRecord(value.data))return{backup:null,errors:["This is not a supported Sembang portfolio backup (schema version 1)."],counts};
+ const data=value.data as BackupRecord,parsed={} as BackupData;
+ for(const key of BACKUP_ARRAYS){
+  const rows=data[key];
+  if(!Array.isArray(rows)){errors.push(key+" must be an array.");counts[key]=0;continue}
+  if(rows.length>500){errors.push(key+" exceeds the 500-record restore limit.");counts[key]=rows.length;continue}
+  if(rows.some(row=>!isRecord(row))){errors.push(key+" contains an invalid record.");counts[key]=rows.length;continue}
+  parsed[key]=rows as BackupRecord[];counts[key]=rows.length;
+ }
+ if(errors.length)return{backup:null,errors,counts};
+ const tickers=new Set<string>();
+ for(const [i,row] of parsed.holdings.entries()){
+  const t=row.ticker;
+  if(typeof t!=="string"||!/^[A-Z0-9.^_-]{1,24}$/.test(t)||tickers.has(t))errors.push("Holdings row "+(i+1)+" has an invalid or duplicate ticker.");
+  else tickers.add(t);
+  if(typeof row.name!=="string"||!row.name.trim()||row.name.length>120)errors.push("Holding "+String(t)+" has an invalid name.");
+  if(row.yahoo_symbol!==null&&typeof row.yahoo_symbol!=="string")errors.push("Holding "+String(t)+" has an invalid Yahoo symbol.");
+  if(!["equity","etf","mmf"].includes(String(row.asset_type))||!["USD","MYR"].includes(String(row.currency))||!["low","normal","high"].includes(String(row.vol_class)))errors.push("Holding "+String(t)+" has invalid asset metadata.");
+  if(!finite(row.qty)||Number(row.qty)<0||!finite(row.avg_cost)||Number(row.avg_cost)<0||!finite(row.manual_price,true)||(row.manual_price!==null&&Number(row.manual_price)<=0)||typeof row.updated_at!=="string")errors.push("Holding "+String(t)+" has invalid quantity, cost, manual price or date.");
+ }
+ const transactionIds=new Set<number>();
+ for(const [i,row] of parsed.transactions.entries()){
+  if(!validId(row.id)||transactionIds.has(Number(row.id)))errors.push("Transaction row "+(i+1)+" has an invalid or duplicate ID.");else transactionIds.add(Number(row.id));
+  if(typeof row.ticker!=="string"||!tickers.has(row.ticker)||!["buy","sell"].includes(String(row.side))||!finite(row.qty)||Number(row.qty)<=0||!finite(row.price)||Number(row.price)<0||!finite(row.fee)||Number(row.fee)<0||typeof row.ts!=="string"||!(row.currency===null||row.currency==="USD"||row.currency==="MYR"))errors.push("Transaction row "+(i+1)+" has invalid fields or references a missing holding.");
+ }
+ const cashIds=new Set<number>();
+ for(const [i,row] of parsed.cashMovements.entries()){
+  if(!validId(row.id)||cashIds.has(Number(row.id)))errors.push("Cash movement row "+(i+1)+" has an invalid or duplicate ID.");else cashIds.add(Number(row.id));
+  if(!["USD","MYR"].includes(String(row.currency))||!["opening_balance","deposit","withdrawal","dividend","interest","fee","adjustment","trade_buy","trade_sell"].includes(String(row.movement_type))||!finite(row.amount)||typeof row.description!=="string"||row.description.length>240||!(row.reference_ticker===null||typeof row.reference_ticker==="string")||typeof row.ts!=="string"||!(row.actor===null||typeof row.actor==="string"))errors.push("Cash movement row "+(i+1)+" has invalid fields.");
+ }
+ const settingKeys=new Set<string>();
+ for(const [i,row] of parsed.settings.entries()){
+  if(typeof row.key!=="string"||!["base_currency","max_loss_pct","rr_min"].includes(row.key)||settingKeys.has(String(row.key))||typeof row.value!=="string")errors.push("Setting row "+(i+1)+" is invalid or unsupported.");
+  else settingKeys.add(row.key);
+  if(row.key==="base_currency"&&!["USD","MYR"].includes(String(row.value)))errors.push("Base currency setting is invalid.");
+  if(row.key==="max_loss_pct"&&(!Number.isFinite(Number(row.value))||Number(row.value)<=0||Number(row.value)>100))errors.push("Maximum loss setting is invalid.");
+  if(row.key==="rr_min"&&(!Number.isFinite(Number(row.value))||Number(row.value)<=0||Number(row.value)>20))errors.push("Minimum reward/risk setting is invalid.");
+ }
+ for(const key of ["base_currency","max_loss_pct","rr_min"])if(!settingKeys.has(key))errors.push("Backup is missing the "+key+" setting.");
+ for(const [i,row] of parsed.monitoringHistory.entries()){
+  if(typeof row.ticker!=="string"||!tickers.has(row.ticker)||typeof row.as_of_date!=="string"||typeof row.recorded_at!=="string"||typeof row.status!=="string"||!finite(row.close_price,true)||!finite(row.stop_loss,true)||!finite(row.take_profit1,true)||!finite(row.take_profit2,true)||!finite(row.gain_lock_floor,true)||!finite(row.atr14,true)||!finite(row.rsi14,true)||!(row.signal===null||typeof row.signal==="string")||!finite(row.stop_distance_atr,true))errors.push("Monitoring history row "+(i+1)+" is invalid or references a missing holding.");
+ }
+ const trailingTickers=new Set<string>();
+ for(const [i,row] of parsed.trailingState.entries()){
+  if(typeof row.ticker!=="string"||!tickers.has(row.ticker)||trailingTickers.has(String(row.ticker))||!finite(row.quantity)||Number(row.quantity)<0||!finite(row.average_cost)||Number(row.average_cost)<0||!finite(row.highest_close)||Number(row.highest_close)<=0||typeof row.high_watermark_date!=="string"||!finite(row.trailing_stop,true)||!finite(row.last_close)||Number(row.last_close)<=0||typeof row.last_candle_date!=="string"||!finite(row.atr_multiplier)||Number(row.atr_multiplier)<=0||typeof row.updated_at!=="string")errors.push("Trailing state row "+(i+1)+" is invalid or references a missing holding.");
+  trailingTickers.add(String(row.ticker));
+ }
+ const historyKeys=new Set<string>();
+ for(const [i,row] of parsed.portfolioValueHistory.entries()){
+  const key=String(row.currency)+":"+String(row.snapshot_date);
+  if(!["USD","MYR"].includes(String(row.currency))||typeof row.snapshot_date!=="string"||historyKeys.has(key)||typeof row.recorded_at!=="string"||!finite(row.total_value,true)||!finite(row.invested_value)||!finite(row.cash_balance)||!finite(row.net_external_flow)||!Number.isSafeInteger(row.position_count)||Number(row.position_count)<0||!Number.isSafeInteger(row.priced_positions)||Number(row.priced_positions)<0||!Number.isSafeInteger(row.unpriced_positions)||Number(row.unpriced_positions)<0||!["complete","incomplete","manual_data"].includes(String(row.completeness)))errors.push("Portfolio history row "+(i+1)+" is invalid or duplicated.");
+  historyKeys.add(key);
+ }
+ return{backup:errors.length?null:parsed,errors,counts};
+}
+async function restorePreview(request:Request,env:Env):Promise<Response>{
+ if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
+ const user=await requireAccess(request,env);if(user instanceof Response)return user;
+ if(!env.DB)return json({error:"database_not_configured"},503);
+ let body:unknown;try{const raw=await request.text();if(raw.length>2_500_000)return json({error:"backup_too_large",message:"Backup files must be smaller than 2.5 MB."},413);body=JSON.parse(raw)}catch{return json({error:"invalid_json"},400)}
+ const parsed=parseBackup(isRecord(body)?body.backup:undefined);
+ if(parsed.errors.length)return json({valid:false,errors:parsed.errors,counts:parsed.counts},400);
+ try{
+  const current:Record<string,number>={};
+  const tables=["holdings","transactions","cash_movements","settings","position_monitoring_history","position_trailing_state","portfolio_value_history"];
+  for(const table of tables){const result=await env.DB.prepare("SELECT COUNT(*) AS count FROM "+table).first<{count:number}>();current[table]=result?.count??0}
+  return json({valid:true,counts:parsed.counts,current,exportedAt:isRecord(body)&&typeof body.exportedAt==="string"?body.exportedAt:null,confirmation:RESTORE_CONFIRMATION,warning:"This replaces all current holdings, trades, cash movements, settings and portfolio history. Chat history and audit records are retained."});
+ }catch{return json({error:"restore_preview_unavailable"},500)}
+}
+function multiInsert(db:D1Database,table:string,columns:string[],rows:BackupRecord[]):D1PreparedStatement[]{
+ const statements:D1PreparedStatement[]=[];
+ for(let offset=0;offset<rows.length;offset+=6){
+  const chunk=rows.slice(offset,offset+6),tuple="("+columns.map(()=>"?").join(",")+")";
+  const sql="INSERT INTO "+table+" ("+columns.join(",")+") VALUES "+chunk.map(()=>tuple).join(",");
+  const values:unknown[]=[];
+  for(const row of chunk)for(const column of columns)values.push(row[column]);
+  statements.push(db.prepare(sql).bind(...values));
+ }
+ return statements;
+}
+async function restoreConfirm(request:Request,env:Env):Promise<Response>{
+ if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
+ const user=await requireAccess(request,env);if(user instanceof Response)return user;
+ if(!env.DB)return json({error:"database_not_configured"},503);
+ let raw:string,body:unknown;try{raw=await request.text();if(raw.length>2_500_000)return json({error:"backup_too_large",message:"Backup files must be smaller than 2.5 MB."},413);body=JSON.parse(raw)}catch{return json({error:"invalid_json"},400)}
+ if(!isRecord(body)||body.confirmation!==RESTORE_CONFIRMATION)return json({error:"confirmation_required",message:"Type RESTORE PORTFOLIO to confirm replacement of the current portfolio."},400);
+ const parsed=parseBackup(body.backup);
+ if(parsed.errors.length||!parsed.backup)return json({error:"invalid_backup",errors:parsed.errors},400);
+ const backup=parsed.backup,digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw));
+ const backupHash=Array.from(new Uint8Array(digest)).map(value=>value.toString(16).padStart(2,"0")).join("");
+ const counts=parsed.counts;
+ return auditedMutation(request,env,user.subject,"portfolio.restore",null,{backupSha256:backupHash,counts},async()=>{
+  try{
+   const statements:D1PreparedStatement[]=[
+    env.DB!.prepare("DELETE FROM portfolio_value_history"),
+    env.DB!.prepare("DELETE FROM position_monitoring_history"),
+    env.DB!.prepare("DELETE FROM position_trailing_state"),
+    env.DB!.prepare("DELETE FROM cash_movements"),
+    env.DB!.prepare("DELETE FROM transactions"),
+    env.DB!.prepare("DELETE FROM holdings"),
+    env.DB!.prepare("DELETE FROM settings WHERE key NOT IN ('cash_usd','cash_myr')"),
+   ];
+   statements.push(...multiInsert(env.DB!,"holdings",["ticker","yahoo_symbol","name","asset_type","currency","qty","avg_cost","manual_price","vol_class","updated_at"],backup.holdings));
+   statements.push(...multiInsert(env.DB!,"transactions",["id","ticker","side","qty","price","fee","ts","currency"],backup.transactions));
+   statements.push(...multiInsert(env.DB!,"cash_movements",["id","currency","movement_type","amount","description","reference_ticker","ts","actor"],backup.cashMovements));
+   statements.push(...multiInsert(env.DB!,"settings",["key","value"],backup.settings));
+   statements.push(...multiInsert(env.DB!,"position_monitoring_history",["ticker","as_of_date","recorded_at","close_price","status","stop_loss","take_profit1","take_profit2","gain_lock_floor","atr14","rsi14","signal","stop_distance_atr"],backup.monitoringHistory));
+   statements.push(...multiInsert(env.DB!,"position_trailing_state",["ticker","quantity","average_cost","highest_close","high_watermark_date","trailing_stop","last_close","last_candle_date","atr_multiplier","updated_at"],backup.trailingState));
+   statements.push(...multiInsert(env.DB!,"portfolio_value_history",["currency","snapshot_date","recorded_at","total_value","invested_value","cash_balance","net_external_flow","position_count","priced_positions","unpriced_positions","completeness"],backup.portfolioValueHistory));
+   if(statements.length>1000)throw new Error("Restore exceeds the atomic statement limit.");
+   await env.DB!.batch(statements);
+   return json({restored:true,counts,message:"Portfolio restored from backup. Holdings, activity, cash and performance history have been replaced. Chat history and audit records were retained."});
+  }catch(error){
+   console.error("Portfolio restore failed",{reason:error instanceof Error?error.message:"unknown"});
+   return json({error:"restore_failed",message:"Restore failed. The database batch is atomic, so the previous portfolio remains intact. Check the current dashboard before retrying."},500);
+  }
+ });
+}
+
 async function activity(request:Request,env:Env):Promise<Response>{
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
  if(!env.DB)return json({error:"database_not_configured"},503);
@@ -375,4 +504,4 @@ async function positionChart(request:Request,env:Env,ticker:string):Promise<Resp
  }
 }
 async function history(request:Request,env:Env):Promise<Response>{const user=await requireAccess(request,env);if(user instanceof Response)return user;if(!env.DB)return json({error:"database_not_configured"},503);const id=new URL(request.url).searchParams.get("session_id");if(!id||!isValidSessionId(id))return json({error:"invalid_session_id"},400);try{return json({messages:await getRecentMessages(env.DB,id)})}catch{return json({error:"history_unavailable"},500)}}
-export default{async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="GET"&&u.pathname==="/health")return json({status:"ok",version:env.APP_VERSION??"dev"});if(request.method==="POST"&&u.pathname==="/api/chat")return chat(request,env);if(request.method==="GET"&&u.pathname==="/api/history")return history(request,env);if(request.method==="GET"&&u.pathname==="/api/dashboard")return dashboard(request,env);if(request.method==="GET"&&u.pathname==="/api/export")return exportBackup(request,env);if(request.method==="POST"&&u.pathname==="/api/import/preview")return previewImport(request,env);if(request.method==="POST"&&u.pathname==="/api/import/confirm")return confirmImport(request,env);if(request.method==="GET"&&u.pathname==="/api/activity")return activity(request,env);if(request.method==="GET"&&u.pathname==="/api/cash-movements")return cashMovements(request,env);if(request.method==="POST"&&u.pathname==="/api/cash-movements")return createCashMovement(request,env);if(request.method==="GET"&&u.pathname==="/api/portfolio-history")return portfolioHistory(request,env);if(request.method==="POST"&&u.pathname==="/api/positions")return createPosition(request,env);const tradeMatch=request.method==="POST"?u.pathname.match(/^\/api\/positions\/([^/]+)\/trades$/):null;if(tradeMatch){let ticker:string;try{ticker=decodeURIComponent(tradeMatch[1])}catch{return json({error:"invalid_ticker"},400)}return tradePosition(request,env,ticker)}const navMatch=request.method==="PUT"?u.pathname.match(/^\/api\/positions\/([^/]+)\/nav$/):null;if(navMatch){let ticker:string;try{ticker=decodeURIComponent(navMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionNav(request,env,ticker)}const metadataMatch=request.method==="PATCH"?u.pathname.match(/^\/api\/positions\/([^/]+)$/):null;if(metadataMatch){let ticker:string;try{ticker=decodeURIComponent(metadataMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionMetadata(request,env,ticker)}const chartMatch=request.method==="GET"?u.pathname.match(/^\/api\/positions\/([^/]+)\/chart$/):null;if(chartMatch){let ticker:string;try{ticker=decodeURIComponent(chartMatch[1])}catch{return json({error:"invalid_ticker"},400)}return positionChart(request,env,ticker);}if(u.pathname.startsWith("/api/"))return json({error:"not_found"},404);if(request.method==="GET"||request.method==="HEAD")return secureAsset(await env.ASSETS.fetch(request));return json({error:"method_not_allowed"},405)},scheduled(controller:ScheduledControllerLike,env:Env,ctx:ExecutionContextLike):void{ctx.waitUntil(runDailyPortfolioSnapshot(env,controller.scheduledTime));}};
+export default{async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="GET"&&u.pathname==="/health")return json({status:"ok",version:env.APP_VERSION??"dev"});if(request.method==="POST"&&u.pathname==="/api/chat")return chat(request,env);if(request.method==="GET"&&u.pathname==="/api/history")return history(request,env);if(request.method==="GET"&&u.pathname==="/api/dashboard")return dashboard(request,env);if(request.method==="GET"&&u.pathname==="/api/export")return exportBackup(request,env);if(request.method==="POST"&&u.pathname==="/api/restore/preview")return restorePreview(request,env);if(request.method==="POST"&&u.pathname==="/api/restore/confirm")return restoreConfirm(request,env);if(request.method==="POST"&&u.pathname==="/api/import/preview")return previewImport(request,env);if(request.method==="POST"&&u.pathname==="/api/import/confirm")return confirmImport(request,env);if(request.method==="GET"&&u.pathname==="/api/activity")return activity(request,env);if(request.method==="GET"&&u.pathname==="/api/cash-movements")return cashMovements(request,env);if(request.method==="POST"&&u.pathname==="/api/cash-movements")return createCashMovement(request,env);if(request.method==="GET"&&u.pathname==="/api/portfolio-history")return portfolioHistory(request,env);if(request.method==="POST"&&u.pathname==="/api/positions")return createPosition(request,env);const tradeMatch=request.method==="POST"?u.pathname.match(/^\/api\/positions\/([^/]+)\/trades$/):null;if(tradeMatch){let ticker:string;try{ticker=decodeURIComponent(tradeMatch[1])}catch{return json({error:"invalid_ticker"},400)}return tradePosition(request,env,ticker)}const navMatch=request.method==="PUT"?u.pathname.match(/^\/api\/positions\/([^/]+)\/nav$/):null;if(navMatch){let ticker:string;try{ticker=decodeURIComponent(navMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionNav(request,env,ticker)}const metadataMatch=request.method==="PATCH"?u.pathname.match(/^\/api\/positions\/([^/]+)$/):null;if(metadataMatch){let ticker:string;try{ticker=decodeURIComponent(metadataMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionMetadata(request,env,ticker)}const chartMatch=request.method==="GET"?u.pathname.match(/^\/api\/positions\/([^/]+)\/chart$/):null;if(chartMatch){let ticker:string;try{ticker=decodeURIComponent(chartMatch[1])}catch{return json({error:"invalid_ticker"},400)}return positionChart(request,env,ticker);}if(u.pathname.startsWith("/api/"))return json({error:"not_found"},404);if(request.method==="GET"||request.method==="HEAD")return secureAsset(await env.ASSETS.fetch(request));return json({error:"method_not_allowed"},405)},scheduled(controller:ScheduledControllerLike,env:Env,ctx:ExecutionContextLike):void{ctx.waitUntil(runDailyPortfolioSnapshot(env,controller.scheduledTime));}};
