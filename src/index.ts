@@ -497,7 +497,8 @@ async function positionChart(request:Request,env:Env,ticker:string):Promise<Resp
   // here with only standard indicators would silently hide IPO provisional levels.
   const calculated=position.bracket;
   const trailingState=await env.DB.prepare("SELECT trailing_stop FROM position_trailing_state WHERE ticker=?").bind(normalized).first<{trailing_stop:number|null}>();
-  const effectiveStop=calculated.stopLoss===null?trailingState?.trailing_stop??null:
+  const ipoDiscoveryWithoutBracket=calculated.analysisMode==="ipo_early_stage"&&calculated.barsAvailable<5;
+  const effectiveStop=ipoDiscoveryWithoutBracket?null:calculated.stopLoss===null?trailingState?.trailing_stop??null:
    trailingState?.trailing_stop===null||trailingState?.trailing_stop===undefined?calculated.stopLoss:
    Math.max(calculated.stopLoss,trailingState.trailing_stop);
   const history=await env.DB.prepare("SELECT as_of_date,close_price,status,stop_loss,take_profit1,take_profit2,gain_lock_floor FROM position_monitoring_history WHERE ticker=? ORDER BY as_of_date DESC LIMIT 60").bind(normalized).all<{as_of_date:string;close_price:number|null;status:string;stop_loss:number|null;take_profit1:number|null;take_profit2:number|null;gain_lock_floor:number|null}>();
@@ -519,7 +520,7 @@ async function positionChart(request:Request,env:Env,ticker:string):Promise<Resp
     technicalStop:calculated.stopLoss,
     takeProfit1:calculated.takeProfit1,
     takeProfit2:calculated.takeProfit2,
-    trailingStop:trailingState?.trailing_stop??null,
+    trailingStop:ipoDiscoveryWithoutBracket?null:trailingState?.trailing_stop??null,
     gainLockFloor:calculated.profitLockLevel,
     support:calculated.support,
     resistance:calculated.resistance,
