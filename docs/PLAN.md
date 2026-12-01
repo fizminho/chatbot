@@ -968,3 +968,10 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - [ ] Run GitHub CI and Validate workflows; verify production behaviour separately after deployment.
 
 **Safety note:** A trailing-stop value without independently recorded provenance cannot override an IPO-discovery bracket that has fewer than five valid daily bars. This prevents an old or provisional value from being presented as a validated stop. No holdings, cash, trades, orders or trailing-state records are changed by report generation.
+
+
+### IPO trailing-stop display follow-up
+
+- [x] Prevent the report orchestration layer from reapplying a persisted trailing stop while fewer than five valid IPO-discovery candles exist.
+- [x] Clear only the unproven trailing-stop value while retaining high-watermark history, so it cannot silently reactivate after more candles arrive.
+- [x] Withhold the same value in the high-watermark report table and position-chart API.
