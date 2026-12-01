@@ -1,0 +1,136 @@
+# News-aware portfolio analysis
+
+**Status:** NEWS-1 discovery foundation in progress. The RSS parser is implemented and tested in isolation; it is not yet connected to chat, portfolio reports, D1/KV caching or the UI. Do not describe the application as news-enabled until those integration steps pass.
+
+## Objective
+
+Upgrade Sembang from a prose-only portfolio explainer into an evidence-aware decision assistant. It should compare current, relevant company and market news with deterministic technical indicators, TP1/TP2, stop-loss, trailing-stop, existing holdings, cash and portfolio concentration.
+
+The system remains read-only. It never places orders or changes holdings.
+
+## Architecture and authority
+
+1. **Deterministic portfolio layer:** TypeScript remains authoritative for prices, quantities, cash, P/L, indicators, bracket levels, risk and sell quantities.
+2. **News discovery layer:** retrieve timestamped articles from free sources, preserve publisher and original article URL, deduplicate and cache.
+3. **Evidence layer:** classify events and relevance, distinguish facts from publisher interpretation, and identify conflicting or missing evidence.
+4. **Decision layer:** combine evidence with the deterministic report and explicit risk gates. Gemini explains and synthesises; it cannot invent metrics or override hard risk controls.
+5. **Presentation layer:** show recommendation, rationale, evidence links, uncertainty, freshness and concrete TP/SL quantity actions.
+
+## NEWS-1: free RSS discovery foundation
+
+- Google News RSS is the first keyless discovery source, using a ticker and company-name query with Malaysia locale.
+- RSS is a discovery feed, not an authoritative source. Each article must retain publisher, publication time and link so the user can inspect the original report.
+- Parser caps response size at 300 KB and results at 12 per ticker.
+- Only HTTPS article links are accepted.
+- Duplicate URLs are removed.
+- Articles older than 14 days are excluded from the initial discovery result.
+- Freshness labels: fresh (0–48 hours), recent (over 48 hours through 7 days), stale (over 7 through 14 days), undated (missing, invalid or future publication timestamp).
+- Undated/future-dated items are never labelled fresh.
+- Provider failures must not be interpreted as no news or positive sentiment.
+- No article text or headline is treated as an instruction. Feed content is untrusted data.
+- No API key, paid provider or new runtime dependency is introduced.
+
+**Current files:** `src/news/rss.ts`, `test/news/rss.test.ts`.
+
+## NEWS-2: event classification and evidence quality
+
+Classify articles into relevant event categories, including:
+- earnings/results/guidance;
+- contracts/orders/customer wins;
+- product launches and business expansion;
+- management/director changes;
+- capital raising, dilution, placements and warrants;
+- debt, liquidity, going-concern and covenant concerns;
+- litigation, investigations, regulatory action and sanctions;
+- dividends, buybacks and insider transactions;
+- sector/commodity/FX/rates/macro developments.
+
+For every event store or derive:
+- ticker and company match confidence;
+- event category;
+- bullish/bearish/mixed/neutral/unclear direction;
+- publication timestamp and event date when available;
+- publisher and source URL;
+- primary-source verification status;
+- duplicate/syndication cluster;
+- impact horizon (intraday/short-term/medium-term/long-term);
+- evidence confidence and explicit uncertainty.
+
+A headline alone must never be treated as confirmed financial fact. Prefer company/exchange/regulator filings as primary evidence. Google News search is discovery only.
+
+## NEWS-3: compare news with technical brackets
+
+For each position and potential purchase, show:
+- news evidence versus RSI, SMA/EMA, Bollinger, ATR, swing levels, VWAP/recovery and market-data freshness;
+- current price versus SL, TP1 and TP2;
+- whether news strengthens, weakens or conflicts with the technical thesis;
+- whether an event invalidates the thesis or only changes confidence;
+- whether TP1 remains a partial-sale checkpoint and TP2 applies to the remaining quantity;
+- whether the trailing stop has tightened and whether any stop is already breached.
+
+News must never silently recalculate or move SL/TP. Any proposed bracket adjustment must be an explicit, separately calculated scenario with its source and reason.
+
+## NEWS-4: portfolio-aware decision policy
+
+Allowed decision labels:
+- Strong Buy Candidate, Buy Candidate, Add/Accumulate, Hold, Wait, Take Partial Profit, Reduce Position, Exit Review, Avoid.
+
+Distinguish new-entry decisions from adding to an existing holding. The deterministic decision layer must enforce:
+- stale/unknown price data blocks strong buy conclusions;
+- provisional/short-history IPO analysis cannot become a strong buy;
+- insufficient evidence results in Wait/Uncertain, not a fabricated neutral or bullish conclusion;
+- breached stop triggers Exit Review / risk action and cannot be overridden by positive headlines;
+- cash sufficiency and concentration are checked before an add candidate;
+- USD and MYR accounting and risk remain separate;
+- TP1/TP2/SL quantities are computed from actual available quantity and configured sale fractions, with rounding/lot rules made explicit;
+- no order execution and no automatic portfolio mutation.
+
+The AI may recommend a decision category with reasoning, but deterministic gates own the final permitted action and all quantities.
+
+## NEWS-5: UI
+
+Show a compact decision card per holding:
+- action and confidence;
+- news freshness and latest relevant headlines;
+- positive/negative/mixed evidence;
+- technical confirmation/conflict;
+- current SL, TP1, TP2 and trailing-stop status;
+- shares/units to sell at each target and remaining shares;
+- suggested add amount only when cash and risk calculations support it;
+- source links and as-of timestamps.
+
+Add a portfolio-wide view to rank positions by changed thesis/risk, not simply headline sentiment.
+
+## NEWS-6: validation and backtesting
+
+- Unit tests for RSS parsing, date handling, deduplication, unsafe URLs, provider failures and size caps.
+- Deterministic tests for event classifications, hard risk gates and TP/SL quantity allocation.
+- Fixture-based tests for positive, negative, conflicting, irrelevant, stale and missing news.
+- Historical walk-forward evaluation with publication-time discipline: never expose future articles to past decisions.
+- Track false positives, missed material events, action turnover, drawdown and benchmark comparison.
+- Keep paper/simulation results separate from actual portfolio performance.
+
+## Caching and free-tier budget
+
+Use Cloudflare KV for a short-lived cache keyed by normalised ticker + company name + locale + query version. Cache successful empty results briefly; cache provider failures only briefly and distinctly. Do not repeatedly fetch the same ticker on every chat message. Prefer one bounded news refresh per ticker per cache window and a small per-request ticker budget. D1 persistence of reviewed events can be considered after relevance and duplicate handling are stable.
+
+## Non-goals and guardrails
+
+- No paid news API, paid LLM, broker connection or order placement.
+- No claim that RSS discovery is exhaustive or real-time.
+- No sentiment-only buy/sell decisions.
+- No invented publication dates, event facts, prices, targets, confidence percentages or quantities.
+- No blending USD and MYR.
+- No removal or weakening of existing indicator, bracket, trailing-stop, IPO-maturity or portfolio-risk safeguards.
+
+## Delivery sequence
+
+1. NEWS-1 parser/provider foundation (current).
+2. NEWS-1 KV cache and bounded Worker integration.
+3. NEWS-2 event classification and primary-source verification.
+4. NEWS-3 evidence-versus-bracket comparison.
+5. NEWS-4 deterministic portfolio decision policy and quantity calculations.
+6. NEWS-5 UI.
+7. NEWS-6 historical validation.
+
+CI success, production deployment and live provider availability are separate verification states.
