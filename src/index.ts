@@ -12,7 +12,7 @@ import {generatePortfolioAdvice} from "./ai/gemini";
 import {CommandInputError,parseCommand} from "./commands";
 import {getRecentMessages,saveMessage} from "./db";
 import {isSameOriginRequest,isValidSessionId,parseChatPayload} from "./validation";
-import type {D1Database,Env} from "./types";
+import type {D1Database,D1PreparedStatement,Env} from "./types";
 const RATE_LIMIT_PER_HOUR=30;
 interface ScheduledControllerLike { scheduledTime:number; cron:string }
 interface ExecutionContextLike { waitUntil(promise:Promise<unknown>):void }
