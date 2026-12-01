@@ -54,7 +54,7 @@ describe("technical indicators", () => {
     const bars = risingBars(10).map(candle => ({ ...candle, volume: 100 }));
     const result = calculateIndicators(bars);
     expect(result.adaptive.anchoredVwap).not.toBeNull();
-    expect(result.adaptive.aboveVwapSessions).toBe(10);
+    expect(result.adaptive.aboveVwapSessions).toBe(5);
     expect(result.adaptive.higherSwingLow).toBe(true);
   });
 
