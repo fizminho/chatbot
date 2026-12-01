@@ -17,7 +17,7 @@ function mutationDb(): D1Database {
   return {
     prepare(sql: string) {
       let values: unknown[] = [];
-      const statement: D1PreparedStatement = {
+      const statement = {
         bind(...args: unknown[]) { values = args; return statement; },
         toString() { return sql; },
         async first<T = Record<string, unknown>>() {
@@ -40,7 +40,7 @@ function mutationDb(): D1Database {
           }
           return { success: true, meta: { changes: 1 } };
         },
-      };
+      } as D1PreparedStatement;
       return statement;
     },
     async batch() { return []; },
