@@ -3,7 +3,7 @@
 **Target:** 100% Cloudflare free tier + Gemini API free tier. The Worker itself is the chatbot: it serves the chat web page and the `/api/chat` endpoint. No Telegram. No Moomoo link in v1 (holdings are entered manually).
 **For:** an implementing agent. Follow phases in order. Tick each checklist item. Do not skip acceptance tests.
 
-> **New UI workstream:** The full portfolio management workspace is planned separately in [`docs/UI_IMPROVEMENT_PLAN.md`](./UI_IMPROVEMENT_PLAN.md). UI-0 audit is complete. UI-1's mobile-first app shell, authenticated dashboard API, Overview, Holdings and Analysis read views are implemented. UI-2's position detail chart, daily candles, TP/SL overlays, level toggles, range selection and monitoring-history view are implemented. UI-3 now includes create-position, metadata edit, buy/sell, MMF NAV and paginated activity workflows. Cash editing, import/export, constrained draft deletion and server-side idempotency/audit remain outstanding. Existing calculation features remain intact; no production portfolio mutation has been performed.
+> **New UI workstream:** The full portfolio management workspace is planned separately in [`docs/UI_IMPROVEMENT_PLAN.md`](./UI_IMPROVEMENT_PLAN.md). UI-0 audit is complete. UI-1's mobile-first app shell, authenticated dashboard API, Overview, Holdings and Analysis read views are implemented. UI-2's position detail chart, daily candles, TP/SL overlays, level toggles, range selection and monitoring-history view are implemented. UI-3 now includes create-position, metadata edit, buy/sell, MMF NAV and paginated activity workflows. Cash editing, import/export and constrained draft deletion remain outstanding. Server-side idempotency and mutation audit are implemented in code; production migration/deployment and live retry behaviour remain unverified. Existing calculation features remain intact; no production portfolio mutation has been performed.
 
 
 > **Implementation status: 1 December 2026**
@@ -646,3 +646,13 @@ Implemented 1 December 2026. Added `src/data/fx.ts` and a configurable cache TTL
 
 - Migration `0005_transaction_currency.sql` adds a nullable currency column to transactions. New buy/sell commands store the holding's native currency; legacy rows remain NULL rather than inferring from current holdings. The migration is committed but has not been applied to production.
 - Cash balance mutation is not exposed in the UI until a cash-movement ledger exists. Hard delete for positions with transaction history remains prohibited; full sell continues to close the active holding while retaining the ledger.
+
+
+### UI-3 mutation safety implementation
+
+- Added migration `0006_portfolio_mutation_audit.sql` for audit records keyed by Cloudflare Access actor and client idempotency key. It records operation, ticker, request hash/details, processing/completed state, response status/body and timestamps.
+- Create-position, buy/sell, metadata-edit and MMF NAV endpoints require an `Idempotency-Key` header. The server claims the unique actor/key pair with `INSERT OR IGNORE` before invoking the existing domain command. Identical completed retries replay the stored response; reusing a key with different request data returns HTTP 409; an in-flight request returns HTTP 409.
+- The mobile review/confirm flow generates one UUID at confirmation and reuses it after a network error. Returning to edit/review generates a new key.
+- Audit storage failure fails closed before the portfolio action. If execution is interrupted after the claim, the record remains `processing` and the same key cannot execute a second time. This favours duplicate prevention over automatic replay; reconciliation is required for an interrupted record.
+- Failed validation/domain responses are stored and replayed for the same key. Only the Access subject is stored as actor; no Access token or secret is stored.
+- CI validation is pending. Cloudflare production migration/deployment and live retry behaviour are not verified.
