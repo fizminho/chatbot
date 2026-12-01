@@ -38,3 +38,15 @@
 @media(min-width:520px){.performance-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(min-width:760px){.bottom-nav{grid-template-columns:repeat(6,minmax(0,1fr))}.bottom-nav .nav-item{font-size:10px}.bottom-nav .nav-item small{font-size:9px}.cash-balance-grid{max-width:520px}.performance-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:360px){.bottom-nav .nav-item small{font-size:7px}.bottom-nav .nav-item span{font-size:14px}.cash-balance-card strong{font-size:16px}}
+
+/* UI-6: safe backup and import */
+.backup-panel{margin-bottom:14px}
+.backup-panel .panel-heading{flex-wrap:wrap}
+.backup-copy{margin:8px 0;font-size:11px;line-height:1.55}
+.backup-file{margin:12px 0}
+.backup-file input{height:auto;min-height:46px;padding:10px;font-size:13px}
+.import-preview{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:#0d1827}
+.import-preview-list{display:grid;gap:7px;margin-top:10px}
+.import-preview-row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px;padding:8px 0;border-bottom:1px solid var(--line);font-size:11px}
+.import-preview-row span{color:var(--muted)}
+#confirm-import{width:100%;min-height:46px;margin-top:8px}
