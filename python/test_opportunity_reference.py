@@ -17,5 +17,10 @@ class OpportunityReferenceTests(unittest.TestCase):
         r=analyse_opportunity(100,1,None,0,1000,0,0,0,1000,None,None,None)
         self.assertEqual(r["verdict"],"insufficient_data")
 
+    def test_stale_market_data_withholds_setup(self):
+        r=analyse_opportunity(100,1,None,0,1000,0,0,0,1000,90,115,125,freshness_status="stale")
+        self.assertEqual(r["setup_status"],"insufficient_data")
+        self.assertEqual(r["verdict"],"insufficient_data")
+
 if __name__ == "__main__":
     unittest.main()
