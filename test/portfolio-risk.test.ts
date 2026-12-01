@@ -44,6 +44,19 @@ describe("native-currency portfolio stop risk", () => {
     expect(result.currencies[1].worstCaseLoss).toBe(0);
   });
 
+  it("separates confirmed risk from provisional IPO risk while retaining the combined scenario", () => {
+    const result = calculatePortfolioRisk([
+      { ticker: "MATURE", currency: "MYR", assetType: "equity", quantity: 100, averageCost: 1, stopLoss: 0.9 },
+      { ticker: "IPO", currency: "MYR", assetType: "equity", quantity: 100, averageCost: 1, stopLoss: 0.8, provisional: true },
+    ], [{ currency: "MYR", totalValue: 500 }]);
+    const myr = result.currencies[0];
+    expect(myr.confirmed.worstCaseLoss).toBeCloseTo(10);
+    expect(myr.provisional.worstCaseLoss).toBeCloseTo(20);
+    expect(myr.worstCaseLoss).toBeCloseTo(30);
+    expect(myr.confirmedTickers).toEqual(["MATURE"]);
+    expect(myr.provisionalTickers).toEqual(["IPO"]);
+  });
+
   it("ignores empty zero-quantity position definitions", () => {
     const result = calculatePortfolioRisk([
       { ticker: "EMPTY", currency: "USD", assetType: "equity", quantity: 0, averageCost: 0, stopLoss: null },
