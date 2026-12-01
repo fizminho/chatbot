@@ -19,6 +19,7 @@ function mutationDb(): D1Database {
       let values: unknown[] = [];
       const statement: D1PreparedStatement = {
         bind(...args: unknown[]) { values = args; return statement; },
+        toString() { return sql; },
         async first<T = Record<string, unknown>>() {
           const key = String(values[1] ?? "");
           return (records.get(key) ?? null) as T | null;
