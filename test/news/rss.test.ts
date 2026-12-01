@@ -66,6 +66,12 @@ describe("Google News RSS normalisation", () => {
       .rejects.toThrow("HTTP 503");
   });
 
+  it("does not treat an HTML block page as a successful empty feed", async () => {
+    const fetcher = vi.fn(async () => new Response("<html>blocked</html>", { status: 200 }));
+    await expect(fetchGoogleNewsRss("ABC", "ABC", fetcher, new Date(now))).rejects.toThrow("valid RSS/XML");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
   it("falls back to Bing RSS when Google News is unavailable", async () => {
     const calls: string[] = [];
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
