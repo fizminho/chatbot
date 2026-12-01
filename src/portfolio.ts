@@ -315,6 +315,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  }
  case"sell":{
   const h=await one(db,command.ticker);if(!h)missing(command.ticker);
+  if(h.ticker.toUpperCase()==="18003765.FD")throw new CommandInputError("18003765.FD is marked non-sellable. Sembang will not record a sell or redemption for this holding.");
   if(command.qty>h.qty)throw new CommandInputError("Cannot sell "+command.qty+"; current quantity is "+h.qty+".");
   const now=stamp();
   const result=await db.batch([
