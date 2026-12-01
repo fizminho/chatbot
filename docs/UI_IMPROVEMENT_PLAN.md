@@ -588,3 +588,22 @@ Do not start by rebuilding every page or adding all CRUD endpoints at once. Firs
 - No live restore, import, trade, cash movement or portfolio edit is performed during release verification.
 - Production deployment and manual iPhone QA remain unverified until separately observed and recorded.
 
+
+
+---
+
+## UI-9 — assistant reply rendering and copy action
+
+### Delivered
+
+- Corrected the inline Markdown matcher in `public/app.js`. The previous regular expression was over-escaped: it matched ordinary text spans rather than literal Markdown delimiters, and the renderer removed the first and last character from each match. This explains the missing first letters reported in the full report and shown in the iPhone screenshot.
+- Assistant replies now include a **Copy all** action beneath the reply. It copies the complete original reply text, including tables and Markdown markers, rather than scraping the rendered DOM.
+- Copy uses `navigator.clipboard.writeText` when available and a temporary textarea fallback otherwise. The button gives copied feedback; failures show a clear notification. The action is added by the shared message renderer, so it is also available for assistant messages restored from session history.
+- Added mobile-first message-body sizing and copy-action styling. Static assets now use version `20261201-ui9` to avoid stale browser cache.
+
+### Production and QA status
+
+- UI-8 deployment was confirmed by the user: `/health` returned `ui8-readiness-20261201`.
+- Production schema diagnostics were confirmed by the user: `status: ready`, with all nine required tables and critical columns ready.
+- The user's first mobile report review identified the Markdown truncation bug. UI-9 corrects the root cause; the fix still requires GitHub Actions validation, Cloudflare deployment verification and a repeat iPhone Safari check.
+- No D1 migration or production portfolio data change was made.
