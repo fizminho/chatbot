@@ -33,6 +33,11 @@ function tagValue(xml: string, tag: string): string {
   return match ? decodeXml(match[1]).replace(/<[^>]+>/g, "").trim() : "";
 }
 
+function linkHref(xml: string): string {
+  const match = xml.match(/<link\b[^>]*\bhref\s*=\s*(['"])(.*?)\1/i);
+  return match ? decodeXml(match[2]) : "";
+}
+
 function safeArticleUrl(raw: string): string | null {
   try {
     const url = new URL(raw);
@@ -61,15 +66,16 @@ function parseNewsRss(xml: string, ticker: string, retrievedAt: string, source: 
   if (!Number.isFinite(nowMs)) throw new Error("Invalid news retrieval timestamp.");
   const normalizedTicker = ticker.trim().toUpperCase();
   if (!/^[A-Z0-9.^_-]{1,24}$/.test(normalizedTicker)) throw new Error("Invalid ticker.");
-  const items = xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi) ?? [];
+  const items = xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi) ??
+    xml.match(/<entry(?:\s[^>]*)?>[\s\S]*?<\/entry>/gi) ?? [];
   const seen = new Set<string>();
   const articles: NewsArticle[] = [];
 
   for (const item of items) {
     const title = tagValue(item, "title").replace(/\s+/g, " ").slice(0, 300);
-    const url = safeArticleUrl(tagValue(item, "link"));
+    const url = safeArticleUrl(tagValue(item, "link") || linkHref(item));
     const publisher = tagValue(item, "source").replace(/\s+/g, " ").slice(0, 100) || "Unknown publisher";
-    const rawDate = tagValue(item, "pubDate");
+    const rawDate = tagValue(item, "pubDate") || tagValue(item, "published") || tagValue(item, "updated");
     const parsedDate = rawDate && Number.isFinite(Date.parse(rawDate)) ? new Date(rawDate).toISOString() : null;
     if (!title || !url) continue;
     const age = freshness(parsedDate, nowMs);
@@ -175,7 +181,11 @@ export async function fetchGoogleNewsRss(
     }
   }
 
-  if (successfulProviders === 0) throw new NewsRetrievalError(failures);
+  // A successful-but-empty feed cannot stand in for a second provider that failed.
+  // Mark coverage unavailable rather than telling users that no recent news exists.
+  if (successfulProviders === 0 || (failures.length > 0 && combined.length === 0)) {
+    throw new NewsRetrievalError(failures);
+  }
 
   // RSS providers often syndicate the same story with different tracking URLs.
   // Deduplicate by normalized headline + publisher, retaining the freshest copy.
