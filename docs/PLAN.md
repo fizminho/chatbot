@@ -3,7 +3,7 @@
 **Target:** 100% Cloudflare free tier + Gemini API free tier. The Worker itself is the chatbot: it serves the chat web page and the `/api/chat` endpoint. No Telegram. No Moomoo link in v1 (holdings are entered manually).
 **For:** an implementing agent. Follow phases in order. Tick each checklist item. Do not skip acceptance tests.
 
-> **New UI workstream:** The full portfolio management workspace is planned separately in [`docs/UI_IMPROVEMENT_PLAN.md`](./UI_IMPROVEMENT_PLAN.md). UI-0 audit is complete. UI-1's mobile-first app shell, authenticated dashboard API, Overview, Holdings and Analysis read views are implemented. UI-2's position detail chart, daily candles, TP/SL overlays, level toggles, range selection and monitoring-history view are implemented. UI-3 includes create-position, metadata edit, buy/sell, MMF NAV, paginated activity, server-side idempotency and mutation audit. UI-4 adds a native-currency analysis/data-quality centre. Cash editing, import/export and constrained draft deletion remain outstanding. Production migrations/deployment, live retry behaviour and manual iPhone QA remain unverified. Existing calculation features remain intact; no production portfolio mutation has been performed.
+> **New UI workstream:** The full portfolio management workspace is planned separately in [`docs/UI_IMPROVEMENT_PLAN.md`](./UI_IMPROVEMENT_PLAN.md). UI-0 audit is complete. UI-1's mobile-first app shell, authenticated dashboard API, Overview, Holdings and Analysis read views are implemented. UI-2's position detail chart, daily candles, TP/SL overlays, level toggles, range selection and monitoring-history view are implemented. UI-3 includes create-position, metadata edit, buy/sell, MMF NAV, paginated activity, server-side idempotency and mutation audit. UI-4 adds a native-currency analysis/data-quality centre. UI-5 adds an audited cash movement ledger, trade cash settlement and daily native-currency portfolio value history with a Performance view. Import/export and constrained draft deletion remain outstanding. Production migrations/deployment, live retry behaviour, first live Cron snapshot and manual iPhone QA remain unverified. Existing calculation features remain intact; no production portfolio mutation has been performed.
 
 
 > **Implementation status: 1 December 2026**
@@ -645,7 +645,7 @@ Implemented 1 December 2026. Added `src/data/fx.ts` and a configurable cache TTL
 ### UI-3 ledger note
 
 - Migration `0005_transaction_currency.sql` adds a nullable currency column to transactions. New buy/sell commands store the holding's native currency; legacy rows remain NULL rather than inferring from current holdings. The migration is committed but has not been applied to production.
-- Cash balance mutation is not exposed in the UI until a cash-movement ledger exists. Hard delete for positions with transaction history remains prohibited; full sell continues to close the active holding while retaining the ledger.
+- UI-5 now adds the cash-movement ledger before exposing cash changes. Hard delete for positions with transaction history remains prohibited; full sell continues to close the active holding while retaining the ledger.
 
 
 ### UI-3 mutation safety implementation
@@ -680,3 +680,22 @@ Implemented 1 December 2026. Added `src/data/fx.ts` and a configurable cache TTL
 - [ ] Complete manual iPhone Safari review at 320–430px, including navigation, chart, bottom sheets, keyboard and scrolling.
 
 **Scope:** no D1 schema changes, holdings/trade/NAV/cash mutations, import, or production portfolio data changes were made in UI-4. Data-quality flags are read-only diagnostics from ComputedReport; accounting and bracket calculations remain server-side.
+
+
+### UI-5 cash ledger and portfolio value history — 1 December 2026
+
+- [x] Add migration 0007 to create cash_movements and portfolio_value_history.
+- [x] Carry forward the existing non-zero settings.cash_usd and settings.cash_myr balances as opening-balance rows. Do not replay historic trades because the opening balance already represents cash at activation time.
+- [x] Record new buy cash settlement as -(quantity × price + fee) and sell settlement as quantity × price − fee. Holding changes, transaction rows and cash movement rows are submitted in one D1 batch.
+- [x] Add cash movement types for deposits, withdrawals, dividends, interest, fees, balance adjustments, opening balances and trade settlement. API/UI supports deposit, withdrawal, dividend, interest, fee and signed adjustment.
+- [x] Add Access-authenticated GET/POST cash movement APIs. Mutations require same-origin validation, server-side idempotency and audit. The legacy /cash command now records a balance adjustment instead of overwriting a setting.
+- [x] Derive report and /holdings cash balances from SUM(cash_movements.amount), separately for USD and MYR.
+- [x] Extend weekday Cron to save one portfolio value snapshot per currency and Malaysia-local date after the deterministic report. Incomplete totals remain null; any manual fallback price/NAV is labelled manual_data.
+- [x] Add history API and Performance screen showing daily value, net external flows and absolute value change excluding flows since the first complete baseline.
+- [x] Document formula and limits: adjusted change = latest total value − first complete baseline total value − net external flows after baseline. This is not TWR, IRR, CAGR or a percentage return. Dividends, interest, fees and trade settlement are treated as portfolio performance/expenses, not external contributions.
+- [x] Add TypeScript and Python reference tests for cash-flow-adjusted history and API/trade settlement tests.
+- [ ] Validate latest-main GitHub Actions, Wrangler dry-run and migration 0007 through the established Cloudflare Wrangler deployment workflow.
+- [ ] Verify Cloudflare production deployment and first live scheduled portfolio snapshot.
+- [ ] Complete manual iPhone Safari review of six-tab navigation, cash movement bottom sheet, Performance chart and small-screen scrolling.
+
+**Scope:** implementation has not applied migration 0007 to production and has not modified live cash balances, holdings, trades or NAV. No pre-activation portfolio history is reconstructed. Negative cash is permitted and flagged rather than blocked because the app cannot determine broker buying-power or financing rules.
