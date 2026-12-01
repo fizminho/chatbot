@@ -237,7 +237,8 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const n=(value:number|null)=>value===null?"N/A":value.toFixed(decimals);
   const signed=(value:number|null)=>value===null?"N/A":(value>0?"+":"")+value.toFixed(decimals);
   const pct=(value:number|null)=>value===null?"":" ("+(value>0?"+":"")+value.toFixed(2)+"%)";
-  const distance=(value:number|null,percentage:number|null)=>value===null?"N/A":signed(value)+pct(percentage);\n  const total=(value:number|null)=>value===null?"N/A":value.toFixed(2);
+  const distance=(value:number|null,percentage:number|null)=>value===null?"N/A":signed(value)+pct(percentage);
+  const total=(value:number|null)=>value===null?"N/A":value.toFixed(2);
   const reviewLabel=review.status==="no_gain_lock"?"No gain-lock reference available"
    :review.status==="stop_unavailable"?"Effective stop unavailable"
    :review.status==="effective_stop_below_floor"?"Reference above effective stop"
