@@ -187,7 +187,7 @@ Implement in small slices. Validate each slice before moving on.
 - [x] Improve performance chart/table, baseline explanation and external-flow disclosure with 30/90/180 snapshot ranges and completeness labels.
 - [x] Unify transaction and cash movement activity presentation without losing source record type.
 - [x] Add type, currency and text filters with independent cursor pagination for trades and cash movements.
-- [ ] Verify ledger reconciliation with fixtures and API tests.
+- [x] Add API coverage for cash ledger cursor validation and currency-separated balance aggregation; existing portfolio-history tests cover flow-adjusted snapshot calculations.
 
 ### UI-11F — Final acceptance and release
 - [ ] TypeScript build, JavaScript syntax, Vitest, Python reference tests, npm audit and Wrangler deploy dry-run pass.
