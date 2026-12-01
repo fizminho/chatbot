@@ -84,7 +84,7 @@ News must never silently recalculate or move SL/TP. Any proposed bracket adjustm
 - [x] Preserve the deterministic overlay in the non-Gemini fallback.
 - [x] Add regression tests for breached-stop precedence, stale-price gates, negative-news review, positive-news non-promotion and missing-news handling.
 - [x] Add a user-sized hypothetical add scenario to enforce same-currency cash and concentration checks before any Add/Accumulate verdict; configured lot size rounds budget-based quantity down and rejects explicit quantities that do not match the configured increment.
-- [x] Store a per-ticker TP1 partial-sale fraction and lot-size policy in the existing D1 `settings` table via `/exitpolicy TICKER TP1_PERCENT LOT_SIZE`; no migration is required. TP1 rounds down to the configured lot size, TP2 is the remaining quantity after TP1 fills, and SL covers the full current remaining position. Unconfigured quantities remain explicitly unavailable.
+- [x] Store a per-ticker TP1 partial-sale fraction and lot-size policy in the existing D1 `settings` table via `/exitpolicy TICKER TP1_PERCENT LOT_SIZE`; no migration is required. TP1 rounds down to the configured lot size, TP2 is the remaining quantity after TP1 fills, and SL covers the full current remaining position. TP1 completion can be marked/reset with `/exitpolicy TICKER tp1-filled` and `/exitpolicy TICKER tp1-pending` so later TP2 sizing does not repeat the TP1 trim. Unconfigured quantities remain explicitly unavailable.
 - [ ] Add primary-source verification and stronger ticker/company relevance matching.
 
 ## NEWS-4: portfolio-aware decision policy
@@ -156,6 +156,7 @@ CI success, production deployment and live provider availability are separate ve
 
 - `/exitpolicy TICKER` shows the saved policy.
 - `/exitpolicy TICKER TP1_PERCENT LOT_SIZE` saves the partial TP1 percentage (1–99) and lot increment, for example `/exitpolicy 0480 30 100`.
+- `/exitpolicy TICKER tp1-filled` marks the configured TP1 trim as completed after the actual sale has been recorded; `/exitpolicy TICKER tp1-pending` resets that stage if needed.
 - `/exitpolicy TICKER clear` removes the policy.
 - TP1 is rounded down to the configured lot increment. TP2 quantity is conditional on TP1 having filled; if TP2 is reached first, the then-current full remaining holding applies. SL quantity is the full current remaining position.
-- The lot increment is user-supplied per ticker. It is not inferred from the exchange, and no order is created. The setting is stored in the existing D1 `settings` table; no schema migration is required.
+- The lot increment is user-supplied per ticker. It is not inferred from the exchange, and no order is created. The policy and TP1 stage are stored in the existing D1 `settings` table; no schema migration is required.
