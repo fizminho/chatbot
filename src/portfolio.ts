@@ -86,7 +86,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const previousState:TrailingState|null=previous?{ticker:previous.ticker,quantity:previous.quantity,averageCost:previous.average_cost,highestClose:previous.highest_close,highWatermarkDate:previous.high_watermark_date,trailingStop:previous.trailing_stop,lastClose:previous.last_close,lastCandleDate:previous.last_candle_date,atrMultiplier:previous.atr_multiplier,updatedAt:previous.updated_at}:null;
   if(h.qty<=0){
    if(previousState)await db.prepare("DELETE FROM position_trailing_state WHERE ticker=?").bind(h.ticker).run();
-   trailingByTicker.set(h.ticker,{state:null,resetReason:null,candidateChandelier:null,effectiveStop:null});
+   trailingByTicker.set(h.ticker,{state:null,resetReason:null,candidateChandelier:null,effectiveStop:null,technicalStop:null,previousStop:null});
    continue;
   }
   const md=marketData.get(h.ticker);
