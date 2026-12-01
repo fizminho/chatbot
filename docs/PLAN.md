@@ -999,3 +999,5 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - [x] Add unit tests for gap/distance calculations and report integration.
 
 **Interpretation guardrail:** The floor-to-stop gap is only the distance between two analytical levels multiplied by current quantity. It is not a forecast loss, guaranteed exit price, or amount that can be recovered. The effective stop remains governed by the existing technical/chandelier/previous-stop logic.
+
+**Report wording clarification:** Label the 50% value as an *indicative gain-lock reference* and the per-share amount as *indicative gain above cost*. The report must not imply that this amount is realised, guaranteed or protected by the effective stop. The reference remains advisory and recalculates from the latest close; calculations and stop behaviour are unchanged.
