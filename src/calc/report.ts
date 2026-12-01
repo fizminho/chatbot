@@ -84,16 +84,25 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
     const indicators = source.indicators;
     const baseBracket = source.bracket;
     const trailing = source.trailing ?? null;
-    const effectiveStop = trailing?.effectiveStop !== null && trailing?.effectiveStop !== undefined
-      ? Math.max(baseBracket.stopLoss ?? 0, trailing.effectiveStop) || null : baseBracket.stopLoss;
+    const analysisMode = indicators?.adaptive.mode ?? baseBracket.analysisMode;
+    const barsAvailable = indicators?.barsAvailable ?? baseBracket.barsAvailable;
+    // Under five valid bars, IPO-discovery levels are not validated stops.
+    // A persisted trailing value has no independent/manual provenance field,
+    // so it must not silently turn an unavailable bracket into risk coverage.
+    const unvalidatedIpoStop = analysisMode === "ipo_early_stage" && (barsAvailable ?? 0) < 5;
+    const effectiveStop = unvalidatedIpoStop ? null
+      : trailing?.effectiveStop !== null && trailing?.effectiveStop !== undefined
+        ? Math.max(baseBracket.stopLoss ?? 0, trailing.effectiveStop) || null : baseBracket.stopLoss;
     const risk = source.marketPrice !== null && effectiveStop !== null ? source.marketPrice - effectiveStop : null;
-    const bracket: BracketResult = effectiveStop !== baseBracket.stopLoss && effectiveStop !== null
-      ? { ...baseBracket, stopLoss: effectiveStop,
-          stopPctFromLast: source.marketPrice ? ((effectiveStop / source.marketPrice) - 1) * 100 : null,
-          stopPctFromAverageCost: source.avgCost > 0 ? ((effectiveStop / source.avgCost) - 1) * 100 : null,
-          riskReward1: risk !== null && risk > 0 && baseBracket.takeProfit1 !== null ? (baseBracket.takeProfit1 - source.marketPrice!) / risk : baseBracket.riskReward1,
-          riskReward2: risk !== null && risk > 0 && baseBracket.takeProfit2 !== null ? (baseBracket.takeProfit2 - source.marketPrice!) / risk : baseBracket.riskReward2,
-        } : baseBracket;
+    const bracket: BracketResult = unvalidatedIpoStop
+      ? { ...baseBracket, stopLoss: null, stopPctFromLast: null, stopPctFromAverageCost: null, riskReward1: null, riskReward2: null }
+      : effectiveStop !== baseBracket.stopLoss && effectiveStop !== null
+        ? { ...baseBracket, stopLoss: effectiveStop,
+            stopPctFromLast: source.marketPrice ? ((effectiveStop / source.marketPrice) - 1) * 100 : null,
+            stopPctFromAverageCost: source.avgCost > 0 ? ((effectiveStop / source.avgCost) - 1) * 100 : null,
+            riskReward1: risk !== null && risk > 0 && baseBracket.takeProfit1 !== null ? (baseBracket.takeProfit1 - source.marketPrice!) / risk : baseBracket.riskReward1,
+            riskReward2: risk !== null && risk > 0 && baseBracket.takeProfit2 !== null ? (baseBracket.takeProfit2 - source.marketPrice!) / risk : baseBracket.riskReward2,
+          } : baseBracket;
     const management = advisePosition({
       assetType: source.assetType,
       quantity: source.qty,
@@ -159,6 +168,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       quantity: position.portfolio.quantity,
       averageCost: position.portfolio.averageCost,
       stopLoss: position.bracket.stopLoss,
+      currentPrice: position.portfolio.marketPrice,
       provisional: position.bracket.analysisMode !== "standard",
     })),
     portfolio.currencies.map(currency => ({ currency: currency.currency, totalValue: currency.totalValue })),
