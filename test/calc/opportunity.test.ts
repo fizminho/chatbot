@@ -1,7 +1,7 @@
 import {describe,it,expect} from "vitest";
 import {analyseOpportunity} from "../../src/calc/opportunity";
 import {calculateBracket} from "../../src/calc/brackets";
-const bracket=()=>calculateBracket({assetType:"equity",currency:"USD",last:100,averageCost:100,volatilityClass:"normal",atr14:2,swingLow20:94,bollingerUpper20:108,sma30:106,high52Week:120});
+const bracket=()=>calculateBracket({assetType:"equity",currency:"USD",last:100,averageCost:100,volatilityClass:"normal",atr14:2,swingLow20:94,bollingerUpper20:125,sma30:120,high52Week:130});
 describe("opportunity analysis",()=>{
  it("estimates quantity from planned spend and cash remaining",()=>{const r=analyseOpportunity({currency:"USD",entry:100,quantity:null,spend:500,fee:0,cash:1000,existingQuantity:0,existingAverageCost:0,existingMarketValue:0,currencyPortfolioValue:1000,bracket:bracket(),freshnessStatus:"fresh"});expect(r.estimatedQuantity).toBe(5);expect(r.cashAfter).toBe(500);expect(r.verdict).toBe("potential_setup")});
  it("blocks a purchase that exceeds native currency cash",()=>{const r=analyseOpportunity({currency:"MYR",entry:10,quantity:20,spend:null,fee:1,cash:100,existingQuantity:0,existingAverageCost:0,existingMarketValue:0,currencyPortfolioValue:100,bracket:bracket(),freshnessStatus:"fresh"});expect(r.cashSufficient).toBe(false);expect(r.verdict).toBe("avoid_adding_risk")});
