@@ -4,6 +4,7 @@ import { advisePosition, type ManagementAdvice } from "./management";
 import type { BracketResult } from "./brackets";
 import type { IndicatorSnapshot } from "./indicators";
 import { assessMarketFreshness, type MarketFreshness } from "./freshness";
+import { calculateExitPlan, type ExitPolicy, type ExitPlan } from "./exit-plan";
 
 export interface TrailingReportData {
   highestClose: number;
@@ -30,6 +31,7 @@ export interface ComputeReportInput {
   cash: CashInput[];
   trades?: TradeInput[];
   generatedAt?: string;
+  exitPolicies?: Record<string, ExitPolicy>;
 }
 
 export interface ComputedReportPosition {
@@ -43,6 +45,7 @@ export interface ComputedReportPosition {
   indicators: IndicatorSnapshot | null;
   trailing: TrailingReportData | null;
   management: ManagementAdvice;
+  exitPlan: ExitPlan | null;
 }
 
 export interface ComputedReport {
@@ -126,6 +129,13 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       indicators,
       trailing,
       management,
+      exitPlan: source.assetType === "mmf" ? null : calculateExitPlan({
+        quantity: result.quantity,
+        policy: input.exitPolicies?.[source.ticker.toUpperCase()] ?? null,
+        tp1Price: bracket.takeProfit1,
+        tp2Price: bracket.takeProfit2,
+        stopPrice: bracket.stopLoss,
+      }),
     };
   });
   const risk = calculatePortfolioRisk(
