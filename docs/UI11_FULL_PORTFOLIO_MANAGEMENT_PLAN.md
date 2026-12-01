@@ -184,9 +184,9 @@ Implement in small slices. Validate each slice before moving on.
 - [ ] Add deterministic scenario analysis only if it can be isolated from actual portfolio state.
 
 ### UI-11E — Performance and Activity
-- [ ] Improve performance chart/table, baseline explanation and external-flow disclosure.
-- [ ] Unify transaction and cash movement activity presentation without losing record type.
-- [ ] Add useful filters and pagination.
+- [x] Improve performance chart/table, baseline explanation and external-flow disclosure with 30/90/180 snapshot ranges and completeness labels.
+- [x] Unify transaction and cash movement activity presentation without losing source record type.
+- [x] Add type, currency and text filters with independent cursor pagination for trades and cash movements.
 - [ ] Verify ledger reconciliation with fixtures and API tests.
 
 ### UI-11F — Final acceptance and release
@@ -225,4 +225,16 @@ Implement in small slices. Validate each slice before moving on.
 - Data quality now distinguishes manual valuations and unavailable provider observations from dated market data, and exposes five summary counts.
 - Analysis remains read-only and uses the existing ComputedReport values. No new accounting or risk calculation, D1 schema, migration, paid dependency, or portfolio mutation was introduced.
 - UI assets use cache version `20261201-ui11d`.
+- Automated validation and production deployment are release gates and must be recorded after the commit.
+
+
+## UI-11E implementation record — 1 December 2026
+
+- Performance view now supports 30/90/180 snapshot ranges, a currency-separated chart, baseline and completeness disclosure, external-flow list, and a compact snapshot table showing invested value, cash, priced coverage and quality.
+- Performance remains an absolute currency change excluding recorded external flows. No percentage return, TWR, IRR, CAGR, or invented pre-ledger history is displayed.
+- Activity view now merges trade and cash movement records into one date-sorted feed while retaining each source type and its native-currency amount.
+- Added type, currency and text filters. Older trades and cash movements use their own API cursors so overlapping IDs from separate tables cannot corrupt pagination.
+- Cash balances remain separately visible and authoritative from the existing cash ledger.
+- No schema migration, new dependency, accounting change or portfolio mutation was introduced.
+- UI assets use cache version `20261201-ui11e`.
 - Automated validation and production deployment are release gates and must be recorded after the commit.
