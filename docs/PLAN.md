@@ -896,7 +896,7 @@ Short lookbacks are labelled with their actual periods. The standard ATR(14), RS
 - [x] Classify limited-history recovery as weak, building, confirmed or unavailable. Even a confirmed result remains a wait state until chart maturity improves; it is not a buy signal.
 - [x] Add explicit holding action labels (Hold, Wait, Add Candidate, Reduce Risk, Exit Review) and show the action plus recovery progress on holding cards.
 - [x] Add indicator and management regression tests.
-- [ ] Validate through GitHub Actions and review the final run before merge.
+- [x] GitHub Actions Validate run [#548](https://github.com/fizminho/chatbot/actions/runs/46604854047) passed for commit `cd2d06065d1bd7ebcbc06e8634954cb3b412e6dc`: npm audit, TypeScript build, JavaScript syntax, Vitest, Python unit tests and Wrangler deploy dry-run.
 - [ ] Verify production deployment and iPhone Safari layout separately.
 
 **Guardrail:** Recovery checks are descriptive confirmation evidence. They do not override a breached stop, short-history buy gate, stale-data warning, cash sufficiency or concentration limits. Missing volume means VWAP recovery is unavailable, not assumed.
