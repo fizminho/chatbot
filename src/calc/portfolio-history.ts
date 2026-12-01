@@ -20,7 +20,7 @@ export function enrichPortfolioValueHistory(
 ): PortfolioValueHistoryPoint[] {
   const ordered = snapshots.slice().sort((a, b) => a.snapshotDate.localeCompare(b.snapshotDate));
   const baselineIndex = ordered.findIndex(item =>
-    item.totalValue !== null && item.completeness !== "incomplete" && Number.isFinite(item.totalValue)
+    item.totalValue !== null && item.completeness === "complete" && Number.isFinite(item.totalValue)
   );
   if (baselineIndex < 0) {
     return ordered.map(item => ({
