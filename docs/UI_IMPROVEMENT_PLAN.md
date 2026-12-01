@@ -1,6 +1,6 @@
 # Sembang Portfolio Workspace — UI Improvement Plan
 
-**Status:** UI-0 through UI-4 implementation is complete in source and automated CI validation is pending for the latest UI-4 commit. Production migration/deployment and manual iPhone visual QA remain separate release gates. No holdings or production portfolio data changed.
+**Status:** UI-0 through UI-5 are implemented in source. Latest-main CI validation, Cloudflare migration/deployment and manual iPhone visual QA remain release gates. No production holdings, cash or trade data were modified by this implementation.
 **Target:** Turn Sembang from a chat-first portfolio bracket advisor into a mobile-first portfolio management and analysis workspace. Chat remains available as an optional assistant.
 **Repository:** `fizminho/chatbot`
 **Primary constraint:** Reuse the existing deterministic TypeScript portfolio engine and D1 data. The browser displays and submits data; it must not independently calculate portfolio accounting, brackets, trailing stops, indicators, or risk.
@@ -86,9 +86,10 @@ Every warning links to the relevant position detail. Labels must explain that th
 
 ### 3.4 Portfolio history
 
-Use existing `position_monitoring_history` to show available historical monitoring snapshots. Do not imply it is a full daily portfolio valuation history if snapshots are incomplete, only cover positions with valid Yahoo candles, or began after deployment.
-
-A future portfolio-value history feature may require a dedicated daily portfolio snapshot table with native-currency totals and a clear definition of cash/FX treatment. Do not add this until the current per-position history is understood and the acceptance criteria are agreed.
+- position_monitoring_history remains the per-position dated TP/SL and market-observation history.
+- portfolio_value_history stores one daily snapshot per currency, created by the weekday 08:30 Malaysia-time Cron after the deterministic report runs. It records total value, invested value, cash, position counts, valuation completeness and net external cash flows.
+- History begins after the cash-ledger migration. No earlier portfolio values are reconstructed or fabricated.
+- USD and MYR histories remain separate. Incomplete totals are stored as gaps; snapshots containing a manual fallback price/NAV are labelled manual_data.
 
 ---
 
@@ -118,7 +119,7 @@ Use stacked position cards rather than squeezing the full table. Each card shoul
 - Record sell
 - Edit descriptive/market metadata
 - Update MMF NAV
-- Set cash balance
+- Record deposits, withdrawals, dividends, interest, fees and balance adjustments through the cash ledger
 - Import holdings with preview and confirmation
 - Export holdings and transactions
 
@@ -188,7 +189,8 @@ Potential endpoints:
 - `PATCH /api/positions/:ticker`: update descriptive/market metadata only (name, Yahoo symbol, asset type, currency, volatility class), with explicit rules for fields that affect existing transactions.
 - `POST /api/positions/:ticker/buys`: record a buy with quantity, price and fee.
 - `POST /api/positions/:ticker/sells`: record a sell with quantity, price and fee.
-- `PUT /api/settings/cash/:currency`: set cash balance.
+- GET /api/cash-movements: read the cash movement ledger and current native-currency balances.
+- POST /api/cash-movements: record a cash movement with server-side idempotency and audit.
 - `PUT /api/positions/:ticker/nav`: update manual MMF NAV.
 - `POST /api/import/preview` and `POST /api/import/confirm`: validate and preview before applying a bulk import.
 - `GET /api/export`: export a backup of holdings, transactions and settings.
@@ -198,13 +200,13 @@ Reuse the same domain functions and D1 transaction/batch logic as chat commands.
 ### 6.3 Accounting integrity rules
 
 - Quantity and average cost are derived from the holdings state and transaction ledger. A normal edit form must not overwrite them directly.
-- Buy and sell actions create transaction rows and update holdings atomically.
+- Buy and sell actions create transaction rows, update holdings and append the corresponding native-currency cash settlement in one D1 batch. Buy cash flow is quantity × price + fee; sell cash flow is quantity × price − fee.
 - Fees are retained and included using the existing accounting rules.
 - A full sell closes the active position while preserving its transaction history.
 - Do not hard-delete a position that has transactions. For an unused zero-quantity draft with no transaction history, deletion may be allowed after confirmation.
 - Editing ticker, currency or Yahoo symbol after transactions exist needs a dedicated migration/reconciliation design. Do not silently rewrite transaction identities or currency history.
 - Imported positions without a complete transaction ledger must remain visibly marked as imported/incomplete history. Import preview must warn when an existing ticker will be replaced.
-- Cash changes should be recorded in an audit trail. If the existing schema cannot explain the movement, add a small cash-movement ledger rather than pretending cash settings are historical transactions.
+- Cash changes are recorded in cash_movements. The migration carries forward existing cash settings as one opening-balance row per non-zero currency; historical trades are not replayed because the carried-forward balance is already current cash. New trades settle against cash from ledger activation.
 - Every mutation uses server-side validation, authenticated Access, same-origin/CSRF protection, safe error responses and an auditable timestamp.
 - Use optimistic concurrency or an updated-at/version check where two UI actions could overwrite each other.
 
@@ -245,7 +247,7 @@ The current report refresh budget processes up to 12 eligible Yahoo symbols per 
 
 Mobile is the reference layout, not a smaller desktop layout. Implement and test the 320–430px viewport first (including iPhone Safari with safe areas) before widening the layout.
 
-- **Navigation:** fixed bottom tab bar with Overview, Holdings, Analysis, Activity and Assistant. Keep it above the iOS home indicator using safe-area insets. Use text labels with icons, a clear selected state and accessible tap targets of at least 44×44 CSS px.
+- **Navigation:** fixed bottom tab bar with Overview, Holdings, Analysis, Performance, Activity and Assistant. Keep it above the iOS home indicator using safe-area insets. Use text labels with icons, a clear selected state and accessible tap targets of at least 44×44 CSS px.
 - **Overview hierarchy:** show portfolio value by currency, data freshness, unrealised P/L, risk/attention alerts, then allocation and deeper metrics. Do not hide critical values in a carousel.
 - **Thumb reach:** primary actions sit near the bottom or in a consistent floating action area, not in a tiny top-right icon. Avoid icon-only controls unless they have an accessible name.
 - **Holdings:** stacked full-width cards on mobile, one position per card. Show ticker/name, market value, P/L, status and stop/TP summary without opening the card. Secondary metadata can expand inline. No horizontal scrolling to understand a position.
@@ -304,8 +306,8 @@ Preserve all completed items in `docs/PLAN.md`. This document is a new UI workst
 - [x] Audit current Worker routing, Cloudflare Access JWT validation, same-origin mutation checks and no-store JSON response helper.
 - [x] Audit the shared report callback: it exposes the typed ComputedReport after the existing Yahoo refresh, trailing-state update, monitoring-history persistence and deterministic calculations. Reuse this path rather than duplicating calculations.
 - [x] Confirm calculation contract: ComputedReport contains positions (portfolio accounting, brackets, indicators, trailing state, freshness and management), per-currency summaries, per-currency stop-risk, concentration and completeness.
-- [x] Confirm ledger rules: holdings is current position state; transactions records buy/sell quantity, price, fee and timestamp; cash is currently stored in settings.cash_usd / settings.cash_myr; MMF NAV uses holdings.manual_price. A cash-movement audit ledger does not yet exist.
-- [x] Confirm monitoring tables: position_monitoring_history is dated per ticker/candle; position_trailing_state stores the current trailing watermark and stop. Neither is a complete portfolio-value history.
+- [x] Initial audit found cash in settings.cash_usd / settings.cash_myr. UI-5 migrates current values into opening-balance rows in cash_movements; new deposits/withdrawals and trade settlement are ledger-backed. MMF NAV remains in holdings.manual_price.
+- [x] Confirm monitoring tables: position_monitoring_history is dated per ticker/candle; position_trailing_state stores the current trailing watermark and stop. UI-5 adds portfolio_value_history for daily native-currency totals.
 - [x] Confirm existing data limitations: Yahoo daily OHLC only, up to 12 eligible symbols refreshed per report invocation; manual fallback is undated; FX combined MYR is optional display-only; imported positions can have incomplete realised-P/L history.
 - [x] Define initial typed dashboard contract: GET /api/dashboard returns { report: ComputedReport, fx: { rate, asOf, source, combinedMyr } | null, generatedAt }. It is read-only to the user but reuses the established report refresh/persistence pipeline.
 - [x] Security decision: dashboard is Access-JWT authenticated and Cache-Control: no-store; it does not require a GET Origin header (browsers do not consistently send one for same-origin GET). All future mutation endpoints must require same-origin validation.
@@ -334,10 +336,10 @@ Preserve all completed items in `docs/PLAN.md`. This document is a new UI workst
 - [x] Add create-position and metadata edit forms. Metadata edits cannot change ticker, currency, quantity or average cost.
 - [x] Add buy/sell forms that use existing transaction accounting commands.
 - [x] Add MMF NAV update form and endpoint.
-- [ ] Add cash balance editing only after a cash-movement audit ledger is designed and implemented.
+- [x] Add audited cash movement capture for deposits, withdrawals, dividends, interest, fees and adjustments. Cash balances are derived from the signed ledger. Buy/sell settlements update cash atomically.
 - [ ] Add import preview/confirm and export backup.
 - [x] Add a review-and-confirm step and disable submission while a request is in flight.
-- [x] Add server-side idempotency keys and a mutation audit trail to create, trade, metadata and NAV mutation APIs. Production migration/deployment and live retry verification remain open.
+- [x] Add server-side idempotency keys and a mutation audit trail to create, trade, metadata, NAV and cash movement mutation APIs. Production migrations/deployment and live retry verification remain open.
 - [ ] Add constrained delete for zero-quantity draft positions with no transaction history; hard deletion of ledger-backed positions remains prohibited.
 - **Acceptance:** UI actions reconcile exactly with the equivalent chat commands and existing Python/TypeScript accounting tests; no transaction history is lost.
 
@@ -348,12 +350,17 @@ Preserve all completed items in `docs/PLAN.md`. This document is a new UI workst
 - [x] Add a data quality centre for unpriced positions, stale/undated observations, missing stop levels, manual fallback prices and incomplete realised-P/L history.
 - **Acceptance:** every displayed data-quality flag and risk figure is derived from source records and the deterministic report; no browser-side financial calculation is introduced.
 
-### UI-5 — Additional portfolio intelligence
-- [ ] Decide whether to add cash movement ledger and daily portfolio snapshots.
-- [ ] Add performance timeline only after deposits/withdrawals can be separated from returns.
-- [ ] Evaluate risk budget, benchmark, dividend and scenario features individually.
-- [ ] Add alerts only with explicit daily-data limitations and user controls.
-- **Acceptance:** each added metric has a documented formula, source, limitations and Python reference tests where calculations are involved.
+### UI-5 — Cash ledger and portfolio value timeline
+- [x] Add migration 0007 for cash_movements and portfolio_value_history. Carry forward existing non-zero cash settings as opening balances; do not replay historical trades.
+- [x] Record new buy/sell settlements as native-currency cash movements in the same D1 batch as holding and transaction updates.
+- [x] Add audited, idempotent cash movement API and mobile review/confirm form for deposits, withdrawals, dividends, interest, fees and adjustments.
+- [x] Derive report cash balances from the ledger. Keep the legacy /cash command as an adjustment entry rather than an untracked overwrite.
+- [x] Record daily portfolio value snapshots by currency in weekday Cron. Store incomplete totals as gaps and label manual fallback prices/NAV as manual_data.
+- [x] Add a Performance view with native-currency selector, value chart, net external flows and absolute value change excluding flows since the first complete baseline.
+- [x] Add TypeScript and Python reference tests for cash-flow-adjusted history.
+- [ ] Validate latest-main GitHub Actions, Wrangler dry-run and the new D1 migration in the established deployment workflow.
+- [ ] Complete manual iPhone Safari QA and verify the first live Cron snapshot after deployment.
+- **Acceptance:** cash balances reconcile to the ledger; buys reduce cash and sells increase it net of fees; portfolio history does not label contributions as gains or invent pre-activation values.
 
 ### Release gate
 - [ ] All existing TypeScript and Python tests pass.
@@ -374,7 +381,7 @@ Recommended order:
 3. UI-2 holdings and TP/SL chart.
 4. UI-3 safe CRUD and activity capture.
 5. UI-4 deeper analysis and data quality.
-6. UI-5 optional intelligence.
+6. UI-6 optional intelligence.
 
 Do not start by rebuilding every page or adding all CRUD endpoints at once. First expose one trusted structured report API, then build the Overview against it. This proves the architecture while protecting the working portfolio engine.
 
@@ -469,3 +476,18 @@ Do not start by rebuilding every page or adding all CRUD endpoints at once. Firs
 - Added an app.js asset version query so browsers can fetch the updated navigation and UI code rather than reusing a stale cached script.
 - No new D1 migration, production portfolio mutation, cash movement or import was performed.
 - Latest GitHub Actions validation for the UI-4 commit is pending; Cloudflare deployment and manual iPhone visual verification remain separate release gates.
+
+
+### UI-5 implementation notes
+
+- Added migration 0007 to create cash_movements and portfolio_value_history. Existing non-zero settings.cash_usd and settings.cash_myr values are carried forward as opening-balance rows. Historical trades are deliberately not replayed into cash, because the opening balances already represent cash at activation time.
+- The cash ledger supports signed movements: deposits, withdrawals, dividends, interest, fees, balance adjustments, opening balances and trade settlement. The UI supports deposits, withdrawals, dividends, interest, fees and signed balance adjustments.
+- Buy cash settlement is -(quantity × price + fee); sell cash settlement is quantity × price − fee. The holding update, transaction row and cash movement are submitted in one D1 batch. Negative cash is allowed and flagged because the app does not know whether broker financing/settlement is involved; this tracker does not enforce buying power.
+- The legacy /cash command now writes a balance-adjustment movement instead of overwriting an untracked settings value. Report and /holdings cash balances are derived from SUM(cash_movements.amount) by native currency.
+- Added Access-authenticated GET/POST /api/cash-movements. POST requires same-origin validation and the existing server-side idempotency/audit mechanism.
+- Added portfolio_value_history, one snapshot per currency and Malaysia-local date, persisted by the weekday 08:30 MYT Cron after the normal deterministic report. It stores total/invested value, cash, daily external flows, position counts and completeness.
+- External flows are deposits, withdrawals and balance adjustments. Dividends, interest, fees and buy/sell settlement are not classified as external contributions. Adjusted change is latest total value minus first complete baseline value minus net external flows after baseline. This is an absolute amount, not TWR, IRR, CAGR or a percentage return.
+- Incomplete valuations remain null/gaps. Snapshots using manual fallback prices or NAV are marked manual_data. No history is backfilled before activation, and dashboard refreshes do not create extra daily portfolio snapshots.
+- Added GET /api/portfolio-history?currency=USD|MYR, TypeScript/Python reference implementations and tests, plus mobile-first Performance and Cash Ledger screens.
+- USD and MYR history remains separate. No cross-currency performance aggregation is introduced.
+- CI validation, Wrangler dry-run, Cloudflare production migration/deployment, first live Cron snapshot and manual iPhone Safari QA remain release gates. No production cash/holding/trade data was mutated during implementation.
