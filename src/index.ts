@@ -12,18 +12,18 @@ import {generatePortfolioAdvice} from "./ai/gemini";
 import {CommandInputError,parseCommand} from "./commands";
 import {getRecentMessages,saveMessage} from "./db";
 import {isSameOriginRequest,isValidSessionId,parseChatPayload} from "./validation";
-import type {Env} from "./types";
+import type {D1Database,Env} from "./types";
 const RATE_LIMIT_PER_HOUR=30;
 interface ScheduledControllerLike { scheduledTime:number; cron:string }
 interface ExecutionContextLike { waitUntil(promise:Promise<unknown>):void }
 
 export async function runDailyPortfolioSnapshot(env:Env,scheduledTime:number):Promise<void>{
  if(!env.DB)throw new Error("Daily portfolio snapshot skipped: D1 binding is unavailable.");
- let report:ComputedReport|null=null;
+ const captured:{report:ComputedReport|null}={report:null};
  // The same deterministic report path records position monitoring and trailing state.
- await executeCommand(env.DB,{kind:"report"},env.CACHE,async computed=>{report=computed;return "";});
- if(!report)throw new Error("Daily portfolio value snapshot skipped: report unavailable.");
- await persistPortfolioValueSnapshots(env.DB,report,scheduledTime);
+ await executeCommand(env.DB,{kind:"report"},env.CACHE,async computed=>{captured.report=computed;return "";});
+ if(!captured.report)throw new Error("Daily portfolio value snapshot skipped: report unavailable.");
+ await persistPortfolioValueSnapshots(env.DB,captured.report,scheduledTime);
  console.info("Daily portfolio and position snapshots completed",{scheduledAt:new Date(scheduledTime).toISOString()});
 }
 
@@ -32,7 +32,7 @@ function malaysiaDate(timestamp:number):string{
  const values=new Map(parts.map(part=>[part.type,part.value]));
  return values.get("year")+"-"+values.get("month")+"-"+values.get("day");
 }
-async function persistPortfolioValueSnapshots(db:Env["DB"] extends infer T?NonNullable<T>:never,report:ComputedReport,scheduledTime:number):Promise<void>{
+async function persistPortfolioValueSnapshots(db:D1Database,report:ComputedReport,scheduledTime:number):Promise<void>{
  const snapshotDate=malaysiaDate(scheduledTime),recordedAt=new Date(scheduledTime).toISOString();
  const positions=report.positions;
  for(const currency of report.currencies){
