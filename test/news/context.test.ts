@@ -69,5 +69,4 @@ describe("portfolio news context", () => {
     expect(recovered.positions[0].newsStatus).toBe("available");
     expect(calls).toBe(3);
   });
-  });
 });
