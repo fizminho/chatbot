@@ -380,8 +380,8 @@ async function loadPortfolioHistory(){
   renderPortfolioHistory(data);
  }catch(error){root.replaceChildren(el("p","form-error",error instanceof Error?error.message:"Portfolio history could not be loaded."))}
 }
-$("#[data-history-currency]").forEach(button=>button.addEventListener("click",()=>{historyCurrency=button.dataset.historyCurrency;$("#[data-history-currency]").forEach(item=>item.classList.toggle("active",item===button));void loadPortfolioHistory()}));
-$("#[data-history-range]").forEach(button=>button.addEventListener("click",()=>{historyRange=Number(button.dataset.historyRange);$("#[data-history-range]").forEach(item=>item.classList.toggle("active",item===button));if(portfolioHistoryData)renderPortfolioHistory(portfolioHistoryData)}));
+$$("[data-history-currency]").forEach(button=>button.addEventListener("click",()=>{historyCurrency=button.dataset.historyCurrency;$$("[data-history-currency]").forEach(item=>item.classList.toggle("active",item===button));void loadPortfolioHistory()}));
+$$("[data-history-range]").forEach(button=>button.addEventListener("click",()=>{historyRange=Number(button.dataset.historyRange);$$("[data-history-range]").forEach(item=>item.classList.toggle("active",item===button));if(portfolioHistoryData)renderPortfolioHistory(portfolioHistoryData)}));
 
 let activityState={trades:[],cash:[],tradeCursor:null,cashCursor:null,tradeMore:true,cashMore:true,loaded:false};
 function activityMatches(item){
