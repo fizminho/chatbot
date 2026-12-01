@@ -830,3 +830,14 @@ Extend the existing portfolio workspace with a first-class potential-stock workf
 - GitHub Actions run [#46560688272](https://github.com/fizminho/chatbot/actions/runs/46560688272) passed for code commit `6236878b6ffdf26b1648b99a7534cc7d07acb3ba`: npm audit, TypeScript build, JavaScript syntax, Vitest, Python reference tests and Wrangler deploy dry-run.
 - No production holdings, trades, cash movements or D1 rows were changed. No migration was added.
 - Cloudflare deployment of UI-10 and manual iPhone Safari acceptance remain unverified. Wrangler dry-run and GitHub Actions success do not prove production deployment.
+
+
+## UI-11 full portfolio dashboard release status — 1 December 2026
+
+The UI-11A through UI-11E implementation slices are committed on main. UI-11F code and automated acceptance are complete for the current repository state.
+
+- Latest accepted commit: b656508a2f59831bfb57af277546d7fab7e66e06.
+- GitHub Actions [run #508](https://github.com/fizminho/chatbot/actions/runs/46591385708) passed npm audit, TypeScript build, JavaScript syntax validation, 143 Vitest tests, Python reference tests and Wrangler deploy dry-run.
+- UI-11F fixed the six-destination mobile navigation grid, added regression coverage for the mobile shell and unauthenticated dashboard reads, and configured Worker APP_VERSION as ui11-full-portfolio-20261201.
+- The UI-11 implementation preserves native USD/MYR accounting, existing cash ledger authority, server-side calculations and no-trade/no-broker boundaries. No migration or production portfolio mutation was performed.
+- Cloudflare Workers Builds production deployment, deployed /health version, authenticated read-only diagnostics/report reconciliation, and physical iPhone Safari plus desktop acceptance have not yet been independently verified. Do not describe the release as production-accepted until those checks are recorded in docs/UI11_FULL_PORTFOLIO_MANAGEMENT_PLAN.md.
