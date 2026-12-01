@@ -123,7 +123,12 @@ export function calculateBracket(input: BracketInput): BracketResult {
   const rawStop = Math.max(Math.min(volatilityStop, technicalStop), lossCap);
   const tick = input.currency === "MYR" && last < 1 ? 0.001 : 0.01;
   const stop = roundDown(rawStop, tick);
-  if (stop <= 0 || stop >= last) return empty("no_valid_bracket", "The available stop inputs do not produce a valid stop below the latest close.");
+  if (stop <= 0 || stop >= last) {
+    const result = empty("no_valid_bracket", "The available stop inputs do not produce a valid stop below the latest close.");
+    return { ...result, analysisMode, maturityStage: adaptive?.maturityStage ?? "developing", confidence, barsAvailable,
+      anchoredVwap: adaptive?.anchoredVwap ?? null, listingDayHigh: adaptive?.listingDayHigh ?? null,
+      listingDayLow: adaptive?.listingDayLow ?? null, atrPeriod, swingPeriod };
+  }
 
   const risk = last - stop;
   const resistanceLevels = [input.bollingerUpper20, input.sma30, input.high52Week]
