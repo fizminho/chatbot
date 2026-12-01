@@ -145,6 +145,7 @@ export async function fetchGoogleNewsRss(
     q: terms + " freshness:14d", format: "rss", setlang: "en-MY",
   }).toString();
   const failures: string[] = [];
+  let successfulEmptyFeed = false;
 
   for (const provider of [
     { name: "Google News RSS", url: googleUrl, source: "google_news_rss" as const },
@@ -153,12 +154,13 @@ export async function fetchGoogleNewsRss(
     try {
       const articles = await requestFeed(provider.url, normalizedTicker, provider.source, fetcher, now);
       if (articles.length) return articles;
-      failures.push(provider.name + ": feed returned no recent usable articles");
+      successfulEmptyFeed = true;
     } catch (error) {
       const detail = error instanceof Error ? error.message : "network error";
       failures.push(provider.name + ": " + detail.slice(0, 160));
       console.warn("[news] provider retrieval failed", { ticker: normalizedTicker, provider: provider.name, reason: detail.slice(0, 160) });
     }
   }
+  if (successfulEmptyFeed) return [];
   throw new NewsRetrievalError(failures);
 }
