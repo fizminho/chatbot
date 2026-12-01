@@ -7,7 +7,7 @@
   <meta name="description" content="Private portfolio management and analysis workspace.">
   <title>Sembang · Portfolio</title>
   <link rel="stylesheet" href="/styles.css">
-  <script src="/app.js" defer></script>
+  <script src="/app.js?v=20261201-ui4" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -72,6 +72,7 @@
           <div class="page-heading"><div><p class="eyebrow">RISK & EXPOSURE</p><h1 id="analysis-title">Analysis</h1><p class="muted">Native-currency risk and concentration review.</p></div></div>
           <div id="risk-content" class="analysis-grid"></div>
           <div class="panel"><div class="panel-heading"><div><p class="eyebrow">CONCENTRATION</p><h2>Position concentration</h2></div></div><div id="concentration-content"></div></div>
+          <section class="panel quality-panel"><div class="panel-heading"><div><p class="eyebrow">SOURCE & COMPLETENESS</p><h2>Data quality centre</h2></div><span id="quality-summary" class="muted"></span></div><div id="quality-summary-grid" class="quality-summary-grid"></div><div id="quality-list" class="quality-list"></div><p class="disclaimer">Data quality flags describe the records and daily market observations currently available. An incomplete realised-P/L history does not change the recorded quantity or average cost.</p></section>
           <p class="disclaimer">Stop-risk is a scenario assuming positions exit at current calculated stops. It excludes fees, slippage, gaps and liquidity. It is not a forecast.</p>
         </section>
 
