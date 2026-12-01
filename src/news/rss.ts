@@ -170,8 +170,10 @@ export async function fetchGoogleNewsRss(
   // Keep requests sequential and bounded for Cloudflare's free Worker subrequest budget.
   for (const provider of providers) {
     try {
-      combined.push(...await requestFeed(provider.url, normalizedTicker, provider.source, fetcher, now));
+      const providerArticles = await requestFeed(provider.url, normalizedTicker, provider.source, fetcher, now);
+      combined.push(...providerArticles);
       successfulProviders++;
+      if (providerArticles.length === 0) failures.push(provider.name + ": successful feed returned no usable articles");
     } catch (error) {
       const detail = error instanceof Error ? error.message : "network error";
       failures.push(provider.name + ": " + detail.slice(0, 160));
@@ -183,7 +185,7 @@ export async function fetchGoogleNewsRss(
 
   // A successful-but-empty feed cannot stand in for a second provider that failed.
   // Mark coverage unavailable rather than telling users that no recent news exists.
-  if (successfulProviders === 0 || (failures.length > 0 && combined.length === 0)) {
+  if (successfulProviders === 0 || (failures.some(failure => !failure.includes("successful feed returned no usable articles")) && combined.length === 0)) {
     throw new NewsRetrievalError(failures);
   }
 
