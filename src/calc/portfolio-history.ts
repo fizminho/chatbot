@@ -2,7 +2,7 @@ export interface PortfolioValueSnapshot {
   snapshotDate: string;
   totalValue: number | null;
   netExternalFlow: number;
-  completeness: "complete" | "incomplete" | "manual_nav";
+  completeness: "complete" | "incomplete" | "manual_data";
 }
 
 export interface PortfolioValueHistoryPoint extends PortfolioValueSnapshot {
