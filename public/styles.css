@@ -86,3 +86,17 @@
 \n.opportunity-cash-actions{display:flex;gap:8px;flex-wrap:wrap}.opportunity-cash-actions button{min-height:40px}\n
 /* UI-11B overview and navigation refinements */
 .heading-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end}.attention-open{min-height:36px;margin-top:9px;padding:0 11px;border:1px solid var(--line);border-radius:10px;background:#1a2b40;color:#cfe0ef;font-size:10px;font-weight:750}.attention-open:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.allocation-progress{display:block}.bottom-nav{grid-template-columns:repeat(6,minmax(0,1fr))}.bottom-nav .nav-item{font-size:9px}.bottom-nav .nav-item small{font-size:9px}@media(max-width:380px){.bottom-nav{padding-left:2px;padding-right:2px}.bottom-nav .nav-item{font-size:8px}.bottom-nav .nav-item span{font-size:16px}.heading-actions{gap:5px}.heading-actions .primary-button,.heading-actions .secondary-button{padding:0 10px;font-size:11px}}
+
+/* UI-11C position detail */
+.position-actions{display:flex;gap:8px;flex-wrap:wrap;margin:-7px 0 14px}
+.position-accounting{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.position-accounting-cell{min-width:0;padding:11px;border:1px solid var(--line);border-radius:12px;background:rgba(23,38,58,.55)}
+.position-accounting-cell span,.position-accounting-cell strong{display:block;overflow-wrap:anywhere}
+.position-accounting-cell span{color:var(--muted);font-size:10px}
+.position-accounting-cell strong{margin-top:5px;font-size:13px;font-variant-numeric:tabular-nums}
+.level-value-group{display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+.level-value-group small{color:var(--muted);font-size:10px}
+.chart-svg[role=slider]{touch-action:pan-y;outline-offset:5px}
+.chart-svg[role=slider]:focus-visible{outline:2px solid var(--accent)}
+#position-transactions .activity-row{margin-bottom:8px}
+@media(min-width:700px){.position-accounting{grid-template-columns:repeat(4,minmax(0,1fr))}}
