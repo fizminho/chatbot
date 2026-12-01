@@ -64,7 +64,7 @@ export function calculateExitPlan(input:{
   const notes:string[]=[];
   if(input.policySource==="default")notes.push("Automatic conservative default: TP1 30%, rounded down to the standard whole-unit increment. A per-ticker /exitpolicy setting can override this.");
   if(tp1AlreadyFilled)notes.push("TP1 is manually marked as filled. TP2 now applies to the full current remaining quantity.");
-  else if(tp1Quantity===0)notes.push("TP1 partial quantity rounds down to zero at the configured lot size; adjust the TP1 percentage or lot size.");
+  else if(tp1Quantity===0)notes.push("TP1 partial quantity rounds down to zero at the configured lot size. Skip the TP1 partial trim; TP2 applies to the full current quantity if reached.");
   if(tp1Quantity>0&&tp1Remaining>0)notes.push("TP2 quantity assumes TP1 has already filled. If price reaches TP2 before TP1, TP2 applies to the full then-remaining quantity.");
   if(tp2QuantityAfterTp1>0&&Math.abs(tp2QuantityAfterTp1/input.policy.lotSize-Math.round(tp2QuantityAfterTp1/input.policy.lotSize))>1e-8)notes.push("The TP2 remainder is not a whole configured lot; broker odd-lot rules may apply. SL still covers the full current remaining quantity.");
   if(tp1Quantity===quantity)notes.push("TP1 would close the entire position after lot rounding; review the configured percentage.");
