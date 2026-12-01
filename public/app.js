@@ -537,7 +537,7 @@ function renderRestorePreview(data){
 $("#restore-file").addEventListener("change",async event=>{
  const file=event.target.files?.[0];pendingRestoreBackup=null;restoreIdempotencyKey=null;restoreButton.hidden=true;$("#restore-confirm-label").hidden=true;$("#restore-preview").hidden=true;restoreInput.value="";
  if(!file)return;
- if(file.size>2500000){notify("Backup file must be smaller than 2.5 MB.");event.target.value="";return}
+ if(file.size>5000000){notify("Backup file must be smaller than 5 MB.");event.target.value="";return}
  try{
   const backup=JSON.parse(await file.text());
   const response=await fetch("/api/restore/preview",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({backup}),cache:"no-store"});
