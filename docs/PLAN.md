@@ -3,7 +3,7 @@
 **Target:** 100% Cloudflare free tier + Gemini API free tier. The Worker itself is the chatbot: it serves the chat web page and the `/api/chat` endpoint. No Telegram. No Moomoo link in v1 (holdings are entered manually).
 **For:** an implementing agent. Follow phases in order. Tick each checklist item. Do not skip acceptance tests.
 
-> **New UI workstream:** The full portfolio management workspace is planned separately in [`docs/UI_IMPROVEMENT_PLAN.md`](./UI_IMPROVEMENT_PLAN.md). UI-0 audit is complete. UI-1's mobile-first app shell, authenticated dashboard API, Overview, Holdings and Analysis read views are implemented. UI-2's position detail chart, daily candles, TP/SL overlays, level toggles, range selection and monitoring-history view are implemented. UI-3 now includes create-position, metadata edit, buy/sell, MMF NAV and paginated activity workflows. Cash editing, import/export and constrained draft deletion remain outstanding. Server-side idempotency and mutation audit are implemented in code; production migration/deployment and live retry behaviour remain unverified. Existing calculation features remain intact; no production portfolio mutation has been performed.
+> **New UI workstream:** The full portfolio management workspace is planned separately in [`docs/UI_IMPROVEMENT_PLAN.md`](./UI_IMPROVEMENT_PLAN.md). UI-0 audit is complete. UI-1's mobile-first app shell, authenticated dashboard API, Overview, Holdings and Analysis read views are implemented. UI-2's position detail chart, daily candles, TP/SL overlays, level toggles, range selection and monitoring-history view are implemented. UI-3 includes create-position, metadata edit, buy/sell, MMF NAV, paginated activity, server-side idempotency and mutation audit. UI-4 adds a native-currency analysis/data-quality centre. Cash editing, import/export and constrained draft deletion remain outstanding. Production migrations/deployment, live retry behaviour and manual iPhone QA remain unverified. Existing calculation features remain intact; no production portfolio mutation has been performed.
 
 
 > **Implementation status: 1 December 2026**
@@ -632,14 +632,14 @@ Implemented 1 December 2026. Added `src/data/fx.ts` and a configurable cache TTL
 ## Portfolio workspace UI workstream
 
 - Mobile-first requirements are mandatory and documented in docs/UI_IMPROVEMENT_PLAN.md. The phone layout is the primary design baseline, including bottom navigation, 44px touch targets, safe-area handling, stacked holding cards, full-screen detail, touch-readable charts and iOS-friendly forms.
-- UI-0 data/API/security audit completed. UI-1 exposes GET /api/dashboard from the shared deterministic report pipeline and renders Overview, Holdings, Analysis and Assistant sections. UI-2 adds GET /api/positions/:ticker/chart and a touch-friendly daily close chart with average cost, technical/effective stop, trailing stop, gain-lock and TP1/TP2 overlays plus dated history. UI-3 adds create-position, metadata-only edit, transaction-based buy/sell, MMF NAV and paginated Activity. Cash editing, import/export, deletion of empty drafts and server-side idempotency/audit remain open.
+- UI-0 data/API/security audit completed. UI-1 exposes GET /api/dashboard from the shared deterministic report pipeline and renders Overview, Holdings, Analysis and Assistant sections. UI-2 adds GET /api/positions/:ticker/chart and a touch-friendly daily close chart with average cost, technical/effective stop, trailing stop, gain-lock and TP1/TP2 overlays plus dated history. UI-3 adds create-position, metadata-only edit, transaction-based buy/sell, MMF NAV and paginated Activity. Cash editing, import/export and deletion of unused zero-quantity drafts remain open. Server-side idempotency/audit are implemented in source; production migration/deployment and live retry verification remain open.
 - Dashboard reads require Cloudflare Access JWT authentication and return Cache-Control: no-store. The dashboard route intentionally does not require an Origin header for GET; future mutation routes must retain same-origin validation.
 - No D1 schema migration, live portfolio mutation, production import or deployment verification is included in UI-1.
 - UI-1 validation passed on commit `0a58fb67655f79b5057080749183646db6a617a7` (GitHub Actions run `46489555516`): npm audit, TypeScript build, public JavaScript syntax check, Vitest, Python reference tests and Wrangler deploy dry-run. Cloudflare production deployment and iPhone visual QA remain unverified.
 - UI-2 position chart validation passed on commit `e8168c18d574b5114af1932d4d9e34d7419f32a6` (GitHub Actions run `46490344437`): npm audit, TypeScript build, public JavaScript syntax check, Vitest (including position-chart API tests), Python reference tests and Wrangler deploy dry-run. Manual iPhone chart QA and production deployment remain unverified.
 - UI-3 portfolio management API/form validation passed on commit `77810aec0614df9af1b0fbdb587211f3d0a75473` (GitHub Actions run `46491883951`): npm audit, TypeScript build, public JavaScript syntax check, Vitest (including Access/origin checks, Bursa symbol normalisation, activity pagination and transaction currency tests), Python reference tests and Wrangler deploy dry-run. Migration 0005 has not been applied to production; live deployment and iPhone form QA remain unverified.
 - Final structured-report display-name follow-up passed on commit `7e261a38f508cc387a5215b5932d62654eedffb4` (GitHub Actions run `46492414530`): npm audit, TypeScript build, public JavaScript syntax check, Vitest, Python reference tests and Wrangler deploy dry-run.
-- Continue with manual iPhone visual review, then complete UI-3 safeguards and proceed to UI-4 analysis/data quality. Update both this plan and docs/UI_IMPROVEMENT_PLAN.md after each completed phase.
+- UI-4 analysis and data-quality centre are implemented in source. Continue with manual iPhone visual review, verify production migration/deployment separately, then proceed to UI-5 only after the UI-4 release gates are reviewed. Update both this plan and docs/UI_IMPROVEMENT_PLAN.md after each completed phase.
 
 
 ### UI-3 ledger note
@@ -666,3 +666,17 @@ Implemented 1 December 2026. Added `src/data/fx.ts` and a configurable cache TTL
 
 - Validation completed successfully in GitHub Actions run [#46542645283](https://github.com/fizminho/chatbot/actions/runs/46542645283) for commit `f96329b688b54f59b9832b5ff7a3e9cb1246c85d`: npm audit, TypeScript build, JavaScript syntax check, Vitest, Python unit tests and Wrangler deploy dry-run all passed.
 - This validates the source and deployment bundle, but does not prove that Cloudflare has published the new build. Production deployment and live browser verification remain pending.
+
+
+### UI-4 analysis and data quality — 1 December 2026
+- [x] Reconcile the existing paginated Activity API and dated position monitoring history with the UI roadmap.
+- [x] Confirm the Analysis view uses native-currency risk and concentration results from the deterministic report.
+- [x] Add a Data Quality Centre showing unpriced holdings, stale/undated market data, missing stop levels, manual fallback observations and incomplete realised-P/L history.
+- [x] Show per-position source, observation date and freshness without inventing historical data or inferring legacy transaction currency.
+- [x] Add a versioned app.js URL so clients can retrieve the updated frontend after navigation/UI changes.
+- [x] Update docs/UI_IMPROVEMENT_PLAN.md and this plan.
+- [ ] Validate latest-main GitHub Actions after the final documentation commit.
+- [ ] Verify Cloudflare production deployment and apply/verify committed D1 migrations only through the established Wrangler deployment workflow.
+- [ ] Complete manual iPhone Safari review at 320–430px, including navigation, chart, bottom sheets, keyboard and scrolling.
+
+**Scope:** no D1 schema changes, holdings/trade/NAV/cash mutations, import, or production portfolio data changes were made in UI-4. Data-quality flags are read-only diagnostics from ComputedReport; accounting and bracket calculations remain server-side.
