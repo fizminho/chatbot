@@ -572,8 +572,7 @@ function parseCsv(text){
   if(quoted){if(char==='"'&&text[i+1]==='"'){value+='"';i++}else if(char==='"')quoted=false;else value+=char}
   else if(char==='"'&&value==="")quoted=true;
   else if(char===","){row.push(value);value=""}
-  else if(char==="
-"){row.push(value.replace(/\r$/,""));if(row.some(cell=>cell.trim()!==""))rows.push(row);row=[];value=""}
+  else if(char==="\n"){row.push(value.replace(/\r$/,""));if(row.some(cell=>cell.trim()!==""))rows.push(row);row=[];value=""}
   else value+=char;
  }
  if(quoted)throw new Error("The CSV contains an unclosed quoted field.");
