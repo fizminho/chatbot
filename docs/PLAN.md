@@ -975,3 +975,15 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - [x] Prevent the report orchestration layer from reapplying a persisted trailing stop while fewer than five valid IPO-discovery candles exist.
 - [x] Clear only the unproven trailing-stop value while retaining high-watermark history, so it cannot silently reactivate after more candles arrive.
 - [x] Withhold the same value in the high-watermark report table and position-chart API.
+
+
+## Trailing-stop provenance and confidence labels
+
+- [x] Track the previous persisted stop separately from the current technical bracket and chandelier candidate during report calculation.
+- [x] Label the effective stop source as technical bracket, chandelier, previously ratcheted stop, or a combination when multiple components tie.
+- [x] Prefix non-standard / limited-history stop sources as provisional and show available daily-bar count plus confidence.
+- [x] Expand the high-watermark report table to show technical stop, chandelier candidate, previous stop, effective stop, and source side by side.
+- [x] Add unit and report tests for provisional IPO, previously ratcheted, combined, and unavailable stop provenance.
+- [ ] Run CI and Validate workflows; verify production report output separately.
+
+**Guardrail:** The provenance display is descriptive only. It does not change the five-bar IPO bracket eligibility threshold, stop calculation, high-watermark ratchet, risk sizing, holdings, or orders.

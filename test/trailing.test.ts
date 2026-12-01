@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { updateTrailingState, type TrailingState } from "../src/calc/trailing";
+import { updateTrailingState, describeTrailingStopSource, type TrailingState } from "../src/calc/trailing";
 
 const previous: TrailingState = {
   ticker: "AAPL", quantity: 10, averageCost: 100, highestClose: 120,
@@ -90,5 +90,36 @@ describe("high-watermark ATR chandelier", () => {
     expect(fresh.resetReason).toBe("new_position");
     expect(fresh.state?.highestClose).toBe(110);
     expect(fresh.effectiveStop).toBe(105);
+  });
+});
+
+
+describe("trailing stop provenance", () => {
+  it("identifies a provisional IPO technical stop and its confidence", () => {
+    expect(describeTrailingStopSource({
+      effectiveStop: 0.163, technicalStop: 0.163, chandelierCandidate: null,
+      previousStop: null, analysisMode: "ipo_early_stage", barsAvailable: 6, confidence: "very_low",
+    })).toBe("Provisional technical bracket (ipo early stage; 6 bars; very_low confidence)");
+  });
+
+  it("identifies a previously ratcheted stop when it sets the maximum", () => {
+    expect(describeTrailingStopSource({
+      effectiveStop: 110, technicalStop: 105, chandelierCandidate: 108,
+      previousStop: 110, analysisMode: "standard", barsAvailable: 80, confidence: "standard",
+    })).toBe("Previously ratcheted stop");
+  });
+
+  it("identifies combined sources when multiple components tie", () => {
+    expect(describeTrailingStopSource({
+      effectiveStop: 110, technicalStop: 110, chandelierCandidate: 110,
+      previousStop: null, analysisMode: "standard", barsAvailable: 80, confidence: "standard",
+    })).toBe("Combined: technical bracket + chandelier");
+  });
+
+  it("reports unavailable when no effective stop exists", () => {
+    expect(describeTrailingStopSource({
+      effectiveStop: null, technicalStop: null, chandelierCandidate: null,
+      previousStop: null, analysisMode: "ipo_early_stage", barsAvailable: 1, confidence: "very_low",
+    })).toBe("Unavailable");
   });
 });

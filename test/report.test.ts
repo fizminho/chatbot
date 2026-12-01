@@ -139,6 +139,36 @@ describe("computeReport deterministic orchestration", () => {
     expect(myr.worstCaseLoss).toBeNull();
   });
 
+  it("labels a six-bar IPO stop as a provisional technical bracket with confidence", () => {
+    const ipoCandles = Array.from({ length: 6 }, (_, index) => ({
+      high: 0.21 + index * 0.003, low: 0.18 + index * 0.002, close: 0.19 + index * 0.003,
+    }));
+    const ipoIndicators = calculateIndicators(ipoCandles);
+    const ipoBracket = calculateBracket({
+      assetType: "equity", currency: "MYR", last: 0.205, averageCost: 0.22,
+      volatilityClass: "normal", atr14: null, swingLow20: null,
+      bollingerUpper20: null, sma30: null, high52Week: null,
+      adaptive: { ...ipoIndicators.adaptive, barsAvailable: 6 },
+    });
+    const report = computeReport({
+      ...base,
+      positions: [{
+        ...base.positions[0], ticker: "IPO6", currency: "MYR", qty: 4000,
+        avgCost: 0.22, marketPrice: 0.205, bracket: ipoBracket, indicators: ipoIndicators,
+        trailing: {
+          highestClose: 0.205, highWatermarkDate: "2026-12-01", chandelierCandidate: null,
+          effectiveStop: ipoBracket.stopLoss, technicalStop: ipoBracket.stopLoss, previousStop: null,
+          atrMultiplier: 2.5, resetReason: null,
+        },
+      }],
+      cash: [{ currency: "MYR", amount: 1000 }],
+    });
+    const trailing = report.positions[0].trailing!;
+    expect(trailing.stopSource).toContain("Provisional technical bracket");
+    expect(trailing.stopSource).toContain("6 bars");
+    expect(trailing.stopSource).toContain("very_low confidence");
+  });
+
   it("separates limited-history stop exposure from confirmed portfolio risk", () => {
     const provisional = { ...bracket, analysisMode: "limited_history" as const, stopLoss: 90 };
     const report = computeReport({

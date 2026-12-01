@@ -2,6 +2,7 @@ import { calculatePortfolio, type CashInput, type Currency, type PortfolioCalcul
 import { calculatePortfolioRisk, type CurrencyRiskResult } from "./portfolio-risk";
 import { advisePosition, type ManagementAdvice } from "./management";
 import type { BracketResult } from "./brackets";
+import { describeTrailingStopSource } from "./trailing";
 import type { IndicatorSnapshot } from "./indicators";
 import { assessMarketFreshness, type MarketFreshness } from "./freshness";
 import { calculateExitPlan, defaultExitPolicy, type ExitPolicy, type ExitPlan } from "./exit-plan";
@@ -11,6 +12,9 @@ export interface TrailingReportData {
   highWatermarkDate: string;
   chandelierCandidate: number | null;
   effectiveStop: number | null;
+  technicalStop?: number | null;
+  previousStop?: number | null;
+  stopSource?: string;
   atrMultiplier: number;
   resetReason: "new_position" | "added_shares" | "cost_basis_changed" | "split_adjusted" | null;
 }
@@ -138,7 +142,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
         : assessMarketFreshness(source.asOf, source.exchangeTimezone, now),
       bracket,
       indicators,
-      trailing,
+      trailing: trailing ? { ...trailing, stopSource: describeTrailingStopSource({ effectiveStop: trailing.effectiveStop, technicalStop: trailing.technicalStop ?? null, chandelierCandidate: trailing.chandelierCandidate ?? null, previousStop: trailing.previousStop ?? null, analysisMode, barsAvailable: barsAvailable ?? null, confidence: indicators?.adaptive.confidence ?? baseBracket.confidence }) } : null,
       management,
       exitPlan: source.assetType === "mmf" || source.ticker.toUpperCase() === "18003765.FD" ? null : (() => {
         const customPolicy = input.exitPolicies?.[source.ticker.toUpperCase()] ?? null;
