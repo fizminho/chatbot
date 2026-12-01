@@ -132,6 +132,79 @@ async function updatePositionMetadata(request:Request,env:Env,ticker:string):Pro
  if(!sets.length)return json({error:"no_changes"},400);
  return auditedMutation(request,env,user.subject,"position.update",normalized,input,async()=>{try{const updateValues=[...values,new Date().toISOString(),normalized];const result=await env.DB!.prepare("UPDATE holdings SET "+sets.join(",")+",updated_at=? WHERE ticker=?").bind(...updateValues).run();if((result.meta?.changes??0)!==1)return json({error:"position_not_found"},404);return json({message:"Position details updated.",ticker:normalized})}catch{return json({error:"position_update_failed"},500)}})
 }
+
+type ImportPosition={ticker:string;name:string;assetType:"equity"|"etf"|"mmf";currency:"USD"|"MYR";yahooSymbol:string|null;volClass:"low"|"normal"|"high"};
+function parseImportPositions(value:unknown):{rows:ImportPosition[];errors:string[]}{
+ const errors:string[]=[];
+ if(!Array.isArray(value)||value.length<1||value.length>50)return{rows:[],errors:["Upload between 1 and 50 position rows."]};
+ const rows:ImportPosition[]=[],seen=new Set<string>();
+ value.forEach((raw,index)=>{
+  const row=raw&&typeof raw==="object"&&!Array.isArray(raw)?raw as Record<string,unknown>:{};
+  const ticker=typeof row.ticker==="string"?row.ticker.trim().toUpperCase():"";
+  const name=typeof row.name==="string"?row.name.trim():"";
+  const assetType=row.assetType,currency=row.currency,volClass=row.volClass??"normal";
+  const yahooRaw=typeof row.yahooSymbol==="string"?row.yahooSymbol.trim().toUpperCase():"";
+  const prefix="Row "+(index+1)+": ";
+  if(!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)){errors.push(prefix+"invalid ticker.");return}
+  if(seen.has(ticker)){errors.push(prefix+"duplicate ticker "+ticker+" in this file.");return}seen.add(ticker);
+  if(!name||name.length>120){errors.push(prefix+"enter an instrument name up to 120 characters.");return}
+  if(!["equity","etf","mmf"].includes(String(assetType))||!["USD","MYR"].includes(String(currency))||!["low","normal","high"].includes(String(volClass))){errors.push(prefix+"invalid asset type, currency or volatility class.");return}
+  if(yahooRaw&&!/^[A-Z0-9.^=_-]{1,32}$/.test(yahooRaw)){errors.push(prefix+"invalid Yahoo symbol.");return}
+  if(assetType!=="mmf"&&!yahooRaw&&!ticker){errors.push(prefix+"Yahoo symbol is required for this instrument.");return}
+  rows.push({ticker,name,assetType:assetType as ImportPosition["assetType"],currency:currency as ImportPosition["currency"],yahooSymbol:assetType==="mmf"?null:(yahooRaw||ticker).replace(/\.BMS$/,".KL"),volClass:volClass as ImportPosition["volClass"]});
+ });
+ return{rows,errors};
+}
+async function previewImport(request:Request,env:Env):Promise<Response>{
+ if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
+ const user=await requireAccess(request,env);if(user instanceof Response)return user;
+ if(!env.DB)return json({error:"database_not_configured"},503);
+ let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}
+ const parsed=parseImportPositions(body&&typeof body==="object"&&!Array.isArray(body)?(body as Record<string,unknown>).positions:undefined);
+ if(parsed.errors.length)return json({valid:false,errors:parsed.errors,rows:parsed.rows},400);
+ const placeholders=parsed.rows.map(()=>"?").join(",");
+ const existing=await env.DB.prepare("SELECT ticker FROM holdings WHERE ticker IN ("+placeholders+")").bind(...parsed.rows.map(row=>row.ticker)).all<{ticker:string}>();
+ const conflicts=(existing.results??[]).map(row=>row.ticker);
+ return json({valid:conflicts.length===0,rows:parsed.rows,conflicts,createdCount:parsed.rows.length-conflicts.length,errors:conflicts.length?["Existing tickers are never overwritten: "+conflicts.join(", ")+". Remove them from the file or resolve them manually."]:[]});
+}
+async function confirmImport(request:Request,env:Env):Promise<Response>{
+ if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
+ const user=await requireAccess(request,env);if(user instanceof Response)return user;
+ if(!env.DB)return json({error:"database_not_configured"},503);
+ let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}
+ const parsed=parseImportPositions(body&&typeof body==="object"&&!Array.isArray(body)?(body as Record<string,unknown>).positions:undefined);
+ if(parsed.errors.length)return json({error:"invalid_import",errors:parsed.errors},400);
+ const placeholders=parsed.rows.map(()=>"?").join(",");
+ const existing=await env.DB.prepare("SELECT ticker FROM holdings WHERE ticker IN ("+placeholders+")").bind(...parsed.rows.map(row=>row.ticker)).all<{ticker:string}>();
+ if((existing.results??[]).length)return json({error:"import_conflict",message:"One or more tickers already exist. Nothing was imported. Refresh the preview."},409);
+ return auditedMutation(request,env,user.subject,"portfolio.import_positions",null,{positions:parsed.rows},async()=>{
+  try{
+   const now=new Date().toISOString();
+   const statements=parsed.rows.map(row=>env.DB!.prepare("INSERT INTO holdings (ticker,yahoo_symbol,name,asset_type,currency,qty,avg_cost,manual_price,vol_class,updated_at) VALUES (?,?,?,?,?,0,0,NULL,?,?)").bind(row.ticker,row.yahooSymbol,row.name,row.assetType,row.currency,row.volClass,now));
+   await env.DB!.batch(statements);
+   return json({imported:parsed.rows.length,tickers:parsed.rows.map(row=>row.ticker),message:parsed.rows.length+" zero-quantity position draft(s) imported. Record purchases from Holdings to establish the transaction ledger."},201);
+  }catch{return json({error:"import_failed",message:"The import could not be completed. Refresh Holdings before retrying."},500)}
+ });
+}
+async function exportBackup(request:Request,env:Env):Promise<Response>{
+ const user=await requireAccess(request,env);if(user instanceof Response)return user;
+ if(!env.DB)return json({error:"database_not_configured"},503);
+ try{
+  const [holdings,transactions,cashMovements,settings,monitoring,trailing,history]=await Promise.all([
+   env.DB.prepare("SELECT ticker,yahoo_symbol,name,asset_type,currency,qty,avg_cost,manual_price,vol_class,updated_at FROM holdings ORDER BY ticker").all(),
+   env.DB.prepare("SELECT id,ticker,side,qty,price,fee,ts,currency FROM transactions ORDER BY id").all(),
+   env.DB.prepare("SELECT id,currency,movement_type,amount,description,reference_ticker,ts,actor FROM cash_movements ORDER BY id").all(),
+   env.DB.prepare("SELECT key,value FROM settings ORDER BY key").all(),
+   env.DB.prepare("SELECT ticker,as_of_date,recorded_at,close_price,status,stop_loss,take_profit1,take_profit2,gain_lock_floor,atr14,rsi14,signal,stop_distance_atr FROM position_monitoring_history ORDER BY ticker,as_of_date").all(),
+   env.DB.prepare("SELECT ticker,quantity,average_cost,highest_close,high_watermark_date,trailing_stop,last_close,last_candle_date,atr_multiplier,updated_at FROM position_trailing_state ORDER BY ticker").all(),
+   env.DB.prepare("SELECT currency,snapshot_date,recorded_at,total_value,invested_value,cash_balance,net_external_flow,position_count,priced_positions,unpriced_positions,completeness FROM portfolio_value_history ORDER BY currency,snapshot_date").all(),
+  ]);
+  const backup={format:"sembang-portfolio-backup",schemaVersion:1,exportedAt:new Date().toISOString(),notice:"Contains portfolio financial records. Store securely. Does not include chat history, authentication credentials, API keys or mutation audit records.",data:{holdings:holdings.results??[],transactions:transactions.results??[],cashMovements:cashMovements.results??[],settings:settings.results??[],monitoringHistory:monitoring.results??[],trailingState:trailing.results??[],portfolioValueHistory:history.results??[]}};
+  const body=JSON.stringify(backup);
+  return new Response(body,{headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Disposition":"attachment; filename=\"sembang-portfolio-backup.json\""}});
+ }catch{return json({error:"backup_export_failed",message:"The portfolio backup could not be generated."},500)}
+}
+
 async function activity(request:Request,env:Env):Promise<Response>{
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
  if(!env.DB)return json({error:"database_not_configured"},503);
@@ -302,4 +375,4 @@ async function positionChart(request:Request,env:Env,ticker:string):Promise<Resp
  }
 }
 async function history(request:Request,env:Env):Promise<Response>{const user=await requireAccess(request,env);if(user instanceof Response)return user;if(!env.DB)return json({error:"database_not_configured"},503);const id=new URL(request.url).searchParams.get("session_id");if(!id||!isValidSessionId(id))return json({error:"invalid_session_id"},400);try{return json({messages:await getRecentMessages(env.DB,id)})}catch{return json({error:"history_unavailable"},500)}}
-export default{async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="GET"&&u.pathname==="/health")return json({status:"ok",version:env.APP_VERSION??"dev"});if(request.method==="POST"&&u.pathname==="/api/chat")return chat(request,env);if(request.method==="GET"&&u.pathname==="/api/history")return history(request,env);if(request.method==="GET"&&u.pathname==="/api/dashboard")return dashboard(request,env);if(request.method==="GET"&&u.pathname==="/api/activity")return activity(request,env);if(request.method==="GET"&&u.pathname==="/api/cash-movements")return cashMovements(request,env);if(request.method==="POST"&&u.pathname==="/api/cash-movements")return createCashMovement(request,env);if(request.method==="GET"&&u.pathname==="/api/portfolio-history")return portfolioHistory(request,env);if(request.method==="POST"&&u.pathname==="/api/positions")return createPosition(request,env);const tradeMatch=request.method==="POST"?u.pathname.match(/^\/api\/positions\/([^/]+)\/trades$/):null;if(tradeMatch){let ticker:string;try{ticker=decodeURIComponent(tradeMatch[1])}catch{return json({error:"invalid_ticker"},400)}return tradePosition(request,env,ticker)}const navMatch=request.method==="PUT"?u.pathname.match(/^\/api\/positions\/([^/]+)\/nav$/):null;if(navMatch){let ticker:string;try{ticker=decodeURIComponent(navMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionNav(request,env,ticker)}const metadataMatch=request.method==="PATCH"?u.pathname.match(/^\/api\/positions\/([^/]+)$/):null;if(metadataMatch){let ticker:string;try{ticker=decodeURIComponent(metadataMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionMetadata(request,env,ticker)}const chartMatch=request.method==="GET"?u.pathname.match(/^\/api\/positions\/([^/]+)\/chart$/):null;if(chartMatch){let ticker:string;try{ticker=decodeURIComponent(chartMatch[1])}catch{return json({error:"invalid_ticker"},400)}return positionChart(request,env,ticker);}if(u.pathname.startsWith("/api/"))return json({error:"not_found"},404);if(request.method==="GET"||request.method==="HEAD")return secureAsset(await env.ASSETS.fetch(request));return json({error:"method_not_allowed"},405)},scheduled(controller:ScheduledControllerLike,env:Env,ctx:ExecutionContextLike):void{ctx.waitUntil(runDailyPortfolioSnapshot(env,controller.scheduledTime));}};
+export default{async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="GET"&&u.pathname==="/health")return json({status:"ok",version:env.APP_VERSION??"dev"});if(request.method==="POST"&&u.pathname==="/api/chat")return chat(request,env);if(request.method==="GET"&&u.pathname==="/api/history")return history(request,env);if(request.method==="GET"&&u.pathname==="/api/dashboard")return dashboard(request,env);if(request.method==="GET"&&u.pathname==="/api/export")return exportBackup(request,env);if(request.method==="POST"&&u.pathname==="/api/import/preview")return previewImport(request,env);if(request.method==="POST"&&u.pathname==="/api/import/confirm")return confirmImport(request,env);if(request.method==="GET"&&u.pathname==="/api/activity")return activity(request,env);if(request.method==="GET"&&u.pathname==="/api/cash-movements")return cashMovements(request,env);if(request.method==="POST"&&u.pathname==="/api/cash-movements")return createCashMovement(request,env);if(request.method==="GET"&&u.pathname==="/api/portfolio-history")return portfolioHistory(request,env);if(request.method==="POST"&&u.pathname==="/api/positions")return createPosition(request,env);const tradeMatch=request.method==="POST"?u.pathname.match(/^\/api\/positions\/([^/]+)\/trades$/):null;if(tradeMatch){let ticker:string;try{ticker=decodeURIComponent(tradeMatch[1])}catch{return json({error:"invalid_ticker"},400)}return tradePosition(request,env,ticker)}const navMatch=request.method==="PUT"?u.pathname.match(/^\/api\/positions\/([^/]+)\/nav$/):null;if(navMatch){let ticker:string;try{ticker=decodeURIComponent(navMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionNav(request,env,ticker)}const metadataMatch=request.method==="PATCH"?u.pathname.match(/^\/api\/positions\/([^/]+)$/):null;if(metadataMatch){let ticker:string;try{ticker=decodeURIComponent(metadataMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionMetadata(request,env,ticker)}const chartMatch=request.method==="GET"?u.pathname.match(/^\/api\/positions\/([^/]+)\/chart$/):null;if(chartMatch){let ticker:string;try{ticker=decodeURIComponent(chartMatch[1])}catch{return json({error:"invalid_ticker"},400)}return positionChart(request,env,ticker);}if(u.pathname.startsWith("/api/"))return json({error:"not_found"},404);if(request.method==="GET"||request.method==="HEAD")return secureAsset(await env.ASSETS.fetch(request));return json({error:"method_not_allowed"},405)},scheduled(controller:ScheduledControllerLike,env:Env,ctx:ExecutionContextLike):void{ctx.waitUntil(runDailyPortfolioSnapshot(env,controller.scheduledTime));}};
