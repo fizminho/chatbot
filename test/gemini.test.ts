@@ -81,6 +81,46 @@ describe("Gemini portfolio prose", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("uses the legacy thinking budget for Gemini 2.5 models", async () => {
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      expect(body.model).toBe("gemini-2.5-flash-lite");
+      expect(body.generation_config).toEqual({
+        temperature: 0.2,
+        thinking_budget: 512,
+        max_output_tokens: 3200,
+      });
+      expect(body.generation_config.thinking_level).toBeUndefined();
+      return success();
+    });
+
+    const result = await generatePortfolioAdvice("Review", report, "test-secret", fetcher, {
+      primaryModel: "gemini-2.5-flash-lite",
+    });
+    expect(result.ok).toBe(true);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses thinking_level for Gemini 3 models after falling back from a missing primary", async () => {
+    const configs: Array<{ model: string; config: Record<string, unknown> }> = [];
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      configs.push({ model: body.model, config: body.generation_config });
+      if (configs.length === 1) return new Response("model not found", { status: 404 });
+      return success();
+    });
+
+    const result = await generatePortfolioAdvice("Review", report, "test-secret", fetcher, {
+      primaryModel: "gemini-2.5-flash-lite",
+      fallbackModels: "gemini-3.1-flash-lite",
+    });
+    expect(result.ok).toBe(true);
+    expect(configs).toEqual([
+      { model: "gemini-2.5-flash-lite", config: { temperature: 0.2, thinking_budget: 512, max_output_tokens: 3200 } },
+      { model: "gemini-3.1-flash-lite", config: { temperature: 0.2, thinking_level: "low", max_output_tokens: 3200 } },
+    ]);
+  });
+
   it("moves to the next free model on quota/rate-limit and exposes Retry-After", async () => {
     const calls: string[] = [];
     const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
