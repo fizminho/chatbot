@@ -7,6 +7,7 @@ export interface OpportunityInput {
  quantity:number|null;
  spend:number|null;
  fee:number;
+ lotSize?:number|null;
  cash:number;
  existingQuantity:number;
  existingAverageCost:number;
@@ -18,6 +19,8 @@ export interface OpportunityInput {
 export interface OpportunityResult {
  estimatedQuantity:number|null;
  estimatedSpend:number|null;
+ lotSize:number|null;
+ lotSizeValid:boolean|null;
  cashAfter:number|null;
  cashSufficient:boolean|null;
  projectedQuantity:number|null;
@@ -35,8 +38,11 @@ export interface OpportunityResult {
 const valid=(v:number|null):v is number=>v!==null&&Number.isFinite(v);
 export function analyseOpportunity(input:OpportunityInput):OpportunityResult{
  const reasons:string[]=[];
- const q=input.quantity!==null?input.quantity:
+ const rawQuantity=input.quantity!==null?input.quantity:
   input.spend!==null&&input.spend>input.fee?(input.spend-input.fee)/input.entry:null;
+ const lotSize=input.lotSize!==undefined&&input.lotSize!==null&&Number.isFinite(input.lotSize)&&input.lotSize>0?input.lotSize:null;
+ const q=rawQuantity===null?null:input.quantity===null&&lotSize!==null?Math.floor((rawQuantity+1e-10)/lotSize)*lotSize:rawQuantity;
+ const lotSizeValid=q===null||lotSize===null?null:Math.abs(q/lotSize-Math.round(q/lotSize))<1e-8;
  const spend=q===null?null:q*input.entry+input.fee;
  const cashAfter=spend===null?null:input.cash-spend;
  const cashSufficient=cashAfter===null?null:cashAfter>=-1e-8;
@@ -49,6 +55,9 @@ export function analyseOpportunity(input:OpportunityInput):OpportunityResult{
  else if(setupStatus==="wait_for_better_entry")reasons.push("TP1 offers less than 1R of reward relative to the proposed stop.");
  if(bracket.status==="ready")reasons.push("The reference bracket has at least 1R to TP1; this is not a prediction or a buy signal.");
  if(cashSufficient===false)reasons.push("The proposed purchase exceeds available cash in this currency.");
+ if(lotSize!==null&&lotSizeValid===false)reasons.push("The entered quantity is not a multiple of the configured lot size ("+lotSize+"). Adjust the quantity before treating this as a valid scenario.");
+ if(lotSize===null)reasons.push("Instrument lot size is not configured; quantity is an estimate and trading-unit validity is unknown.");
+ if(input.quantity===null&&input.spend!==null&&lotSize!==null&&q!==null&&q*input.entry+input.fee<input.spend-1e-8)reasons.push("Quantity was rounded down to the configured lot size; unused budget remains in cash.");
  const projectedQuantity=q===null?null:input.existingQuantity+q;
  const projectedAverageCost=projectedQuantity!==null&&projectedQuantity>0&&q!==null
   ?(input.existingQuantity*input.existingAverageCost+q*input.entry+input.fee)/projectedQuantity:null;
@@ -65,8 +74,9 @@ export function analyseOpportunity(input:OpportunityInput):OpportunityResult{
  if(portfolioFit==="concentration_review")reasons.push("The simulated position would exceed the 25% single-position review threshold in this currency portfolio.");
  if(portfolioFit==="insufficient_data")reasons.push("Portfolio fit cannot be fully assessed because quantity, cash or portfolio valuation data is incomplete.");
  let verdict:OpportunityResult["verdict"]="insufficient_data";
- if(cashSufficient===false||portfolioFit==="concentration_review")verdict="avoid_adding_risk";
+ if(lotSizeValid===false)verdict="insufficient_data";
+ else if(cashSufficient===false||portfolioFit==="concentration_review")verdict="avoid_adding_risk";
  else if(setupStatus==="wait_for_better_entry")verdict="wait_for_better_entry";
  else if(setupStatus==="potential_setup"&&portfolioFit==="fits")verdict="potential_setup";
- return {estimatedQuantity:q,estimatedSpend:spend,cashAfter,cashSufficient,projectedQuantity,projectedAverageCost,projectedMarketValue,projectedWeightPct,potentialLoss,potentialGainTp1,potentialGainTp2,setupStatus,portfolioFit,verdict,reasons};
+ return {estimatedQuantity:q,estimatedSpend:spend,lotSize,lotSizeValid,cashAfter,cashSufficient,projectedQuantity,projectedAverageCost,projectedMarketValue,projectedWeightPct,potentialLoss,potentialGainTp1,potentialGainTp2,setupStatus,portfolioFit,verdict,reasons};
 }
