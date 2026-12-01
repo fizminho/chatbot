@@ -53,7 +53,7 @@ export function analyseOpportunity(input:OpportunityInput):OpportunityResult{
   ?(input.existingQuantity*input.existingAverageCost+q*input.entry+input.fee)/projectedQuantity:null;
  const projectedMarketValue=input.existingMarketValue===null||q===null?null:input.existingMarketValue+q*input.entry;
  const projectedWeightPct=projectedMarketValue!==null&&input.currencyPortfolioValue!==null&&
-  input.currencyPortfolioValue>0&&spend!==null
+  input.currencyPortfolioValue>input.fee&&spend!==null
   ?((projectedMarketValue)/(input.currencyPortfolioValue-input.fee))*100:null;
  const potentialLoss=q!==null&&bracket.stopLoss!==null?Math.max(0,(input.entry-bracket.stopLoss)*q+input.fee):null;
  const potentialGainTp1=q!==null&&bracket.takeProfit1!==null?(bracket.takeProfit1-input.entry)*q-input.fee:null;
