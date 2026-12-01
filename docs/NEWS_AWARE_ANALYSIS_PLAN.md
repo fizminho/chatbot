@@ -1,6 +1,6 @@
 # News-aware portfolio analysis
 
-**Status:** NEWS-1, the deterministic NEWS-3 decision overlay, configurable per-ticker purchase/exit sizing, and the explicit non-sellable Maybank fund safeguard are integrated on the feature branch. The Worker fetches bounded Google News RSS headlines for up to eight open non-MMF holdings, caches results in the existing Cloudflare KV namespace, classifies headline topics with conservative keyword rules, compares them with technical status and market freshness, and supplies both evidence and deterministic decisions to Gemini. If Gemini is unavailable, the deterministic fallback displays the decision summary and source headlines. This remains headline discovery, not verified event research or a complete buy-more engine. The feature is not in production while PR #12 remains unmerged.
+**Status:** NEWS-1, the deterministic NEWS-3 decision overlay, automatic conservative exit sizing with optional per-ticker overrides, and the explicit non-sellable Maybank fund safeguard are integrated on the feature branch. The Worker fetches bounded Google News RSS headlines for up to eight open non-MMF holdings, caches results in the existing Cloudflare KV namespace, classifies headline topics with conservative keyword rules, compares them with technical status and market freshness, and supplies both evidence and deterministic decisions to Gemini. If Gemini is unavailable, the deterministic fallback displays the decision summary and source headlines. This remains headline discovery, not verified event research or a complete buy-more engine. The feature is not in production while PR #12 remains unmerged.
 
 ## Objective
 
@@ -86,7 +86,7 @@ News must never silently recalculate or move SL/TP. Any proposed bracket adjustm
 - [x] Add a user-sized hypothetical add scenario to enforce same-currency cash and concentration checks before any Add/Accumulate verdict; configured lot size rounds budget-based quantity down and rejects explicit quantities that do not match the configured increment.
 - [x] Store a per-ticker TP1 partial-sale fraction and lot-size policy in the existing D1 `settings` table via `/exitpolicy TICKER TP1_PERCENT LOT_SIZE`; no migration is required. TP1 rounds down to the configured lot size, TP2 is the remaining quantity after TP1 fills, and SL covers the full current remaining position. TP1 completion can be marked/reset with `/exitpolicy TICKER tp1-filled` and `/exitpolicy TICKER tp1-pending` so later TP2 sizing does not repeat the TP1 trim. Unconfigured quantities remain explicitly unavailable.
 - [x] Respect the user-declared non-sellable `18003765.FD` in report output, UI and sell-command backend guard; keep NAV tracking and cash-equivalent valuation.
-- [x] Recommend a conservative 30% TP1 partial-sale fraction, rounded down to verified/conservative lot increments. Do not configure a TP1 quantity that rounds to zero (NVDA at 3 whole shares), do not assume SPUS fractional increments, and keep `18003765.FD` non-sellable.
+- [x] Apply an automatic conservative 30% TP1 partial-sale fraction to eligible whole-share equities, rounded down to standard increments. If TP1 rounds to zero (NVDA at 3 whole shares), show zero and the reason rather than inventing a fractional share. Do not assume SPUS fractional increments, and keep `18003765.FD` non-sellable.
 - [ ] Add primary-source verification and stronger ticker/company relevance matching.
 
 ## NEWS-4: portfolio-aware decision policy
@@ -156,12 +156,12 @@ CI success, production deployment and live provider availability are separate ve
 
 ## Exit policy command
 
-- `/exitpolicy TICKER` shows the saved policy.
-- `/exitpolicy TICKER TP1_PERCENT LOT_SIZE` saves the partial TP1 percentage (1–99) and lot increment, for example `/exitpolicy 0480 30 100`.
+- `/exitpolicy TICKER` shows the automatic default or saved custom override.
+- `/exitpolicy TICKER TP1_PERCENT LOT_SIZE` optionally overrides the automatic defaults with a custom partial TP1 percentage (1–99) and lot increment, for example `/exitpolicy 0480 40 100`.
 - `/exitpolicy TICKER tp1-filled` marks the configured TP1 trim as completed after the actual sale has been recorded; `/exitpolicy TICKER tp1-pending` resets that stage if needed.
-- `/exitpolicy TICKER clear` removes the policy.
+- `/exitpolicy TICKER clear` removes the custom override and returns to automatic defaults when eligible.
 - TP1 is rounded down to the configured lot increment. TP2 quantity is conditional on TP1 having filled; if TP2 is reached first, the then-current full remaining holding applies. SL quantity is the full current remaining position.
-- The lot increment is user-supplied per ticker. It is not inferred from the exchange, and no order is created. The policy and TP1 stage are stored in the existing D1 `settings` table; no schema migration is required.
+- Automatic defaults are limited to whole-share equities: MYR equities use a conservative 100-unit Bursa normal board lot, USD equities use 1 whole share. Fractional holdings, ETFs and MMFs are not automatically sized; SPUS remains unconfigured pending broker confirmation. Optional custom overrides and TP1 stage are stored in the existing D1 `settings` table; no schema migration is required. No order is created.
 
 
 ## Holdings sellability and lot-size audit
