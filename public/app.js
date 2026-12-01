@@ -136,12 +136,26 @@ function renderAnalysis(report){
  const riskRows=report.risk||[];
  for(const risk of riskRows){
   const card=el("article","risk-card"),heading=el("div","risk-card-heading");
-  heading.append(el("h3","",risk.currency+" stop-risk scenario"));
+  heading.append(el("h3","",risk.currency+" combined stop-risk scenario"));
   heading.append(chip(risk.incompleteTickers?.length?"incomplete":"calculated"));
   card.append(heading);
   const loss=risk.worstCaseLoss;
   card.append(el("div","risk-amount",loss===null?"Incomplete":money(loss,risk.currency)));
   card.append(el("div","risk-meta",loss===null?"A complete stop-risk amount cannot be calculated.":number(risk.worstCaseLossPct,2)+"% of "+money(risk.totalValue,risk.currency)+" portfolio value"));
+  const breakdown=el("div","risk-breakdown");
+  for(const [label,scenario,note] of [
+   ["Confirmed stops",risk.confirmed,"Excludes limited-history / IPO provisional stops."],
+   ["Provisional stops",risk.provisional,"Short-history reference levels only. Not confirmed risk controls."]
+  ]){
+   if(!scenario)continue;
+   const row=el("div","risk-breakdown-row"),copy=el("div","");
+   copy.append(el("strong","",label),el("small","",note));
+   row.append(copy,el("strong","",scenario.worstCaseLoss===null?"Incomplete":money(scenario.worstCaseLoss,risk.currency)));
+   if(scenario.worstCaseLossPct!==null)row.append(el("small","",number(scenario.worstCaseLossPct,2)+"% of native-currency portfolio value"));
+   breakdown.append(row);
+  }
+  if(breakdown.childElementCount)card.append(breakdown);
+  if(risk.provisionalTickers?.length)card.append(el("p","risk-meta","Provisional positions: "+risk.provisionalTickers.join(", ")+". Combined risk includes these reference levels; confirmed risk above does not."));
   const coverage=el("div","risk-coverage");
   coverage.append(el("strong","",risk.coveredPositions+" of "+risk.eligiblePositions+" covered"));
   coverage.append(el("span","",risk.eligiblePositions===0?"No open equity/ETF positions are eligible for stop-risk.":risk.incompleteTickers?.length?"Missing or invalid stop data excludes a complete estimate.":"All eligible positions have a usable stop level."));
