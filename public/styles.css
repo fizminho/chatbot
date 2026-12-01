@@ -83,3 +83,4 @@
 .opportunity-reasons li::marker{color:var(--amber)}
 @media(min-width:760px){.bottom-nav{grid-template-columns:repeat(7,minmax(0,1fr))}.opportunity-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.opportunity-submit{max-width:260px}.opportunity-result{grid-template-columns:1fr 1fr}.opportunity-result>.disclaimer{grid-column:1/-1}}
 @media(max-width:390px){.bottom-nav .nav-item small{font-size:7px}.bottom-nav .nav-item span{font-size:13px}.opportunity-price{font-size:21px}.opportunity-mark strong{font-size:8px}}
+\n.opportunity-cash-actions{display:flex;gap:8px;flex-wrap:wrap}.opportunity-cash-actions button{min-height:40px}\n
