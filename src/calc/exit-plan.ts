@@ -1,0 +1,56 @@
+export interface ExitPolicy {
+  tp1Fraction: number;
+  lotSize: number;
+}
+export interface ExitPlan {
+  configured: boolean;
+  quantity: number;
+  lotSize: number | null;
+  tp1Fraction: number | null;
+  tp1Quantity: number | null;
+  tp1Remaining: number | null;
+  tp2QuantityAfterTp1: number | null;
+  slQuantity: number | null;
+  tp1EstimatedProceeds: number | null;
+  tp2EstimatedProceedsAfterTp1: number | null;
+  slEstimatedProceeds: number | null;
+  notes: string[];
+}
+const valid=(v:number)=>Number.isFinite(v)&&v>0;
+function floorToLot(quantity:number,lotSize:number):number {
+  const units=Math.floor((quantity+1e-10)/lotSize);
+  return Number((units*lotSize).toFixed(8));
+}
+/**
+ * Read-only exit sizing. TP2 is the remainder only after TP1 has filled.
+ * If TP2 is reached first, the user still holds the full current quantity.
+ * SL is sized against the full current remaining position.
+ */
+export function calculateExitPlan(input:{
+  quantity:number;
+  policy?:ExitPolicy|null;
+  tp1Price:number|null;
+  tp2Price:number|null;
+  stopPrice:number|null;
+}):ExitPlan {
+  const quantity=valid(input.quantity)?input.quantity:0;
+  if(!input.policy||!Number.isFinite(input.policy.tp1Fraction)||input.policy.tp1Fraction<=0||input.policy.tp1Fraction>=1||!valid(input.policy.lotSize)){
+    return {configured:false,quantity,lotSize:null,tp1Fraction:null,tp1Quantity:null,tp1Remaining:null,tp2QuantityAfterTp1:null,slQuantity:null,tp1EstimatedProceeds:null,tp2EstimatedProceedsAfterTp1:null,slEstimatedProceeds:null,notes:["Exit quantities are not configured. Set a TP1 percentage and lot size with /exitpolicy. No default trim or lot size is assumed."]};
+  }
+  const tp1Quantity=floorToLot(quantity*input.policy.tp1Fraction,input.policy.lotSize);
+  const tp1Remaining=Number((quantity-tp1Quantity).toFixed(8));
+  const tp2QuantityAfterTp1=tp1Remaining;
+  const notes:string[]=[];
+  if(tp1Quantity===0)notes.push("TP1 partial quantity rounds down to zero at the configured lot size; adjust the TP1 percentage or lot size.");
+  if(tp1Quantity>0&&tp1Remaining>0)notes.push("TP2 quantity assumes TP1 has already filled. If price reaches TP2 before TP1, TP2 applies to the full then-remaining quantity.");
+  if(tp1Quantity===quantity)notes.push("TP1 would close the entire position after lot rounding; review the configured percentage.");
+  return {
+    configured:true,quantity,lotSize:input.policy.lotSize,tp1Fraction:input.policy.tp1Fraction,
+    tp1Quantity,tp1Remaining,tp2QuantityAfterTp1,
+    slQuantity:quantity,
+    tp1EstimatedProceeds:input.tp1Price===null?null:tp1Quantity*input.tp1Price,
+    tp2EstimatedProceedsAfterTp1:input.tp2Price===null?null:tp2QuantityAfterTp1*input.tp2Price,
+    slEstimatedProceeds:input.stopPrice===null?null:quantity*input.stopPrice,
+    notes,
+  };
+}
