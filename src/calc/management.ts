@@ -54,18 +54,20 @@ export function advisePosition(input: ManagementInput): ManagementAdvice {
   }
   const analysisMode = input.analysisMode ?? "standard";
   const barsAvailable = input.barsAvailable ?? 20;
+  if (!Number.isFinite(input.quantity) || input.quantity <= 0 ||
+      !Number.isFinite(input.averageCost) || input.averageCost <= 0 ||
+      input.last === null || !Number.isFinite(input.last) || input.last <= 0) {
+    return empty("insufficient_data", "Insufficient position data", "A valid open quantity, average cost and dated daily close are required before position management can be assessed.");
+  }
   if (analysisMode === "ipo_early_stage" || barsAvailable < 5) {
     return empty("ipo_early_stage", "IPO early stage", "There are fewer than five valid daily bars. Track the listing range and liquidity; do not manufacture ATR, support, resistance or a stop/target bracket yet.", [], ["Very low confidence: initial price discovery can be unusually volatile."]);
   }
   if (analysisMode === "limited_history" && (input.atr14 === null || input.stopLoss === null || input.takeProfit1 === null || input.takeProfit2 === null)) {
     return empty("limited_history", "Limited trading history", "The available short chart still cannot produce a complete provisional bracket. Continue monitoring the listing range; stop and target levels remain unavailable.", [], ["Low-confidence short history: do not treat missing levels as zero risk."]);
   }
-  if (!Number.isFinite(input.quantity) || input.quantity <= 0 ||
-      !Number.isFinite(input.averageCost) || input.averageCost <= 0 ||
-      input.last === null || !Number.isFinite(input.last) || input.last <= 0 ||
-      input.atr14 === null || !Number.isFinite(input.atr14) || input.atr14 <= 0 ||
+  if (input.atr14 === null || !Number.isFinite(input.atr14) || input.atr14 <= 0 ||
       input.stopLoss === null || input.takeProfit1 === null || input.takeProfit2 === null) {
-    return empty("insufficient_data", "Insufficient data", "No position-management view is available until a valid close, quantity, cost basis, ATR and complete bracket are available.");
+    return empty("insufficient_data", "Insufficient data", "No position-management view is available until a valid ATR and complete bracket are available.");
   }
 
   const flags: string[] = [];
