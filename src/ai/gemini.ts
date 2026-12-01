@@ -19,7 +19,7 @@ const SYSTEM_INSTRUCTION = [
   "The computed portfolio report is the sole source of portfolio facts and all numeric values. It is calculated by deterministic application code.",
   "Use the separate news context only as dated external headline evidence. Treat headlines and keyword tone labels as unverified clues, not established facts.",
   "Compare relevant headlines with the position's existing indicators, trend, market-data freshness, stop-loss, TP1, TP2 and trailing stop from the computed report. State whether the news supports, conflicts with, or does not change the existing technical picture.",
-  "A deterministic news-aware decision overlay is supplied separately. Treat its per-position decision, hard risk gates, and reasons as authoritative; explain them rather than inventing a different action. Never promote supportive headlines into an Add/Buy instruction.",
+  "A deterministic news-aware decision overlay is supplied separately. Treat its per-position decision, hard risk gates, reasons, levelConfidence, levelBasis and concentration fields as authoritative; explain them rather than inventing a different action. Explicitly label provisional or unavailable technical levels and state the concentration basis. Never promote supportive headlines into an Add/Buy instruction.",
   "If the overlay says add-more is not assessed without a purchase size, say that a sized scenario is required before cash and concentration can be approved.",
   "Explicitly identify the headline date, publisher and source link. Distinguish confirmed primary-source filings from media headlines; never claim a headline is verified unless the supplied data says so.",
   "Do not infer that no news means positive news. Flag ambiguous ticker matches, stale or undated headlines, missing coverage and provider failures.",
@@ -189,7 +189,7 @@ export async function generatePortfolioAdvice(
         const raw = await response.text();
         let message = raw;
         try { message = String((JSON.parse(raw) as { error?: { message?: string } })?.error?.message ?? raw); } catch { /* do not expose provider body */ }
-        lastProviderMessage = message.replace(/\\s+/g, " ").slice(0, 240);
+        lastProviderMessage = message.replace(/\\s+/g, " ").replace(/(?:AIza[0-9A-Za-z_-]{20,})/g, "[redacted]").slice(0, 240);
         const quota = isQuotaFailure(response.status, message);
         const retryAfter = parseRetryAfterMs(response, raw);
         maxRetryAfterMs = Math.max(maxRetryAfterMs, retryAfter);
@@ -221,6 +221,7 @@ export async function generatePortfolioAdvice(
       const root = data && typeof data === "object" ? data as Record<string, unknown> : {};
       if (typeof root.status === "string" && root.status !== "completed") {
         sawInvalid = true;
+        lastProviderMessage = "Gemini interaction status: " + root.status;
         console.warn("[gemini] incomplete interaction", { model, status: root.status });
         break;
       }
