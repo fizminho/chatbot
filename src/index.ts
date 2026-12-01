@@ -479,6 +479,8 @@ async function positionChart(request:Request,env:Env,ticker:string):Promise<Resp
   return json({
    ticker:holding.ticker,
    name:holding.name,
+   yahooSymbol:holding.yahoo_symbol,
+   volatilityClass:holding.vol_class,
    assetType:holding.asset_type,
    currency:holding.currency,
    source:market.source,
