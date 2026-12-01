@@ -71,6 +71,9 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    analysisMode:md?.indicators.adaptive.mode??b.analysisMode,confidence:md?.indicators.adaptive.confidence??b.confidence,
    barsAvailable:md?.indicators.barsAvailable??b.barsAvailable,atrPeriod:md?.indicators.adaptive.atrPeriod??b.atrPeriod,
    rsiPeriod:md?.indicators.adaptive.rsiPeriod??null,swingPeriod:md?.indicators.adaptive.swingPeriod??b.swingPeriod,
+   anchoredVwap:md?.indicators.adaptive.anchoredVwap??null,
+   aboveVwapSessions:md?.indicators.adaptive.aboveVwapSessions??null,
+   higherSwingLow:md?.indicators.adaptive.higherSwingLow??null,
   }));
  }
  const recordedAt=new Date().toISOString();
@@ -132,7 +135,10 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   managementByTicker.set(h.ticker,advisePosition({assetType:h.asset_type as "equity"|"etf"|"mmf",quantity:h.qty,averageCost:h.avg_cost,last:priceByTicker.get(h.ticker)??null,atr14:md?.indicators.adaptive.atr??md?.indicators.atr14??null,
    stopLoss:effective.stopLoss,takeProfit1:effective.takeProfit1,takeProfit2:effective.takeProfit2,stopAboveCost:effective.stopLoss!==null&&effective.stopLoss>h.avg_cost,bracketStatus:effective.status,signal:md?.indicators.signal.label??null,rsi14:md?.indicators.adaptive.rsi??md?.indicators.rsi14??null,
    analysisMode:md?.indicators.adaptive.mode??effective.analysisMode,confidence:md?.indicators.adaptive.confidence??effective.confidence,barsAvailable:md?.indicators.barsAvailable??effective.barsAvailable,
-   atrPeriod:md?.indicators.adaptive.atrPeriod??effective.atrPeriod,rsiPeriod:md?.indicators.adaptive.rsiPeriod??null,swingPeriod:md?.indicators.adaptive.swingPeriod??effective.swingPeriod}));
+   atrPeriod:md?.indicators.adaptive.atrPeriod??effective.atrPeriod,rsiPeriod:md?.indicators.adaptive.rsiPeriod??null,swingPeriod:md?.indicators.adaptive.swingPeriod??effective.swingPeriod,
+   anchoredVwap:md?.indicators.adaptive.anchoredVwap??null,
+   aboveVwapSessions:md?.indicators.adaptive.aboveVwapSessions??null,
+   higherSwingLow:md?.indicators.adaptive.higherSwingLow??null}));
  }
  // Only dated Yahoo market observations belong in daily candle history.
  // A later valid observation replaces an earlier incomplete record for that candle.

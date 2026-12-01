@@ -109,6 +109,9 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       atrPeriod: indicators?.adaptive.atrPeriod ?? bracket.atrPeriod,
       rsiPeriod: indicators?.adaptive.rsiPeriod ?? null,
       swingPeriod: indicators?.adaptive.swingPeriod ?? bracket.swingPeriod,
+      anchoredVwap: indicators?.adaptive.anchoredVwap ?? null,
+      aboveVwapSessions: indicators?.adaptive.aboveVwapSessions ?? null,
+      higherSwingLow: indicators?.adaptive.higherSwingLow ?? null,
     });
     return {
       name: source.name ?? source.ticker,

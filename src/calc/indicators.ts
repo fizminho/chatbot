@@ -10,6 +10,8 @@ export interface AdaptiveIndicatorSnapshot {
   maturityStage: "ipo_discovery" | "early_technical" | "developing" | "mature";
   confidence: "standard" | "moderate" | "low" | "very_low";
   anchoredVwap: number | null;
+  aboveVwapSessions: number | null;
+  higherSwingLow: boolean | null;
   listingDayHigh: number | null;
   listingDayLow: number | null;
   atr: number | null;
@@ -149,11 +151,22 @@ export function calculateIndicators(candles: Candle[]): IndicatorSnapshot {
   const anchoredVwap = totalVolume > 0 && candles.every(candle => candle.volume !== undefined && Number.isFinite(candle.volume))
     ? candles.reduce((sum, candle) => sum + (((candle.high + candle.low + candle.close) / 3) * (candle.volume ?? 0)), 0) / totalVolume
     : null;
+  let aboveVwapSessions: number | null = null;
+  if (anchoredVwap !== null) {
+    aboveVwapSessions = 0;
+    for (let i = candles.length - 1; i >= 0 && candles[i].close > anchoredVwap; i--) aboveVwapSessions++;
+  }
+  const higherSwingLow = candles.length >= 10
+    ? Math.min(...candles.slice(-5).map(candle => candle.low)) >
+      Math.min(...candles.slice(-10, -5).map(candle => candle.low))
+    : null;
   const adaptive: AdaptiveIndicatorSnapshot = {
     mode: adaptiveMode,
     maturityStage: bars >= 60 ? "mature" : bars >= 20 ? "developing" : bars >= 10 ? "early_technical" : "ipo_discovery",
     confidence: bars >= 20 ? "standard" : bars >= 15 ? "moderate" : bars >= 10 ? "low" : "very_low",
     anchoredVwap,
+    aboveVwapSessions,
+    higherSwingLow,
     listingDayHigh: candles[0]?.high ?? null,
     listingDayLow: candles[0]?.low ?? null,
     atr: atrPeriod === null ? null : atrWilder(candles, atrPeriod),

@@ -50,6 +50,14 @@ describe("technical indicators", () => {
     expect(result.atr14).toBeCloseTo((11 + 13 * 2) / 14);
   });
 
+  it("measures consecutive closes above anchored VWAP and a higher recent swing low", () => {
+    const bars = risingBars(10).map(candle => ({ ...candle, volume: 100 }));
+    const result = calculateIndicators(bars);
+    expect(result.adaptive.anchoredVwap).not.toBeNull();
+    expect(result.adaptive.aboveVwapSessions).toBe(5);
+    expect(result.adaptive.higherSwingLow).toBe(true);
+  });
+
   it("rejects malformed OHLC data", () => {
     expect(() => calculateIndicators([{ high: 9, low: 10, close: 10 }]))
       .toThrow("Invalid OHLC candle");
