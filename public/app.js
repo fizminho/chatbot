@@ -266,7 +266,7 @@ async function confirmAction(){
  try{
   const response=await fetch(url,{method,headers:{"Content-Type":"application/json",Accept:"application/json","Idempotency-Key":actionIdempotencyKey},body:JSON.stringify(body)});
   const data=await response.json();if(!response.ok)throw new Error(data.message||data.error||"Action could not be saved.");
-  const savedMode=actionMode;closeAction();notify(data.message||"Portfolio updated.");await loadDashboard(false);if(savedMode==="cash"){await loadCashMovements();}if($("#view-activity").classList.contains("active"))await loadActivity(false);
+  const savedMode=actionMode;closeAction();notify(data.message||"Portfolio updated.");await loadDashboard(false);if(savedMode==="cash"){await loadCashMovements();if($("#view-opportunities").classList.contains("active"))await loadOpportunityCash();}if($("#view-activity").classList.contains("active"))await loadActivity(false);
  }catch(error){showActionError(error instanceof Error?error.message:"Please try again.");button.disabled=false;button.textContent="Confirm and save"}
 }
 async function loadCashMovements(){
