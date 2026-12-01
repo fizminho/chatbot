@@ -234,7 +234,17 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const pct=c.worstCaseLossPct===null?"N/A":c.worstCaseLossPct.toFixed(2)+"%";
   lines.push("- **"+c.currency+":** Portfolio value "+total+"; estimated loss at stops "+loss+"; "+pct+" of portfolio value; "+c.coveredPositions+"/"+c.eligiblePositions+" positions covered"+(c.incompleteTickers.length?"; missing brackets: "+c.incompleteTickers.join(", "):"")+".");
  }
- lines.push("","A stop above average cost contributes a gain at that stop, not a loss. MMFs are excluded as cash-equivalents. A currency result is withheld if any equity/ETF position lacks a valid stop or the currency portfolio value is incomplete.","","Educational reference only, not licensed investment advice. Market data may be delayed, incomplete or stale; verify current prices and exchange sessions before acting.");
+ for(const c of risk.currencies){
+  lines.push("  - "+c.currency+" per-position stop exposure:");
+  for(const p of c.positions){
+   if(p.pnlAtStop===null){lines.push("    - "+p.ticker+": incomplete stop data.");continue;}
+   const gain=p.gainAtStop===null?"N/A":c.currency+" "+p.gainAtStop.toFixed(2);
+   const share=p.grossLossContributionPct===null?"N/A":p.grossLossContributionPct.toFixed(1)+"% of gross stop losses";
+   lines.push("    - "+p.ticker+(p.provisional?" (provisional)":"")+": gross downside "+c.currency+" "+(p.grossLoss??0).toFixed(2)+"; gain offset "+gain+"; "+share+".");
+  }
+  lines.push("  - Gross downside before gain offsets: "+(c.grossLoss===null?"INCOMPLETE":c.currency+" "+c.grossLoss.toFixed(2))+"; gains at stops offset "+(c.gainOffset===null?"N/A":c.currency+" "+c.gainOffset.toFixed(2))+".");
+ }
+ lines.push("","A stop above average cost contributes a gain at that stop, not a loss. MMFs are excluded as cash-equivalents. Per-position gross downside is shown before gain offsets; the headline portfolio loss nets those offsets. No fee or slippage assumption is configured, so both remain excluded. A currency result is withheld if any equity/ETF position lacks a valid stop or the currency portfolio value is incomplete.","","Educational reference only, not licensed investment advice. Market data may be delayed, incomplete or stale; verify current prices and exchange sessions before acting.");
  lines.push("","","### Position management advisor (read-only)","","Based on the latest available daily close and the current bracket. Limited-history positions use adaptive lookbacks and lower confidence; no orders or holdings are changed.","","Ticker | Status | ATR distance to stop | Advisor view","--- | --- | ---: | ---");
  for(const h of rows){
   const a=managementByTicker.get(h.ticker)!;
