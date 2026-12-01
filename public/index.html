@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#0b1220">
   <meta name="description" content="Private portfolio management and analysis workspace.">
   <title>Sembang · Portfolio</title>
-  <link rel="stylesheet" href="/styles.css?v=20261201-ui9">
-  <script src="/app.js?v=20261201-ui9" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261201-ui10">
+  <script src="/app.js?v=20261201-ui10" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -26,7 +26,7 @@
       <aside class="side-nav" aria-label="Main navigation">
         <button class="nav-item active" type="button" data-view="overview"><span aria-hidden="true">▦</span>Overview</button>
         <button class="nav-item" type="button" data-view="holdings"><span aria-hidden="true">◫</span>Holdings</button>
-        <button class="nav-item" type="button" data-view="analysis"><span aria-hidden="true">⌁</span>Analysis</button>
+        <button class="nav-item" type="button" data-view="analysis"><span aria-hidden="true">⌁</span>Analysis</button>\n        <button class="nav-item" type="button" data-view="opportunities"><span aria-hidden="true">✚</span>Opportunities</button>
         <button class="nav-item" type="button" data-view="performance"><span aria-hidden="true">⌁</span>Performance</button>
         <button class="nav-item" type="button" data-view="activity"><span aria-hidden="true">↗</span>Activity</button>
         <button class="nav-item" type="button" data-view="assistant"><span aria-hidden="true">✳</span>Assistant</button>
@@ -77,6 +77,36 @@
           <p class="disclaimer">Stop-risk is a scenario assuming positions exit at current calculated stops. It excludes fees, slippage, gaps and liquidity. It is not a forecast.</p>
         </section>
 
+
+        <section id="view-opportunities" class="view" aria-labelledby="opportunities-title">
+          <div class="page-heading"><div><p class="eyebrow">POTENTIAL STOCKS</p><h1 id="opportunities-title">Opportunities</h1><p class="muted">Test a hypothetical buy against your current portfolio and cash.</p></div></div>
+          <section class="panel opportunity-form-panel">
+            <div class="panel-heading"><div><p class="eyebrow">NEW IDEA</p><h2>Analyse a stock</h2></div></div>
+            <form id="opportunity-form">
+              <div class="opportunity-fields">
+                <label class="form-field">Ticker<input name="ticker" maxlength="24" placeholder="e.g. NVDA or 0480" autocapitalize="characters" required></label>
+                <label class="form-field">Yahoo Finance symbol<input name="yahooSymbol" maxlength="32" placeholder="e.g. NVDA or 0480.KL" autocapitalize="characters" required></label>
+                <label class="form-field">Asset type<select name="assetType"><option value="equity">Equity</option><option value="etf">ETF</option></select></label>
+                <label class="form-field">Currency<select name="currency"><option value="USD">USD</option><option value="MYR">MYR</option></select></label>
+                <label class="form-field">Volatility class<select name="volatilityClass"><option value="normal">Normal</option><option value="low">Low</option><option value="high">High</option></select></label>
+                <label class="form-field">Sizing method<select id="opportunity-sizing"><option value="quantity">By quantity</option><option value="spend">By budget</option></select></label>
+                <label class="form-field" id="opportunity-quantity-field">Planned quantity<input name="quantity" type="number" min="0.000001" step="any" inputmode="decimal" value="1"></label>
+                <label class="form-field" id="opportunity-spend-field" hidden>Planned budget<input name="spend" type="number" min="0.01" step="any" inputmode="decimal" placeholder="e.g. 500"></label>
+                <label class="form-field">Estimated broker fee<input name="fee" type="number" min="0" step="any" inputmode="decimal" value="0"></label>
+              </div>
+              <p class="form-warning">Uses the latest available Yahoo daily close, not a live quote. Estimated quantity does not apply broker lot-size rules.</p>
+              <button id="opportunity-submit" class="primary-button opportunity-submit" type="submit">Analyse opportunity</button>
+            </form>
+          </section>
+          <section class="panel opportunity-cash-panel"><div class="panel-heading"><div><p class="eyebrow">AVAILABLE BUYING POWER</p><h2>Cash by currency</h2></div><button id="opportunity-cash-refresh" class="secondary-button" type="button">Refresh</button></div><div id="opportunity-cash" class="cash-balance-grid"><p class="empty-note">Cash balances appear after analysis.</p></div><p class="disclaimer">USD and MYR remain separate. Indicative FX conversion is never used to decide whether a purchase is affordable.</p></section>
+          <section id="opportunity-result" class="opportunity-result" hidden aria-live="polite">
+            <section class="panel"><div class="opportunity-result-heading"><div><p class="eyebrow">REFERENCE SETUP</p><h2 id="opportunity-name">Candidate</h2><p id="opportunity-meta" class="muted"></p></div><span id="opportunity-verdict" class="status-chip warning">Waiting</span></div><div id="opportunity-price" class="opportunity-price"></div><div id="opportunity-level-chart" class="opportunity-level-chart"></div><div id="opportunity-levels" class="opportunity-levels"></div></section>
+            <section class="panel"><div class="panel-heading"><div><p class="eyebrow">SETUP QUALITY</p><h2>Technical assessment</h2></div><span id="opportunity-setup" class="status-chip warning"></span></div><div id="opportunity-indicators" class="indicator-strip"></div><p id="opportunity-setup-note" class="advice-copy"></p></section>
+            <section class="panel"><div class="panel-heading"><div><p class="eyebrow">PORTFOLIO FIT</p><h2>Buy simulation</h2></div><span id="opportunity-fit" class="status-chip warning"></span></div><div id="opportunity-impact" class="opportunity-impact"></div><ul id="opportunity-reasons" class="opportunity-reasons"></ul></section>
+            <p id="opportunity-disclaimer" class="disclaimer">Hypothetical, read-only analysis. No holding, trade, cash movement or order is created.</p>
+          </section>
+          <div id="opportunity-error" class="state-card error-state" hidden role="alert"></div>
+        </section>
 
         <section id="view-performance" class="view" aria-labelledby="performance-title">
           <div class="page-heading"><div><p class="eyebrow">PORTFOLIO TIMELINE</p><h1 id="performance-title">Performance</h1><p class="muted">Daily portfolio value with external cash flows shown separately.</p></div></div>
@@ -141,7 +171,7 @@
     <nav class="bottom-nav" aria-label="Main navigation">
       <button class="nav-item active" type="button" data-view="overview"><span aria-hidden="true">▦</span><small>Overview</small></button>
       <button class="nav-item" type="button" data-view="holdings"><span aria-hidden="true">◫</span><small>Holdings</small></button>
-      <button class="nav-item" type="button" data-view="analysis"><span aria-hidden="true">⌁</span><small>Analysis</small></button>
+      <button class="nav-item" type="button" data-view="analysis"><span aria-hidden="true">⌁</span><small>Analysis</small></button>\n      <button class="nav-item" type="button" data-view="opportunities"><span aria-hidden="true">✚</span><small>Ideas</small></button>
       <button class="nav-item" type="button" data-view="performance"><span aria-hidden="true">⌁</span><small>Performance</small></button>
       <button class="nav-item" type="button" data-view="activity"><span aria-hidden="true">↗</span><small>Activity</small></button>
       <button class="nav-item" type="button" data-view="assistant"><span aria-hidden="true">✳</span><small>Assistant</small></button>
