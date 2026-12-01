@@ -313,10 +313,10 @@ async function confirmAction(){
 }
 async function loadCashMovements(){
  if(cashMovementsLoading)return;cashMovementsLoading=true;
- const list=$("#cash-movement-list"),cards=$("#cash-balance-cards");
- list.replaceChildren(el("p","empty-note","Loading cash movements…"));
+ const cards=$("#cash-balance-cards"),status=$("#cash-balance-status");
+ cards.replaceChildren(el("p","empty-note","Loading cash balances…"));status.replaceChildren();
  try{
-  const response=await fetch("/api/cash-movements?limit=50",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
+  const response=await fetch("/api/cash-movements?limit=1",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
   if(!response.ok)throw new Error(data.error||"Cash ledger could not be loaded.");
   cards.replaceChildren();
   for(const currency of ["USD","MYR"]){
@@ -325,21 +325,8 @@ async function loadCashMovements(){
    if(balance<0)card.append(el("small","negative-cash","Negative balance · review funding"));
    cards.append(card);
   }
-  list.replaceChildren();
-  const rows=data.movements||[];
-  if(!rows.length){list.append(el("p","empty-note","No cash movements recorded yet."));return}
-  for(const item of rows){
-   const row=el("article","cash-movement-row"),main=el("div","cash-movement-main");
-   const label=String(item.movement_type||"movement").replaceAll("_"," ");
-   main.append(el("strong","",label),el("span","muted",item.currency+" · "+item.description));
-   const amount=el("strong","cash-movement-amount",(Number(item.amount)>0?"+":"")+money(item.amount,item.currency));
-   if(Number(item.amount)<0)amount.classList.add("pnl-negative");else amount.classList.add("pnl-positive");
-   row.append(main,amount,el("small","",new Date(item.ts).toLocaleString("en-MY",{dateStyle:"medium",timeStyle:"short"})));
-   list.append(row);
-  }
- }catch(error){
-  list.replaceChildren(el("p","form-error",error instanceof Error?error.message:"Cash ledger could not be loaded."));
- }finally{cashMovementsLoading=false}
+ }catch(error){cards.replaceChildren();status.append(el("p","form-error",error instanceof Error?error.message:"Cash ledger could not be loaded."))}
+ finally{cashMovementsLoading=false}
 }
 
 let historyRange=90,portfolioHistoryData=null;
@@ -393,8 +380,8 @@ async function loadPortfolioHistory(){
   renderPortfolioHistory(data);
  }catch(error){root.replaceChildren(el("p","form-error",error instanceof Error?error.message:"Portfolio history could not be loaded."))}
 }
-$("[data-history-currency]").forEach(button=>button.addEventListener("click",()=>{historyCurrency=button.dataset.historyCurrency;$("[data-history-currency]").forEach(item=>item.classList.toggle("active",item===button));void loadPortfolioHistory()}));
-$("[data-history-range]").forEach(button=>button.addEventListener("click",()=>{historyRange=Number(button.dataset.historyRange);$("[data-history-range]").forEach(item=>item.classList.toggle("active",item===button));if(portfolioHistoryData)renderPortfolioHistory(portfolioHistoryData)}));
+$("#[data-history-currency]").forEach(button=>button.addEventListener("click",()=>{historyCurrency=button.dataset.historyCurrency;$("#[data-history-currency]").forEach(item=>item.classList.toggle("active",item===button));void loadPortfolioHistory()}));
+$("#[data-history-range]").forEach(button=>button.addEventListener("click",()=>{historyRange=Number(button.dataset.historyRange);$("#[data-history-range]").forEach(item=>item.classList.toggle("active",item===button));if(portfolioHistoryData)renderPortfolioHistory(portfolioHistoryData)}));
 
 let activityState={trades:[],cash:[],tradeCursor:null,cashCursor:null,tradeMore:true,cashMore:true,loaded:false};
 function activityMatches(item){
@@ -412,7 +399,7 @@ function renderActivityFeed(){
  for(const item of items){
   const row=el("article","activity-row unified-activity-row"),main=el("div","activity-main");
   const label=item.kind==="trade"?item.side.toUpperCase():String(item.movement_type).replaceAll("_"," ").toUpperCase();
-  main.append(el("strong","",item.kind==="trade"?item.ticker:label),chip(item.kind==="trade"?(item.side==="buy"?"buy":"sell"):(Number(item.amount)>=0?"cash-in":"cash-out")));
+  main.append(el("strong","",item.kind==="trade"?item.ticker:label),chip(item.kind==="trade"?(item.side==="buy"?"positive":"warning"):(Number(item.amount)>=0?"positive":"warning")));
   if(item.kind==="cash")main.append(el("span","activity-kind-label","CASH"));
   const amount=item.kind==="trade"?item.qty*item.price:(item.amount);
   const amountNode=el("strong","activity-entry-amount",item.currency?money(amount,item.currency):number(amount,2));
@@ -444,7 +431,7 @@ async function loadActivity(append=false){
   }
   activityState.loaded=true;renderActivityFeed();
  }catch(error){if(!append)$("#activity-list").replaceChildren();$("#activity-list").append(el("p","form-error",error instanceof Error?error.message:"Activity could not be loaded."))}
- finally{activityLoading=false;renderActivityFeed()}
+ finally{activityLoading=false;$("#activity-load-more").disabled=false;if(!$("#activity-list .form-error"))renderActivityFeed()}
 }
 
 let positionChartData=null,activePositionTicker=null,positionChartRange="1y",activeChartLevels=new Set(["averageCost","stopLoss","technicalStop","trailingStop","gainLockFloor","takeProfit1","takeProfit2"]);
