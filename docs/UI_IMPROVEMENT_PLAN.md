@@ -337,7 +337,7 @@ Preserve all completed items in `docs/PLAN.md`. This document is a new UI workst
 - [ ] Add cash balance editing only after a cash-movement audit ledger is designed and implemented.
 - [ ] Add import preview/confirm and export backup.
 - [x] Add a review-and-confirm step and disable submission while a request is in flight.
-- [ ] Add server-side idempotency keys and a complete mutation audit trail before treating all CRUD workflows as release-ready.
+- [x] Add server-side idempotency keys and a mutation audit trail to create, trade, metadata and NAV mutation APIs. Production migration/deployment and live retry verification remain open.
 - [ ] Add constrained delete for zero-quantity draft positions with no transaction history; hard deletion of ledger-backed positions remains prohibited.
 - **Acceptance:** UI actions reconcile exactly with the equivalent chat commands and existing Python/TypeScript accounting tests; no transaction history is lost.
 
@@ -442,3 +442,12 @@ Do not start by rebuilding every page or adding all CRUD endpoints at once. Firs
 
 - The shared ComputedReport now carries each instrument's display name from D1. The dashboard holdings cards show ticker and instrument name, while calculations remain unchanged.
 - Follow-up validation passed on commit `7e261a38f508cc387a5215b5932d62654eedffb4` (GitHub Actions run `46492414530`): npm audit, TypeScript build, public JavaScript syntax check, all Vitest tests, Python reference tests and Wrangler deploy dry-run.
+
+
+### UI-3 mutation safety
+
+- Added `portfolio_mutations` audit/idempotency storage in migration 0006. Each mutation is scoped to the authenticated Access subject and an idempotency key, with request hash, operation, ticker, request details, status and response snapshot.
+- The Worker claims a unique key before executing a portfolio mutation. Identical retries replay the stored response, different payloads using the same key are rejected, and in-flight/abandoned claims cannot execute twice.
+- The mobile confirm flow creates a UUID at confirmation and retains it after a network error so retrying the same action is safe. A new review generates a new key.
+- Fail-closed behaviour: if audit storage is unavailable, the portfolio mutation is not run. If execution is interrupted after the claim, the record stays processing and needs reconciliation rather than risking a duplicate.
+- Production migration/deployment is not verified. Manual iPhone retry testing remains outstanding.
