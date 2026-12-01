@@ -40,7 +40,7 @@ export function analyseOpportunity(input:OpportunityInput):OpportunityResult{
  const cashAfter=spend===null?null:input.cash-spend;
  const cashSufficient=cashAfter===null?null:cashAfter>=-1e-8;
  const bracket=input.bracket;
- const setupStatus=bracket.stopLoss===null||bracket.takeProfit1===null||bracket.takeProfit2===null
+ const setupStatus=input.freshnessStatus!=="fresh"||bracket.stopLoss===null||bracket.takeProfit1===null||bracket.takeProfit2===null
   ?"insufficient_data":bracket.status==="weak_reward_risk"||bracket.riskReward1===null||bracket.riskReward1<1
   ?"wait_for_better_entry":"potential_setup";
  if(setupStatus==="insufficient_data")reasons.push(input.freshnessStatus!=="fresh"?"Market data is stale or freshness cannot be confirmed; a confident setup assessment is withheld.":"Technical history is insufficient to calculate a complete stop and target plan.");
