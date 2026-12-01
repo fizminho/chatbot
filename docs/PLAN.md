@@ -956,3 +956,15 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - [ ] Verify live /report and AI analysis after Cloudflare deploy. No holding, cash, bracket, trade or order is changed by this feature.
 
 **Risk definitions:** grossLossAtStop, gainAtStop and netPnlAtStop are cost-basis-to-stop figures and must reconcile with /report. priceToStopExposure is current close minus stop multiplied by quantity, floored at zero; it is a price-distance exposure, not the portfolio's cost-basis loss.
+
+
+## Report stop-integrity and exit-quantity clarity
+
+- [x] Suppress IPO-discovery stop values when fewer than five valid bars exist, including an unproven persisted trailing value; keep the holding and quantity visible but mark stop proceeds and risk coverage unavailable.
+- [x] Expose current-price-to-stop exposure separately from cost-basis loss/gain/net P/L at stop.
+- [x] Show configured TP1 target percentage and actual rounded sell percentage.
+- [x] Clarify TP2-first versus TP1-first sequencing and that SL quantity follows the current recorded holding after an actual partial sale is recorded.
+- [x] Add regression tests for one-bar IPO stop withholding, incomplete risk coverage, actual TP1 percentage and distinct stop-exposure metrics.
+- [ ] Run GitHub CI and Validate workflows; verify production behaviour separately after deployment.
+
+**Safety note:** A trailing-stop value without independently recorded provenance cannot override an IPO-discovery bracket that has fewer than five valid daily bars. This prevents an old or provisional value from being presented as a validated stop. No holdings, cash, trades, orders or trailing-state records are changed by report generation.
