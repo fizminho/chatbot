@@ -30,7 +30,7 @@ function decodeXml(value: string): string {
 function tagValue(xml: string, tag: string): string {
   const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const match = xml.match(new RegExp("<" + escaped + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + escaped + ">", "i"));
-  return match ? decodeXml(match[1].replace(/<[^>]+>/g, "").trim()) : "";
+  return match ? decodeXml(match[1]).replace(/<[^>]+>/g, "").trim() : "";
 }
 
 function safeArticleUrl(raw: string): string | null {
