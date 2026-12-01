@@ -656,3 +656,10 @@ Implemented 1 December 2026. Added `src/data/fx.ts` and a configurable cache TTL
 - Audit storage failure fails closed before the portfolio action. If execution is interrupted after the claim, the record remains `processing` and the same key cannot execute a second time. This favours duplicate prevention over automatic replay; reconciliation is required for an interrupted record.
 - Failed validation/domain responses are stored and replayed for the same key. Only the Access subject is stored as actor; no Access token or secret is stored.
 - CI validation is pending. Cloudflare production migration/deployment and live retry behaviour are not verified.
+
+
+### Frontend navigation selector hotfix
+
+- Fixed the app-shell navigation crash reported on the deployed site: `$("[data-view]")` returned one Element, so calling `.forEach()` threw before the UI could initialise. Navigation now uses the existing `$$()` helper, which wraps `document.querySelectorAll()` as an array.
+- Applied the same correction to chart range-selector updates and the position-detail navigation active-state update. Audited `public/app.js` for other single-element `$()` calls followed by `.forEach()`; none remain.
+- Automated validation and Cloudflare deployment status are pending. Cloudflare deployment must be checked separately from GitHub CI.
