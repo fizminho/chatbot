@@ -366,7 +366,7 @@ function renderPortfolioHistory(data){
  const heading=el("div","snapshot-table-heading");heading.append(el("strong","","Snapshot details"),el("span","muted","Latest 10"));table.append(heading);
  for(const point of points.slice(-10).reverse()){
   const row=el("div","snapshot-table-row");
-  row.append(el("span","snapshot-date",point.snapshotDate),el("span","",point.totalValue===null?"Incomplete":money(point.totalValue,data.currency)),el("span","snapshot-detail", "Invested "+money(point.investedValue,data.currency)+" · Cash "+money(point.cashBalance,data.currency)+" · Priced "+point.pricedPositions+"/"+point.positionCount),chip(point.completeness==="complete"?"complete":point.completeness==="manual_data"?"manual":"incomplete"));
+  row.append(el("span","snapshot-date",point.snapshotDate),el("span","",point.totalValue===null?"Incomplete":money(point.totalValue,data.currency)),el("span","snapshot-detail", "Invested "+money(point.investedValue,data.currency)+" · Cash "+money(point.cashBalance,data.currency)+" · Priced "+point.pricedPositions+"/"+point.positionCount),el("span","status-chip "+(point.completeness==="complete"?"positive":"warning"),String(point.completeness||"incomplete").replaceAll("_"," ")));
   table.append(row);
  }
 }
@@ -399,7 +399,7 @@ function renderActivityFeed(){
  for(const item of items){
   const row=el("article","activity-row unified-activity-row"),main=el("div","activity-main");
   const label=item.kind==="trade"?item.side.toUpperCase():String(item.movement_type).replaceAll("_"," ").toUpperCase();
-  main.append(el("strong","",item.kind==="trade"?item.ticker:label),chip(item.kind==="trade"?(item.side==="buy"?"positive":"warning"):(Number(item.amount)>=0?"positive":"warning")));
+  main.append(el("strong","",item.kind==="trade"?item.ticker:label),el("span","status-chip "+(item.kind==="trade"?(item.side==="buy"?"positive":"warning"):(Number(item.amount)>=0?"positive":"warning")),label));
   if(item.kind==="cash")main.append(el("span","activity-kind-label","CASH"));
   const amount=item.kind==="trade"?item.qty*item.price:(item.amount);
   const amountNode=el("strong","activity-entry-amount",item.currency?money(amount,item.currency):number(amount,2));
