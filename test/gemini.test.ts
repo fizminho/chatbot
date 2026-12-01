@@ -113,6 +113,13 @@ describe("Gemini portfolio prose", () => {
     expect(fetcher).toHaveBeenCalledTimes(5);
   });
 
+  it("exposes a bounded provider rejection diagnostic without returning raw response bodies", async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ error: { message: "Invalid model or unsupported request" } }), { status: 400 }));
+    const result = await generatePortfolioAdvice("Review", report, "test-secret", fetcher);
+    expect(result).toMatchObject({ ok: false, reason: "request_rejected", providerStatus: 400, providerMessage: "Invalid model or unsupported request" });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects empty or malformed model output", async () => {
     const fetcher = vi.fn(async () => new Response(JSON.stringify({ status: "completed", steps: [] }), { status: 200 }));
     const result = await generatePortfolioAdvice("Review", report, "test-secret", fetcher);
