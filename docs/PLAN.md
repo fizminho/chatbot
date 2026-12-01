@@ -711,7 +711,7 @@ Implemented 1 December 2026. Added `src/data/fx.ts` and a configurable cache TTL
 - [x] Require explicit confirmation, same-origin Access authentication, server-side idempotency/audit and D1 batch writes.
 - [x] Add API tests for preview, duplicate rejection, confirmation and backup shape.
 - [x] Update docs/UI_IMPROVEMENT_PLAN.md and this plan.
-- [ ] Validate latest-main GitHub Actions, TypeScript, JavaScript syntax, Vitest, Python tests and Wrangler deploy dry-run.
+- [x] Validate latest-main GitHub Actions run [#46552176106](https://github.com/fizminho/chatbot/actions/runs/46552176106): npm audit, TypeScript build, JavaScript syntax check, Vitest, Python tests and Wrangler deploy dry-run.
 - [ ] Verify Cloudflare production deployment separately.
 - [ ] Complete manual iPhone Safari QA for CSV file selection, preview scrolling, confirm state and backup download.
 - [ ] Design full backup restore only after a safe atomic strategy can preserve transaction IDs, cash ledger integrity, portfolio history and trailing state without partial writes or silent conflicts.
