@@ -24,13 +24,14 @@ export interface AccumulationAdvice {
 }
 export function adviseAccumulation(input: AccumulationInput): AccumulationAdvice {
  const reasons: string[] = [];
- const validPrice = input.currentPrice !== null && Number.isFinite(input.currentPrice) && input.currentPrice > 0;
+ const currentPrice = input.currentPrice;
+ const validPrice = currentPrice !== null && Number.isFinite(currentPrice) && currentPrice > 0;
  if (input.assetType === "mmf") return { verdict:"insufficient_data", title:"Not applicable to a money-market fund", reasons:["MMFs are cash equivalents and do not use equity accumulation or stop-loss analysis."], projectedStopRisk:null, stopDistancePct:null };
- if (input.freshness !== "fresh" || !validPrice || input.projectedQuantity === null || input.projectedAverageCost === null || input.cashAfter === null || input.projectedWeightPct === null) {
+ if (input.freshness !== "fresh" || !validPrice || currentPrice === null || input.projectedQuantity === null || input.projectedAverageCost === null || input.cashAfter === null || input.projectedWeightPct === null) {
   return { verdict:"insufficient_data", title:"Insufficient current data", reasons:["A fresh daily close and a valid hypothetical purchase size are required before assessing whether to add."], projectedStopRisk:null, stopDistancePct:null };
  }
- if (input.managementStatus === "stop_breached" || (input.stopLoss !== null && input.currentPrice <= input.stopLoss)) {
-  return { verdict:"reduce_risk", title:"Do not average down into a breached stop", reasons:["The latest daily close is at or below the existing reference stop. Review the original risk plan before considering more capital.","Adding shares does not repair a broken price setup and must not move the existing stop lower."], projectedStopRisk:0, stopDistancePct:input.stopLoss === null ? null : (input.currentPrice-input.stopLoss)/input.currentPrice*100 };
+ if (input.managementStatus === "stop_breached" || (input.stopLoss !== null && currentPrice <= input.stopLoss)) {
+  return { verdict:"reduce_risk", title:"Do not average down into a breached stop", reasons:["The latest daily close is at or below the existing reference stop. Review the original risk plan before considering more capital.","Adding shares does not repair a broken price setup and must not move the existing stop lower."], projectedStopRisk:0, stopDistancePct:input.stopLoss === null ? null : (currentPrice-input.stopLoss)/currentPrice*100 };
  }
  if (input.cashAfter !== null && input.cashAfter < -1e-8) reasons.push("The hypothetical purchase exceeds available cash in this currency.");
  if (input.projectedWeightPct !== null && input.projectedWeightPct > 25) reasons.push("The projected position exceeds the 25% single-position review threshold.");
@@ -40,9 +41,9 @@ export function adviseAccumulation(input: AccumulationInput): AccumulationAdvice
  if (input.managementStatus === "stop_watch") reasons.push("The current close is too close to the existing stop reference.");
  if (input.rewardRisk1 === null || input.rewardRisk1 < 1) reasons.push("The remaining upside to TP1 is less than 1R from the current close.");
  if (input.stopLoss === null || input.takeProfit1 === null) reasons.push("A complete stop and TP1 plan is unavailable.");
- const stopDistancePct = input.stopLoss === null ? null : (input.currentPrice-input.stopLoss)/input.currentPrice*100;
- const projectedStopRisk = input.stopLoss !== null && input.stopLoss < input.currentPrice
-  ? Math.max(0,(input.currentPrice-input.stopLoss)*input.projectedQuantity+Math.max(0,input.fee)) : null;
+ const stopDistancePct = input.stopLoss === null ? null : (currentPrice-input.stopLoss)/currentPrice*100;
+ const projectedStopRisk = input.stopLoss !== null && input.stopLoss < currentPrice
+  ? Math.max(0,(currentPrice-input.stopLoss)*input.projectedQuantity+Math.max(0,input.fee)) : null;
  if (input.cashAfter !== null && input.cashAfter < -1e-8 || (input.projectedWeightPct !== null && input.projectedWeightPct > 25)) {
   return { verdict:"hold", title:"Keep the current position size", reasons, projectedStopRisk, stopDistancePct };
  }
