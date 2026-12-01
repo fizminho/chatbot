@@ -31,6 +31,9 @@ export interface NewsAwarePositionDecision {
   marketFreshness: string;
   exitPlan: ComputedReportPosition["exitPlan"];
   addMoreAssessment: "blocked" | "not_assessed_without_purchase_size";
+  levelConfidence: "verified" | "provisional" | "unavailable";
+  levelBasis: { analysisMode: string; confidence: string; barsAvailable: number; note: string };
+  concentration: { weightPct: number | null; basis: "combined_myr" | "currency_sleeve" | "native_portfolio" | "unavailable"; fxRate: number | null; fxAsOf: string | null };
 }
 
 export interface NewsAwarePortfolioDecision {
@@ -57,7 +60,7 @@ function signalFor(status: ClassifiedNewsArticle[] | undefined, newsStatus: stri
   return "unclear";
 }
 
-function positionDecision(position: ComputedReportPosition, news: PortfolioNewsContext["positions"][number] | undefined): NewsAwarePositionDecision {
+function positionDecision(position: ComputedReportPosition, news: PortfolioNewsContext["positions"][number] | undefined, concentration: NewsAwarePositionDecision["concentration"]): NewsAwarePositionDecision {
   const articles = news?.articles ?? [];
   const signal = signalFor(articles, news?.newsStatus);
   const usable = articles.filter(article => article.freshness === "fresh" || article.freshness === "recent");
@@ -121,10 +124,15 @@ function positionDecision(position: ComputedReportPosition, news: PortfolioNewsC
     reasons.push("No recent, directional headline evidence changes the existing deterministic position-management assessment.");
   }
 
+  if (concentration.weightPct !== null && concentration.weightPct > 25) reasons.push(
+    concentration.basis === "combined_myr"
+      ? "The existing position exceeds the 25% review threshold of the combined portfolio, valued in MYR using the supplied fresh USD/MYR rate."
+      : "The existing position exceeds 25% of its own currency sleeve. A reliable cross-currency total is unavailable, so this is not presented as a whole-portfolio percentage."
+  );
   if (position.management.status === "tp1_reached") reasons.push("TP1 is reached: follow the existing partial-profit plan; do not increase size solely because of positive headlines.");
   if (position.management.status === "tp2_reached") reasons.push("TP2 is reached: review the remaining position under the existing exit plan.");
   if (position.management.status === "protect_gains") reasons.push("The current stop protects gains. Do not widen it or increase risk merely because headlines look positive.");
-  if (position.portfolio.weightPct !== null && position.portfolio.weightPct > 25) reasons.push("The existing position is already above the 25% single-position review threshold in its native currency.");
+
   if (news?.newsStatus === "no_recent_articles") reasons.push("No recent headlines were returned. This is not evidence that no material company news exists.");
   if (news?.newsStatus === "unavailable") reasons.push("News retrieval failed for this ticker; coverage is unavailable, not negative or positive.");
   if (!articles.length && news?.newsStatus !== "unavailable" && news?.newsStatus !== "no_recent_articles") reasons.push("No usable article evidence is available for this position.");
@@ -155,22 +163,56 @@ function positionDecision(position: ComputedReportPosition, news: PortfolioNewsC
     marketFreshness: position.freshness.status,
     exitPlan: position.exitPlan,
     addMoreAssessment: "not_assessed_without_purchase_size",
+    levelConfidence: position.bracket.status === "insufficient_data" || position.bracket.stopLoss === null
+      ? "unavailable" : position.bracket.analysisMode !== "standard" || position.bracket.confidence !== "standard" ? "provisional" : "verified",
+    levelBasis: {
+      analysisMode: position.bracket.analysisMode,
+      confidence: position.bracket.confidence,
+      barsAvailable: position.bracket.barsAvailable,
+      note: position.bracket.analysisMode !== "standard" || position.bracket.confidence !== "standard"
+        ? "Provisional levels from limited history; do not treat as fully validated technical levels."
+        : position.bracket.status === "insufficient_data" || position.bracket.stopLoss === null
+          ? "Insufficient data to establish a valid technical bracket." : "Standard technical history and bracket inputs are available.",
+    },
+    concentration,
   };
 }
 
 export function buildNewsAwarePortfolioDecision(
   report: ComputedReport,
   news: PortfolioNewsContext,
+  fx?: { rate: number; asOf: string } | null,
 ): NewsAwarePortfolioDecision {
   const byTicker = new Map(news.positions.map(position => [position.ticker.toUpperCase(), position]));
+  const hasUsd = report.currencies.some(currency => currency.currency === "USD");
+  const hasMyr = report.currencies.some(currency => currency.currency === "MYR");
+  const usd = report.currencies.find(currency => currency.currency === "USD")?.totalValue ?? (hasUsd ? null : 0);
+  const myr = report.currencies.find(currency => currency.currency === "MYR")?.totalValue ?? (hasMyr ? null : 0);
+  const canCombine = usd !== null && myr !== null && (!hasUsd || !hasMyr || (!!fx && Number.isFinite(fx.rate) && fx.rate > 0));
+  const combinedMyr = canCombine ? myr + usd * (hasUsd && hasMyr ? fx!.rate : hasUsd && !hasMyr ? fx?.rate ?? 1 : 1) : null;
+  const combinedFxRate = hasUsd && hasMyr && fx ? fx.rate : null;
   const positions = report.positions
     .filter(position => position.assetType !== "mmf" && position.portfolio.quantity > 0)
-    .map(position => positionDecision(position, byTicker.get(position.portfolio.ticker.toUpperCase())));
+    .map(position => {
+      const marketValue = position.portfolio.marketValue;
+      const combinedWeight = combinedMyr !== null && combinedMyr > 0 && marketValue !== null
+        ? ((position.portfolio.currency === "USD" && hasMyr ? marketValue * (fx?.rate ?? 1) : marketValue) / combinedMyr) * 100
+        : null;
+      const weightPct = combinedWeight ?? position.portfolio.weightPct ?? null;
+      const basis = combinedWeight !== null ? "combined_myr" as const
+        : position.portfolio.weightPct !== null ? (hasUsd && hasMyr ? "currency_sleeve" as const : "native_portfolio" as const)
+        : "unavailable" as const;
+      return positionDecision(position, byTicker.get(position.portfolio.ticker.toUpperCase()), {
+        weightPct, basis, fxRate: combinedWeight !== null ? combinedFxRate : null,
+        fxAsOf: combinedWeight !== null ? fx?.asOf ?? null : null,
+      });
+    });
   const portfolioWarnings: string[] = [];
   for (const currency of report.currencies) {
     if (currency.totalValue === null) portfolioWarnings.push(currency.currency + " portfolio valuation is incomplete; concentration and buying power cannot be fully assessed.");
     if (currency.cash <= 0) portfolioWarnings.push(currency.currency + " cash balance is zero or unavailable for additional purchases.");
   }
+  if (hasUsd && hasMyr && combinedMyr === null) portfolioWarnings.push("Cross-currency concentration is unavailable because a fresh USD/MYR rate or complete currency valuation is missing. Per-position percentages are shown only within each currency sleeve.");
   if (news.coverage.unavailableTickers.length) portfolioWarnings.push("News provider unavailable for: " + news.coverage.unavailableTickers.join(", ") + ".");
   return {
     generatedAt: report.generatedAt,
@@ -183,7 +225,8 @@ export function buildNewsAwarePortfolioDecision(
       "Add-more assessment requires a separately sized purchase scenario; no assumed spend or quantity is invented.",
       "SL, TP1, TP2 and trailing-stop values are copied from the deterministic report and are not recalculated by news.",
       "Exit quantities are shown only when a per-ticker TP1 fraction and lot size are explicitly configured; otherwise quantities remain unavailable.",
-      "USD and MYR cash, exposure and risk remain separate.",
+      "Cross-currency concentration is calculated only when both currency valuations are complete and a fresh USD/MYR rate is supplied; otherwise percentages are explicitly scoped to the native currency sleeve.",
+      "USD and MYR cash, exposure and risk remain separate; the optional combined MYR denominator is for concentration comparison only.",
     ],
   };
 }
