@@ -9,11 +9,11 @@ function fixture(status: string = "monitor", freshness: string = "fresh", techni
     positions: [{
       name: "Example Berhad",
       assetType: "equity",
-      portfolio: { ticker: "EXAMPLE", quantity: 100, currency: "MYR", weightPct: 10 },
+      portfolio: { ticker: "EXAMPLE", quantity: 100, currency: "MYR", marketValue: 1000, weightPct: 10 },
       management: { status, actionLabel: status === "stop_breached" ? "Reduce Risk" : "Hold" },
       indicators: { signal: { label: technical } },
       freshness: { status: freshness },
-      bracket: { stopLoss: 0.9, takeProfit1: 1.2, takeProfit2: 1.5 },
+      bracket: { status: "ready", stopLoss: 0.9, takeProfit1: 1.2, takeProfit2: 1.5, analysisMode: "standard", confidence: "standard", barsAvailable: 120 },
       trailing: { effectiveStop: 0.95 },
     }],
     currencies: [{ currency: "MYR", cash: 1000, totalValue: 10000 }],
@@ -21,7 +21,7 @@ function fixture(status: string = "monitor", freshness: string = "fresh", techni
 }
 function news(tone: "potentially_positive" | "potentially_negative" | "mixed_or_unclear", category: string): PortfolioNewsContext {
   return {
-    provider: "Google News RSS",
+    provider: "Google News RSS + Bing News RSS",
     retrievedAt: "2026-12-01T12:00:00.000Z",
     coverage: { requested: 1, successful: 1, unavailableTickers: [] },
     positions: [{
@@ -62,6 +62,35 @@ describe("deterministic news-aware decision overlay", () => {
     const result = buildNewsAwarePortfolioDecision(fixture(), news("potentially_positive", "contract_or_order"));
     expect(result.positions[0].decision).toBe("hold");
     expect(result.positions[0].addMoreAssessment).toBe("not_assessed_without_purchase_size");
+    expect(result.positions[0].levelConfidence).toBe("verified");
+  });
+
+  it("marks short-history brackets provisional and includes the available bar count", () => {
+    const short = fixture("limited_history");
+    (short.positions[0].bracket as unknown as Record<string, unknown>).analysisMode = "limited_history";
+    (short.positions[0].bracket as unknown as Record<string, unknown>).confidence = "low";
+    (short.positions[0].bracket as unknown as Record<string, unknown>).barsAvailable = 18;
+    const result = buildNewsAwarePortfolioDecision(short, news("mixed_or_unclear", "other"));
+    expect(result.positions[0].levelConfidence).toBe("provisional");
+    expect(result.positions[0].levelBasis.barsAvailable).toBe(18);
+    expect(result.positions[0].decision).toBe("wait");
+  });
+
+  it("uses fresh FX for comparable cross-currency concentration and otherwise labels native sleeves", () => {
+    const mixed = fixture();
+    mixed.positions[0].portfolio.currency = "USD";
+    mixed.positions[0].portfolio.marketValue = 3000;
+    mixed.positions[0].portfolio.weightPct = 60;
+    mixed.currencies = [
+      { currency: "USD", cash: 0, totalValue: 5000 },
+      { currency: "MYR", cash: 0, totalValue: 10000 },
+    ] as never;
+    const converted = buildNewsAwarePortfolioDecision(mixed, news("mixed_or_unclear", "other"), { rate: 4.5, asOf: "2026-12-01" });
+    expect(converted.positions[0].concentration.basis).toBe("combined_myr");
+    expect(converted.positions[0].concentration.weightPct).toBeCloseTo(41.538, 2);
+    const noFx = buildNewsAwarePortfolioDecision(mixed, news("mixed_or_unclear", "other"));
+    expect(noFx.positions[0].concentration.basis).toBe("currency_sleeve");
+    expect(noFx.portfolioWarnings.join(" ")).toContain("fresh USD/MYR rate");
   });
 
   it("treats no-news and provider failure as missing evidence, not positive sentiment", () => {
