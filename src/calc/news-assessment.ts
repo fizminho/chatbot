@@ -29,6 +29,7 @@ export interface NewsAwarePositionDecision {
   tp2: number | null;
   trailingStop: number | null;
   marketFreshness: string;
+  exitPlan: ComputedReportPosition["exitPlan"];
   addMoreAssessment: "blocked" | "not_assessed_without_purchase_size";
 }
 
@@ -152,6 +153,7 @@ function positionDecision(position: ComputedReportPosition, news: PortfolioNewsC
     tp2: position.bracket.takeProfit2,
     trailingStop: position.trailing?.effectiveStop ?? null,
     marketFreshness: position.freshness.status,
+    exitPlan: position.exitPlan,
     addMoreAssessment: "not_assessed_without_purchase_size",
   };
 }
@@ -180,7 +182,7 @@ export function buildNewsAwarePortfolioDecision(
       "This overlay does not create a new buy order or automatically change an existing holding action.",
       "Add-more assessment requires a separately sized purchase scenario; no assumed spend or quantity is invented.",
       "SL, TP1, TP2 and trailing-stop values are copied from the deterministic report and are not recalculated by news.",
-      "Exit quantities are not generated here because no user-configured TP1 partial-sale fraction is stored in the current portfolio settings.",
+      "Exit quantities are shown only when a per-ticker TP1 fraction and lot size are explicitly configured; otherwise quantities remain unavailable.",
       "USD and MYR cash, exposure and risk remain separate.",
     ],
   };
