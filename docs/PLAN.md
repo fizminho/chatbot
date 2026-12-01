@@ -731,7 +731,7 @@ Implemented 1 December 2026. Added `src/data/fx.ts` and a configurable cache TTL
 - [x] Use Access authentication, same-origin validation, audit logging and stable idempotency keys.
 - [x] Keep export and restore limits aligned: 5 MB and up to 750 rows per collection.
 - [x] Update docs/UI_IMPROVEMENT_PLAN.md and this plan.
-- [ ] Validate latest-main GitHub Actions: TypeScript build, JavaScript syntax, Vitest, Python tests and Wrangler deploy dry-run.
+- [x] Validate GitHub Actions run [#46553628365](https://github.com/fizminho/chatbot/actions/runs/46553628365) for commit `7efdd3d876742c427ecd4029c18e3262dd3ebac3`: npm audit, TypeScript build, JavaScript syntax, Vitest, Python tests and Wrangler deploy dry-run.
 - [ ] Verify Cloudflare production deployment separately.
 - [ ] Complete manual iPhone Safari QA, including backup export, file selection, preview, exact confirmation and post-restore refresh.
 - [ ] Perform a controlled restore rehearsal only after a fresh backup is downloaded and safely stored.
