@@ -238,3 +238,13 @@ Implement in small slices. Validate each slice before moving on.
 - No schema migration, new dependency, accounting change or portfolio mutation was introduced.
 - UI assets use cache version `20261201-ui11e`.
 - Automated validation and production deployment are release gates and must be recorded after the commit.
+
+
+## UI-11F acceptance audit — 1 December 2026
+
+- Reviewed the six primary views, the secondary Opportunities and position-detail views, shared navigation, mobile stylesheet, dashboard/read APIs and the Worker route/authentication boundaries.
+- Found and corrected a mobile navigation layout defect: the bottom navigation exposed six destinations while its grid defined five columns. It now uses six equal, shrink-safe columns. Asset cache version is 20261201-ui11f.
+- Added test/ui-shell.test.ts to guard the six bottom-navigation items, six primary view targets and six-column layout.
+- Added test/access.test.ts to verify unauthenticated dashboard reads return 401 before portfolio data is accessed. Existing API tests continue to cover same-origin mutation checks, payload validation, idempotency replay/conflicts, cash-ledger pagination and currency-separated balances.
+- Existing calculation tests cover portfolio accounting, cash/transaction currency separation, snapshot external-flow handling, risk and opportunity sizing. No new accounting logic, migration, dependency, provider or portfolio mutation was introduced in this audit.
+- Full post-fix GitHub Actions validation is pending. Production deployment, read-only production diagnostics/reconciliation and physical iPhone Safari/desktop acceptance remain unverified and are not claimed complete.
