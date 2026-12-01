@@ -714,7 +714,7 @@ async function sendMessage(message){if(!message||send.disabled)return;addMessage
 form.addEventListener("submit",event=>{event.preventDefault();void sendMessage(input.value.trim())});
 input.addEventListener("input",()=>{input.style.height="auto";input.style.height=Math.min(input.scrollHeight,130)+"px"});
 input.addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();form.requestSubmit()}});
-$$("[data-prompt]").forEach(button=>button.addEventListener("click",()=>void sendMessage(button.dataset.prompt)));
+$("[data-prompt]").forEach(button=>button.addEventListener("click",()=>{input.value=button.dataset.prompt;input.style.height="auto";input.style.height=Math.min(input.scrollHeight,130)+"px";input.focus();input.setSelectionRange(input.value.length,input.value.length);input.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"nearest"})}));
 void loadDashboard();
 void loadHistory();
 

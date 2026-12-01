@@ -171,3 +171,13 @@
 .exit-plan-combined{margin:11px 0 2px;padding:10px;border-radius:9px;background:rgba(139,216,191,.08);color:#c8e9dc;font-size:11px;line-height:1.5}
 .exit-plan-warning{color:var(--amber)}
 @media(min-width:760px){.exit-plan-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+
+/* UI-15: clickable assistant prompt suggestions */
+.prompt-suggestions{padding:13px 13px 4px;border-bottom:1px solid var(--line)}
+.prompt-suggestions-heading{display:grid;gap:3px;margin:0 0 10px}
+.prompt-suggestions-heading strong{font-size:12px;color:var(--text)}
+.prompt-suggestions-heading span{font-size:10px;color:var(--muted);line-height:1.4}
+.quick-actions{display:flex;gap:7px;flex-wrap:wrap;padding:0 0 11px}
+.quick-actions button{min-height:36px;border:1px solid var(--line);border-radius:10px;background:#17283c;color:#cbd9e7;padding:7px 11px;font-size:10px;font-weight:700;text-align:left;line-height:1.35;cursor:pointer}
+.quick-actions button:hover,.quick-actions button:focus-visible{border-color:var(--accent);color:#fff;outline:none;background:#1c3547}
