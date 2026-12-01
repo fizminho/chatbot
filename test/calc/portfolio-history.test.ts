@@ -23,10 +23,10 @@ describe("portfolio value history", () => {
 
   it("uses manual-NAV snapshots but keeps their quality label", () => {
     const result = enrichPortfolioValueHistory([
-      { snapshotDate: "2026-12-01", totalValue: 1000, netExternalFlow: 0, completeness: "manual_nav" },
+      { snapshotDate: "2026-12-01", totalValue: 1000, netExternalFlow: 0, completeness: "manual_data" },
       { snapshotDate: "2026-12-02", totalValue: 1050, netExternalFlow: 0, completeness: "complete" },
     ]);
     expect(result[1].changeExcludingExternalFlows).toBe(50);
-    expect(result[0].completeness).toBe("manual_nav");
+    expect(result[0].completeness).toBe("manual_data");
   });
 });
