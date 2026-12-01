@@ -951,7 +951,8 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - [x] Explain WAIT as the same unchanged position/cash exposure as HOLD, but with action deferred pending evidence.
 - [x] Increase Gemini response budget and capture safe shape-only diagnostics for HTTP 200 but incomplete/empty responses. Do not log raw prompts, generated text or provider response bodies.
 - [x] Add tests for report-risk reconciliation, lot increments, unknown ETF increments, Gemini incomplete interactions and documented output_text responses.
-- [ ] GitHub Actions CI and Validate, review and merge.
+- [x] CI run [#192](https://github.com/fizminho/chatbot/actions/runs/46647565242) and Validate run [#643](https://github.com/fizminho/chatbot/actions/runs/46647565286) passed: TypeScript build, npm audit, Vitest, Python reference tests, JavaScript syntax and Wrangler dry-run.
+- [x] PR [#19](https://github.com/fizminho/chatbot/pull/19) squash-merged to main as `db7369703d63ce40315101f5c3ace591fba7e000`.
 - [ ] Verify live /report and AI analysis after Cloudflare deploy. No holding, cash, bracket, trade or order is changed by this feature.
 
 **Risk definitions:** grossLossAtStop, gainAtStop and netPnlAtStop are cost-basis-to-stop figures and must reconcile with /report. priceToStopExposure is current close minus stop multiplied by quantity, floored at zero; it is a price-distance exposure, not the portfolio's cost-basis loss.
