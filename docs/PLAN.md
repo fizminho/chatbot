@@ -873,3 +873,16 @@ Short lookbacks are labelled with their actual periods. The standard ATR(14), RS
 
 - Added Vitest coverage for 4-, 11- and 15-bar scenarios, adaptive periods, volume VWAP, provisional brackets and the buy-safety gate.
 - GitHub Actions Validate workflow is being used for npm audit, TypeScript build, browser JavaScript syntax, Vitest, Python unit tests and Wrangler deploy dry-run. Production deployment and live iPhone QA remain separate checks.
+
+
+## UI-12: confirmed versus provisional portfolio stop risk
+
+- [x] Classify short-history / IPO-derived brackets as provisional using the existing `analysisMode`; standard-history positions remain in confirmed risk.
+- [x] Preserve the combined native-currency stop scenario while separately reporting confirmed-only and provisional-only exposure.
+- [x] Show confirmed and provisional loss scenarios in Analysis, including a clear note that provisional levels are not confirmed risk controls.
+- [x] Keep USD and MYR isolated and retain incomplete-stop handling within each scenario.
+- [x] Add unit tests for the risk calculator and report orchestration.
+- [x] GitHub Actions Validate run [#544](https://github.com/fizminho/chatbot/actions/runs/46604113437) passed for commit `5aeebee5819ccc3f58bda553a9eba20c47211c39`: npm audit, TypeScript build, JavaScript syntax, Vitest, Python unit tests and Wrangler deploy dry-run.
+- [ ] Verify production deployment and complete iPhone Safari QA separately.
+
+**Interpretation:** These figures compare average cost with reference stop levels and are scenario estimates, not guaranteed losses or execution prices. The confirmed-only figure deliberately excludes limited-history positions; the provisional-only figure isolates them. The combined figure includes both and must not be presented as a reliable maximum-loss guarantee.
