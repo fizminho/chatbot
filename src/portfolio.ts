@@ -14,6 +14,7 @@ import {getUsdMyrRate} from "./data/fx";
 import {calculateCombinedMyrDisplay} from "./calc/fx";
 import type {KVNamespace} from "./types";
 import type {VolClass} from "./commands";
+import {defaultExitPolicy, type ExitPolicy} from "./calc/exit-plan";
 interface Holding{ticker:string;yahoo_symbol:string|null;name:string;asset_type:string;currency:string;qty:number;avg_cost:number;manual_price:number|null;vol_class:string}
 const stamp=()=>new Date().toISOString();
 async function one(db:D1Database,ticker:string):Promise<Holding|null>{return db.prepare("SELECT ticker,yahoo_symbol,name,asset_type,currency,qty,avg_cost,manual_price,vol_class FROM holdings WHERE ticker=?").bind(ticker).first<Holding>()}
@@ -21,7 +22,7 @@ function missing(ticker:string):never{throw new CommandInputError(`${ticker} is 
 export type ReportFormatter=(report:ComputedReport,fallbackText:string)=>Promise<string>;
 export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter):Promise<string>{
  switch(command.kind){
- case"help":return ["Commands:","/newpos TICKER YAHOO_SYMBOL TYPE CCY NAME","/add TICKER QTY PRICE [FEE]","/sell TICKER QTY PRICE [FEE]","/holdings","/nav TICKER PRICE (money-market funds only)","/cash USD|MYR AMOUNT","/import followed by CSV: ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class","/report (native-currency valuation, indicators and formula brackets)"].join("\n");
+ case"help":return ["Commands:","/newpos TICKER YAHOO_SYMBOL TYPE CCY NAME","/add TICKER QTY PRICE [FEE]","/sell TICKER QTY PRICE [FEE]","/holdings","/nav TICKER PRICE (money-market funds only)","/cash USD|MYR AMOUNT","/import followed by CSV: ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class","/report (native-currency valuation, indicators and formula brackets)","/exitpolicy TICKER (show current policy)","/exitpolicy TICKER TP1_PERCENT LOT_SIZE (optional per-ticker override; e.g. 30 100)","/exitpolicy TICKER clear (remove policy)","/exitpolicy TICKER tp1-filled (mark TP1 as completed)","/exitpolicy TICKER tp1-pending (reset TP1 stage)"].join("\n");
  case"report":{
  const holdings=await db.prepare("SELECT ticker,name,yahoo_symbol,asset_type,currency,qty,avg_cost,manual_price,vol_class FROM holdings ORDER BY ticker").all<{ticker:string;name:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR";qty:number;avg_cost:number;manual_price:number|null;vol_class:VolClass}>();
  const rows=holdings.results??[];
@@ -153,6 +154,9 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const transactions=await db.prepare("SELECT id,ticker,side,qty,price,fee FROM transactions ORDER BY id ASC").all<{id:number;ticker:string;side:"buy"|"sell";qty:number;price:number;fee:number}>();
  const cashRows=await db.prepare("SELECT currency,COALESCE(SUM(amount),0) AS amount FROM cash_movements GROUP BY currency").all<{currency:"USD"|"MYR";amount:number}>();
  const cashMap=new Map((cashRows.results??[]).map(x=>[x.currency,x.amount]));
+ const policyRows=await db.prepare("SELECT key,value FROM settings WHERE key LIKE 'exit_policy_%'").all<{key:string;value:string}>();
+ const exitPolicies:Record<string,ExitPolicy>={};
+ for(const row of policyRows.results??[]){try{const ticker=row.key.slice("exit_policy_".length).toUpperCase();const parsed=JSON.parse(row.value) as ExitPolicy;if(Number.isFinite(parsed.tp1Fraction)&&parsed.tp1Fraction>0&&parsed.tp1Fraction<1&&Number.isFinite(parsed.lotSize)&&parsed.lotSize>0)exitPolicies[ticker]=parsed;}catch{ /* Ignore malformed legacy settings; never infer a policy. */ }}
  const computedReport=computeReport({
   generatedAt:recordedAt,
   positions:rows.map(h=>{
@@ -174,6 +178,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    {currency:"MYR",amount:cashMap.get("MYR")??0},
   ],
   trades:transactions.results??[],
+  exitPolicies,
  });
  const report={positions:computedReport.positions.map(position=>position.portfolio),currencies:computedReport.currencies};
  const risk={currencies:computedReport.risk};
@@ -183,8 +188,8 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const lines=["## Portfolio calculation (native currency)","","**Market-data freshness: "+freshnessLabel+".** "+freshnessDetails,"","Prices use the latest available Yahoo Finance daily close, cached for 15 minutes. Manual prices are used when available if Yahoo data cannot be retrieved, but manual fallback values are undated and are not treated as dated market observations for history. Freshness is assessed in each exchange timezone; two or more completed weekday sessions without a newer candle trigger a stale flag. Weekends are excluded and the threshold tolerates one weekday holiday, but the feed does not include an authoritative exchange-holiday calendar. Brackets, portfolio weights, concentration and stop-risk are calculated in each currency separately. An indicative combined MYR estimate may appear below using a fresh Yahoo USD/MYR daily close; that display-only conversion never feeds back into native-currency calculations.","","### Market-data freshness","","Ticker | Source | As of | Exchange timezone | Age (calendar days) | Missed weekday sessions | Status","--- | --- | --- | --- | ---: | ---: | ---"];
  for(const p of computedReport.positions){if(p.assetType==="mmf")continue;lines.push(p.portfolio.ticker+" | "+p.source+" | "+(p.asOf??"N/A")+" | "+(p.freshness.exchangeTimezone??"Unknown")+" | "+(p.freshness.ageCalendarDays??"N/A")+" | "+(p.freshness.missedTradingSessions??"N/A")+" | "+p.freshness.status);}
  if(computedReport.positions.some(p=>p.assetType!=="mmf"&&p.freshness.status==="unknown"))lines.push("- Undated or unavailable market observations cannot be confirmed fresh; manual fallback prices are shown as undated.");
- lines.push("","","### Positions","","Ticker | CCY | Qty | Avg cost | Cost basis | Price | Market value | Unrealised P/L | Realised P/L | Weight of currency portfolio","--- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---:");
- for(const p of report.positions) lines.push(p.ticker+" | "+p.currency+" | "+p.quantity+" | "+p.averageCost.toFixed(4)+" | "+p.costBasis.toFixed(2)+" | "+(p.marketPrice===null?"N/A":p.marketPrice.toFixed(4))+" | "+(p.marketValue===null?"N/A":p.marketValue.toFixed(2))+" | "+(p.unrealizedPnl===null?"N/A":p.unrealizedPnl.toFixed(2))+" | "+(p.realizedHistoryComplete?(p.realizedPnl??0).toFixed(2):"History incomplete")+" | "+(p.weightPct===null?"N/A":p.weightPct.toFixed(2)+"%"));
+ lines.push("","","### Positions","","Ticker | Sellability | CCY | Qty | Avg cost | Cost basis | Price | Market value | Unrealised P/L | Realised P/L | Weight of currency portfolio","--- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---:");
+ for(const p of computedReport.positions){const v=p.portfolio;lines.push(v.ticker+" | "+(p.sellable?"Sellable":"NON-SELLABLE")+" | "+v.currency+" | "+v.quantity+" | "+v.averageCost.toFixed(4)+" | "+v.costBasis.toFixed(2)+" | "+(v.marketPrice===null?"N/A":v.marketPrice.toFixed(4))+" | "+(v.marketValue===null?"N/A":v.marketValue.toFixed(2))+" | "+(v.unrealizedPnl===null?"N/A":v.unrealizedPnl.toFixed(2))+" | "+(v.realizedHistoryComplete?(v.realizedPnl??0).toFixed(2):"History incomplete")+" | "+(v.weightPct===null?"N/A":v.weightPct.toFixed(2)+"%"));}
  for(const c of report.currencies){
   if(c.cash>0) lines.push("Cash | "+c.currency+" | - | - | - | - | "+c.cash.toFixed(2)+" | - | - | "+(c.cashWeightPct===null?"N/A":c.cashWeightPct.toFixed(2)+"%"));
  }
@@ -238,6 +243,8 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   for(const reason of a.reasons) lines.push("  - Note: "+reason);
   for(const flag of a.flags) lines.push("  - Caution: "+flag);
  }
+ lines.push("","","### TP1 / TP2 / stop exit quantities","","These are read-only quantities, not orders. Eligible whole-share equities receive an automatic 30% TP1 default rounded down to a conservative standard increment; a per-ticker /exitpolicy override is optional. TP2 is the remaining quantity after TP1 has filled; if TP2 is reached first, it applies to the full then-remaining holding. SL quantity is the full current remaining position. Manual TP1 stage marking remains available for custom policies.");
+ for(const p of computedReport.positions){if(p.assetType==="mmf"||p.portfolio.quantity<=0)continue;const x=p.exitPlan;if(!x?.configured){lines.push("- "+p.portfolio.ticker+": automatic exit sizing unavailable because its lot/fractional increment is not safely known. Confirm broker rules before setting an optional /exitpolicy override.");continue;}const fmt=(v:number|null)=>v===null?"N/A":v.toLocaleString("en-US",{maximumFractionDigits:8});lines.push("- **"+p.portfolio.ticker+" ("+p.portfolio.currency+"):** "+(x.policySource==="default"?"automatic default":"custom override")+"; current "+fmt(x.quantity)+" units; TP1 "+(x.tp1AlreadyFilled?"already filled; future TP1 sell 0": "sell "+fmt(x.tp1Quantity)+" ("+((x.tp1Fraction??0)*100).toFixed(1)+"%)")+", keep "+fmt(x.tp1Remaining)+"; TP2 sell "+fmt(x.tp2QuantityAfterTp1)+(x.tp1Quantity===0&&!x.tp1AlreadyFilled?" at TP2 (TP1 partial skipped)":" after TP1 fills")+"; SL sell "+fmt(x.slQuantity)+". Lot size "+fmt(x.lotSize)+".");lines.push("  - Estimated TP1 proceeds: "+(x.tp1AlreadyFilled?"already recorded separately":x.tp1EstimatedProceeds===null?"N/A":p.portfolio.currency+" "+x.tp1EstimatedProceeds.toFixed(2))+"; TP2 after TP1: "+(x.tp2EstimatedProceedsAfterTp1===null?"N/A":p.portfolio.currency+" "+x.tp2EstimatedProceedsAfterTp1.toFixed(2))+"; SL: "+(x.slEstimatedProceeds===null?"N/A":p.portfolio.currency+" "+x.slEstimatedProceeds.toFixed(2))+".");for(const note of x.notes)lines.push("  - "+note);}
  lines.push("","","### Position monitoring history","","Snapshots are recorded only from valid, dated Yahoo daily candles. Re-running /report for the same candle updates that candle's observation rather than creating duplicates. Manual fallback prices are not assigned a fabricated market date. Changes compare the latest two recorded candles; stop tightening/loosening is measured for long positions in native currency.");
  for(const h of rows){
   const historyRows=await db.prepare("SELECT as_of_date,close_price,status,stop_loss,take_profit1,take_profit2,gain_lock_floor,atr14,rsi14,signal FROM position_monitoring_history WHERE ticker=? ORDER BY as_of_date DESC LIMIT 5").bind(h.ticker).all<{as_of_date:string;close_price:number|null;status:string;stop_loss:number|null;take_profit1:number|null;take_profit2:number|null;gain_lock_floor:number|null;atr14:number|null;rsi14:number|null;signal:string|null}>();
@@ -308,6 +315,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  }
  case"sell":{
   const h=await one(db,command.ticker);if(!h)missing(command.ticker);
+  if(h.ticker.toUpperCase()==="18003765.FD")throw new CommandInputError("18003765.FD is marked non-sellable. Sembang will not record a sell or redemption for this holding.");
   if(command.qty>h.qty)throw new CommandInputError("Cannot sell "+command.qty+"; current quantity is "+h.qty+".");
   const now=stamp();
   const result=await db.batch([
@@ -329,6 +337,32 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const delta=command.amount-(current?.amount??0);
   if(Math.abs(delta)>1e-8)await db.prepare("INSERT INTO cash_movements(currency,movement_type,amount,description,ts) VALUES(?,'adjustment',?,?,?)").bind(command.currency,delta,"Balance adjustment via /cash command",stamp()).run();
   return "Cash balance adjusted to "+command.currency+" "+command.amount.toFixed(2)+". The difference is recorded in the cash ledger.";
+ }
+ case"exitpolicy":{
+  const h=await one(db,command.ticker);if(!h)missing(command.ticker);
+  if(h.asset_type==="mmf")throw new CommandInputError("Exit sizing is only available for equity and ETF holdings. Money-market funds remain cash-equivalents.");
+  const key="exit_policy_"+command.ticker;
+  if(command.action==="show"){
+   const row=await db.prepare("SELECT value FROM settings WHERE key=?").bind(key).first<{value:string}>();
+   if(!row){const policy=defaultExitPolicy({ticker:command.ticker,assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency as "USD"|"MYR",quantity:h.qty});if(!policy)return "No safe automatic exit-sizing rule is available for "+command.ticker+". Confirm the broker's lot/fractional rules before setting an optional override with /exitpolicy "+command.ticker+" TP1_PERCENT LOT_SIZE.";return command.ticker+" automatic exit policy: TP1 "+(policy.tp1Fraction*100).toFixed(1)+"% rounded down to lot size "+policy.lotSize+". TP2 sells the remaining quantity after TP1 fills; SL covers the full remaining position. This is an automatic default; use /exitpolicy "+command.ticker+" TP1_PERCENT LOT_SIZE only if you want a per-ticker override.";}
+   try{const policy=JSON.parse(row.value) as ExitPolicy;const automatic=defaultExitPolicy({ticker:command.ticker,assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency as "USD"|"MYR",quantity:h.qty});const isDefault=!!automatic&&policy.tp1Fraction===automatic.tp1Fraction&&policy.lotSize===automatic.lotSize;return command.ticker+" "+(isDefault?"automatic default":"custom override")+" exit policy: TP1 "+(policy.tp1Fraction*100).toFixed(1)+"% rounded down to lot size "+policy.lotSize+"; TP1 stage: "+(policy.tp1Filled?"already marked filled":"pending")+". TP2 sells the current remainder after TP1 fills; SL covers the full remaining position.";}catch{return "The saved exit policy for "+command.ticker+" is invalid. Set it again with /exitpolicy "+command.ticker+" TP1_PERCENT LOT_SIZE.";}
+  }
+  if(command.action==="clear"){await db.prepare("DELETE FROM settings WHERE key=?").bind(key).run();return "Custom exit policy cleared for "+command.ticker+". Automatic defaults resume where the instrument lot increment is known; otherwise sizing remains unavailable.";}
+  if(command.action==="mark_tp1_filled"||command.action==="reset_tp1"){
+   const saved=await db.prepare("SELECT value FROM settings WHERE key=?").bind(key).first<{value:string}>();
+   const automatic=defaultExitPolicy({ticker:command.ticker,assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency as "USD"|"MYR",quantity:h.qty});
+   if(!saved&&!automatic)throw new CommandInputError("No automatic TP1 policy exists for "+command.ticker+". Configure an optional /exitpolicy override first, after confirming broker rules.");
+   let policy:ExitPolicy;
+   try{policy=saved?JSON.parse(saved.value) as ExitPolicy:automatic!;}catch{throw new CommandInputError("The saved exit policy is invalid. Set it again.");}
+   const isDefault=!!automatic&&policy.tp1Fraction===automatic.tp1Fraction&&policy.lotSize===automatic.lotSize;
+   if(command.action==="reset_tp1"&&isDefault){await db.prepare("DELETE FROM settings WHERE key=?").bind(key).run();return command.ticker+" TP1 stage reset to pending. Automatic default sizing remains active.";}
+   policy.tp1Filled=command.action==="mark_tp1_filled";
+   await db.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(key,JSON.stringify(policy),).run();
+   return command.ticker+" TP1 stage marked as "+(policy.tp1Filled?"filled":"pending")+". This changes the read-only quantity plan only; it does not record a trade or change holdings.";
+  }
+  const policy:ExitPolicy={tp1Fraction:command.tp1Fraction!,lotSize:command.lotSize!};
+  await db.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(key,JSON.stringify(policy)).run();
+  return "Saved "+command.ticker+" exit policy: TP1 "+(policy.tp1Fraction*100).toFixed(1)+"% of current quantity, rounded down to lot size "+policy.lotSize+". TP2 is the remaining quantity after TP1 fills; SL is the full remaining quantity. No trade or order was created."; 
  }
  case"import":{const statements=command.rows.map(r=>db.prepare("INSERT INTO holdings(ticker,yahoo_symbol,name,asset_type,currency,qty,avg_cost,vol_class,updated_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(ticker) DO UPDATE SET yahoo_symbol=excluded.yahoo_symbol,name=excluded.name,asset_type=excluded.asset_type,currency=excluded.currency,qty=excluded.qty,avg_cost=excluded.avg_cost,manual_price=NULL,vol_class=excluded.vol_class,updated_at=excluded.updated_at").bind(r.ticker,r.yahooSymbol,r.name,r.assetType,r.currency,r.qty,r.avgCost,r.volClass,stamp()));await db.batch(statements);return `Imported ${command.rows.length} holdings. Existing matching tickers were replaced with the imported quantities and average costs.`}
  case"unknown":throw new CommandInputError("Unknown command. Use /help to see the available commands.");

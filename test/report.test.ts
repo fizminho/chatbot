@@ -55,6 +55,8 @@ describe("computeReport deterministic orchestration", () => {
     expect(report.risk.find(c => c.currency === "MYR")?.eligiblePositions).toBe(1);
   });
 
+  it("marks the user's Maybank fund as non-sellable in the report",()=>{const fund={...base.positions[1],ticker:"18003765.FD"};const report=computeReport({...base,positions:[fund]});expect(report.positions[0].sellable).toBe(false);expect(report.positions[0].management.status).toBe("cash_equivalent")});
+
   it("reports source freshness inputs and completeness without inventing dates", () => {
     const report = computeReport(base);
     expect(report.completeness).toEqual({
@@ -62,6 +64,25 @@ describe("computeReport deterministic orchestration", () => {
       datedYahooPositions: 1, positionsWithoutBrackets: ["BBB"],
     });
     expect(report.positions.find(p => p.portfolio.ticker === "MMF")?.asOf).toBeNull();
+  });
+
+
+  it("applies automatic TP1 sizing to eligible MYR and USD equities without settings", () => {
+    const myr = { ...base.positions[2], ticker: "0480", qty: 2900, currency: "MYR" as const, marketPrice: 0.5 };
+    const usd = { ...base.positions[0], ticker: "AAPL", qty: 7, currency: "USD" as const };
+    const report = computeReport({ ...base, positions: [myr, usd], exitPolicies: {} });
+    const p0480 = report.positions.find(p => p.portfolio.ticker === "0480")!.exitPlan!;
+    const paapl = report.positions.find(p => p.portfolio.ticker === "AAPL")!.exitPlan!;
+    expect(p0480.policySource).toBe("default"); expect(p0480.tp1Quantity).toBe(800); expect(p0480.tp2QuantityAfterTp1).toBe(2100);
+    expect(paapl.policySource).toBe("default"); expect(paapl.tp1Quantity).toBe(2); expect(paapl.tp2QuantityAfterTp1).toBe(5);
+  });
+
+  it("leaves ETFs unconfigured and permits custom overrides", () => {
+    const spus = { ...base.positions[0], ticker: "SPUS", assetType: "etf" as const, qty: 15.0997 };
+    const automatic = computeReport({ ...base, positions: [spus], exitPolicies: {} }).positions[0].exitPlan!;
+    expect(automatic.configured).toBe(false);
+    const custom = computeReport({ ...base, positions: [spus], exitPolicies: { SPUS: { tp1Fraction: .3, lotSize: .0001 } } }).positions[0].exitPlan!;
+    expect(custom.configured).toBe(true); expect(custom.policySource).toBe("custom");
   });
 
   it("uses the effective ratcheted trailing stop for management and portfolio risk", () => {

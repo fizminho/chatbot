@@ -4,6 +4,7 @@ import { advisePosition, type ManagementAdvice } from "./management";
 import type { BracketResult } from "./brackets";
 import type { IndicatorSnapshot } from "./indicators";
 import { assessMarketFreshness, type MarketFreshness } from "./freshness";
+import { calculateExitPlan, defaultExitPolicy, type ExitPolicy, type ExitPlan } from "./exit-plan";
 
 export interface TrailingReportData {
   highestClose: number;
@@ -30,12 +31,14 @@ export interface ComputeReportInput {
   cash: CashInput[];
   trades?: TradeInput[];
   generatedAt?: string;
+  exitPolicies?: Record<string, ExitPolicy>;
 }
 
 export interface ComputedReportPosition {
   name: string;
   portfolio: PortfolioCalculation["positions"][number];
   assetType: ComputeReportPosition["assetType"];
+  sellable: boolean;
   source: ComputeReportPosition["source"];
   asOf: string | null;
   freshness: MarketFreshness;
@@ -43,6 +46,7 @@ export interface ComputedReportPosition {
   indicators: IndicatorSnapshot | null;
   trailing: TrailingReportData | null;
   management: ManagementAdvice;
+  exitPlan?: ExitPlan | null;
 }
 
 export interface ComputedReport {
@@ -117,6 +121,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       name: source.name ?? source.ticker,
       portfolio: result,
       assetType: source.assetType,
+      sellable: source.ticker.toUpperCase() !== "18003765.FD",
       source: source.source,
       asOf: source.asOf,
       freshness: source.assetType === "mmf"
@@ -126,6 +131,24 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       indicators,
       trailing,
       management,
+      exitPlan: source.assetType === "mmf" || source.ticker.toUpperCase() === "18003765.FD" ? null : (() => {
+        const customPolicy = input.exitPolicies?.[source.ticker.toUpperCase()] ?? null;
+        const automaticPolicy = defaultExitPolicy({
+          ticker: source.ticker, assetType: source.assetType, currency: source.currency, quantity: result.quantity,
+        });
+        const policy = customPolicy ?? automaticPolicy;
+        const isDefaultPolicy = !!customPolicy && !!automaticPolicy
+          && customPolicy.tp1Fraction === automaticPolicy.tp1Fraction
+          && customPolicy.lotSize === automaticPolicy.lotSize;
+        return calculateExitPlan({
+          quantity: result.quantity,
+          policy,
+          policySource: customPolicy && !isDefaultPolicy ? "custom" : policy ? "default" : undefined,
+          tp1Price: bracket.takeProfit1,
+          tp2Price: bracket.takeProfit2,
+          stopPrice: bracket.stopLoss,
+        });
+      })(),
     };
   });
   const risk = calculatePortfolioRisk(

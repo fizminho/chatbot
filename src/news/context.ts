@@ -1,0 +1,149 @@
+import type { ComputedReport } from "../calc/report";
+import type { KVNamespace } from "../types";
+import { fetchGoogleNewsRss, type NewsArticle } from "./rss";
+
+export type NewsEventCategory =
+  | "earnings" | "contract_or_order" | "guidance" | "capital_raise"
+  | "debt_or_liquidity" | "regulatory_or_legal" | "management"
+  | "dividend_or_buyback" | "sector_or_macro" | "other";
+
+export interface ClassifiedNewsArticle extends NewsArticle {
+  categories: NewsEventCategory[];
+  headlineTone: "potentially_positive" | "potentially_negative" | "mixed_or_unclear";
+}
+
+export interface PositionNewsContext {
+  ticker: string;
+  name: string;
+  newsStatus: "available" | "no_recent_articles" | "unavailable";
+  articles: ClassifiedNewsArticle[];
+}
+
+export interface PortfolioNewsContext {
+  provider: "Google News RSS";
+  retrievedAt: string;
+  coverage: { requested: number; successful: number; unavailableTickers: string[] };
+  positions: PositionNewsContext[];
+  limitations: string[];
+}
+
+const CACHE_VERSION = "v1";
+const SUCCESS_TTL_SECONDS = 15 * 60;
+const EMPTY_TTL_SECONDS = 5 * 60;
+const FAILURE_TTL_SECONDS = 2 * 60;
+const MAX_TICKERS = 8;
+
+function classifyHeadline(article: NewsArticle): ClassifiedNewsArticle {
+  const title = article.title.toLowerCase();
+  const categories: NewsEventCategory[] = [];
+  const add = (category: NewsEventCategory, pattern: RegExp) => {
+    if (pattern.test(title)) categories.push(category);
+  };
+  add("earnings", /earnings|quarterly results|financial results|profit|loss|revenue|net income/);
+  add("contract_or_order", /contract|order book|purchase order|deal worth|project award|wins? (?:a )?(?:tender|bid|project)/);
+  add("guidance", /guidance|outlook|forecast|expects? (?:revenue|profit|growth)|raises? (?:its )?forecast|cuts? (?:its )?forecast/);
+  add("capital_raise", /private placement|rights issue|share placement|fund.?raising|warrants?|dilution|convertible notes?/);
+  add("debt_or_liquidity", /debt|loan|borrowing|liquidity|default|restructur|impairment/);
+  add("regulatory_or_legal", /lawsuit|court|regulator|regulatory|investigation|fine|penalty|suspension|delist/);
+  add("management", /resign|appointed|appoints|ceo|cfo|chairman|director/);
+  add("dividend_or_buyback", /dividend|share buyback|buyback|special distribution/);
+  add("sector_or_macro", /interest rate|inflation|tariff|crude oil|ringgit|semiconductor|property market|sector/);
+  if (!categories.length) categories.push("other");
+
+  const positive = /wins?|awarded|record profit|profit rises?|revenue rises?|raises? guidance|dividend|buyback|upgrade|expands?|approval|secured/;
+  const negative = /loss|falls?|declines?|cuts? guidance|downgrade|lawsuit|investigation|fine|penalty|default|dilution|placement|suspension|delist|resigns?|impairment/;
+  const hasPositive = positive.test(title);
+  const hasNegative = negative.test(title);
+  const headlineTone = hasPositive && hasNegative ? "mixed_or_unclear"
+    : hasPositive ? "potentially_positive"
+    : hasNegative ? "potentially_negative" : "mixed_or_unclear";
+  return { ...article, categories, headlineTone };
+}
+
+function cacheKey(ticker: string, name: string): string {
+  return "portfolio-news:" + CACHE_VERSION + ":" +
+    encodeURIComponent(ticker.toUpperCase()) + ":" +
+    encodeURIComponent(name.trim().toLowerCase()).slice(0, 100);
+}
+
+export async function loadPortfolioNews(
+  report: ComputedReport,
+  cache?: KVNamespace,
+  fetcher: typeof fetch = fetch,
+  now = new Date(),
+): Promise<PortfolioNewsContext> {
+  const positions = report.positions
+    .filter(position => position.assetType !== "mmf" && position.portfolio.quantity > 0)
+    .slice(0, MAX_TICKERS);
+  const output: PositionNewsContext[] = [];
+  const unavailableTickers: string[] = [];
+  let successful = 0;
+
+  // Sequential bounded retrieval avoids a burst of external requests from one chat message.
+  for (const position of positions) {
+    const ticker = position.portfolio.ticker;
+    const name = position.name || ticker;
+    const key = cacheKey(ticker, name);
+    let articles: NewsArticle[] | null = null;
+    let unavailable = false;
+
+    if (cache) {
+      try {
+        const cached = await cache.get(key);
+        if (cached) {
+          const parsed = JSON.parse(cached) as { articles?: NewsArticle[]; unavailable?: boolean };
+          if (Array.isArray(parsed.articles)) articles = parsed.articles;
+          unavailable = parsed.unavailable === true;
+        }
+      } catch {
+        // Cache faults must not block the portfolio report or news discovery.
+      }
+    }
+
+    if (articles === null && !unavailable) {
+      try {
+        articles = await fetchGoogleNewsRss(ticker, name, fetcher, now);
+        if (cache) {
+          try {
+            await cache.put(key, JSON.stringify({ articles }), {
+              expirationTtl: articles.length ? SUCCESS_TTL_SECONDS : EMPTY_TTL_SECONDS,
+            });
+          } catch { /* Cache write failure is non-fatal. */ }
+        }
+      } catch {
+        unavailable = true;
+        if (cache) {
+          try {
+            await cache.put(key, JSON.stringify({ articles: [], unavailable: true }), {
+              expirationTtl: FAILURE_TTL_SECONDS,
+            });
+          } catch { /* Cache write failure is non-fatal. */ }
+        }
+      }
+    }
+
+    if (!unavailable) successful++;
+    else if (!unavailableTickers.includes(ticker)) unavailableTickers.push(ticker);
+    const safeArticles = (articles ?? []).slice(0, 8).map(classifyHeadline);
+    output.push({
+      ticker,
+      name,
+      newsStatus: unavailable ? "unavailable" : safeArticles.length ? "available" : "no_recent_articles",
+      articles: safeArticles,
+    });
+  }
+
+  return {
+    provider: "Google News RSS",
+    retrievedAt: now.toISOString(),
+    coverage: { requested: positions.length, successful, unavailableTickers },
+    positions: output,
+    limitations: [
+      "Headlines are discovery signals, not verified facts or investment advice.",
+      "Headline tone is a keyword-based hint and may be wrong; open the source before acting.",
+      "No recent headline is not evidence that a company has no material news.",
+      "Google News RSS may omit articles and may identify a ticker ambiguously.",
+      "News does not change computed indicators, stop-loss, take-profit or position quantities.",
+    ],
+  };
+}

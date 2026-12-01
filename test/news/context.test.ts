@@ -1,0 +1,59 @@
+import { describe, expect, it, vi } from "vitest";
+import { loadPortfolioNews } from "../../src/news/context";
+import type { ComputedReport } from "../../src/calc/report";
+import type { KVNamespace } from "../../src/types";
+
+const report = (rows: Array<{ticker:string;name:string;quantity:number;assetType?:"equity"|"etf"|"mmf"}>) => ({
+  positions: rows.map(row => ({
+    name: row.name,
+    assetType: row.assetType ?? "equity",
+    portfolio: { ticker: row.ticker, quantity: row.quantity },
+  })),
+}) as unknown as ComputedReport;
+
+function memoryCache(): KVNamespace & { values: Map<string,string> } {
+  const values = new Map<string,string>();
+  return {
+    values,
+    async get(key) { return values.get(key) ?? null; },
+    async put(key,value) { values.set(key,value); },
+  };
+}
+
+describe("portfolio news context", () => {
+  it("fetches only held non-MMF positions and classifies headlines", async () => {
+    const cache = memoryCache();
+    const fetcher = vi.fn(async () => new Response(
+      '<rss><channel><item><title><![CDATA[ABC wins major contract]]></title><link>https://example.com/story</link><pubDate>Tue, 01 Dec 2026 10:00:00 GMT</pubDate><source>Example News</source></item></channel></rss>',
+      { status: 200 },
+    ));
+    const result = await loadPortfolioNews(report([
+      {ticker:"ABC",name:"ABC Berhad",quantity:100},
+      {ticker:"CASH",name:"Cash fund",quantity:100,assetType:"mmf"},
+      {ticker:"ZERO",name:"Zero position",quantity:0},
+    ]), cache, fetcher, new Date("2026-12-01T12:00:00.000Z"));
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(result.positions).toHaveLength(1);
+    expect(result.positions[0].articles[0].categories).toContain("contract_or_order");
+    expect(result.positions[0].articles[0].headlineTone).toBe("potentially_positive");
+  });
+
+  it("uses cached results and does not refetch", async () => {
+    const cache = memoryCache();
+    const fetcher = vi.fn();
+    const first = await loadPortfolioNews(report([{ticker:"ABC",name:"ABC",quantity:1}]), cache,
+      async () => new Response('<rss><channel></channel></rss>'), new Date("2026-12-01T12:00:00.000Z"));
+    const second = await loadPortfolioNews(report([{ticker:"ABC",name:"ABC",quantity:1}]), cache, fetcher,
+      new Date("2026-12-01T12:01:00.000Z"));
+    expect(first.positions[0].newsStatus).toBe("no_recent_articles");
+    expect(second.positions[0].newsStatus).toBe("no_recent_articles");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("isolates provider failures and reports unavailable coverage", async () => {
+    const result = await loadPortfolioNews(report([{ticker:"ABC",name:"ABC",quantity:1}]),
+      undefined, async () => new Response("unavailable", {status:503}));
+    expect(result.coverage.unavailableTickers).toEqual(["ABC"]);
+    expect(result.positions[0].newsStatus).toBe("unavailable");
+  });
+});
