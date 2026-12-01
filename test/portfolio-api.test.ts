@@ -189,6 +189,70 @@ describe("portfolio management APIs", () => {
     expect(Object.keys(backup.data)).toEqual(["holdings", "transactions", "cashMovements", "settings", "monitoringHistory", "trailingState", "portfolioValueHistory"]);
   });
 
+  const validPortfolioBackup = () => ({
+    format: "sembang-portfolio-backup",
+    schemaVersion: 1,
+    exportedAt: "2026-12-01T00:00:00.000Z",
+    data: {
+      holdings: [{ ticker: "NVDA", yahoo_symbol: "NVDA", name: "NVIDIA", asset_type: "equity", currency: "USD", qty: 2, avg_cost: 150, manual_price: null, vol_class: "normal", updated_at: "2026-12-01T00:00:00.000Z" }],
+      transactions: [{ id: 7, ticker: "NVDA", side: "buy", qty: 2, price: 150, fee: 1, ts: "2026-12-01T00:00:00.000Z", currency: "USD" }],
+      cashMovements: [{ id: 3, currency: "USD", movement_type: "trade_buy", amount: -301, description: "Buy NVDA", reference_ticker: "NVDA", ts: "2026-12-01T00:00:00.000Z", actor: "owner" }],
+      settings: [{ key: "base_currency", value: "USD" }, { key: "max_loss_pct", value: "20" }, { key: "rr_min", value: "1.5" }],
+      monitoringHistory: [],
+      trailingState: [],
+      portfolioValueHistory: [],
+    },
+  });
+
+  it("previews a complete backup and reports the current portfolio counts", async () => {
+    const response = await worker.fetch(new Request("https://sembang.example/api/restore/preview", {
+      method: "POST",
+      headers: { Origin: "https://sembang.example", "Content-Type": "application/json" },
+      body: JSON.stringify({ backup: validPortfolioBackup() }),
+    }), requestEnv());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ valid: true, counts: { holdings: 1, transactions: 1, cashMovements: 1 }, confirmation: "RESTORE PORTFOLIO" });
+  });
+
+  it("rejects unsupported, incomplete or cross-reference-invalid backups", async () => {
+    const backup = validPortfolioBackup();
+    backup.data.transactions[0].ticker = "MISSING";
+    const response = await worker.fetch(new Request("https://sembang.example/api/restore/preview", {
+      method: "POST",
+      headers: { Origin: "https://sembang.example", "Content-Type": "application/json" },
+      body: JSON.stringify({ backup }),
+    }), requestEnv());
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ valid: false, errors: [expect.stringContaining("missing holding")] });
+  });
+
+  it("requires the explicit restore phrase before any restore write", async () => {
+    const response = await worker.fetch(new Request("https://sembang.example/api/restore/confirm", {
+      method: "POST",
+      headers: { Origin: "https://sembang.example", "Content-Type": "application/json", "Idempotency-Key": "portfolio-restore-request-0001" },
+      body: JSON.stringify({ backup: validPortfolioBackup(), confirmation: "yes" }),
+    }), requestEnv());
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: "confirmation_required" });
+  });
+
+  it("restores all portfolio tables in one audited atomic D1 batch", async () => {
+    const db = mutationDb();
+    const batch = vi.spyOn(db, "batch").mockResolvedValue([]);
+    const response = await worker.fetch(new Request("https://sembang.example/api/restore/confirm", {
+      method: "POST",
+      headers: { Origin: "https://sembang.example", "Content-Type": "application/json", "Idempotency-Key": "portfolio-restore-request-0002" },
+      body: JSON.stringify({ backup: validPortfolioBackup(), confirmation: "RESTORE PORTFOLIO" }),
+    }), requestEnv(db));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ restored: true, counts: { holdings: 1, transactions: 1, cashMovements: 1 } });
+    expect(batch).toHaveBeenCalledTimes(1);
+    const statements = batch.mock.calls[0][0];
+    expect(statements.some(statement => String(statement).includes("DELETE FROM holdings"))).toBe(true);
+    expect(statements.some(statement => String(statement).includes("INSERT INTO transactions"))).toBe(true);
+    expect(statements.some(statement => String(statement).includes("INSERT INTO cash_movements"))).toBe(true);
+  });
+
   it("serves paginated activity without requiring a GET Origin header", async () => {
     const db = {
       prepare(sql: string) {
