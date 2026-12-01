@@ -109,7 +109,7 @@
           <div class="page-heading"><div><p class="eyebrow">PORTFOLIO LEDGER</p><h1 id="activity-title">Activity</h1><p class="muted">Transaction history and cash movements.</p></div></div>
           <section class="panel backup-panel">
             <div class="panel-heading"><div><p class="eyebrow">PORTABLE DATA</p><h2>Backup & import</h2></div><button id="export-backup" class="secondary-button" type="button">Export backup</button></div>
-            <p class="muted backup-copy">Download a JSON backup of holdings, trades, cash movements, settings and dated portfolio history. Keep the file somewhere private.</p>
+            <button id="download-template" class="secondary-button" type="button">CSV template</button><p class="muted backup-copy">Download a JSON backup of holdings, trades, cash movements, settings and dated portfolio history. Keep the file somewhere private.</p>
             <label class="form-field backup-file">Import new position drafts (CSV)<input id="import-file" type="file" accept=".csv,text/csv"></label>
             <p class="backup-copy muted">Imports create new zero-quantity positions only. Existing tickers are never overwritten. Record each purchase from Holdings after import. This is not a full restore tool.</p>
             <div id="import-preview" class="import-preview" aria-live="polite" hidden></div>
