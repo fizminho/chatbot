@@ -9,7 +9,7 @@ def enrich_history(snapshots):
             index
             for index, item in enumerate(ordered)
             if item["total_value"] is not None
-            and item["completeness"] != "incomplete"
+            and item["completeness"] == "complete"
         ),
         None,
     )
