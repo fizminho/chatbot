@@ -1,6 +1,6 @@
 # News-aware portfolio analysis
 
-**Status:** NEWS-1 and the first deterministic NEWS-3 decision overlay are integrated into chat on the feature branch. The Worker fetches bounded Google News RSS headlines for up to eight open non-MMF holdings, caches results in the existing Cloudflare KV namespace, classifies headline topics with conservative keyword rules, compares them with technical status and market freshness, and supplies both evidence and deterministic decisions to Gemini. If Gemini is unavailable, the deterministic fallback displays the decision summary and source headlines. This remains headline discovery, not verified event research or a complete buy-more engine. The feature is not in production while PR #12 remains unmerged.
+**Status:** NEWS-1, the deterministic NEWS-3 decision overlay, and configurable per-ticker purchase/exit sizing are integrated on the feature branch. The Worker fetches bounded Google News RSS headlines for up to eight open non-MMF holdings, caches results in the existing Cloudflare KV namespace, classifies headline topics with conservative keyword rules, compares them with technical status and market freshness, and supplies both evidence and deterministic decisions to Gemini. If Gemini is unavailable, the deterministic fallback displays the decision summary and source headlines. This remains headline discovery, not verified event research or a complete buy-more engine. The feature is not in production while PR #12 remains unmerged.
 
 ## Objective
 
@@ -83,8 +83,8 @@ News must never silently recalculate or move SL/TP. Any proposed bracket adjustm
 - [x] Include news evidence, publisher, publication time, source link, freshness and reasons in the Gemini payload.
 - [x] Preserve the deterministic overlay in the non-Gemini fallback.
 - [x] Add regression tests for breached-stop precedence, stale-price gates, negative-news review, positive-news non-promotion and missing-news handling.
-- [ ] Add a user-sized hypothetical add scenario to enforce same-currency cash and concentration checks before any Add/Accumulate verdict.
-- [ ] Define and store an explicit TP1 partial-sale fraction and lot-size policy before generating TP1/TP2/SL sell quantities. Until then, no sale quantity is invented.
+- [x] Add a user-sized hypothetical add scenario to enforce same-currency cash and concentration checks before any Add/Accumulate verdict; configured lot size rounds budget-based quantity down and rejects explicit quantities that do not match the configured increment.
+- [x] Store a per-ticker TP1 partial-sale fraction and lot-size policy in the existing D1 `settings` table via `/exitpolicy TICKER TP1_PERCENT LOT_SIZE`; no migration is required. TP1 rounds down to the configured lot size, TP2 is the remaining quantity after TP1 fills, and SL covers the full current remaining position. Unconfigured quantities remain explicitly unavailable.
 - [ ] Add primary-source verification and stronger ticker/company relevance matching.
 
 ## NEWS-4: portfolio-aware decision policy
@@ -150,3 +150,12 @@ Use Cloudflare KV for a short-lived cache keyed by normalised ticker + company n
 6. NEWS-6 historical validation.
 
 CI success, production deployment and live provider availability are separate verification states.
+
+
+## Exit policy command
+
+- `/exitpolicy TICKER` shows the saved policy.
+- `/exitpolicy TICKER TP1_PERCENT LOT_SIZE` saves the partial TP1 percentage (1–99) and lot increment, for example `/exitpolicy 0480 30 100`.
+- `/exitpolicy TICKER clear` removes the policy.
+- TP1 is rounded down to the configured lot increment. TP2 quantity is conditional on TP1 having filled; if TP2 is reached first, the then-current full remaining holding applies. SL quantity is the full current remaining position.
+- The lot increment is user-supplied per ticker. It is not inferred from the exchange, and no order is created. The setting is stored in the existing D1 `settings` table; no schema migration is required.
