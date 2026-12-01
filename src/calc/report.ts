@@ -133,13 +133,17 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       management,
       exitPlan: source.assetType === "mmf" || source.ticker.toUpperCase() === "18003765.FD" ? null : (() => {
         const customPolicy = input.exitPolicies?.[source.ticker.toUpperCase()] ?? null;
-        const policy = customPolicy ?? defaultExitPolicy({
+        const automaticPolicy = defaultExitPolicy({
           ticker: source.ticker, assetType: source.assetType, currency: source.currency, quantity: result.quantity,
         });
+        const policy = customPolicy ?? automaticPolicy;
+        const isDefaultPolicy = !!customPolicy && !!automaticPolicy
+          && customPolicy.tp1Fraction === automaticPolicy.tp1Fraction
+          && customPolicy.lotSize === automaticPolicy.lotSize;
         return calculateExitPlan({
           quantity: result.quantity,
           policy,
-          policySource: customPolicy ? "custom" : policy ? "default" : undefined,
+          policySource: customPolicy && !isDefaultPolicy ? "custom" : policy ? "default" : undefined,
           tp1Price: bracket.takeProfit1,
           tp2Price: bracket.takeProfit2,
           stopPrice: bracket.stopLoss,
