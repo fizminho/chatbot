@@ -61,6 +61,10 @@ export interface BracketResult {
   atrPeriod: number | null;
   swingPeriod: number | null;
   targetMethod: "technical_resistance" | "risk_multiple";
+  takeProfit1Method: "technical_resistance" | "risk_multiple";
+  takeProfit1Reference: number | null;
+  takeProfit2Method: "risk_multiple" | "risk_multiple_capped_by_52_week_high";
+  takeProfit2Reference: number | null;
 }
 
 const empty = (status: BracketStatus, note: string): BracketResult => ({
@@ -73,6 +77,8 @@ const empty = (status: BracketStatus, note: string): BracketResult => ({
   analysisMode: "standard", maturityStage: "developing", confidence: "standard", barsAvailable: 0,
   anchoredVwap: null, listingDayHigh: null, listingDayLow: null,
   atrPeriod: null, swingPeriod: null, targetMethod: "risk_multiple",
+  takeProfit1Method: "risk_multiple", takeProfit1Reference: null,
+  takeProfit2Method: "risk_multiple", takeProfit2Reference: null,
 });
 
 function roundDown(value: number, tick: number): number {
@@ -135,13 +141,14 @@ export function calculateBracket(input: BracketInput): BracketResult {
     .filter((value): value is number => value !== null && value !== undefined && Number.isFinite(value) && value > last)
     .sort((a, b) => a - b);
   const resistance = resistanceLevels[0] ?? (adaptive && adaptive.swingHigh !== null && adaptive.swingHigh > last ? adaptive.swingHigh : null);
-  const rawTp1 = Math.min(last + minimumRewardRisk * risk, resistance ?? Number.POSITIVE_INFINITY);
+  const riskMultipleTp1 = last + minimumRewardRisk * risk;
+  const tp1UsesResistance = resistance !== null && resistance < riskMultipleTp1;
+  const rawTp1 = Math.min(riskMultipleTp1, resistance ?? Number.POSITIVE_INFINITY);
   const tp1 = roundUp(rawTp1, tick);
   const rawTp2Target = last + 2.5 * risk;
-  const rawTp2 = input.high52Week !== null && input.high52Week !== undefined &&
-    Number.isFinite(input.high52Week) && input.high52Week > tp1
-    ? Math.min(rawTp2Target, input.high52Week)
-    : rawTp2Target;
+  const tp2CappedBy52Week = input.high52Week !== null && input.high52Week !== undefined &&
+    Number.isFinite(input.high52Week) && input.high52Week > tp1 && input.high52Week < rawTp2Target;
+  const rawTp2 = tp2CappedBy52Week ? input.high52Week! : rawTp2Target;
   const tp2 = roundUp(rawTp2, tick);
   if (tp1 <= last || tp2 <= tp1) {
     const result = empty("no_valid_bracket", "The available resistance levels do not produce valid upside targets.");
@@ -182,6 +189,10 @@ export function calculateBracket(input: BracketInput): BracketResult {
     confidence, barsAvailable, anchoredVwap: adaptive?.anchoredVwap ?? null,
     listingDayHigh: adaptive?.listingDayHigh ?? null, listingDayLow: adaptive?.listingDayLow ?? null,
     atrPeriod, swingPeriod,
-    targetMethod: resistance === null ? "risk_multiple" : "technical_resistance",
+    targetMethod: tp1UsesResistance ? "technical_resistance" : "risk_multiple",
+    takeProfit1Method: tp1UsesResistance ? "technical_resistance" : "risk_multiple",
+    takeProfit1Reference: tp1UsesResistance ? resistance : null,
+    takeProfit2Method: tp2CappedBy52Week ? "risk_multiple_capped_by_52_week_high" : "risk_multiple",
+    takeProfit2Reference: tp2CappedBy52Week ? input.high52Week! : null,
   };
 }
