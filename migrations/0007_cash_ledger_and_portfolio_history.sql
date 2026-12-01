@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS cash_movements (
     'opening_balance', 'deposit', 'withdrawal', 'dividend', 'interest',
     'fee', 'adjustment', 'trade_buy', 'trade_sell'
   )),
-  amount REAL NOT NULL CHECK (amount <> 0),
+  amount REAL NOT NULL,
   description TEXT NOT NULL,
   reference_ticker TEXT,
   ts TEXT NOT NULL,
