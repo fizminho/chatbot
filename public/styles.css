@@ -50,3 +50,11 @@
 .import-preview-row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px;padding:8px 0;border-bottom:1px solid var(--line);font-size:11px}
 .import-preview-row span{color:var(--muted)}
 #confirm-import{width:100%;min-height:46px;margin-top:8px}
+
+/* UI-7: full backup restore */
+.restore-divider{height:1px;background:var(--line);margin:18px 0}
+.backup-panel h3{margin:0 0 6px;font-size:14px}
+#restore-confirm-label{margin-top:12px}
+#restore-confirmation{font-family:inherit;letter-spacing:.04em;text-transform:uppercase}
+.danger-button{width:100%;min-height:46px;margin-top:10px;border:1px solid #8d3d45;border-radius:12px;background:#632c35;color:#fff;font:inherit;font-weight:700}
+.danger-button:disabled{opacity:.45;cursor:not-allowed}
