@@ -33,11 +33,14 @@ def calculate_bracket(data):
     candidates = [data.get("bollinger_upper20"), data.get("sma30"), data.get("high52_week")]
     candidates = sorted(value for value in candidates if value is not None and value > last)
     resistance = candidates[0] if candidates else None
-    raw_tp1 = min(last + min_rr * risk, resistance if resistance is not None else float("inf"))
+    risk_multiple_tp1 = last + min_rr * risk
+    tp1_uses_resistance = resistance is not None and resistance < risk_multiple_tp1
+    raw_tp1 = min(risk_multiple_tp1, resistance if resistance is not None else float("inf"))
     tp1 = ceil((raw_tp1 - 1e-10) / tick) * tick
     high52 = data.get("high52_week")
     raw_tp2_target = last + 2.5 * risk
-    raw_tp2 = min(raw_tp2_target, high52) if high52 is not None and high52 > tp1 else raw_tp2_target
+    tp2_capped_by_52_week = high52 is not None and high52 > tp1 and high52 < raw_tp2_target
+    raw_tp2 = high52 if tp2_capped_by_52_week else raw_tp2_target
     tp2 = ceil((raw_tp2 - 1e-10) / tick) * tick
     if tp1 <= last or tp2 <= tp1:
         return {"status": "no_valid_bracket", "stop_loss": None, "take_profit1": None,
@@ -61,4 +64,9 @@ def calculate_bracket(data):
         "profit_lock_pct_from_last": (lock_level / last - 1) * 100 if lock_gain is not None else None,
         "take_profit1_pct_from_average_cost": (tp1 / average_cost - 1) * 100,
         "take_profit2_pct_from_average_cost": (tp2 / average_cost - 1) * 100,
+        "target_method": "technical_resistance" if tp1_uses_resistance else "risk_multiple",
+        "take_profit1_method": "technical_resistance" if tp1_uses_resistance else "risk_multiple",
+        "take_profit1_reference": resistance if tp1_uses_resistance else None,
+        "take_profit2_method": "risk_multiple_capped_by_52_week_high" if tp2_capped_by_52_week else "risk_multiple",
+        "take_profit2_reference": high52 if tp2_capped_by_52_week else None,
     }
