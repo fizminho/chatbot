@@ -693,7 +693,7 @@ Implemented 1 December 2026. Added `src/data/fx.ts` and a configurable cache TTL
 - [x] Extend weekday Cron to save one portfolio value snapshot per currency and Malaysia-local date after the deterministic report. Incomplete totals remain null; any manual fallback price/NAV is labelled manual_data.
 - [x] Add history API and Performance screen showing daily value, net external flows and absolute value change excluding flows since the first complete baseline.
 - [x] Document formula and limits: adjusted change = latest total value − first complete baseline total value − net external flows after baseline. This is not TWR, IRR, CAGR or a percentage return. Dividends, interest, fees and trade settlement are treated as portfolio performance/expenses, not external contributions.
-- [x] Add TypeScript and Python reference tests for cash-flow-adjusted history and API/trade settlement tests.
+- [x] Add TypeScript and Python reference tests for cash-flow-adjusted history and API/trade settlement tests. Require a complete snapshot to establish the baseline; manual-data snapshots after that baseline remain labelled.
 - [ ] Validate latest-main GitHub Actions, Wrangler dry-run and migration 0007 through the established Cloudflare Wrangler deployment workflow.
 - [ ] Verify Cloudflare production deployment and first live scheduled portfolio snapshot.
 - [ ] Complete manual iPhone Safari review of six-tab navigation, cash movement bottom sheet, Performance chart and small-screen scrolling.
