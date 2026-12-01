@@ -19,7 +19,8 @@ $("#retry-button").addEventListener("click",()=>void loadDashboard(true));
 $("#holding-search").addEventListener("input",renderHoldings);
 $("#opportunity-sizing").addEventListener("change",toggleOpportunitySizing);
 $("#opportunity-form").addEventListener("submit",event=>{event.preventDefault();void submitOpportunity()});
-$("#opportunity-cash-refresh").addEventListener("click",()=>void loadOpportunityCash());\n$("#opportunity-add-cash").addEventListener("click",()=>openAction("cash"));
+$("#opportunity-cash-refresh").addEventListener("click",()=>void loadOpportunityCash());
+$("#opportunity-add-cash").addEventListener("click",()=>openAction("cash"));
 $("#currency-filter").addEventListener("change",renderHoldings);
 
 function renderDashboard(data){
