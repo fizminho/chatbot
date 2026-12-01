@@ -118,9 +118,13 @@
 
         <section id="view-position" class="view" aria-labelledby="position-title">
           <div class="page-heading position-heading"><div><button id="position-back" class="back-button" type="button">← Holdings</button><p class="eyebrow">POSITION ANALYSIS</p><h1 id="position-title">Position</h1><p id="position-subtitle" class="muted">Daily price history and calculated levels.</p></div></div>
+          <div id="position-actions" class="position-actions" hidden><button id="position-buy" class="primary-button" type="button">Buy</button><button id="position-sell" class="secondary-button" type="button">Sell</button><button id="position-edit" class="secondary-button" type="button">Edit details</button><button id="position-nav" class="secondary-button" type="button" hidden>Update NAV</button></div>
           <div id="position-loading" class="state-card loading-state"><span class="loader"></span><strong>Loading position chart</strong><p>Fetching daily candles and current bracket levels.</p></div>
           <div id="position-error" class="state-card error-state" hidden><strong>Position chart unavailable</strong><p id="position-error-message">Please try again.</p><button id="position-retry" class="secondary-button" type="button">Try again</button></div>
           <div id="position-content" hidden>
+            <section id="position-accounting-panel" class="panel"><div class="panel-heading"><div><p class="eyebrow">POSITION ACCOUNTING</p><h2>Holding summary</h2></div><span id="position-management-chip" class="status-chip neutral"></span></div><div id="position-accounting" class="position-accounting"></div></section>
+            <section id="mmf-detail-panel" class="panel" hidden><div class="panel-heading"><div><p class="eyebrow">MONEY MARKET FUND</p><h2>NAV position</h2></div></div><p id="mmf-detail-note" class="advice-copy"></p></section>
+            <div id="equity-analysis-content">
             <section class="panel chart-panel">
               <div class="panel-heading"><div><p class="eyebrow">DAILY PRICE HISTORY</p><h2 id="chart-title">Price and TP/SL levels</h2></div><span id="chart-asof" class="muted"></span></div>
               <div class="chart-ranges" role="group" aria-label="Chart date range"><button type="button" data-range="1m">1M</button><button type="button" data-range="3m">3M</button><button type="button" data-range="6m">6M</button><button type="button" class="active" data-range="1y">1Y</button></div>
@@ -132,6 +136,8 @@
             <section class="panel"><div class="panel-heading"><div><p class="eyebrow">POSITION REVIEW</p><h2 id="position-advice-title">Management view</h2></div></div><p id="position-advice" class="advice-copy"></p><div id="position-indicators" class="indicator-strip"></div></section>
             <section class="panel"><div class="panel-heading"><div><p class="eyebrow">RECORDED SNAPSHOTS</p><h2>Historical TP/SL levels</h2></div></div><div id="position-history"></div></section>
             <p class="disclaimer">Chart uses daily Yahoo OHLC observations. Stop and target overlays are calculated reference levels, not broker orders or guaranteed execution prices. Historical levels appear only where dated monitoring snapshots exist.</p>
+            </div>
+            <section class="panel"><div class="panel-heading"><div><p class="eyebrow">TRANSACTION LEDGER</p><h2>Position activity</h2></div></div><div id="position-transactions"><p class="empty-note">Loading transactions…</p></div></section>
           </div>
         </section>
 
