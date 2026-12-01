@@ -61,3 +61,25 @@
 
 /* UI-9: assistant reply actions and safe mobile message sizing */
 .message-body{flex:1;min-width:0;max-width:100%}.message-body .message-bubble{width:100%;min-width:0}.message-actions{display:flex;justify-content:flex-end;margin-top:5px}.message-copy{min-height:32px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:rgba(23,40,60,.9);color:#aebfd1;font-size:10px;font-weight:700}.message-copy:active{background:#263b51;color:#edf3fa}.message-bubble p{min-width:0;overflow-wrap:anywhere}.message-bubble em{font-style:italic}
+
+/* UI-10: mobile-first opportunity analysis */
+.bottom-nav{grid-template-columns:repeat(7,minmax(0,1fr))}
+.bottom-nav .nav-item{min-width:0}
+.opportunity-form-panel,.opportunity-cash-panel{margin-bottom:14px}
+.opportunity-fields{display:grid;grid-template-columns:1fr;gap:12px}
+.opportunity-submit{width:100%;min-height:48px;margin-top:12px}
+.opportunity-result{display:grid;gap:12px}
+.opportunity-result-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.opportunity-result-heading h2{margin:0;font-size:18px;overflow-wrap:anywhere}
+.opportunity-result-heading .muted{margin:6px 0 0;font-size:10px;overflow-wrap:anywhere}
+.opportunity-price{margin:14px 0;font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
+.opportunity-level-chart{position:relative;display:flex;justify-content:space-between;gap:8px;min-height:105px;margin:18px 4px 14px;padding-top:44px}
+.opportunity-track{position:absolute;left:0;right:0;top:25px;height:5px;border-radius:8px;background:linear-gradient(90deg,#ff8585,#9aabc0,#83d2a9)}
+.opportunity-mark{position:absolute;top:0;display:flex;flex-direction:column;gap:5px;align-items:center;transform:translateX(-50%);font-size:9px;white-space:nowrap}
+.opportunity-mark span{font-weight:800;color:#b9cadd}
+.opportunity-mark strong{font-size:10px;color:#edf3fa}
+.opportunity-impact{display:grid;gap:0}
+.opportunity-reasons{margin:12px 0 0;padding-left:18px;color:#d5e0ec;font-size:11px;line-height:1.65}
+.opportunity-reasons li::marker{color:var(--amber)}
+@media(min-width:760px){.bottom-nav{grid-template-columns:repeat(7,minmax(0,1fr))}.opportunity-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.opportunity-submit{max-width:260px}.opportunity-result{grid-template-columns:1fr 1fr}.opportunity-result>.disclaimer{grid-column:1/-1}}
+@media(max-width:390px){.bottom-nav .nav-item small{font-size:7px}.bottom-nav .nav-item span{font-size:13px}.opportunity-price{font-size:21px}.opportunity-mark strong{font-size:8px}}
