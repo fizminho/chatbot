@@ -550,7 +550,8 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
   await Promise.all(currencyHoldings.slice(0,12).map(async h=>{
    let price=h.manual_price;
    if(h.ticker===ticker)price=latest.close;
-   else if(h.asset_type!=="mmf"&&h.yahoo_symbol){try{const data=await getYahooDailyData(h.yahoo_symbol,env.CACHE);price=data.candles.at(-1)?.close??price;}catch{price=null;}}
+   else if(h.asset_type!=="mmf"&&h.yahoo_symbol){try{const data=await getYahooDailyData(h.yahoo_symbol,env.CACHE);const latestHoldingCandle=data.candles.at(-1);price=latestHoldingCandle?.close??null;if(!latestHoldingCandle||assessMarketFreshness(yahooCandleDate(latestHoldingCandle.timestamp,data.exchangeTimezone),data.exchangeTimezone,new Date()).status!=="fresh")valuationComplete=false;}catch{price=null;}}
+   else if(h.asset_type!=="mmf"&&!h.yahoo_symbol)valuationComplete=false;
    if(price===null||!Number.isFinite(price)){valuationComplete=false;return;}
    currencyMarketValue+=h.qty*price;
   }));
