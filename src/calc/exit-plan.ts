@@ -10,7 +10,10 @@ export interface ExitPlan {
   policySource: "default" | "custom" | "unavailable";
   quantity: number;
   lotSize: number | null;
+  /** Configured TP1 target fraction. */
   tp1Fraction: number | null;
+  /** Actual rounded TP1 fraction of the current recorded quantity. */
+  tp1ActualFraction: number | null;
   tp1AlreadyFilled: boolean;
   tp1Quantity: number | null;
   tp1Remaining: number | null;
@@ -57,7 +60,7 @@ export function calculateExitPlan(input:{
 }):ExitPlan {
   const quantity=valid(input.quantity)?input.quantity:0;
   if(!input.policy||!Number.isFinite(input.policy.tp1Fraction)||input.policy.tp1Fraction<=0||input.policy.tp1Fraction>=1||!valid(input.policy.lotSize)){
-    return {configured:false,policySource:"unavailable",quantity,lotSize:null,tp1Fraction:null,tp1AlreadyFilled:false,tp1Quantity:null,tp1Remaining:null,tp2QuantityAfterTp1:null,slQuantity:null,tp1EstimatedProceeds:null,tp2EstimatedProceedsAfterTp1:null,slEstimatedProceeds:null,notes:["Automatic sizing is unavailable because the instrument lot increment is not safely known. Confirm broker rules before configuring an override."]};
+    return {configured:false,policySource:"unavailable",quantity,lotSize:null,tp1Fraction:null,tp1ActualFraction:null,tp1AlreadyFilled:false,tp1Quantity:null,tp1Remaining:null,tp2QuantityAfterTp1:null,slQuantity:null,tp1EstimatedProceeds:null,tp2EstimatedProceedsAfterTp1:null,slEstimatedProceeds:null,notes:["Automatic sizing is unavailable because the instrument lot increment is not safely known. Confirm broker rules before configuring an override."]};
   }
   const tp1AlreadyFilled=input.policy.tp1Filled===true;
   let tp1Quantity=tp1AlreadyFilled?0:floorToLot(quantity*input.policy.tp1Fraction,input.policy.lotSize);
@@ -74,7 +77,7 @@ export function calculateExitPlan(input:{
   if(tp2QuantityAfterTp1>0&&Math.abs(tp2QuantityAfterTp1/input.policy.lotSize-Math.round(tp2QuantityAfterTp1/input.policy.lotSize))>1e-8)notes.push("The TP2 remainder is not a whole configured lot; broker odd-lot rules may apply. SL still covers the full current remaining quantity.");
   if(tp1Quantity===quantity)notes.push("TP1 would close the entire position after lot rounding; review the configured percentage.");
   return {
-    configured:true,policySource:input.policySource??"custom",quantity,lotSize:input.policy.lotSize,tp1Fraction:input.policy.tp1Fraction,tp1AlreadyFilled,
+    configured:true,policySource:input.policySource??"custom",quantity,lotSize:input.policy.lotSize,tp1Fraction:input.policy.tp1Fraction,tp1ActualFraction:tp1AlreadyFilled||quantity<=0?null:tp1Quantity/quantity,tp1AlreadyFilled,
     tp1Quantity,tp1Remaining,tp2QuantityAfterTp1,
     slQuantity:quantity,
     tp1EstimatedProceeds:tp1AlreadyFilled||input.tp1Price===null?null:tp1Quantity*input.tp1Price,
