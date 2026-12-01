@@ -142,7 +142,7 @@ export async function fetchGoogleNewsRss(
     q: query, hl: "en-MY", gl: "MY", ceid: "MY:en",
   }).toString();
   const bingUrl = "https://www.bing.com/news/search?" + new URLSearchParams({
-    q: terms + " freshness:14d", format: "rss", setlang: "en-MY",
+    q: terms, format: "rss", setlang: "en-MY",
   }).toString();
   const failures: string[] = [];
   let successfulEmptyFeed = false;
