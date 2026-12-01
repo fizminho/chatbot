@@ -555,7 +555,7 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
    currencyMarketValue+=h.qty*price;
   }));
   const cash=cashByCurrency[currency],portfolioValue=valuationComplete?currencyMarketValue+cash:null;
-  const input={currency,entry:latest.close,quantity,spend,fee,cash,existingQuantity:existing?.qty??0,existingAverageCost:existing?.avg_cost??0,existingMarketValue:existing?existing.qty*latest.close:0,currencyPortfolioValue:portfolioValue,bracket,freshnessStatus:freshness.status==="fresh"?"fresh":freshness.status==="stale"?"stale":"unknown"};
+  const input={currency,entry:latest.close,quantity,spend,fee,cash,existingQuantity:existing?.qty??0,existingAverageCost:existing?.avg_cost??0,existingMarketValue:existing?existing.qty*latest.close:0,currencyPortfolioValue:portfolioValue,bracket,freshnessStatus:(freshness.status==="fresh"?"fresh":freshness.status==="stale"?"stale":"unknown") as "fresh"|"stale"|"unknown"};
   const analysis=analyseOpportunity(input);
   if(indicators.signal.label==="Negative")analysis.reasons.push("The technical rule-count signal is Negative; review the thesis before adding exposure.");
   if(indicators.rsi14!==null&&indicators.rsi14>=70)analysis.reasons.push("RSI(14) is at or above 70; momentum is elevated and a pullback is possible.");
