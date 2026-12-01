@@ -510,7 +510,7 @@ async function loadPosition(ticker){
   }else{
    $("#chart-title").textContent=ticker+" price and TP/SL levels";$("#chart-asof").textContent="Daily close · "+(data.asOf||"undated");
    $("#position-advice-title").textContent=data.management?.title||"Management view";$("#position-advice").textContent=data.management?.action||"No management note available.";
-   renderPositionLevels(data);renderIndicators(data);renderPositionHistory(data);renderPriceChart();
+   renderPositionLevels(data,p);renderIndicators(data);renderPositionHistory(data);renderPriceChart();
   }
   await loadPositionTransactions(ticker);
   $("#position-loading").hidden=true;$("#position-content").hidden=false;
@@ -593,12 +593,14 @@ function renderChartLegend(defs){
   root.append(button);
  }
 }
-function renderPositionLevels(data){
+function renderPositionLevels(data,portfolio){
  const root=$("#position-levels");root.replaceChildren();
  const levels=data.levels||{},latest=levels.latestClose,items=[
-  ["Latest close",levels.latestClose],["Average cost",levels.averageCost],["Effective stop-loss",levels.stopLoss],
-  ["Technical stop",levels.technicalStop],["Trailing stop",levels.trailingStop],["Gain-lock floor",levels.gainLockFloor],
-  ["Take profit 1",levels.takeProfit1],["Take profit 2",levels.takeProfit2],["Support",levels.support],["Resistance",levels.resistance]
+  ["Latest close",levels.latestClose],["Average cost",levels.averageCost],
+  ["Effective stop-loss",levels.stopLoss],["Technical stop",levels.technicalStop],
+  ["Trailing stop",levels.trailingStop],["Gain-lock floor",levels.gainLockFloor],
+  ["Take profit 1",levels.takeProfit1],["Take profit 2",levels.takeProfit2],
+  ["Support",levels.support],["Resistance",levels.resistance]
  ];
  for(const [label,value] of items){
   const row=el("div","level-row"),detail=el("div","level-value-group");
@@ -619,10 +621,52 @@ function renderPositionLevels(data){
   const progress=el("div","maturity-progress"),labels=el("div","maturity-progress-label");
   labels.append(el("strong","",bars+"/20 sessions"),el("span","",data.levels?.confidence+" confidence"));
   const track=el("div","maturity-progress-track");track.setAttribute("role","progressbar");track.setAttribute("aria-label","Daily sessions toward standard technical lookback");track.setAttribute("aria-valuemin","0");track.setAttribute("aria-valuemax","20");track.setAttribute("aria-valuenow",String(bars));
-  const fill=el("div","maturity-progress-fill");fill.style.width=Math.round(bars/20*100)+"%";track.append(fill);progress.append(labels,track,el("small","", "Standard 20-session indicators unlock at 20 bars; mature-history classification begins at 60."));
+  const fill=el("div","maturity-progress-fill");fill.style.width=Math.round(bars/20*100)+"%";track.append(fill);progress.append(labels,track,el("small","","Standard 20-session indicators unlock at 20 bars; mature-history classification begins at 60."));
   guidance.append(progress);
  }
  root.append(guidance);
+ renderExitPlan(root,data,portfolio);
+}
+function renderExitPlan(root,data,portfolio){
+ const currency=data.currency,qty=Number(portfolio?.quantity),averageCost=Number(portfolio?.averageCost),levels=data.levels||{};
+ const section=el("section","exit-plan"),heading=el("div","exit-plan-heading");
+ heading.append(el("strong","","Quantity-aware exit plan"),el("span","","50% at TP1 · balance at TP2"));
+ section.append(heading);
+ if(!Number.isFinite(qty)||qty<=0||!Number.isFinite(averageCost)||averageCost<=0){
+  section.append(el("p","empty-note","Exit quantities are unavailable because holding quantity or average cost is incomplete."));
+  root.append(section);return;
+ }
+ const half=qty*0.5,remaining=qty-half;
+ const fmtQty=value=>number(value,4)+" units";
+ const fmtPrice=value=>value===null||value===undefined? "N/A":money(value,currency,currency==="MYR"&&value<1?3:2);
+ const scenario=(title,price,sellQty,note)=>{
+  const card=el("article","exit-plan-row"),top=el("div","exit-plan-row-top");
+  top.append(el("strong","",title),el("span","",fmtQty(sellQty)+" to sell"));
+  card.append(top);
+  if(price===null||price===undefined||!Number.isFinite(Number(price))){
+   card.append(el("p","", "Target price unavailable. No proceeds or P/L estimate can be calculated."));
+   return card;
+  }
+  const proceeds=sellQty*price,pnl=sellQty*(price-averageCost),after=Math.max(0,qty-sellQty);
+  const metrics=el("div","exit-plan-metrics");
+  for(const [label,value] of [["Target price",fmtPrice(price)],["Gross proceeds",money(proceeds,currency)],["Gross P/L",signedMoney(pnl,currency)],["Remaining",fmtQty(after)] ]){
+   const cell=el("div","exit-plan-metric");cell.append(el("span","",label),el("strong","",value));if(label==="Gross P/L")cell.classList.add(pnl>=0?"pnl-positive":"pnl-negative");metrics.append(cell);
+  }
+  card.append(metrics,el("small","exit-plan-note",note+" P/L is measured against average cost; fees, taxes and slippage are excluded."));
+  return card;
+ };
+ section.append(scenario("TP1 · partial sale",levels.takeProfit1,half,"Sell 50% of the original holding."));
+ section.append(scenario("TP2 · sell the balance",levels.takeProfit2,remaining,"Assumes TP1 has already executed and the remaining 50% is sold."));
+ const bothValid=Number.isFinite(levels.takeProfit1)&&Number.isFinite(levels.takeProfit2);
+ if(bothValid){
+  const combined=half*(levels.takeProfit1-averageCost)+remaining*(levels.takeProfit2-averageCost);
+  section.append(el("p","exit-plan-combined","If both targets execute in sequence: estimated combined gross P/L "+signedMoney(combined,currency)+"."));
+ }
+ section.append(scenario("Stop-loss · before TP1",levels.stopLoss,qty,"If the stop triggers before either target, sell the full holding."));
+ section.append(scenario("Stop-loss · after TP1",levels.stopLoss,remaining,"If TP1 has executed first, sell only the remaining half."));
+ section.append(el("p","exit-plan-disclaimer","Planning estimates only. Touching a target does not record a sale or change your holdings. Record an actual trade separately. Fractional quantities are shown to 4 decimals; broker minimums and execution rules may differ."));
+ if(levels.analysisMode!=="standard")section.append(el("p","exit-plan-warning","Provisional plan: this position has limited price history. Its TP/SL levels are lower-confidence references, not confirmed risk controls."));
+ root.append(section);
 }
 function renderIndicators(data){
  const root=$("#position-indicators");root.replaceChildren();const i=data.indicators||{};
