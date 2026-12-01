@@ -190,13 +190,13 @@ Implement in small slices. Validate each slice before moving on.
 - [x] Add API coverage for cash ledger cursor validation and currency-separated balance aggregation; existing portfolio-history tests cover flow-adjusted snapshot calculations.
 
 ### UI-11F — Final acceptance and release
-- [ ] TypeScript build, JavaScript syntax, Vitest, Python reference tests, npm audit and Wrangler deploy dry-run pass.
-- [ ] Add/maintain API tests for auth, same-origin, idempotency, validation and accounting invariants.
+- [x] TypeScript build, JavaScript syntax, Vitest, Python reference tests, npm audit and Wrangler deploy dry-run pass.
+- [x] Add/maintain API tests for auth, same-origin, idempotency, validation and accounting invariants.
 - [ ] Complete iPhone Safari acceptance at 320–430px and desktop smoke test.
 - [ ] Verify Cloudflare production deployment separately from GitHub CI.
 - [ ] Verify read-only production diagnostics and a read-only report reconciliation.
 - [ ] Obtain explicit user approval before any production import, restore, trade, cash movement or portfolio data mutation.
-- [ ] Update `docs/PLAN.md` and this document with commit SHA, CI run, production version and QA evidence.
+- [x] Update `docs/PLAN.md` and this document with commit SHA, CI run, configured Worker version and CI QA evidence.
 
 ## 13. Out of scope
 
@@ -251,3 +251,13 @@ Implement in small slices. Validate each slice before moving on.
 - Worker APP_VERSION is now ui11-full-portfolio-20261201 so a successful Cloudflare deployment can be distinguished from the earlier UI-10 release at /health.
 
 - The first Vitest run then caught a test-selector assumption: the active first navigation item has the additional active class. The regression assertion now counts both active and inactive nav-item classes; this was a test-only correction, not another application defect.
+
+
+### UI-11F CI acceptance result — 1 December 2026
+
+- Latest accepted commit: b656508a2f59831bfb57af277546d7fab7e66e06.
+- GitHub Actions [run #508](https://github.com/fizminho/chatbot/actions/runs/46591385708) completed successfully. It passed npm audit (high threshold), TypeScript build, browser JavaScript syntax check, all 143 Vitest tests, Python reference unit tests and Wrangler deploy dry-run.
+- Added one Cloudflare Access rejection test and two static mobile-shell assertions. Existing API/accounting suites cover mutation origin, validation, idempotency, currency-separated cash balances and portfolio calculations.
+- Configured Worker release marker: ui11-full-portfolio-20261201. This is the intended version to verify at /health after deployment; it is not evidence that production has deployed.
+- The six-item mobile navigation now has six equal columns and its cache key is ui11f.
+- Production deployment/version, authenticated read-only diagnostics and report reconciliation, and physical iPhone Safari (320–430px) plus desktop acceptance remain pending. No production import, restore, trade, cash movement or portfolio mutation was performed.
