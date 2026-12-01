@@ -37,15 +37,15 @@ function renderDashboard(data){
  }
  renderCurrencyCards(currencies);
  const open=positions.filter(p=>p.portfolio.quantity>0).length;
- const priced=report.completeness?.pricedPositions??0,unpriced=report.completeness?.unpricedPositions??0;
+ const priced=report.completeness?.pricedPositions??0,unpriced=report.completeness?.unpricedPositions??positions.filter(p=>p.portfolio.marketPrice===null).length;
  const alerts=positions.filter(p=>!["monitor","cash_equivalent"].includes(p.management.status)).length;
- const stale=positions.filter(p=>p.freshness.status==="stale"||p.freshness.status==="unknown").length;
+ const stale=positions.filter(p=>p.assetType!=="mmf"&&(p.freshness.status==="stale"||p.freshness.status==="unknown")).length;
  $("#position-count").textContent=open+" open positions";
  const metrics=[
   ["Open positions",String(open),"Active holdings"],
   ["Priced positions",String(priced),unpriced?unpriced+" without a usable price":"All positions priced"],
   ["Need attention",String(alerts),alerts?"Review position statuses":"No active warning states"],
-  ["Data checks",String(stale),stale?"Stale or undated observations":"No stale/unknown observations"]
+  ["Stale / undated",String(stale),stale?"Daily observations need review":"No stale/unknown equity prices"]
  ];
  const grid=$("#health-grid");grid.replaceChildren();
  for(const [label,value,note] of metrics){const card=el("article","metric-card");card.append(el("div","metric-label",label),el("div","metric-value",value),el("div","metric-note",note));grid.append(card)}
@@ -68,7 +68,7 @@ function renderCurrencyCards(currencies){
   card.append(el("div","currency-meta","Realised P/L (verified) "+signedMoney(currency.realizedPnlKnown,currency.currency)));
   grid.append(card);
  }
- if(!currencies.length)grid.append(el("div","empty-note","No currency balances yet."));
+ if(!currencies.length)grid.append(el("div","empty-note","No currency balances yet. Add a position or record a cash movement to get started."));
 }
 
 function renderAllocation(currencies,positions){
@@ -79,10 +79,10 @@ function renderAllocation(currencies,positions){
   for(const position of members.slice(0,6)){
    const row=el("div","allocation-row"),head=el("div","allocation-head");
    head.append(el("span","",position.portfolio.ticker),el("strong","",number(position.portfolio.weightPct,1)+"%"));
-   const track=el("div","allocation-track"),fill=el("progress","allocation-progress");fill.max=100;fill.value=Math.max(0,Math.min(100,position.portfolio.weightPct));fill.setAttribute("aria-label",position.portfolio.ticker+" allocation");track.append(fill);row.append(head,track);root.append(row);
+   const track=el("div","allocation-track"),fill=el("progress","allocation-progress");fill.max=100;fill.value=Math.max(0,Math.min(100,position.portfolio.weightPct));fill.setAttribute("role","progressbar");fill.setAttribute("aria-valuemin","0");fill.setAttribute("aria-valuemax","100");fill.setAttribute("aria-valuenow",String(Math.max(0,Math.min(100,position.portfolio.weightPct))));fill.setAttribute("aria-valuetext",position.portfolio.ticker+" is "+number(position.portfolio.weightPct,1)+" percent of "+currency.currency+" portfolio");fill.setAttribute("aria-label",position.portfolio.ticker+" allocation");track.append(fill);row.append(head,track);root.append(row);
   }
   if(currency.cashWeightPct!==null&&currency.cashWeightPct>0){
-   const row=el("div","allocation-row"),head=el("div","allocation-head");head.append(el("span","","Cash"),el("strong","",number(currency.cashWeightPct,1)+"%"));const track=el("div","allocation-track"),fill=el("progress","allocation-progress");fill.max=100;fill.value=Math.max(0,Math.min(100,currency.cashWeightPct));fill.setAttribute("aria-label",currency.currency+" cash allocation");track.append(fill);row.append(head,track);root.append(row);
+   const row=el("div","allocation-row"),head=el("div","allocation-head");head.append(el("span","","Cash"),el("strong","",number(currency.cashWeightPct,1)+"%"));const track=el("div","allocation-track"),fill=el("progress","allocation-progress");fill.max=100;fill.value=Math.max(0,Math.min(100,currency.cashWeightPct));fill.setAttribute("role","progressbar");fill.setAttribute("aria-valuemin","0");fill.setAttribute("aria-valuemax","100");fill.setAttribute("aria-valuenow",String(Math.max(0,Math.min(100,currency.cashWeightPct))));fill.setAttribute("aria-valuetext",currency.currency+" cash is "+number(currency.cashWeightPct,1)+" percent of portfolio");fill.setAttribute("aria-label",currency.currency+" cash allocation");track.append(fill);row.append(head,track);root.append(row);
   }
   if(!members.length&&currency.cash===0)root.append(el("p","allocation-empty","No priced positions in "+currency.currency+"."));
  }
@@ -98,6 +98,7 @@ function renderAttention(positions,concentration){
   top.append(el("strong","",p.portfolio.ticker),chip(p.management.status));
   item.append(top,el("p","",p.management.title+" · "+p.management.action));
   if(p.freshness.status!=="fresh"&&p.assetType!=="mmf")item.append(el("p","", "Market data: "+p.freshness.status+(p.asOf?" · "+p.asOf:" · no dated close")));
+  const open=el("button","attention-open","View position");open.type="button";open.addEventListener("click",()=>void loadPosition(p.portfolio.ticker));item.append(open);
   root.append(item);
  }
 }
@@ -488,7 +489,7 @@ async function loadDashboard(showNotice=false){
  try{
   const response=await fetch("/api/dashboard",{headers:{Accept:"application/json"},cache:"no-store"});
   const data=await response.json();
-  if(!response.ok)throw new Error(data.message||data.error||"Dashboard request failed");
+  if(!response.ok){const error=new Error(data.message||data.error||(response.status===401||response.status===403?"Access required":"Dashboard request failed"));error.status=response.status;throw error;}
   if(!data.report||!Array.isArray(data.report.positions)||!Array.isArray(data.report.currencies))throw new Error("The dashboard response was incomplete.");
   dashboardData=data;
   renderDashboard(data);
@@ -496,7 +497,10 @@ async function loadDashboard(showNotice=false){
   if(showNotice)notify("Portfolio refreshed.");
  }catch(error){
   $("#dashboard-loading").hidden=true;$("#dashboard-content").hidden=true;
-  $("#dashboard-error").hidden=false;$("#dashboard-error-message").textContent=error instanceof Error?error.message:"Please try again.";
+  $("#dashboard-error").hidden=false;
+  const status=error?.status;
+  $("#dashboard-error").querySelector("strong").textContent=status===401||status===403?"Access required":"Could not load portfolio";
+  $("#dashboard-error-message").textContent=status===401||status===403?"Your secure session may have expired. Sign in through Cloudflare Access, then retry.":error instanceof Error?error.message:"Please try again.";
  }finally{refreshing=false;$("#refresh-button").disabled=false}
 }
 
