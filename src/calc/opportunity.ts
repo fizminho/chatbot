@@ -42,10 +42,11 @@ export function analyseOpportunity(input:OpportunityInput):OpportunityResult{
  const cashSufficient=cashAfter===null?null:cashAfter>=-1e-8;
  const bracket=input.bracket;
  const setupStatus=input.freshnessStatus!=="fresh"||bracket.stopLoss===null||bracket.takeProfit1===null||bracket.takeProfit2===null
-  ?"insufficient_data":bracket.status==="weak_reward_risk"||bracket.riskReward1===null||bracket.riskReward1<1
+  ?"insufficient_data":bracket.analysisMode!=="standard"||bracket.status==="weak_reward_risk"||bracket.riskReward1===null||bracket.riskReward1<1
   ?"wait_for_better_entry":"potential_setup";
  if(setupStatus==="insufficient_data")reasons.push(input.freshnessStatus!=="fresh"?"Market data is stale or freshness cannot be confirmed; a confident setup assessment is withheld.":"Technical history is insufficient to calculate a complete stop and target plan.");
- if(setupStatus==="wait_for_better_entry")reasons.push("TP1 offers less than 1R of reward relative to the proposed stop.");
+ if(setupStatus==="wait_for_better_entry"&&bracket.analysisMode!=="standard")reasons.push("The chart has only "+bracket.barsAvailable+" daily bars ("+bracket.confidence+" confidence). Provisional IPO/limited-history levels are for monitoring; wait for more sessions before treating this as a buy setup.");
+ else if(setupStatus==="wait_for_better_entry")reasons.push("TP1 offers less than 1R of reward relative to the proposed stop.");
  if(bracket.status==="ready")reasons.push("The reference bracket has at least 1R to TP1; this is not a prediction or a buy signal.");
  if(cashSufficient===false)reasons.push("The proposed purchase exceeds available cash in this currency.");
  const projectedQuantity=q===null?null:input.existingQuantity+q;
