@@ -65,4 +65,23 @@ describe("Google News RSS normalisation", () => {
     await expect(fetchGoogleNewsRss("ABC", "ABC", async () => new Response("unavailable", { status: 503 }), new Date(now)))
       .rejects.toThrow("HTTP 503");
   });
+
+  it("does not treat an HTML block page as a successful empty feed", async () => {
+    const fetcher = vi.fn(async () => new Response("<html>blocked</html>", { status: 200 }));
+    await expect(fetchGoogleNewsRss("ABC", "ABC", fetcher, new Date(now))).rejects.toThrow("valid RSS/XML");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("falls back to Bing RSS when Google News is unavailable", async () => {
+    const calls: string[] = [];
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      calls.push(String(input));
+      if (calls.length === 1) return new Response("blocked", { status: 503 });
+      return new Response(feed(item("ABC update from Bing", "https://example.com/bing", "Tue, 01 Dec 2026 10:00:00 GMT", "Bing Publisher")), { status: 200 });
+    });
+    const result = await fetchGoogleNewsRss("ABC", "ABC Berhad", fetcher, new Date(now));
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toContain("bing.com/news/search");
+    expect(result[0]).toMatchObject({ source: "bing_news_rss", publisher: "Bing Publisher" });
+  });
 });

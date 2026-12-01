@@ -1,6 +1,6 @@
 import type { ComputedReport } from "../calc/report";
 import type { KVNamespace } from "../types";
-import { fetchGoogleNewsRss, type NewsArticle } from "./rss";
+import { fetchGoogleNewsRss, NewsRetrievalError, type NewsArticle } from "./rss";
 
 export type NewsEventCategory =
   | "earnings" | "contract_or_order" | "guidance" | "capital_raise"
@@ -17,20 +17,20 @@ export interface PositionNewsContext {
   name: string;
   newsStatus: "available" | "no_recent_articles" | "unavailable";
   articles: ClassifiedNewsArticle[];
+  retrievalError?: string | null;
 }
 
 export interface PortfolioNewsContext {
-  provider: "Google News RSS";
+  provider: "Google News RSS + Bing News RSS";
   retrievedAt: string;
   coverage: { requested: number; successful: number; unavailableTickers: string[] };
   positions: PositionNewsContext[];
   limitations: string[];
 }
 
-const CACHE_VERSION = "v1";
+const CACHE_VERSION = "v2";
 const SUCCESS_TTL_SECONDS = 15 * 60;
 const EMPTY_TTL_SECONDS = 5 * 60;
-const FAILURE_TTL_SECONDS = 2 * 60;
 const MAX_TICKERS = 8;
 
 function classifyHeadline(article: NewsArticle): ClassifiedNewsArticle {
@@ -86,14 +86,14 @@ export async function loadPortfolioNews(
     const key = cacheKey(ticker, name);
     let articles: NewsArticle[] | null = null;
     let unavailable = false;
+    let retrievalError: string | null = null;
 
     if (cache) {
       try {
         const cached = await cache.get(key);
         if (cached) {
-          const parsed = JSON.parse(cached) as { articles?: NewsArticle[]; unavailable?: boolean };
+          const parsed = JSON.parse(cached) as { articles?: NewsArticle[] };
           if (Array.isArray(parsed.articles)) articles = parsed.articles;
-          unavailable = parsed.unavailable === true;
         }
       } catch {
         // Cache faults must not block the portfolio report or news discovery.
@@ -110,15 +110,11 @@ export async function loadPortfolioNews(
             });
           } catch { /* Cache write failure is non-fatal. */ }
         }
-      } catch {
+      } catch (error) {
         unavailable = true;
-        if (cache) {
-          try {
-            await cache.put(key, JSON.stringify({ articles: [], unavailable: true }), {
-              expirationTtl: FAILURE_TTL_SECONDS,
-            });
-          } catch { /* Cache write failure is non-fatal. */ }
-        }
+        retrievalError = error instanceof NewsRetrievalError
+          ? error.message
+          : error instanceof Error ? error.message.slice(0, 240) : "Unknown provider error";
       }
     }
 
@@ -130,11 +126,12 @@ export async function loadPortfolioNews(
       name,
       newsStatus: unavailable ? "unavailable" : safeArticles.length ? "available" : "no_recent_articles",
       articles: safeArticles,
+      retrievalError,
     });
   }
 
   return {
-    provider: "Google News RSS",
+    provider: "Google News RSS + Bing News RSS",
     retrievedAt: now.toISOString(),
     coverage: { requested: positions.length, successful, unavailableTickers },
     positions: output,
@@ -142,7 +139,8 @@ export async function loadPortfolioNews(
       "Headlines are discovery signals, not verified facts or investment advice.",
       "Headline tone is a keyword-based hint and may be wrong; open the source before acting.",
       "No recent headline is not evidence that a company has no material news.",
-      "Google News RSS may omit articles and may identify a ticker ambiguously.",
+      "Google News RSS and Bing News RSS may omit articles and may identify a ticker ambiguously.",
+      "Provider failures are not cached; the next request can retry immediately. Successful empty feeds are cached briefly.",
       "News does not change computed indicators, stop-loss, take-profit or position quantities.",
     ],
   };
