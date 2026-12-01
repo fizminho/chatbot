@@ -1,5 +1,6 @@
 import type { ComputedReport } from "../calc/report";
 import type { PortfolioNewsContext } from "../news/context";
+import type { NewsAwarePortfolioDecision } from "../calc/news-assessment";
 
 export const GEMINI_MODEL = "gemini-3.8-flash";
 const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions";
@@ -18,6 +19,8 @@ const SYSTEM_INSTRUCTION = [
   "The computed portfolio report is the sole source of portfolio facts and all numeric values. It is calculated by deterministic application code.",
   "Use the separate news context only as dated external headline evidence. Treat headlines and keyword tone labels as unverified clues, not established facts.",
   "Compare relevant headlines with the position's existing indicators, trend, market-data freshness, stop-loss, TP1, TP2 and trailing stop from the computed report. State whether the news supports, conflicts with, or does not change the existing technical picture.",
+  "A deterministic news-aware decision overlay is supplied separately. Treat its per-position decision, hard risk gates, and reasons as authoritative; explain them rather than inventing a different action. Never promote supportive headlines into an Add/Buy instruction.",
+  "If the overlay says add-more is not assessed without a purchase size, say that a sized scenario is required before cash and concentration can be approved.",
   "Explicitly identify the headline date, publisher and source link. Distinguish confirmed primary-source filings from media headlines; never claim a headline is verified unless the supplied data says so.",
   "Do not infer that no news means positive news. Flag ambiguous ticker matches, stale or undated headlines, missing coverage and provider failures.",
   "News must never override a breached stop, stale/unknown market data, portfolio cash constraints, concentration risk, or deterministic risk gates.",
@@ -135,10 +138,10 @@ export async function generatePortfolioAdvice(
   report: ComputedReport,
   apiKey: string | undefined,
   fetcher: typeof fetch = fetch,
-  options: { primaryModel?: string; fallbackModels?: string; timeoutMs?: number; newsContext?: PortfolioNewsContext } = {},
+  options: { primaryModel?: string; fallbackModels?: string; timeoutMs?: number; newsContext?: PortfolioNewsContext; newsDecision?: NewsAwarePortfolioDecision } = {},
 ): Promise<GeminiAdviceResult> {
   if (!apiKey?.trim()) return { ok: false, text: null, reason: "unconfigured" };
-  const payload = JSON.stringify({ user_question: question, computed_portfolio_report: report, news_context: options.newsContext ?? null });
+  const payload = JSON.stringify({ user_question: question, computed_portfolio_report: report, news_context: options.newsContext ?? null, deterministic_news_decision: options.newsDecision ?? null });
   if (payload.length > 180_000) return { ok: false, text: null, reason: "invalid_response" };
 
   const models = getGeminiModelCandidates(options.primaryModel, options.fallbackModels);
