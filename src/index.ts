@@ -518,10 +518,10 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
  const p=body as Record<string,unknown>;
  const ticker=typeof p.ticker==="string"?p.ticker.trim().toUpperCase():"";
  const yahooSymbol=typeof p.yahooSymbol==="string"?p.yahooSymbol.trim().toUpperCase():"";
- const assetType=p.assetType,currency=p.currency,volatilityClass=p.volatilityClass;
+ const assetType=p.assetType as "equity"|"etf",currency=p.currency as "USD"|"MYR",volatilityClass=p.volatilityClass as "low"|"normal"|"high";
  const quantity=p.quantity===null||p.quantity===undefined||p.quantity===""?null:Number(p.quantity);
  const spend=p.spend===null||p.spend===undefined||p.spend===""?null:Number(p.spend);
- const fee=p.fee===undefined||p.fee===""?0:Number(p.fee);
+ const fee=p.fee===undefined||p.fee===""?0:Number(p.fee);\n if(Number(request.headers.get("content-length")??"0")>10000)return json({error:"request_too_large"},413);
  if(!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)||!/^[A-Z0-9.^=_-]{1,32}$/.test(yahooSymbol))return json({error:"invalid_ticker_or_symbol"},400);
  if(!["equity","etf"].includes(String(assetType))||!["USD","MYR"].includes(String(currency))||!["low","normal","high"].includes(String(volatilityClass)))return json({error:"invalid_instrument_settings"},400);
  if((quantity===null)===(spend===null)||[quantity,spend,fee].some(v=>v!==null&&(!Number.isFinite(v)||v<0))||(quantity!==null&&quantity<=0)||(spend!==null&&spend<=0))return json({error:"provide_positive_quantity_or_spend_and_valid_fee"},400);
@@ -535,10 +535,10 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
   const high52Week=candles.length>=200?Math.max(...candles.map(c=>c.high)):null;
   const settings=await env.DB.prepare("SELECT key,value FROM settings WHERE key IN ('max_loss_pct','rr_min')").all<{key:string;value:string}>();
   const config=new Map((settings.results??[]).map(row=>[row.key,Number(row.value)]));
-  const bracket=calculateBracket({assetType,currency,last:latest.close,averageCost:latest.close,volatilityClass,atr14:indicators.atr14,swingLow20:indicators.swing20.low,bollingerUpper20:indicators.bollinger20.upper,sma30:indicators.sma[30],high52Week,maxLossPct:Number.isFinite(config.get("max_loss_pct"))?config.get("max_loss_pct"):20,minimumRewardRisk:Number.isFinite(config.get("rr_min"))?config.get("rr_min"):1.5});
+  const bracket=calculateBracket({assetType,currency,last:latest.close,averageCost:latest.close,volatilityClass,atr14:indicators.atr14,swingLow20:indicators.swing20.low,bollingerUpper20:indicators.bollinger20.upper,sma30:indicators.sma[30],high52Week,maxLossPct:maxLossPct!==undefined&&Number.isFinite(maxLossPct)?maxLossPct:20,minimumRewardRisk:minimumRewardRisk!==undefined&&Number.isFinite(minimumRewardRisk)?minimumRewardRisk:1.5});
   const holdingsResult=await env.DB.prepare("SELECT ticker,name,yahoo_symbol,asset_type,currency,qty,avg_cost,manual_price FROM holdings ORDER BY ticker").all<{ticker:string;name:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR";qty:number;avg_cost:number;manual_price:number|null}>();
   const holdings=holdingsResult.results??[];
-  const existing=holdings.find(h=>h.ticker===ticker)??null;
+  const existing=holdings.find(h=>h.ticker===ticker)??null;\n  if(existing&&(existing.currency!==currency||existing.asset_type!==assetType))return json({error:"existing_position_mismatch",message:"This ticker already exists with a different currency or asset type. Review Holdings first."},422);
   const cashRows=await env.DB.prepare("SELECT currency,SUM(amount) AS amount FROM cash_movements GROUP BY currency").all<{currency:"USD"|"MYR";amount:number}>();
   const cashByCurrency:Record<"USD"|"MYR",number>={USD:0,MYR:0};for(const row of cashRows.results??[])cashByCurrency[row.currency]=Number(row.amount)||0;
   const currencyHoldings=holdings.filter(h=>h.currency===currency&&h.qty>0);
@@ -552,7 +552,7 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
    currencyMarketValue+=h.qty*price;
   }));
   const cash=cashByCurrency[currency],portfolioValue=valuationComplete?currencyMarketValue+cash:null;
-  const input={currency,entry:latest.close,quantity,spend,fee,cash,existingQuantity:existing?.qty??0,existingAverageCost:existing?.avg_cost??0,existingMarketValue:existing?existing.qty*latest.close:0,currencyPortfolioValue:portfolioValue,bracket};
+  const input={currency,entry:latest.close,quantity,spend,fee,cash,existingQuantity:existing?.qty??0,existingAverageCost:existing?.avg_cost??0,existingMarketValue:existing?existing.qty*latest.close:0,currencyPortfolioValue:portfolioValue,bracket,freshnessStatus:freshness.status};
   const analysis=analyseOpportunity(input);
   const response=json({ticker,name:existing?.name??ticker,assetType,currency,yahooSymbol,source:market.source,asOf,exchangeTimezone:market.exchangeTimezone,freshness,latestClose:latest.close,indicators,bracket,analysis,cash:{currency,available:cash,portfolioValue,valuationComplete},existingPosition:existing?{ticker:existing.ticker,name:existing.name,quantity:existing.qty,averageCost:existing.avg_cost,marketValue:existing.qty*latest.close}:null,candles:candles.slice(-120).map(c=>({date:yahooCandleDate(c.timestamp,market.exchangeTimezone),high:c.high,low:c.low,close:c.close})),generatedAt:new Date().toISOString()});
   return new Response(response.body,{status:200,headers:{...Object.fromEntries(response.headers), "Cache-Control":"no-store"}});
