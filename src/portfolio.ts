@@ -126,8 +126,8 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  for(const h of rows){
   const t=trailingByTicker.get(h.ticker);
   const b=bracketByTicker.get(h.ticker)!;
-  const md=marketData.get(h.ticker);
-  const ipoDiscoveryWithoutBracket=md?.indicators.adaptive.mode==="ipo_early_stage"&&(md?.indicators.barsAvailable??0)<5;
+  const currentMarket=marketData.get(h.ticker);
+  const ipoDiscoveryWithoutBracket=currentMarket?.indicators.adaptive.mode==="ipo_early_stage"&&(currentMarket?.indicators.barsAvailable??0)<5;
   if(!ipoDiscoveryWithoutBracket&&t?.effectiveStop!==null&&t?.effectiveStop!==undefined&&(b.stopLoss===null||t.effectiveStop>b.stopLoss)){
    const last=priceByTicker.get(h.ticker);
    if(last!==null&&last!==undefined&&last>0){
