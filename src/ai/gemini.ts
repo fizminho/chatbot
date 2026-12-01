@@ -1,4 +1,5 @@
 import type { ComputedReport } from "../calc/report";
+import type { PortfolioNewsContext } from "../news/context";
 
 export const GEMINI_MODEL = "gemini-3.8-flash";
 const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions";
@@ -14,8 +15,14 @@ const MAX_INLINE_RETRY_DELAY_MS = 1_500;
 const MAX_RETRY_AFTER_MS = 120_000;
 const SYSTEM_INSTRUCTION = [
   "You are Sembang, a concise portfolio explanation assistant.",
-  "The supplied JSON is the sole source of portfolio facts. It is already calculated by deterministic application code.",
-  "Explain the user's question using only fields and values in that JSON.",
+  "The computed portfolio report is the sole source of portfolio facts and all numeric values. It is calculated by deterministic application code.",
+  "Use the separate news context only as dated external headline evidence. Treat headlines and keyword tone labels as unverified clues, not established facts.",
+  "Compare relevant headlines with the position's existing indicators, trend, market-data freshness, stop-loss, TP1, TP2 and trailing stop from the computed report. State whether the news supports, conflicts with, or does not change the existing technical picture.",
+  "Explicitly identify the headline date, publisher and source link. Distinguish confirmed primary-source filings from media headlines; never claim a headline is verified unless the supplied data says so.",
+  "Do not infer that no news means positive news. Flag ambiguous ticker matches, stale or undated headlines, missing coverage and provider failures.",
+  "News must never override a breached stop, stale/unknown market data, portfolio cash constraints, concentration risk, or deterministic risk gates.",
+  "Do not silently change SL, TP1, TP2, trailing stop, quantities, cash, indicators or any computed metric. Explain a review trigger separately from an actual bracket change.",
+  "Explain the user's question using the report for all portfolio facts and the news context only for sourced headline evidence.",
   "Never calculate, estimate, infer, convert currencies, invent prices, invent dates, or change any metric, bracket, stop, target, indicator, status, or risk result.",
   "Do not create a new buy, sell, hold, or position-sizing instruction. Explain existing read-only statuses and risk scenarios only.",
   "USD and MYR are separate. Never add them or imply a combined total.",
@@ -128,10 +135,10 @@ export async function generatePortfolioAdvice(
   report: ComputedReport,
   apiKey: string | undefined,
   fetcher: typeof fetch = fetch,
-  options: { primaryModel?: string; fallbackModels?: string; timeoutMs?: number } = {},
+  options: { primaryModel?: string; fallbackModels?: string; timeoutMs?: number; newsContext?: PortfolioNewsContext } = {},
 ): Promise<GeminiAdviceResult> {
   if (!apiKey?.trim()) return { ok: false, text: null, reason: "unconfigured" };
-  const payload = JSON.stringify({ user_question: question, computed_portfolio_report: report });
+  const payload = JSON.stringify({ user_question: question, computed_portfolio_report: report, news_context: options.newsContext ?? null });
   if (payload.length > 180_000) return { ok: false, text: null, reason: "invalid_response" };
 
   const models = getGeminiModelCandidates(options.primaryModel, options.fallbackModels);
