@@ -63,7 +63,7 @@ describe("computeReport deterministic orchestration", () => {
     expect(position.stopProtection.floorToStopGapTotal).toBeCloseTo(28.8);
     expect(position.stopProtection.status).toBe("effective_stop_below_floor");
     expect(position.stopProtection.enforcement).toBe("advisory_only");
-    expect(position.bracket.stopLoss).toBe(bracket.stopLoss);
+    expect(position.bracket.stopLoss).toBe(lowerStopBracket.stopLoss);
   });
 
   it("includes MMF in allocation but excludes it from stop risk", () => {
