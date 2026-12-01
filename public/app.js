@@ -511,7 +511,7 @@ $$("[data-prompt]").forEach(button=>button.addEventListener("click",()=>void sen
 void loadDashboard();
 void loadHistory();
 
-let pendingImportRows=[];
+let pendingImportRows=[],importIdempotencyKey=null;
 $("#download-template").addEventListener("click",()=>{
  const blob=new Blob(["ticker,name,asset_type,currency,yahoo_symbol,vol_class\nNVDA,NVIDIA,equity,USD,NVDA,normal\n"],{type:"text/csv;charset=utf-8"});
  const url=URL.createObjectURL(blob),link=document.createElement("a");
@@ -553,7 +553,7 @@ function showImportPreview(data){
  $("#confirm-import").hidden=!data.valid;$("#confirm-import").disabled=!data.valid||!data.createdCount;
 }
 $("#import-file").addEventListener("change",async event=>{
- const file=event.target.files?.[0];pendingImportRows=[];$("#confirm-import").hidden=true;$("#import-preview").hidden=true;
+ const file=event.target.files?.[0];pendingImportRows=[];importIdempotencyKey=null;$("#confirm-import").hidden=true;$("#import-preview").hidden=true;
  if(!file)return;
  if(file.size>256000){notify("CSV must be smaller than 256 KB.");event.target.value="";return}
  try{
@@ -567,11 +567,11 @@ $("#import-file").addEventListener("change",async event=>{
 });
 $("#confirm-import").addEventListener("click",async()=>{
  if(!pendingImportRows.length)return;
- const button=$("#confirm-import");button.disabled=true;button.textContent="Importing…";
+ const button=$("#confirm-import");button.disabled=true;button.textContent="Importing…";if(!importIdempotencyKey)importIdempotencyKey=crypto.randomUUID();
  try{
-  const response=await fetch("/api/import/confirm",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({positions:pendingImportRows}),cache:"no-store"});
+  const response=await fetch("/api/import/confirm",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json","Idempotency-Key":importIdempotencyKey},body:JSON.stringify({positions:pendingImportRows}),cache:"no-store"});
   const data=await response.json();
   if(!response.ok)throw new Error(data.message||data.error||"Import could not be completed.");
-  pendingImportRows=[];$("#import-file").value="";$("#import-preview").replaceChildren(el("p","status-chip positive",data.message));button.hidden=true;notify("Import completed.");await loadDashboard();
+  pendingImportRows=[];importIdempotencyKey=null;$("#import-file").value="";$("#import-preview").replaceChildren(el("p","status-chip positive",data.message));button.hidden=true;notify("Import completed.");await loadDashboard();
  }catch(error){notify(error instanceof Error?error.message:"Import failed. Refresh Holdings before retrying.");button.disabled=false;button.textContent="Confirm import";}
 });
