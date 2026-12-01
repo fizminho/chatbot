@@ -137,6 +137,42 @@ function renderAnalysis(report){
  const concentration=$("#concentration-content");concentration.replaceChildren();
  if(!(report.concentration||[]).length){concentration.append(el("p","empty-note","No priced position currently exceeds the 25% review threshold. Incomplete valuations can limit this check."));}
  else for(const item of report.concentration){const row=el("div","concentration-row");row.append(el("strong","",item.ticker+" · "+item.currency),el("span","status-chip warning",number(item.weightPct,2)+"%"));concentration.append(row)}
+ renderDataQuality(report);
+}
+
+function renderDataQuality(report){
+ const positions=report.positions||[],root=$("#quality-list"),summary=$("#quality-summary-grid");
+ root.replaceChildren();summary.replaceChildren();
+ const issuesByPosition=positions.map(p=>{
+  const v=p.portfolio,issues=[];
+  if(v.marketPrice===null)issues.push("No usable market price");
+  if(p.assetType!=="mmf"&&p.freshness.status==="stale")issues.push("Daily price is stale");
+  else if(p.assetType!=="mmf"&&p.freshness.status==="unknown")issues.push("Price observation is undated");
+  if(p.source==="manual")issues.push("Manual fallback price, not a dated market observation");
+  if(p.assetType!=="mmf"&&p.bracket.stopLoss===null)issues.push("Stop-loss cannot be calculated");
+  if(p.assetType!=="mmf"&&!p.indicators)issues.push("Technical indicators unavailable");
+  if(!v.realizedHistoryComplete)issues.push("Trade history does not reconcile to current quantity and average cost");
+  return {position:p,issues};
+ });
+ const noPrice=issuesByPosition.filter(x=>x.position.portfolio.marketPrice===null).length;
+ const stale=issuesByPosition.filter(x=>x.position.assetType!=="mmf"&&["stale","unknown"].includes(x.position.freshness.status)).length;
+ const noBrackets=issuesByPosition.filter(x=>x.position.assetType!=="mmf"&&x.position.bracket.stopLoss===null).length;
+ const incomplete=issuesByPosition.filter(x=>!x.position.portfolio.realizedHistoryComplete).length;
+ for(const [label,value] of [["Unpriced",noPrice],["Stale / undated",stale],["No stop level",noBrackets],["History incomplete",incomplete]]){
+  const card=el("div","quality-metric");card.append(el("span","",label),el("strong","",String(value)));summary.append(card);
+ }
+ const flagged=issuesByPosition.filter(x=>x.issues.length);
+ $("#quality-summary").textContent=flagged.length+" of "+positions.length+" positions flagged";
+ if(!positions.length){root.append(el("p","empty-note","No positions to assess yet."));return}
+ for(const item of issuesByPosition){
+  const p=item.position,v=p.portfolio,row=el("article","quality-row"),heading=el("div","quality-heading");
+  heading.append(el("strong","",""+v.ticker),el("span","muted",(p.name||v.ticker)+" · "+v.currency));
+  heading.append(el("span","status-chip "+(item.issues.length?"warning":"positive"),item.issues.length?"Review":"No flags"));row.append(heading);
+  row.append(el("p","quality-source","Source: "+(p.source||"unavailable")+" · Observation: "+(p.asOf||"no date")+" · Freshness: "+p.freshness.status));
+  const details=el("ul","quality-issues");
+  for(const issue of (item.issues.length?item.issues:["No current data-quality flags detected."]))details.append(el("li","",issue));
+  row.append(details);root.append(row);
+ }
 }
 
 
