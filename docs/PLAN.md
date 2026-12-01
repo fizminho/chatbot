@@ -915,3 +915,15 @@ Short lookbacks are labelled with their actual periods. The standard ATR(14), RS
 - [ ] Verify deployed production behaviour and iPhone Safari layout separately.
 
 **Interpretation:** The maturity bar counts valid daily candles returned by the market-data provider, not calendar days. TP1/TP2 are price scenarios derived from current close and stop distance. A resistance-capped target is not the same as a risk-multiple target; TP2 may be constrained by a 52-week high. These are analytical reference levels, not guaranteed fills or broker orders.
+
+## Portfolio decision and stop-risk upgrade — 1 December 2026
+
+Implemented on feature branch `feat/portfolio-decision-risk-upgrade`:
+
+- USD whole-share equity defaults now use a one-share minimum TP1 partial only when at least two shares are held. This prevents a 3-share holding from producing a zero-share TP1 while retaining at least one share. Bursa 100-unit lot rounding remains unchanged; ETFs/fractional units remain unconfigured unless an explicit broker increment is supplied. The 18003765.FD non-sellable exclusion is unchanged.
+- Stop-risk scenarios now include per-position gross downside, gain-at-stop offsets, and each holding's share of gross downside. The existing headline portfolio risk continues to net gains at stops against losses and remains native-currency. Confirmed/provisional separation is preserved.
+- The report now explains gross versus net stop risk and explicitly says fees/slippage are excluded because no fee/slippage assumption is configured. No guessed brokerage fee or slippage default is introduced.
+- The opportunity-analysis API now returns read-only HOLD, BUY_MORE (only if proposed sizing fits cash), REDUCE_25 and WAIT scenarios for existing holdings. It shows projected quantity, average cost, market value, currency-portfolio weight, cash after the scenario and stop-distance exposure. REDUCE_25 is a mathematical comparison before fees and lot-size checks, not a trade instruction. Existing stop levels are never widened and no holdings/orders are changed.
+- Added regression tests for minimum-one-share TP1 sizing, per-position risk attribution, and scenario calculations.
+
+Validation status: GitHub Actions validation is pending PR creation. No production D1 data, holdings, cash, brackets or stop state were changed. Production deployment and live API behaviour remain unverified.
