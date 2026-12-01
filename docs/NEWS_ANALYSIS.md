@@ -30,3 +30,13 @@
 ## Validation
 
  test/news-rss-aggregation.test.ts covers both-provider aggregation, syndicated duplicate handling, newest-first ordering, single-provider failure and total provider failure. Run the repository's standard npm test and npm run build workflows before merge.
+
+
+## Material-event and thesis-impact triage
+
+- Each headline receives deterministic triage fields: `eventNature` (company-specific, sector/macro, general commentary or unclear), `materiality` (high, medium, low or unverified), and `thesisRelevance` (direct fundamental, indirect context, commentary only or unassessed).
+- Capital raising, debt/liquidity and regulatory/legal headlines are elevated as high-priority verification topics. Earnings, guidance, contracts/orders and management are medium-priority topics. These are keyword-based triage labels, not confirmed severity or financial impact.
+- `primarySourceVerified` is always false for RSS discovery. The analyser must not describe an item as confirmed until the issuer, exchange or regulator source is actually supplied and verified.
+- Commentary and broad sector stories are not treated as company announcements. They may provide context but cannot independently alter a position decision.
+- AI commentary must connect each relevant event to existing deterministic technical and risk evidence, identify what is unknown, and state what primary-source evidence is needed. It must not invent revenue, earnings, price impact or revised SL/TP values.
+- Existing hard risk gates and no-auto-buy/no-order rules remain authoritative. The news layer remains read-only.
