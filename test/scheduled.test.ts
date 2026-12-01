@@ -37,8 +37,8 @@ describe("Cloudflare daily portfolio snapshot trigger", () => {
     await task;
     expect(queries.some(sql => sql.includes("FROM holdings"))).toBe(true);
     expect(queries.some(sql => sql.includes("FROM transactions"))).toBe(true);
-    expect(queries.some(sql => sql.includes("FROM settings"))).toBe(true);
-    expect(log).toHaveBeenCalledWith("Daily portfolio monitoring snapshot completed", {
+    expect(queries.some(sql => sql.includes("FROM cash_movements"))).toBe(true);
+    expect(log).toHaveBeenCalledWith("Daily portfolio and position snapshots completed", {
       scheduledAt: "2026-12-01T00:30:00.000Z",
     });
     log.mockRestore();
