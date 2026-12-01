@@ -72,6 +72,27 @@ describe("computeReport deterministic orchestration", () => {
     expect(report.risk[0].coveredPositions).toBe(1);
   });
 
+  it("separates limited-history stop exposure from confirmed portfolio risk", () => {
+    const provisional = { ...bracket, analysisMode: "limited_history" as const };
+    const report = computeReport({
+      ...base,
+      positions: [
+        base.positions[0],
+        { ...base.positions[0], ticker: "IPO", qty: 10, bracket: provisional },
+      ],
+      cash: [],
+    });
+    const usd = report.risk.find(row => row.currency === "USD")!;
+    expect(usd.confirmedTickers).toEqual(["AAA"]);
+    expect(usd.provisionalTickers).toEqual(["IPO"]);
+    expect(usd.confirmed.worstCaseLoss).not.toBeNull();
+    expect(usd.provisional.worstCaseLoss).not.toBeNull();
+    expect(usd.worstCaseLoss).toBeCloseTo(
+      (base.positions[0].avgCost - bracket.stopLoss!) * 2 +
+      (base.positions[0].avgCost - provisional.stopLoss!) * 10,
+    );
+  });
+
   it("flags concentration per currency and never merges USD with MYR", () => {
     const report = computeReport({
       ...base,
