@@ -16,6 +16,20 @@ export interface BracketInput {
   maxLossPct?: number;
   minimumRewardRisk?: number;
   profitLockRatio?: number;
+  adaptive?: {
+    mode: "standard" | "limited_history" | "ipo_early_stage";
+    maturityStage: "ipo_discovery" | "early_technical" | "developing" | "mature";
+    confidence: "standard" | "moderate" | "low" | "very_low";
+    barsAvailable: number;
+    anchoredVwap: number | null;
+    listingDayHigh: number | null;
+    listingDayLow: number | null;
+    atr: number | null;
+    atrPeriod: number | null;
+    swingLow: number | null;
+    swingHigh: number | null;
+    swingPeriod: number | null;
+  };
 }
 
 export interface BracketResult {
@@ -37,6 +51,16 @@ export interface BracketResult {
   takeProfit1PctFromAverageCost: number | null;
   takeProfit2PctFromAverageCost: number | null;
   note: string;
+  analysisMode: "standard" | "limited_history" | "ipo_early_stage";
+  maturityStage: "ipo_discovery" | "early_technical" | "developing" | "mature";
+  confidence: "standard" | "moderate" | "low" | "very_low";
+  anchoredVwap: number | null;
+  listingDayHigh: number | null;
+  listingDayLow: number | null;
+  barsAvailable: number;
+  atrPeriod: number | null;
+  swingPeriod: number | null;
+  targetMethod: "technical_resistance" | "risk_multiple";
 }
 
 const empty = (status: BracketStatus, note: string): BracketResult => ({
@@ -46,6 +70,9 @@ const empty = (status: BracketStatus, note: string): BracketResult => ({
   stopPctFromAverageCost: null, takeProfit1PctFromAverageCost: null, takeProfit2PctFromAverageCost: null,
   profitLockLevel: null, profitLockGainPerShare: null, profitLockPctFromLast: null,
   note,
+  analysisMode: "standard", maturityStage: "developing", confidence: "standard", barsAvailable: 0,
+  anchoredVwap: null, listingDayHigh: null, listingDayLow: null,
+  atrPeriod: null, swingPeriod: null, targetMethod: "risk_multiple",
 });
 
 function roundDown(value: number, tick: number): number {
@@ -69,27 +96,45 @@ export function calculateBracket(input: BracketInput): BracketResult {
       !Number.isFinite(profitLockRatio) || profitLockRatio <= 0 || profitLockRatio >= 1) {
     throw new Error("Bracket settings must be positive, max loss cannot exceed 100%, and profit lock ratio must be between 0 and 1.");
   }
-  const { last, averageCost, atr14, swingLow20 } = input;
-  if (last === null || atr14 === null || swingLow20 === null ||
-      ![last, averageCost, atr14, swingLow20].every(Number.isFinite) ||
-      last <= 0 || averageCost <= 0 || atr14 <= 0 || swingLow20 <= 0) {
-    return empty("insufficient_data", "A valid daily close, average cost, ATR(14) and 20-bar swing low are required.");
+  const { last, averageCost } = input;
+  const adaptive = input.adaptive;
+  const analysisMode = adaptive?.mode ?? "standard";
+  const confidence = adaptive?.confidence ?? "standard";
+  const barsAvailable = adaptive?.barsAvailable ?? 20;
+  const atr = adaptive ? adaptive.atr : input.atr14;
+  const swingLow = adaptive ? adaptive.swingLow : input.swingLow20;
+  const atrPeriod = adaptive ? adaptive.atrPeriod : 14;
+  const swingPeriod = adaptive ? adaptive.swingPeriod : 20;
+  if (last === null || atr === null || swingLow === null ||
+      ![last, averageCost, atr, swingLow].every(Number.isFinite) ||
+      last <= 0 || averageCost <= 0 || atr <= 0 || swingLow <= 0) {
+    const result = empty("insufficient_data", analysisMode === "ipo_early_stage"
+      ? "IPO early stage: fewer than five valid daily bars. Provisional management levels are withheld until a usable range develops."
+      : "A valid daily close, average cost and sufficient ATR/swing history are required.");
+    return { ...result, analysisMode, maturityStage: adaptive?.maturityStage ?? "ipo_discovery", confidence, barsAvailable,
+      anchoredVwap: adaptive?.anchoredVwap ?? null, listingDayHigh: adaptive?.listingDayHigh ?? null,
+      listingDayLow: adaptive?.listingDayLow ?? null, atrPeriod, swingPeriod };
   }
 
   const multiplier = input.volatilityClass === "low" ? 2 : input.volatilityClass === "high" ? 3 : 2.5;
-  const volatilityStop = last - multiplier * atr14;
-  const technicalStop = swingLow20 - 0.25 * atr14;
+  const volatilityStop = last - multiplier * atr;
+  const technicalStop = swingLow - 0.25 * atr;
   const lossCap = last * (1 - maxLossPct / 100);
   const rawStop = Math.max(Math.min(volatilityStop, technicalStop), lossCap);
   const tick = input.currency === "MYR" && last < 1 ? 0.001 : 0.01;
   const stop = roundDown(rawStop, tick);
-  if (stop <= 0 || stop >= last) return empty("no_valid_bracket", "The available stop inputs do not produce a valid stop below the latest close.");
+  if (stop <= 0 || stop >= last) {
+    const result = empty("no_valid_bracket", "The available stop inputs do not produce a valid stop below the latest close.");
+    return { ...result, analysisMode, maturityStage: adaptive?.maturityStage ?? "developing", confidence, barsAvailable,
+      anchoredVwap: adaptive?.anchoredVwap ?? null, listingDayHigh: adaptive?.listingDayHigh ?? null,
+      listingDayLow: adaptive?.listingDayLow ?? null, atrPeriod, swingPeriod };
+  }
 
   const risk = last - stop;
   const resistanceLevels = [input.bollingerUpper20, input.sma30, input.high52Week]
     .filter((value): value is number => value !== null && value !== undefined && Number.isFinite(value) && value > last)
     .sort((a, b) => a - b);
-  const resistance = resistanceLevels[0] ?? null;
+  const resistance = resistanceLevels[0] ?? (adaptive && adaptive.swingHigh !== null && adaptive.swingHigh > last ? adaptive.swingHigh : null);
   const rawTp1 = Math.min(last + minimumRewardRisk * risk, resistance ?? Number.POSITIVE_INFINITY);
   const tp1 = roundUp(rawTp1, tick);
   const rawTp2Target = last + 2.5 * risk;
@@ -98,7 +143,12 @@ export function calculateBracket(input: BracketInput): BracketResult {
     ? Math.min(rawTp2Target, input.high52Week)
     : rawTp2Target;
   const tp2 = roundUp(rawTp2, tick);
-  if (tp1 <= last || tp2 <= tp1) return empty("no_valid_bracket", "The available resistance levels do not produce valid upside targets.");
+  if (tp1 <= last || tp2 <= tp1) {
+    const result = empty("no_valid_bracket", "The available resistance levels do not produce valid upside targets.");
+    return { ...result, analysisMode, maturityStage: adaptive?.maturityStage ?? "developing", confidence, barsAvailable,
+      anchoredVwap: adaptive?.anchoredVwap ?? null, listingDayHigh: adaptive?.listingDayHigh ?? null,
+      listingDayLow: adaptive?.listingDayLow ?? null, atrPeriod, swingPeriod };
+  }
 
   const rr1 = (tp1 - last) / risk;
   const rawProfitLock = last > averageCost ? averageCost + (last - averageCost) * profitLockRatio : null;
@@ -114,7 +164,7 @@ export function calculateBracket(input: BracketInput): BracketResult {
     takeProfit2: tp2,
     riskReward1: rr1,
     riskReward2: rr2,
-    support: swingLow20,
+    support: swingLow,
     resistance,
     stopPctFromLast: pct(stop, last),
     takeProfit1PctFromLast: pct(tp1, last),
@@ -128,5 +178,10 @@ export function calculateBracket(input: BracketInput): BracketResult {
     note: status === "weak_reward_risk"
       ? "TP1 is less than 1R above the latest close because nearby resistance limits the reward."
       : "The gain-lock floor protects the configured share of current unrealised gain relative to average cost. It recalculates from the latest close and is not a high-watermark trailing stop. Levels are educational references, not order instructions.",
+    analysisMode, maturityStage: adaptive?.maturityStage ?? (barsAvailable >= 60 ? "mature" : "developing"),
+    confidence, barsAvailable, anchoredVwap: adaptive?.anchoredVwap ?? null,
+    listingDayHigh: adaptive?.listingDayHigh ?? null, listingDayLow: adaptive?.listingDayLow ?? null,
+    atrPeriod, swingPeriod,
+    targetMethod: resistance === null ? "risk_multiple" : "technical_resistance",
   };
 }

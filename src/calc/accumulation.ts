@@ -30,6 +30,9 @@ export function adviseAccumulation(input: AccumulationInput): AccumulationAdvice
  if (input.freshness !== "fresh" || !validPrice || currentPrice === null || input.projectedQuantity === null || input.projectedAverageCost === null || input.cashAfter === null || input.projectedWeightPct === null) {
   return { verdict:"insufficient_data", title:"Insufficient current data", reasons:["A fresh daily close and a valid hypothetical purchase size are required before assessing whether to add."], projectedStopRisk:null, stopDistancePct:null };
  }
+ if (input.managementStatus === "limited_history" || input.managementStatus === "ipo_early_stage") {
+  return { verdict:"wait", title:"Wait for more trading history", reasons:["The position is being managed with provisional short-lookback levels. Do not add exposure until the chart develops a more reliable history."], projectedStopRisk:input.stopLoss!==null?Math.max(0,(currentPrice-input.stopLoss)*input.projectedQuantity):null, stopDistancePct:input.stopLoss===null?null:(currentPrice-input.stopLoss)/currentPrice*100 };
+ }
  if (input.managementStatus === "stop_breached" || (input.stopLoss !== null && currentPrice <= input.stopLoss)) {
   return { verdict:"reduce_risk", title:"Do not average down into a breached stop", reasons:["The latest daily close is at or below the existing reference stop. Review the original risk plan before considering more capital.","Adding shares does not repair a broken price setup and must not move the existing stop lower."], projectedStopRisk:0, stopDistancePct:input.stopLoss === null ? null : (currentPrice-input.stopLoss)/currentPrice*100 };
  }

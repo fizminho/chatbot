@@ -46,7 +46,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
      price=latest.close;
      const indicators=calculateIndicators(data.candles);
      const high52Week=data.candles.length>=200?Math.max(...data.candles.map(c=>c.high)):null;
-     const bracket=calculateBracket({assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency,last:latest.close,averageCost:h.avg_cost,volatilityClass:h.vol_class,atr14:indicators.atr14,swingLow20:indicators.swing20.low,bollingerUpper20:indicators.bollinger20.upper,sma30:indicators.sma[30],high52Week});
+     const bracket=calculateBracket({assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency,last:latest.close,averageCost:h.avg_cost,volatilityClass:h.vol_class,atr14:indicators.atr14,swingLow20:indicators.swing20.low,bollingerUpper20:indicators.bollinger20.upper,sma30:indicators.sma[30],high52Week,adaptive:{...indicators.adaptive,barsAvailable:indicators.barsAvailable}});
      bracketByTicker.set(h.ticker,bracket);
      marketData.set(h.ticker,{source:data.source,date:yahooCandleDate(latest.timestamp,data.exchangeTimezone),exchangeTimezone:data.exchangeTimezone,splits:data.splits??[],indicators,bracket});
     }
@@ -64,10 +64,13 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const md=marketData.get(h.ticker);
   managementByTicker.set(h.ticker,advisePosition({
    assetType:h.asset_type as "equity"|"etf"|"mmf",quantity:h.qty,averageCost:h.avg_cost,
-   last:priceByTicker.get(h.ticker)??null,atr14:md?.indicators.atr14??null,
+   last:priceByTicker.get(h.ticker)??null,atr14:md?.indicators.adaptive.atr??md?.indicators.atr14??null,
    stopLoss:b.stopLoss,takeProfit1:b.takeProfit1,takeProfit2:b.takeProfit2,
    stopAboveCost:b.stopLoss!==null&&b.stopLoss>h.avg_cost,bracketStatus:b.status,
-   signal:md?.indicators.signal.label??null,rsi14:md?.indicators.rsi14??null,
+   signal:md?.indicators.signal.label??null,rsi14:md?.indicators.adaptive.rsi??md?.indicators.rsi14??null,
+   analysisMode:md?.indicators.adaptive.mode??b.analysisMode,confidence:md?.indicators.adaptive.confidence??b.confidence,
+   barsAvailable:md?.indicators.barsAvailable??b.barsAvailable,atrPeriod:md?.indicators.adaptive.atrPeriod??b.atrPeriod,
+   rsiPeriod:md?.indicators.adaptive.rsiPeriod??null,swingPeriod:md?.indicators.adaptive.swingPeriod??b.swingPeriod,
   }));
  }
  const recordedAt=new Date().toISOString();
@@ -126,8 +129,10 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   }
   const effective=bracketByTicker.get(h.ticker)!;
   const md=marketData.get(h.ticker);
-  managementByTicker.set(h.ticker,advisePosition({assetType:h.asset_type as "equity"|"etf"|"mmf",quantity:h.qty,averageCost:h.avg_cost,last:priceByTicker.get(h.ticker)??null,atr14:md?.indicators.atr14??null,
-   stopLoss:effective.stopLoss,takeProfit1:effective.takeProfit1,takeProfit2:effective.takeProfit2,stopAboveCost:effective.stopLoss!==null&&effective.stopLoss>h.avg_cost,bracketStatus:effective.status,signal:md?.indicators.signal.label??null,rsi14:md?.indicators.rsi14??null}));
+  managementByTicker.set(h.ticker,advisePosition({assetType:h.asset_type as "equity"|"etf"|"mmf",quantity:h.qty,averageCost:h.avg_cost,last:priceByTicker.get(h.ticker)??null,atr14:md?.indicators.adaptive.atr??md?.indicators.atr14??null,
+   stopLoss:effective.stopLoss,takeProfit1:effective.takeProfit1,takeProfit2:effective.takeProfit2,stopAboveCost:effective.stopLoss!==null&&effective.stopLoss>h.avg_cost,bracketStatus:effective.status,signal:md?.indicators.signal.label??null,rsi14:md?.indicators.adaptive.rsi??md?.indicators.rsi14??null,
+   analysisMode:md?.indicators.adaptive.mode??effective.analysisMode,confidence:md?.indicators.adaptive.confidence??effective.confidence,barsAvailable:md?.indicators.barsAvailable??effective.barsAvailable,
+   atrPeriod:md?.indicators.adaptive.atrPeriod??effective.atrPeriod,rsiPeriod:md?.indicators.adaptive.rsiPeriod??null,swingPeriod:md?.indicators.adaptive.swingPeriod??effective.swingPeriod}));
  }
  // Only dated Yahoo market observations belong in daily candle history.
  // A later valid observation replaces an earlier incomplete record for that candle.
@@ -184,6 +189,8 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   lines.push(ticker+" | "+data.source+" | "+data.date+" | "+n(i.sma[20])+" | "+n(i.ema[20])+" | "+n(i.rsi14)+" | "+n(i.atr14)+" | "+n(i.atrPct)+" | "+(i.signal.label??"Insufficient data"));
  }
  if(!marketData.size) lines.push("No Yahoo daily price history was available for the current holdings.");
+ lines.push("","","### IPO / limited-history analysis","","The standard 20-bar technical model remains unchanged. For shorter histories, the system uses shorter, explicitly labelled lookbacks; these are provisional and lower-confidence, not equivalent to a mature chart.","","Ticker | Bars | Mode / maturity | Confidence | ATR used | Swing range | RSI used | Anchored VWAP | First-session low/high","--- | ---: | --- | --- | --- | --- | --- | ---: | ---:");
+ for(const [ticker,data] of marketData){const a=data.indicators.adaptive;lines.push(ticker+" | "+data.indicators.barsAvailable+" | "+a.mode+" / "+a.maturityStage+" | "+a.confidence+" | "+(a.atr===null?"N/A":"ATR("+a.atrPeriod+") "+a.atr.toFixed(4))+" | "+(a.swingLow===null?"N/A":"Low "+a.swingLow.toFixed(4)+" / High "+(a.swingHigh??0).toFixed(4)+" ("+a.swingPeriod+" bars)")+" | "+(a.rsi===null?"N/A":"RSI("+a.rsiPeriod+") "+a.rsi.toFixed(1))+" | "+(a.anchoredVwap===null?"N/A":a.anchoredVwap.toFixed(4))+" | "+(a.listingDayLow===null?"N/A":a.listingDayLow.toFixed(4)+" / "+(a.listingDayHigh??0).toFixed(4)));}
  lines.push("","","### Suggested brackets (native currency)","","Ticker | Status | Stop loss | TP1 | TP2 | R/R TP1 | R/R TP2 | Support | Resistance | Gain-lock floor (50%) | Gain locked/share | Stop vs avg cost","--- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---:");
  for(const h of rows){
   const b=bracketByTicker.get(h.ticker)!;
@@ -199,6 +206,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    lines.push("  - "+h.ticker+" gain-lock floor locks "+n(b.profitLockGainPerShare)+" per share ("+n(lockedTotal)+" total). The current effective stop implies "+signedMoney(stopGainPerShare)+" per share ("+signedMoney(stopGainTotal)+" total) versus average cost, before exit fees and slippage. The gain-lock floor recalculates from the latest close; the separate high-watermark trailing stop is shown below.");
   }
   if(b.status!=="ready") lines.push("  - "+h.ticker+": "+b.note);
+  if(b.analysisMode!=="standard") lines.push("  - Analysis mode: "+b.analysisMode+" ("+b.confidence+" confidence; "+b.barsAvailable+" bars). ATR("+b.atrPeriod+") and "+b.swingPeriod+"-bar swing levels are provisional; TP targets use "+b.targetMethod.replaceAll("_"," ")+".");
  }
  lines.push("","","### High-watermark trailing stop","","Daily-close chandelier stop = highest valid close since position tracking began minus 2.5 × ATR(14). The effective stop is the highest of the current technical stop, chandelier candidate and previously stored stop. It only ratchets upward within the position lifecycle; it does not automatically loosen. A new position/additional purchase or changed average cost resets the watermark reference to the current close, while retaining the already established stop. A full exit clears the stored state. Yahoo split events adjust the prior watermark and stop into the post-split price scale.","","Ticker | Highest close | Watermark date | ATR multiplier | Chandelier candidate | Effective ratcheting stop | Tracking state","--- | ---: | --- | ---: | ---: | ---: | ---");
  for(const h of rows){if(h.asset_type==="mmf")continue;const t=trailingByTicker.get(h.ticker);const state=t?.state;const decimals=h.currency==="MYR"&&(priceByTicker.get(h.ticker)??1)<1?3:2;const n=(v:number|null|undefined)=>v==null?"N/A":v.toFixed(decimals);lines.push(h.ticker+" | "+n(state?.highestClose)+" | "+(state?.highWatermarkDate??"N/A")+" | "+(state?.atrMultiplier.toFixed(2)??"N/A")+" | "+n(t?.candidateChandelier)+" | "+n(t?.effectiveStop)+" | "+(t?.resetReason??(state?"Continuing":"Not started")));} lines.push("","","### Concentration review","","Position weights are measured against the total portfolio value in the same currency, including cash and MMFs. USD and MYR are assessed separately.");
@@ -214,7 +222,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   lines.push("- **"+c.currency+":** Portfolio value "+total+"; estimated loss at stops "+loss+"; "+pct+" of portfolio value; "+c.coveredPositions+"/"+c.eligiblePositions+" positions covered"+(c.incompleteTickers.length?"; missing brackets: "+c.incompleteTickers.join(", "):"")+".");
  }
  lines.push("","A stop above average cost contributes a gain at that stop, not a loss. MMFs are excluded as cash-equivalents. A currency result is withheld if any equity/ETF position lacks a valid stop or the currency portfolio value is incomplete.","","Educational reference only, not licensed investment advice. Market data may be delayed, incomplete or stale; verify current prices and exchange sessions before acting.");
- lines.push("","","### Position management advisor (read-only)","","Based on the latest available daily close and the current bracket. These are review prompts, not trade instructions; no orders or holdings are changed.","","Ticker | Status | ATR distance to stop | Advisor view","--- | --- | ---: | ---");
+ lines.push("","","### Position management advisor (read-only)","","Based on the latest available daily close and the current bracket. Limited-history positions use adaptive lookbacks and lower confidence; no orders or holdings are changed.","","Ticker | Status | ATR distance to stop | Advisor view","--- | --- | ---: | ---");
  for(const h of rows){
   const a=managementByTicker.get(h.ticker)!;
   lines.push(h.ticker+" | "+a.status+" | "+(a.stopDistanceAtr===null?"N/A":a.stopDistanceAtr.toFixed(2)+" ATR")+" | "+a.title);
@@ -272,7 +280,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  }
  if(failures.length) lines.push("","Market-data notes: "+failures.join("; ")+".");
  if(!rows.length) lines.push("","No holdings yet.");
- lines.push("","Technical indicators use daily OHLC candles ordered oldest to newest. Values and brackets are withheld when the required lookback is missing. Brackets use ATR, 20-bar support, Bollinger/SMA resistance and the observed 52-week high when at least 200 daily bars exist. The gain-lock floor is 50% of current unrealised gain above average cost, rounded down to the instrument tick; it recalculates from the latest close and is not a high-watermark trailing stop. Stop vs avg cost is signed: a positive value means the stop remains above cost. The simple signal is a rule count, not a buy/sell recommendation. These are educational reference levels, not order instructions.","","Realised P/L is shown only when the stored transaction history reconciles to the current quantity and average cost. Imported positions without a complete trade history are marked incomplete.");
+ lines.push("","Technical indicators use daily OHLCV candles ordered oldest to newest. The standard model uses ATR(14), RSI(14), 20-bar swing levels and Bollinger/SMA resistance. With fewer than 20 bars, provisional management uses the explicitly labelled adaptive ATR, RSI and swing periods; fewer than five bars still withholds a bracket. Anchored VWAP is shown only when valid volume exists for every available session. The 52-week high is used only when at least 200 daily bars exist. The gain-lock floor is 50% of current unrealised gain above average cost, rounded down to the instrument tick; it recalculates from the latest close and is not a high-watermark trailing stop. Stop vs avg cost is signed: a positive value means the stop remains above cost. The simple signal is a rule count, not a buy/sell recommendation. These are educational reference levels, not order instructions.","","Realised P/L is shown only when the stored transaction history reconciles to the current quantity and average cost. Imported positions without a complete trade history are marked incomplete.");
   const fallbackText=lines.join("\n");
   return reportFormatter?reportFormatter(computedReport,fallbackText):fallbackText;
 }
