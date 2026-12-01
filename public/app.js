@@ -442,6 +442,19 @@ $("#position-buy").addEventListener("click",()=>{openAction("trade",activePositi
 $("#position-sell").addEventListener("click",()=>{openAction("trade",activePositionTicker);$("#action-fields [name=side]").value="sell"});
 $("#position-edit").addEventListener("click",()=>openAction("edit",activePositionTicker));
 $("#position-nav").addEventListener("click",()=>openAction("nav",activePositionTicker));
+$("#position-delete").addEventListener("click",async()=>{
+ if(!activePositionTicker)return;
+ const ticker=activePositionTicker;
+ if(!window.confirm("Delete "+ticker+"?\n\nOnly an empty draft with no linked transaction, cash or monitoring history can be deleted. Active holdings and historical records are protected."))return;
+ const button=$("#position-delete");button.disabled=true;button.textContent="Deleting…";
+ try{
+  const response=await fetch("/api/positions/"+encodeURIComponent(ticker),{method:"DELETE",headers:{"Content-Type":"application/json",Accept:"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({confirmation:"DELETE HOLDING"}),cache:"no-store"});
+  const result=await response.json();
+  if(!response.ok)throw new Error(result.message||result.error||"Holding could not be deleted.");
+  notify(result.message||"Holding deleted.");activePositionTicker=null;positionChartData=null;showView("holdings");await loadDashboard();
+ }catch(error){notify(error instanceof Error?error.message:"Holding could not be deleted safely.");}
+ finally{button.disabled=false;button.textContent="Delete holding";}
+});
 $("#position-retry").addEventListener("click",()=>{if(activePositionTicker)void loadPosition(activePositionTicker)});
 $$("[data-range]").forEach(button=>button.addEventListener("click",()=>{positionChartRange=button.dataset.range;$$("[data-range]").forEach(item=>item.classList.toggle("active",item===button));if(positionChartData)renderPriceChart()}));
 
