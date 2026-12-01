@@ -518,6 +518,48 @@ $("#download-template").addEventListener("click",()=>{
  link.href=url;link.download="sembang-position-template.csv";link.click();URL.revokeObjectURL(url);
 });
 $("#export-backup").addEventListener("click",()=>{window.location.assign("/api/export")});
+
+let pendingRestoreBackup=null,restoreIdempotencyKey=null;
+const restoreButton=$("#confirm-restore"),restoreInput=$("#restore-confirmation");
+function renderRestorePreview(data){
+ const root=$("#restore-preview");root.replaceChildren();root.hidden=false;
+ root.append(el("p","", "Backup created: "+(data.exportedAt||"date not provided")));
+ const names={holdings:"Holdings",transactions:"Trades",cashMovements:"Cash movements",settings:"Settings",monitoringHistory:"Position monitoring history",trailingState:"Trailing-stop state",portfolioValueHistory:"Portfolio value history"};
+ const list=el("div","import-preview-list");
+ for(const [key,label] of Object.entries(names)){
+  const row=el("div","import-preview-row");
+  row.append(el("strong","",label),el("span","",(data.counts?.[key]??0)+" in backup · "+(data.current?.[({holdings:"holdings",transactions:"transactions",cashMovements:"cash_movements",settings:"settings",monitoringHistory:"position_monitoring_history",trailingState:"position_trailing_state",portfolioValueHistory:"portfolio_value_history"})[key]]??0)+" currently"));
+  list.append(row);
+ }
+ root.append(list,el("p","form-error","WARNING: Restoring replaces the current portfolio records shown above. Chat history and audit records are not replaced."));
+ $("#restore-confirm-label").hidden=false;restoreButton.hidden=false;restoreButton.disabled=true;
+}
+$("#restore-file").addEventListener("change",async event=>{
+ const file=event.target.files?.[0];pendingRestoreBackup=null;restoreIdempotencyKey=null;restoreButton.hidden=true;$("#restore-confirm-label").hidden=true;$("#restore-preview").hidden=true;restoreInput.value="";
+ if(!file)return;
+ if(file.size>2500000){notify("Backup file must be smaller than 2.5 MB.");event.target.value="";return}
+ try{
+  const backup=JSON.parse(await file.text());
+  const response=await fetch("/api/restore/preview",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({backup}),cache:"no-store"});
+  const data=await response.json();
+  if(!response.ok||!data.valid)throw new Error((data.errors||[]).join(" ")||data.message||"This backup cannot be restored.");
+  pendingRestoreBackup=backup;renderRestorePreview(data);
+ }catch(error){$("#restore-preview").hidden=false;$("#restore-preview").replaceChildren(el("p","form-error",error instanceof Error?error.message:"Could not read this backup file."));}
+});
+restoreInput.addEventListener("input",()=>{
+ restoreButton.disabled=!pendingRestoreBackup||restoreInput.value.trim().toUpperCase()!=="RESTORE PORTFOLIO";
+});
+restoreButton.addEventListener("click",async()=>{
+ if(!pendingRestoreBackup||restoreInput.value.trim().toUpperCase()!=="RESTORE PORTFOLIO")return;
+ restoreButton.disabled=true;restoreButton.textContent="Restoring…";if(!restoreIdempotencyKey)restoreIdempotencyKey=crypto.randomUUID();
+ try{
+  const response=await fetch("/api/restore/confirm",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json","Idempotency-Key":restoreIdempotencyKey},body:JSON.stringify({backup:pendingRestoreBackup,confirmation:"RESTORE PORTFOLIO"}),cache:"no-store"});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.message||data.error||"Restore failed.");
+  pendingRestoreBackup=null;restoreIdempotencyKey=null;notify("Portfolio restored. Reloading your workspace.");window.location.reload();
+ }catch(error){notify(error instanceof Error?error.message:"Restore failed. Check the dashboard before retrying.");restoreButton.disabled=false;restoreButton.textContent="Restore portfolio";}
+});
+
 function parseCsv(text){
  const rows=[];let row=[],value="",quoted=false;
  for(let i=0;i<text.length;i++){
