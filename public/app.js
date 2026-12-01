@@ -141,7 +141,7 @@ function renderAnalysis(report){
 
 
 
-let actionMode=null,actionTicker=null,actionReviewed=false,actionPayload=null,activityCursor=null,activityLoading=false;
+let actionMode=null,actionTicker=null,actionReviewed=false,actionPayload=null,actionIdempotencyKey=null,activityCursor=null,activityLoading=false;
 $("#add-position-button").addEventListener("click",()=>openAction("create"));
 $("#activity-refresh").addEventListener("click",()=>void loadActivity(false));
 $("#action-close").addEventListener("click",closeAction);
@@ -156,7 +156,7 @@ function field(label,name,type="text",options){
  control.name=name;control.required=type!=="optional";wrap.append(caption,control);return wrap;
 }
 function openAction(mode,ticker){
- actionMode=mode;actionTicker=ticker||null;actionReviewed=false;actionPayload=null;
+ actionMode=mode;actionTicker=ticker||null;actionReviewed=false;actionPayload=null;actionIdempotencyKey=null;
  const fields=$("#action-fields");fields.replaceChildren();$("#action-review").hidden=true;$("#action-review").replaceChildren();$("#action-error").hidden=true;
  const titles={create:"Add position",trade:"Record transaction",nav:"Update MMF NAV",edit:"Edit position details"};
  $("#action-title").textContent=titles[mode]||"Portfolio action";
@@ -179,7 +179,7 @@ function openAction(mode,ticker){
  const first=fields.querySelector("input,select");if(first)first.focus();
 }
 function closeAction(){
- $("#action-modal").hidden=true;document.body.classList.remove("modal-open");actionMode=null;actionTicker=null;actionReviewed=false;actionPayload=null;
+ $("#action-modal").hidden=true;document.body.classList.remove("modal-open");actionMode=null;actionTicker=null;actionReviewed=false;actionPayload=null;actionIdempotencyKey=null;
 }
 function readActionPayload(){
  const formData=new FormData($("#action-form"));
@@ -196,7 +196,7 @@ function reviewAction(){
  if(actionMode==="trade"&&(!Number.isFinite(payload.quantity)||payload.quantity<=0||!Number.isFinite(payload.price)||payload.price<=0||!Number.isFinite(payload.fee)||payload.fee<0)){showActionError("Enter a positive quantity and price, and a non-negative fee.");return false}
  if(actionMode==="nav"&&(!Number.isFinite(payload.price)||payload.price<=0)){showActionError("Enter a valid NAV greater than zero.");return false}
  if(actionMode==="edit"&&!Object.keys(payload).length){showActionError("Enter at least one metadata change.");return false}
- actionPayload=payload;actionReviewed=true;
+ actionPayload=payload;actionReviewed=true;actionIdempotencyKey=crypto.randomUUID();
  const summary=$("#action-review");summary.replaceChildren();summary.hidden=false;summary.append(el("strong","","Please confirm this action"));
  const details=actionMode==="create"?[["Ticker",payload.ticker],["Name",payload.name],["Type",payload.assetType],["Currency",payload.currency],["Yahoo symbol",payload.yahooSymbol||"Use ticker"]]:
   actionMode==="trade"?[["Ticker",actionTicker],["Action",payload.side],["Quantity",number(payload.quantity,4)],["Price",number(payload.price,4)],["Fee",number(payload.fee,2)]]:
@@ -215,7 +215,7 @@ async function confirmAction(){
  else if(actionMode==="nav"){url+="/"+encodeURIComponent(actionTicker)+"/nav";method="PUT"}
  else if(actionMode==="edit"){url+="/"+encodeURIComponent(actionTicker);method="PATCH"}
  try{
-  const response=await fetch(url,{method,headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(body)});
+  const response=await fetch(url,{method,headers:{"Content-Type":"application/json",Accept:"application/json","Idempotency-Key":actionIdempotencyKey},body:JSON.stringify(body)});
   const data=await response.json();if(!response.ok)throw new Error(data.message||data.error||"Action could not be saved.");
   closeAction();notify(data.message||"Portfolio updated.");await loadDashboard(false);if(!$("#view-activity").classList.contains("active"))return;await loadActivity(false);
  }catch(error){showActionError(error instanceof Error?error.message:"Please try again.");button.disabled=false;button.textContent="Confirm and save"}
