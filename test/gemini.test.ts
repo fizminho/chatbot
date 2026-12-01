@@ -67,6 +67,10 @@ describe("Gemini portfolio prose", () => {
       expect(body.system_instruction).toContain("An /exitpolicy override is optional, not required");
       expect(body.system_instruction).toContain("Illustrative position scenarios (not recommendations)");
       expect(body.system_instruction).toContain("only the hold/defer comparison baseline");
+      expect(body.system_instruction).toContain("HOLD is a baseline comparison, not a recommendation to maintain the position");
+      expect(body.system_instruction).toContain("HOLD is not advice to hold and REDUCE_RISK remains the authoritative decision");
+      expect(body.system_instruction).toContain("Never describe a native-currency position weight as a percentage of the combined MYR-converted portfolio");
+      expect(body.system_instruction).toContain("indicative combined MYR value is display-only");
       return success();
     });
     const result = await generatePortfolioAdvice("Should I add NVDA?", report, "test-secret", fetcher, { positionScenarios });
