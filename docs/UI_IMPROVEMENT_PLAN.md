@@ -661,10 +661,10 @@ A user can enter a potential stock ticker and ask: “If I buy at the latest ava
 - Added Access-authenticated, same-origin `POST /api/opportunities/analyse`. It fetches Yahoo Finance daily candles, uses the existing indicator/bracket engines, reads current holdings and the existing cash ledger, and returns a no-store analysis response. It does not call the normal report pipeline, which can update trailing/monitoring state, and does not write to D1.
 - Candidate entry reference is the latest valid Yahoo daily close, clearly dated in the exchange timezone. Freshness is checked; stale/unknown data withholds a confident setup verdict. Yahoo currency mismatches are rejected.
 - Portfolio fit uses only the candidate's native currency. It includes current cash and same-currency holding market values; stale/unavailable valuations or more than 12 same-currency holdings produce an incomplete valuation rather than a guessed concentration result.
-- Existing positions show their current management advice beside the hypothetical addition. A breached existing stop results in an avoid-adding-risk outcome; a currently managed existing holding can return hold/manage-existing instead of treating it as a fresh buy.
+- Existing positions show their current management advice beside the hypothetical addition. The existing effective stop is the higher of its current technical stop and stored trailing stop. A breached effective stop results in an avoid-adding-risk outcome; a currently managed existing holding can return hold/manage-existing instead of treating it as a fresh buy.
 - Added the mobile-first Opportunities destination and candidate form. It shows stop loss, TP1, TP2, reward/risk, RSI, ATR, signal, cash after purchase, estimated quantity/spend, stop loss amount, target gains, projected average cost and post-purchase position weight.
 - Added USD/MYR available-cash cards and a shortcut to the existing cash-movement form. Existing cash ledger remains the single source of truth. No duplicate cash records or migration.
-- Static asset version is `20261201-ui10`.
+- Static asset version is `20261201-ui10`. Worker `APP_VERSION` is `ui10-opportunities-20261201`; after Cloudflare deployment, `/health` should report this version.
 
 ### Automated validation
 
