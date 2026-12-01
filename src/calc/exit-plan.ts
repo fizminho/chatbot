@@ -5,6 +5,7 @@ export interface ExitPolicy {
 }
 export interface ExitPlan {
   configured: boolean;
+  policySource: "default" | "custom" | "unavailable";
   quantity: number;
   lotSize: number | null;
   tp1Fraction: number | null;
@@ -19,6 +20,22 @@ export interface ExitPlan {
   notes: string[];
 }
 const valid=(v:number)=>Number.isFinite(v)&&v>0;
+/**
+ * Conservative automatic defaults. We only infer standard whole-unit increments
+ * for ordinary listed equities: Bursa MYR equities use the 100-unit board lot,
+ * and whole-share USD equities use 1 share. Fractional positions and ETFs are
+ * deliberately left unconfigured until the broker/security increment is known.
+ * Per-ticker settings always override these defaults.
+ */
+export function defaultExitPolicy(input:{ticker:string;assetType:"equity"|"etf"|"mmf";currency:"USD"|"MYR";quantity:number}):ExitPolicy|null {
+  const ticker=input.ticker.toUpperCase();
+  if(ticker==="18003765.FD"||input.assetType==="mmf"||!Number.isInteger(input.quantity)||input.quantity<=0)return null;
+  if(input.assetType!=="equity")return null;
+  if(input.currency==="MYR")return {tp1Fraction:0.30,lotSize:100};
+  if(input.currency==="USD")return {tp1Fraction:0.30,lotSize:1};
+  return null;
+}
+
 function floorToLot(quantity:number,lotSize:number):number {
   const units=Math.floor((quantity+1e-10)/lotSize);
   return Number((units*lotSize).toFixed(8));
@@ -34,23 +51,25 @@ export function calculateExitPlan(input:{
   tp1Price:number|null;
   tp2Price:number|null;
   stopPrice:number|null;
+  policySource?:"default"|"custom";
 }):ExitPlan {
   const quantity=valid(input.quantity)?input.quantity:0;
   if(!input.policy||!Number.isFinite(input.policy.tp1Fraction)||input.policy.tp1Fraction<=0||input.policy.tp1Fraction>=1||!valid(input.policy.lotSize)){
-    return {configured:false,quantity,lotSize:null,tp1Fraction:null,tp1AlreadyFilled:false,tp1Quantity:null,tp1Remaining:null,tp2QuantityAfterTp1:null,slQuantity:null,tp1EstimatedProceeds:null,tp2EstimatedProceedsAfterTp1:null,slEstimatedProceeds:null,notes:["Exit quantities are not configured. Set a TP1 percentage and lot size with /exitpolicy. No default trim or lot size is assumed."]};
+    return {configured:false,policySource:"unavailable",quantity,lotSize:null,tp1Fraction:null,tp1AlreadyFilled:false,tp1Quantity:null,tp1Remaining:null,tp2QuantityAfterTp1:null,slQuantity:null,tp1EstimatedProceeds:null,tp2EstimatedProceedsAfterTp1:null,slEstimatedProceeds:null,notes:["Automatic sizing is unavailable because the instrument lot increment is not safely known. Confirm broker rules before configuring an override."]};
   }
   const tp1AlreadyFilled=input.policy.tp1Filled===true;
   const tp1Quantity=tp1AlreadyFilled?0:floorToLot(quantity*input.policy.tp1Fraction,input.policy.lotSize);
   const tp1Remaining=tp1AlreadyFilled?quantity:Number((quantity-tp1Quantity).toFixed(8));
   const tp2QuantityAfterTp1=tp1Remaining;
   const notes:string[]=[];
+  if(input.policySource==="default")notes.push("Automatic conservative default: TP1 30%, rounded down to the standard whole-unit increment. A per-ticker /exitpolicy setting can override this.");
   if(tp1AlreadyFilled)notes.push("TP1 is manually marked as filled. TP2 now applies to the full current remaining quantity.");
   else if(tp1Quantity===0)notes.push("TP1 partial quantity rounds down to zero at the configured lot size; adjust the TP1 percentage or lot size.");
   if(tp1Quantity>0&&tp1Remaining>0)notes.push("TP2 quantity assumes TP1 has already filled. If price reaches TP2 before TP1, TP2 applies to the full then-remaining quantity.");
   if(tp2QuantityAfterTp1>0&&Math.abs(tp2QuantityAfterTp1/input.policy.lotSize-Math.round(tp2QuantityAfterTp1/input.policy.lotSize))>1e-8)notes.push("The TP2 remainder is not a whole configured lot; broker odd-lot rules may apply. SL still covers the full current remaining quantity.");
   if(tp1Quantity===quantity)notes.push("TP1 would close the entire position after lot rounding; review the configured percentage.");
   return {
-    configured:true,quantity,lotSize:input.policy.lotSize,tp1Fraction:input.policy.tp1Fraction,tp1AlreadyFilled,
+    configured:true,policySource:input.policySource??"custom",quantity,lotSize:input.policy.lotSize,tp1Fraction:input.policy.tp1Fraction,tp1AlreadyFilled,
     tp1Quantity,tp1Remaining,tp2QuantityAfterTp1,
     slQuantity:quantity,
     tp1EstimatedProceeds:tp1AlreadyFilled||input.tp1Price===null?null:tp1Quantity*input.tp1Price,
