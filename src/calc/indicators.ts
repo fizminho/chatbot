@@ -2,11 +2,16 @@ export interface Candle {
   high: number;
   low: number;
   close: number;
+  volume?: number;
 }
 
 export interface AdaptiveIndicatorSnapshot {
   mode: "standard" | "limited_history" | "ipo_early_stage";
+  maturityStage: "ipo_discovery" | "early_technical" | "developing" | "mature";
   confidence: "standard" | "moderate" | "low" | "very_low";
+  anchoredVwap: number | null;
+  listingDayHigh: number | null;
+  listingDayLow: number | null;
   atr: number | null;
   atrPeriod: number | null;
   rsi: number | null;
@@ -34,7 +39,8 @@ function validate(candles: Candle[]): void {
   for (let i = 0; i < candles.length; i++) {
     const c = candles[i];
     if (![c.high, c.low, c.close].every(Number.isFinite) ||
-        c.low <= 0 || c.high <= 0 || c.close <= 0 || c.high < c.low) {
+        c.low <= 0 || c.high <= 0 || c.close <= 0 || c.high < c.low ||
+        (c.volume !== undefined && (!Number.isFinite(c.volume) || c.volume < 0))) {
       throw new Error(`Invalid OHLC candle at index ${i}`);
     }
   }
@@ -139,9 +145,17 @@ export function calculateIndicators(candles: Candle[]): IndicatorSnapshot {
   const swingPeriod = bars >= 20 ? 20 : bars >= 15 ? 15 : bars >= 10 ? 10 : bars >= 5 ? 5 : null;
   const rsiPeriod = bars >= 20 ? 14 : bars >= 15 ? 14 : bars >= 10 ? 7 : bars >= 6 ? 5 : null;
   const adaptiveSwing = swingPeriod === null ? [] : candles.slice(-swingPeriod);
+  const totalVolume = candles.reduce((sum, candle) => sum + (candle.volume !== undefined && Number.isFinite(candle.volume) && candle.volume > 0 ? candle.volume : 0), 0);
+  const anchoredVwap = totalVolume > 0 && candles.every(candle => candle.volume !== undefined && Number.isFinite(candle.volume))
+    ? candles.reduce((sum, candle) => sum + (((candle.high + candle.low + candle.close) / 3) * (candle.volume ?? 0)), 0) / totalVolume
+    : null;
   const adaptive: AdaptiveIndicatorSnapshot = {
     mode: adaptiveMode,
+    maturityStage: bars >= 60 ? "mature" : bars >= 20 ? "developing" : bars >= 10 ? "early_technical" : "ipo_discovery",
     confidence: bars >= 20 ? "standard" : bars >= 15 ? "moderate" : bars >= 10 ? "low" : "very_low",
+    anchoredVwap,
+    listingDayHigh: candles[0]?.high ?? null,
+    listingDayLow: candles[0]?.low ?? null,
     atr: atrPeriod === null ? null : atrWilder(candles, atrPeriod),
     atrPeriod,
     rsi: rsiPeriod === null ? null : rsiWilder(closes, rsiPeriod),
