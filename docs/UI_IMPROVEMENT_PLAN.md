@@ -549,4 +549,5 @@ Do not start by rebuilding every page or adding all CRUD endpoints at once. Firs
 ### Release gates
 
 - Added API tests for preview, invalid cross-references, explicit confirmation and single-batch restore.
-- GitHub Actions validation, Cloudflare production deployment and manual iPhone Safari QA remain separate release gates.
+- GitHub Actions validation passed in run [#46553628365](https://github.com/fizminho/chatbot/actions/runs/46553628365) for commit `7efdd3d876742c427ecd4029c18e3262dd3ebac3`: npm audit, TypeScript build, JavaScript syntax check, Vitest, Python tests and Wrangler deploy dry-run.
+- Cloudflare production deployment and manual iPhone Safari QA remain separate release gates.
