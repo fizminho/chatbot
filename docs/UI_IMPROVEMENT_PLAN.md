@@ -1,6 +1,6 @@
 # Sembang Portfolio Workspace — UI Improvement Plan
 
-**Status:** Implementation in progress. UI-0 audit completed; UI-1 dashboard read path and mobile-first app shell underway. No holdings or production portfolio data changed.
+**Status:** UI-0 through UI-4 implementation is complete in source and automated CI validation is pending for the latest UI-4 commit. Production migration/deployment and manual iPhone visual QA remain separate release gates. No holdings or production portfolio data changed.
 **Target:** Turn Sembang from a chat-first portfolio bracket advisor into a mobile-first portfolio management and analysis workspace. Chat remains available as an optional assistant.
 **Repository:** `fizminho/chatbot`
 **Primary constraint:** Reuse the existing deterministic TypeScript portfolio engine and D1 data. The browser displays and submits data; it must not independently calculate portfolio accounting, brackets, trailing stops, indicators, or risk.
@@ -342,11 +342,11 @@ Preserve all completed items in `docs/PLAN.md`. This document is a new UI workst
 - **Acceptance:** UI actions reconcile exactly with the equivalent chat commands and existing Python/TypeScript accounting tests; no transaction history is lost.
 
 ### UI-4 — Activity and analysis
-- [ ] Add paginated transaction activity and position history.
-- [ ] Add native-currency allocation and concentration analysis.
-- [ ] Add stop-risk coverage and risk scenarios by currency.
-- [ ] Add data quality centre and clear source/freshness explanations.
-- **Acceptance:** every dashboard figure can be traced to source records and the deterministic calculation output.
+- [x] Add paginated transaction activity and position history using the transaction ledger and dated monitoring snapshots.
+- [x] Show native-currency allocation and concentration analysis without combining USD and MYR accounting.
+- [x] Show stop-risk coverage and scenarios separately by currency, including uncovered positions.
+- [x] Add a data quality centre for unpriced positions, stale/undated observations, missing stop levels, manual fallback prices and incomplete realised-P/L history.
+- **Acceptance:** every displayed data-quality flag and risk figure is derived from source records and the deterministic report; no browser-side financial calculation is introduced.
 
 ### UI-5 — Additional portfolio intelligence
 - [ ] Decide whether to add cash movement ledger and daily portfolio snapshots.
@@ -458,3 +458,14 @@ Do not start by rebuilding every page or adding all CRUD endpoints at once. Firs
 - Corrected all three collection iterations that mistakenly used the single-element `$()` helper: primary navigation buttons, chart range buttons and position-detail navigation buttons now use `$$()` (the array-returning `querySelectorAll` helper).
 - The reported line-16 crash occurred during script initialisation and prevented navigation setup. The hotfix also addresses the same latent exception paths in chart range changes and opening a position detail screen.
 - Static audit found no remaining single-element `$().forEach()` patterns in `public/app.js`. Automated CI and production deployment verification are pending.
+
+
+### UI-4 implementation notes
+
+- The Activity screen uses the Access-authenticated, no-store, cursor-paginated transaction API. It displays recorded currency only when the transaction row contains it; legacy NULL currency is labelled rather than inferred.
+- Position detail displays the dated monitoring-history records returned by the chart API. Missing dates are not interpolated.
+- Analysis uses the existing report's per-currency stop-risk coverage and concentration results. Allocation remains grouped by native currency; no USD/MYR aggregation is introduced.
+- Added a Data Quality Centre to Analysis. It reports unpriced positions, stale or undated market observations, missing stop levels, manual fallback prices and positions whose transaction replay does not reconcile to current quantity/average cost. Each position row shows source, observation date and freshness. These flags are informational and do not alter accounting state.
+- Added an app.js asset version query so browsers can fetch the updated navigation and UI code rather than reusing a stale cached script.
+- No new D1 migration, production portfolio mutation, cash movement or import was performed.
+- Latest GitHub Actions validation for the UI-4 commit is pending; Cloudflare deployment and manual iPhone visual verification remain separate release gates.
