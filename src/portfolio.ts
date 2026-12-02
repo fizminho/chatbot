@@ -147,6 +147,30 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    aboveVwapSessions:md?.indicators.adaptive.aboveVwapSessions??null,
    higherSwingLow:md?.indicators.adaptive.higherSwingLow??null}));
  }
+ const transactions=await db.prepare("SELECT id,ticker,side,qty,price,fee,ts FROM transactions ORDER BY id ASC").all<{id:number;ticker:string;side:"buy"|"sell";qty:number;price:number;fee:number;ts:string}>();
+ const latestBuyByTicker=new Map<string,string>();
+ for(const trade of transactions.results??[])if(trade.side==="buy")latestBuyByTicker.set(trade.ticker.toUpperCase(),trade.ts);
+ // Keep the first valid TP ladder recorded after the latest purchase. A sell
+ // does not reset the thesis; a new buy starts a new position tranche/anchor.
+ for(const h of rows){
+  if(!marketData.has(h.ticker))continue;
+  const latestBuy=latestBuyByTicker.get(h.ticker.toUpperCase())??null;
+  const anchor=await db.prepare("SELECT as_of_date,take_profit1,take_profit2 FROM position_monitoring_history WHERE ticker=? AND (? IS NULL OR recorded_at>=?) AND take_profit1 IS NOT NULL AND take_profit2 IS NOT NULL ORDER BY as_of_date ASC LIMIT 1")
+   .bind(h.ticker,latestBuy,latestBuy).first<{as_of_date:string;take_profit1:number;take_profit2:number}>();
+  if(!anchor||!Number.isFinite(anchor.take_profit1)||!Number.isFinite(anchor.take_profit2)||anchor.take_profit1<=0||anchor.take_profit2<=anchor.take_profit1)continue;
+  const current=bracketByTicker.get(h.ticker)!;
+  const price=priceByTicker.get(h.ticker)??null;
+  const stop=current.stopLoss;
+  const risk=price!==null&&stop!==null&&price>stop?price-stop:null;
+  bracketByTicker.set(h.ticker,{
+   ...current,
+   takeProfit1:anchor.take_profit1,
+   takeProfit2:anchor.take_profit2,
+   riskReward1:risk!==null&&anchor.take_profit1>price?(anchor.take_profit1-price)/risk:null,
+   riskReward2:risk!==null&&anchor.take_profit2>price?(anchor.take_profit2-price)/risk:null,
+   note:current.note+" Target ladder anchored to the first valid plan since the latest recorded purchase ("+anchor.as_of_date+"); price-only declines do not lower TP1 or TP2.",
+  });
+ }
  // Only dated Yahoo market observations belong in daily candle history.
  // A later valid observation replaces an earlier incomplete record for that candle.
  const snapshotRows=rows.filter(h=>marketData.has(h.ticker));
@@ -157,7 +181,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   return db.prepare("INSERT INTO position_monitoring_history (ticker,as_of_date,recorded_at,close_price,status,stop_loss,take_profit1,take_profit2,gain_lock_floor,atr14,rsi14,signal,stop_distance_atr) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(ticker,as_of_date) DO UPDATE SET recorded_at=excluded.recorded_at,close_price=excluded.close_price,status=excluded.status,stop_loss=excluded.stop_loss,take_profit1=excluded.take_profit1,take_profit2=excluded.take_profit2,gain_lock_floor=excluded.gain_lock_floor,atr14=excluded.atr14,rsi14=excluded.rsi14,signal=excluded.signal,stop_distance_atr=excluded.stop_distance_atr")
    .bind(h.ticker,md.date,recordedAt,priceByTicker.get(h.ticker)??null,a.status,b.stopLoss,b.takeProfit1,b.takeProfit2,b.profitLockLevel,md.indicators.atr14,md.indicators.rsi14,md.indicators.signal.label,a.stopDistanceAtr);
  }));
- const transactions=await db.prepare("SELECT id,ticker,side,qty,price,fee,ts FROM transactions ORDER BY id ASC").all<{id:number;ticker:string;side:"buy"|"sell";qty:number;price:number;fee:number;ts:string}>();
+
  const cashRows=await db.prepare("SELECT currency,COALESCE(SUM(amount),0) AS amount FROM cash_movements GROUP BY currency").all<{currency:"USD"|"MYR";amount:number}>();
  const cashMap=new Map((cashRows.results??[]).map(x=>[x.currency,x.amount]));
  await db.prepare("DELETE FROM settings WHERE key GLOB 'exit_policy_*'").run();
