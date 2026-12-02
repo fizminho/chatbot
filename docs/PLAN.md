@@ -1023,3 +1023,17 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - [ ] Run CI/Validate and independently verify Cloudflare production deployment and live report output.
 
 **Default remains unchanged:** TP1 30% (rounded down to the known lot increment, with existing USD minimum-one-share rule), TP2 full current remainder, SL full current remainder. This is automatic trigger assessment, not automatic trade execution.
+
+
+## Anchored take-profit targets and limited-history risk review
+
+- [x] Preserve the first valid TP1/TP2 ladder recorded after the latest purchase, using dated position-monitoring history; imported positions without a transaction ledger use their current holding update timestamp as the lifecycle boundary.
+- [x] Keep target levels stable across price-only declines. A new purchase starts a new target-anchor cycle; partial sells do not reset the anchor.
+- [x] Recalculate reward/risk against the current close and effective stop without moving the anchored target levels. Once a target has been crossed, its remaining reward/risk is reported as unavailable rather than positive.
+- [x] Reuse the anchored report bracket in the position chart API through its existing report orchestration path.
+- [x] Promote limited-history positions to explicit **Elevated short-history risk / Exit Review** when the technical signal is Negative or measured ATR is at least 10% of price; add a direct warning that limited history is not evidence of low volatility or low downside risk.
+- [x] Add regression tests for target anchoring, crossed targets, invalid anchors, unavailable stop inputs, negative limited-history signals and very high ATR relative to price.
+- [ ] GitHub Actions CI and Wrangler dry-run validation.
+- [ ] Verify Cloudflare production deployment and live SKACAP/NVDA/SPUS output separately. No holding, cash, trade, order or existing trailing-stop state is changed by this implementation.
+
+**Guardrails:** Target anchoring is automatic and has no manual override. The anchor is reset only by a new purchase cycle (or a new imported holding lifecycle when there is no transaction ledger); a sell does not reset the thesis. A falling close alone cannot lower TP1/TP2. Material fundamental/thesis invalidation is surfaced for review rather than guessed from price movement. Stop calculation and the existing monotonic trailing-stop ratchet remain separate from the target ladder.
