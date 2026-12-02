@@ -4,7 +4,7 @@
 
 1. The Worker builds the deterministic portfolio report from D1 and Yahoo daily candles.
 2. For each positive-quantity equity or ETF holding (up to eight tickers), src/news/context.ts retrieves keyless RSS discovery results. MMFs are excluded.
-3. src/news/rss.ts queries Google News RSS and Bing News RSS independently, sequentially, with a 7-second timeout and bounded feed size.
+3. src/news/rss.ts queries Google News RSS and Bing News RSS independently, sequentially, with a 7-second timeout and bounded feed size. Repeated Google HTTP 429/503, timeout or network failures open a shared 15-minute Cloudflare KV circuit breaker; other Google failures use a 5-minute cooldown. The first Google failure pauses further Google requests for the remaining tickers in the same portfolio analysis.
 4. RSS and Atom entries are parsed, and articles are limited to the latest 14 days, merged, deduplicated by normalized headline and publisher, sorted newest-first, and capped at 12 per ticker. A failure from one provider does not discard the other provider's usable articles. If the surviving provider returns zero articles while the other provider fails, coverage is marked unavailable rather than incorrectly reported as a successful empty search; diagnostics identify both the failed provider and the empty response.
 5. Headline categories and tone are keyword hints only. src/calc/news-assessment.ts combines those hints with deterministic management status, market-data freshness, technical signal, SL/TP/trailing levels, exit plan and concentration.
 6. Gemini receives the computed report, sourced news context, deterministic news overlay and position scenarios. It writes commentary only. It cannot change calculated values or place orders.
@@ -18,6 +18,8 @@
 - Deterministic risk gates remain authoritative. Stale/unknown prices, stop breaches, provisional short histories, weak reward/risk and concentration are not overridden by headlines.
 - Duplicate syndicated headlines from the same publisher are collapsed and must not be treated as independent confirmation.
 - A successful empty feed is not evidence that a company has no material news.
+- When Google News is cooling down, the remaining results are Bing-only and `coverage.partialTickers` identifies affected holdings. If Bing also returns no usable articles, coverage is unavailable rather than a successful empty search.
+- Provider cooldown state is stored separately from per-ticker article caches. Bing remains active during Google cooldown; no paid provider or AI service is introduced.
 - The cache key version is bumped when provider aggregation changes, so old single-provider cache entries are not reused.
 
 ## Limits
