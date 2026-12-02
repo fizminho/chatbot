@@ -74,6 +74,20 @@ describe("read-only position management advisor", () => {
 
 
 describe("limited-history risk classification", () => {
+  it("escalates incomplete limited-history evidence even when no negative signal is available", () => {
+    const result = advisePosition({
+      ...base, analysisMode: "limited_history", barsAvailable: 16,
+      confidence: "very_low", signal: null, atr14: null,
+      stopLoss: null, takeProfit1: null, takeProfit2: null,
+      stopAboveCost: false, bracketStatus: "insufficient_data",
+    });
+    expect(result.status).toBe("review_risk");
+    expect(result.actionLabel).toBe("Exit Review");
+    expect(result.title).toContain("Elevated");
+    expect(result.flags.some(flag => flag.includes("missing ATR, stop or target evidence"))).toBe(true);
+    expect(result.reasons.some(reason => reason.includes("risk distance cannot be calculated"))).toBe(true);
+  });
+
   it("escalates a short-history position with a negative signal to explicit risk review", () => {
     const result = advisePosition({
       ...base, analysisMode: "limited_history", barsAvailable: 16,
