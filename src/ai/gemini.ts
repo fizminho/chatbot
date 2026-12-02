@@ -148,9 +148,9 @@ export function unsupportedNumericClaims(text: string, report: ComputedReport, a
   return [...new Set([...text.matchAll(/(?<![A-Za-z])[-+]?\d[\d,]*(?:\.\d+)?%?/g)]
     .filter(match => {
       // Markdown ordered-list markers are formatting, not financial claims.
-      const lineStart = text.lastIndexOf("\\n", match.index) + 1;
+      const lineStart = text.lastIndexOf("\n", match.index) + 1;
       const prefix = text.slice(lineStart, match.index);
-      return !/^\\s*\\d+[.)]\\s*$/.test(prefix);
+      return !/^\s*\d+[.)]\s*$/.test(prefix);
     })
     .map(match => match[0])
     .filter(raw => {
