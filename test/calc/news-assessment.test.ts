@@ -23,7 +23,7 @@ function news(tone: "potentially_positive" | "potentially_negative" | "mixed_or_
   return {
     provider: "Google News RSS + Bing News RSS",
     retrievedAt: "2026-12-01T12:00:00.000Z",
-    coverage: { requested: 1, successful: 1, unavailableTickers: [] },
+    coverage: { requested: 1, successful: 1, unavailableTickers: [], partialTickers: [] },
     positions: [{
       ticker: "EXAMPLE",
       name: "Example Berhad",
