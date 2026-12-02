@@ -550,7 +550,7 @@ async function createHoldingAnalysis(request:Request,env:Env,ticker:string):Prom
    const retry=generated.retryAfterMs?Math.ceil(generated.retryAfterMs/60000):null;
    return json({error:"ai_analysis_unavailable",reason:generated.reason??"unknown",retryAfterMinutes:retry,message:generated.reason==="quota_exhausted"?"The free AI quota is currently unavailable. Your saved analyses and source headlines are unchanged.":"AI analysis could not be generated right now. Your saved results are unchanged."},503);
   }
-  const id=crypto.randomUUID(),createdAt=new Date().toISOString(),model=env.GEMINI_MODEL??"gemini-3.8-flash";
+  const id=crypto.randomUUID(),createdAt=new Date().toISOString(),model=generated.model??env.GEMINI_MODEL??"gemini-3.8-flash";
   const snapshot={provider:newsContext.provider,retrievedAt:newsContext.retrievedAt,coverage:newsContext.coverage,positions:newsContext.positions,limitations:newsContext.limitations};
   const decision=newsDecision.positions.find(item=>item.ticker===normalized)??null;
   await env.DB.prepare("INSERT INTO holding_ai_analyses(id,ticker,created_at,model,report_generated_at,news_retrieved_at,news_snapshot_json,decision_json,analysis_text,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)")
