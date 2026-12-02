@@ -28,6 +28,18 @@ describe("automatic position risk sizing", () => {
     expect(result.recommendedAdditionalQuantity).toBe(0);
   });
 
+  it("shares remaining portfolio risk across all open positions instead of reusing the same budget", () => {
+    const positions = Array.from({ length: 10 }, (_, index) => ({
+      ...base, ticker: "STOCK" + index, quantity: 20,
+    }));
+    const results = calculatePositionSizing(positions, totals);
+    expect(results.every(row => row.recommendedAdditionalQuantity === 30)).toBe(true);
+    const currentExposure = results.reduce((sum, row) => sum + (row.currentStopExposure ?? 0), 0);
+    const addedExposure = results.reduce((sum, row) =>
+      sum + (row.recommendedAdditionalQuantity ?? 0) * (row.perShareRisk ?? 0), 0);
+    expect(currentExposure + addedExposure).toBeCloseTo(5000);
+  });
+
   it("haircuts the per-position risk budget for limited history and low confidence", () => {
     const provisional = { ...base, ticker: "SKACAP", currency: "MYR" as const,
       currentPrice: 0.385, stopLoss: 0.32, quantity: 1000,
