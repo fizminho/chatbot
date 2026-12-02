@@ -1038,3 +1038,18 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - [ ] Verify Cloudflare production deployment and live SKACAP/NVDA/SPUS output separately. No holding, cash, trade, order or existing trailing-stop state is changed by this implementation.
 
 **Guardrails:** Target anchoring is automatic and has no manual override. The anchor is reset only by a new purchase cycle (or a new imported holding lifecycle when there is no transaction ledger); a sell does not reset the thesis. A falling close alone cannot lower TP1/TP2. Material fundamental/thesis invalidation is surfaced for review rather than guessed from price movement. Stop calculation and the existing monotonic trailing-stop ratchet remain separate from the target ladder.
+
+
+## Automatic position-risk sizing
+
+- [x] Add a deterministic, read-only sizing calculator using native-currency portfolio NAV and current-price-to-stop distance.
+- [x] Apply an automatic 1% per-position risk reference, 5% aggregate portfolio stop-exposure cap, and 25% maximum position-weight reference; these are explicit model assumptions, not editable holding-level exit policies.
+- [x] Reduce the per-position budget by confidence: standard 100%, moderate 75%, low 50%, very low 25%. Limited-history positions therefore receive a smaller risk allowance.
+- [x] Limit additional quantity by the remaining per-position and portfolio risk budgets, the 25% concentration ceiling, available cash and known market lot increments (MYR 100, USD 1).
+- [x] Withhold sizing for the entire currency sleeve if any non-MMF holding has stale/missing market data, no valid stop, IPO-discovery history, or incomplete NAV/cash. USD and MYR remain separate.
+- [x] Expose maximum allowed quantity, suggested additional quantity, excess quantity and the assumptions in the deterministic report/API; never create orders or mutate holdings.
+- [x] Add unit tests for cash/risk/concentration constraints, aggregate exposure, limited-history haircuts, incomplete inputs, currency separation and over-budget holdings.
+- [ ] Run GitHub Actions CI, full Validate workflow and Wrangler dry-run on the updated PR.
+- [ ] Verify production report output for SKACAP, MYDCD, NVDA and SPUS after merge/deployment.
+
+**Guardrails:** This is an automatic sizing reference, not a trade instruction. It uses current-price-to-stop exposure, not cost-basis P/L, and cannot guarantee realised loss. The 1%/5%/25% limits are model defaults, not a personal risk assessment. No broker orders, quantities, cash, holdings, exit policy or trailing-stop state are changed.
