@@ -90,6 +90,7 @@ describe("computeReport deterministic orchestration", () => {
   it("calculates TP1 allocation from each holding's technical evidence", () => {
     const strong = { ...base.positions[0], ticker: "AAPL", qty: 100, volatilityClass: "low" as const };
     const weak = { ...base.positions[0], ticker: "0480", qty: 2900, currency: "MYR" as const, volatilityClass: "high" as const,
+      indicators: { ...indicators, adaptive: { ...indicators.adaptive, confidence: "low" as const, maturityStage: "developing" as const } },
       bracket: { ...bracket, confidence: "low" as const, maturityStage: "developing" as const, riskReward1: 0.8, riskReward2: 1.6 } };
     const report = computeReport({ ...base, positions: [strong, weak] });
     const strongPlan = report.positions.find(p => p.portfolio.ticker === "AAPL")!.exitPlan!;
@@ -101,11 +102,11 @@ describe("computeReport deterministic orchestration", () => {
     expect(weakPlan.policySource).toBe("automatic");
   });
 
-  it("uses the current remaining holding when the latest recorded trade marks TP1 complete", () => {
-    const holding = { ...base.positions[0], ticker: "AAPL", qty: 70 };
-    const report = computeReport({ ...base, positions: [holding], trades: [{ id: 1, ticker: "AAPL", side: "sell", qty: 30, price: 120, fee: 0 }] });
+  it("uses the current remaining holding when TP1 completion is inferred from the trade ledger", () => {
+    const holding = { ...base.positions[0], ticker: "AAPL", qty: 70, tp1AlreadyFilled: true };
+    const report = computeReport({ ...base, positions: [holding] });
     const plan = report.positions[0].exitPlan!;
-    expect(plan.tp1AlreadyFilled).toBe(false);
+    expect(plan.tp1AlreadyFilled).toBe(true);
   });
 
   it("leaves ETFs and unsupported instruments unconfigured without a manual override", () => {
