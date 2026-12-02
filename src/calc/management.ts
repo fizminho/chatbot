@@ -98,8 +98,11 @@ export function advisePosition(input: ManagementInput): ManagementAdvice {
   }
 
   const flags: string[] = [];
+  const atrPctOfPrice = input.last > 0 ? (input.atr14 / input.last) * 100 : null;
   if (analysisMode === "limited_history") {
+    flags.push("Elevated-risk classification: limited history is not evidence of low volatility or low downside risk. Treat this position as provisional and size conservatively.");
     flags.push("Limited-history mode: " + barsAvailable + " daily bars. Confidence is " + (input.confidence ?? "low") + "; provisional levels use ATR(" + (input.atrPeriod ?? "N/A") + ") and " + (input.swingPeriod ?? "N/A") + "-bar swing data, not the standard 20-bar setup.");
+    if (atrPctOfPrice !== null && atrPctOfPrice >= 10) flags.push("Very high measured volatility: ATR is " + atrPctOfPrice.toFixed(1) + "% of the latest close. Ordinary daily movement can be large relative to the share price.");
     flags.push(recoveryStatus === "confirmed" ? "Recovery confirmation: all four VWAP, persistence, RSI and higher-low checks are met. This is not a buy guarantee; wait for mature history and assess portfolio fit."
       : recoveryStatus === "building" ? "Recovery is building: " + recoveryCount + " of 4 confirmation checks are met. Continue waiting; do not treat this as a buy signal."
       : recoveryStatus === "unavailable" ? "Recovery confirmation is unavailable because anchored VWAP or volume history is missing."
@@ -124,6 +127,9 @@ export function advisePosition(input: ManagementInput): ManagementAdvice {
   }
   if (input.stopAboveCost) {
     return empty("protect_gains", "Protect existing gains", "The calculated technical stop is above average cost. Keep the profit-protection level visible, and review it as new daily candles arrive. Avoid widening the stop without a fresh risk assessment.", ["The stop is not guaranteed; gaps, slippage and fees can reduce realised proceeds."], flags, stopDistanceAtr);
+  }
+  if (analysisMode === "limited_history" && (input.signal === "Negative" || (atrPctOfPrice !== null && atrPctOfPrice >= 10))) {
+    return empty("review_risk", "Elevated short-history risk", "The short trading record is accompanied by a negative technical signal or very high measured volatility. Review the original thesis and position exposure; do not interpret limited history as a neutral or low-risk status.", ["Provisional indicators cannot establish mature support/resistance. The position deserves an explicit risk review rather than an automatic wait label."], flags, stopDistanceAtr);
   }
   if (input.bracketStatus === "weak_reward_risk") {
     return empty("review_risk", "Review reward versus risk", "TP1 offers less than 1R from the latest close. Avoid adding solely because the position is already held; reassess whether the remaining upside justifies the downside exposure.", [], flags, stopDistanceAtr);
