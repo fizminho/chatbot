@@ -158,12 +158,39 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   // Imported positions may have no transaction ledger; use their creation/update
   // timestamp as the anchor boundary instead of reviving an older closed cycle.
   const anchorSince=latestBuyByTicker.get(h.ticker.toUpperCase())??h.updated_at;
-  const anchor=await db.prepare("SELECT as_of_date,take_profit1,take_profit2 FROM position_monitoring_history WHERE ticker=? AND recorded_at>=? AND take_profit1 IS NOT NULL AND take_profit2 IS NOT NULL ORDER BY as_of_date ASC LIMIT 1")
+  // Keep the highest valid target levels observed in this purchase cycle.
+  // This lets a stronger setup raise an objective without a later pullback
+  // erasing that improvement.
+  const anchor=await db.prepare("SELECT MIN(as_of_date) AS as_of_date,MAX(take_profit1) AS take_profit1,MAX(take_profit2) AS take_profit2 FROM position_monitoring_history WHERE ticker=? AND recorded_at>=? AND take_profit1 IS NOT NULL AND take_profit2 IS NOT NULL")
    .bind(h.ticker,anchorSince).first<{as_of_date:string;take_profit1:number;take_profit2:number}>();
   if(!anchor||!Number.isFinite(anchor.take_profit1)||!Number.isFinite(anchor.take_profit2)||anchor.take_profit1<=0||anchor.take_profit2<=anchor.take_profit1)continue;
   const current=bracketByTicker.get(h.ticker)!;
-  const anchored=calculateAnchoredTargets({asOfDate:anchor.as_of_date,takeProfit1:anchor.take_profit1,takeProfit2:anchor.take_profit2},priceByTicker.get(h.ticker)??null,current.stopLoss,current.note);
+  const anchored=calculateAnchoredTargets(
+   {asOfDate:anchor.as_of_date,takeProfit1:anchor.take_profit1,takeProfit2:anchor.take_profit2},
+   priceByTicker.get(h.ticker)??null,current.stopLoss,current.note,
+   {takeProfit1:current.takeProfit1,takeProfit2:current.takeProfit2},
+  );
   if(anchored)bracketByTicker.set(h.ticker,{...current,...anchored});
+ }
+ // Refresh management after applying the final monotonic target ladder. This keeps
+ // status, action labels and the persisted monitoring snapshot aligned with the
+ // same anchored targets shown in the report. Stop calculations remain separate.
+ for(const h of rows){
+  const effective=bracketByTicker.get(h.ticker)!;
+  const md=marketData.get(h.ticker);
+  managementByTicker.set(h.ticker,advisePosition({
+   assetType:h.asset_type as "equity"|"etf"|"mmf",quantity:h.qty,averageCost:h.avg_cost,
+   last:priceByTicker.get(h.ticker)??null,atr14:md?.indicators.adaptive.atr??md?.indicators.atr14??null,
+   stopLoss:effective.stopLoss,takeProfit1:effective.takeProfit1,takeProfit2:effective.takeProfit2,
+   stopAboveCost:effective.stopLoss!==null&&effective.stopLoss>h.avg_cost,bracketStatus:effective.status,
+   signal:md?.indicators.signal.label??null,rsi14:md?.indicators.adaptive.rsi??md?.indicators.rsi14??null,
+   analysisMode:md?.indicators.adaptive.mode??effective.analysisMode,confidence:md?.indicators.adaptive.confidence??effective.confidence,
+   barsAvailable:md?.indicators.barsAvailable??effective.barsAvailable,atrPeriod:md?.indicators.adaptive.atrPeriod??effective.atrPeriod,
+   rsiPeriod:md?.indicators.adaptive.rsiPeriod??null,swingPeriod:md?.indicators.adaptive.swingPeriod??effective.swingPeriod,
+   anchoredVwap:md?.indicators.adaptive.anchoredVwap??null,
+   aboveVwapSessions:md?.indicators.adaptive.aboveVwapSessions??null,
+   higherSwingLow:md?.indicators.adaptive.higherSwingLow??null,
+  }));
  }
  // Only dated Yahoo market observations belong in daily candle history.
  // A later valid observation replaces an earlier incomplete record for that candle.
