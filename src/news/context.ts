@@ -32,7 +32,7 @@ export interface PortfolioNewsContext {
   limitations: string[];
 }
 
-const CACHE_VERSION = "v4";
+const CACHE_VERSION = "v5";
 const SUCCESS_TTL_SECONDS = 15 * 60;
 const EMPTY_TTL_SECONDS = 5 * 60;
 const GOOGLE_COOLDOWN_KEY = "portfolio-news:provider:google:cooldown:v1";
@@ -118,6 +118,7 @@ export async function loadPortfolioNews(
     let articles: NewsArticle[] | null = null;
     let unavailable = false;
     let retrievalError: string | null = null;
+    let partialCoverage = false;
 
     if (cache) {
       try {
@@ -125,6 +126,7 @@ export async function loadPortfolioNews(
         if (cached) {
           const parsed = JSON.parse(cached) as { articles?: NewsArticle[] };
           if (Array.isArray(parsed.articles)) articles = parsed.articles;
+          partialCoverage = parsed.partialCoverage === true;
         }
       } catch {
         // Cache faults must not block the portfolio report or news discovery.
@@ -153,15 +155,15 @@ export async function loadPortfolioNews(
             }
           },
         });
-        if (googleWasCoolingDown || googleFailed) partialTickers.push(ticker);
+        partialCoverage = googleWasCoolingDown || googleFailed;
         if (cache) {
           try {
-            await cache.put(key, JSON.stringify({ articles }), {
+            await cache.put(key, JSON.stringify({ articles, partialCoverage }), {
               expirationTtl: articles.length ? SUCCESS_TTL_SECONDS : EMPTY_TTL_SECONDS,
             });
           } catch { /* Cache write failure is non-fatal. */ }
         }
-        } catch (error) {
+      } catch (error) {
         unavailable = true;
         retrievalError = error instanceof NewsRetrievalError
           ? error.message
@@ -171,10 +173,7 @@ export async function loadPortfolioNews(
 
     if (!unavailable) successful++;
     else if (!unavailableTickers.includes(ticker)) unavailableTickers.push(ticker);
-    if (!unavailable && googleCooldownUntil > now.getTime() && !partialTickers.includes(ticker) && articles !== null) {
-      // A result returned while Google is paused is Bing-only and therefore partial coverage.
-      partialTickers.push(ticker);
-    }
+    if (!unavailable && partialCoverage && !partialTickers.includes(ticker)) partialTickers.push(ticker);
     const safeArticles = (articles ?? []).slice(0, 8).map(classifyHeadline);
     output.push({
       ticker,
