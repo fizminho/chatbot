@@ -16,9 +16,9 @@ const newsContext = {
  limitations:["Discovery only"],
 };
 const loadPortfolioNews=vi.fn(async(..._args:any[])=>newsContext);
-const generatePortfolioAdvice=vi.fn(async()=>({ok:true,text:"## Executive view\nReview the current evidence."}));
-const buildNewsAwarePortfolioDecision=vi.fn(()=>({positions:[{ticker:"ABC",decision:"hold",newsImpact:"context_only"}]}));
-const buildReportPositionScenarioContext=vi.fn(()=>[]);
+const generatePortfolioAdvice=vi.fn(async(..._args:any[])=>({ok:true,text:"## Executive view\nReview the current evidence."}));
+const buildNewsAwarePortfolioDecision=vi.fn((..._args:any[])=>({positions:[{ticker:"ABC",decision:"hold",newsImpact:"context_only"}]}));
+const buildReportPositionScenarioContext=vi.fn((..._args:any[])=>[]);
 vi.mock("../src/auth",()=>({isAccessConfigured:()=>true,authenticateAccess:vi.fn(async()=>({subject:"owner"}))}));
 vi.mock("../src/portfolio",()=>({executeCommand:vi.fn(async(_db:unknown,_command:unknown,_cache:unknown,formatter?: (value:ComputedReport,fallback:string)=>Promise<string>)=>formatter?formatter(report,"fallback"):"ok")}));
 vi.mock("../src/news/context",()=>({loadPortfolioNews:(...args:any[])=>loadPortfolioNews(...args)}));
