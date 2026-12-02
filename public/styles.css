@@ -188,3 +188,38 @@
 .news-panel{margin-top:12px}.news-coverage{margin:0 0 10px}.news-block{padding:11px 0;border-top:1px solid var(--line)}.news-block:first-of-type{border-top:0}.news-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.news-head strong{font-size:13px}.news-empty{margin:8px 0 0;color:var(--muted);font-size:11px;line-height:1.5}.news-retry{margin-top:10px;min-height:38px}
 .news-list{list-style:none;margin:9px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}.news-link{color:#e3edf7;font-size:12px;line-height:1.5;text-decoration:none;overflow-wrap:anywhere}a.news-link:hover,a.news-link:focus-visible{text-decoration:underline;color:var(--accent)}.news-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:4px}.news-meta .muted{margin:0;font-size:10px}
 @media(max-width:360px){.toolbar-secondary{flex-wrap:wrap}}
+
+/* Chat readability and saved per-holding AI reviews */
+.messages{max-height:62dvh;gap:16px;padding:16px}
+.message{width:100%}.message.user{max-width:88%;width:auto}.message.assistant{max-width:100%}
+.message-avatar{width:30px;height:30px;font-size:11px}
+.message-bubble{font-size:14px;line-height:1.75;padding:14px 16px;border-radius:7px 17px 17px}
+.message.user .message-bubble{font-size:14px}
+.message-bubble p{margin:0 0 12px}
+.message-bubble h1{font-size:20px}.message-bubble h2{font-size:18px}.message-bubble h3{font-size:16px}.message-bubble h4{font-size:15px}
+.message-bubble h1,.message-bubble h2,.message-bubble h3,.message-bubble h4{margin:19px 0 9px}
+.message-bubble ul,.message-bubble ol{padding-left:22px;margin:8px 0 13px}.message-bubble li{margin:5px 0}
+.message-bubble blockquote{margin:10px 0;padding:9px 13px;border-left:3px solid var(--accent);background:rgba(255,255,255,.035);color:#c4d3e2;border-radius:0 8px 8px 0}
+.message-bubble hr{border:0;border-top:1px solid var(--line);margin:15px 0}
+.message-bubble a{color:#9bd8c1;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.message-bubble code{padding:2px 5px;border-radius:5px;background:#0b1523;color:#c7e5da;font-size:.9em}
+.table-scroll table{font-size:12px}.table-scroll th,.table-scroll td{padding:9px 11px;white-space:normal;min-width:76px;line-height:1.45}
+.message-actions{margin-top:7px}.message-copy{font-size:11px;min-height:34px}
+.holding-ai-panel{margin-top:12px}.holding-ai-actions{display:flex;flex-wrap:wrap;gap:7px;justify-content:flex-end}.holding-ai-actions button{min-height:38px}
+.holding-ai-record{padding:12px 0;border-top:1px solid var(--line)}.holding-ai-record:first-child{border-top:0}
+.holding-ai-record details>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;list-style:none}
+.holding-ai-record details>summary::-webkit-details-marker{display:none}
+.holding-ai-record details>summary:after{content:"⌄";color:var(--muted);font-size:16px}
+.holding-ai-record details[open]>summary:after{content:"⌃"}
+.holding-ai-record details>summary strong{font-size:13px}.holding-ai-record details>summary .muted{font-size:10px;text-align:right}
+.holding-analysis-copy{padding-top:12px;font-size:14px;line-height:1.7;overflow-wrap:anywhere}
+.holding-analysis-copy h1,.holding-analysis-copy h2,.holding-analysis-copy h3{margin:16px 0 7px;line-height:1.3}
+.holding-analysis-copy h1{font-size:19px}.holding-analysis-copy h2{font-size:17px}.holding-analysis-copy h3{font-size:15px}
+.holding-analysis-copy p{margin:0 0 10px}.holding-analysis-copy ul,.holding-analysis-copy ol{padding-left:20px;margin:7px 0 12px}
+.holding-analysis-copy li{margin:4px 0}
+.holding-ai-sources{margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:12px;background:rgba(8,18,31,.55)}
+.holding-ai-sources-heading{display:flex;flex-wrap:wrap;justify-content:space-between;gap:7px;margin-bottom:8px}
+.holding-ai-sources-heading strong{font-size:12px}.holding-ai-sources-heading .muted{font-size:10px}
+.holding-ai-quick{border-color:rgba(125,205,175,.35);color:#a9e4cb}
+@media(min-width:760px){.messages{max-height:66dvh;padding:20px}.message-bubble{font-size:15px;padding:16px 18px}.message.user{max-width:78%}.holding-analysis-copy{font-size:15px}}
+@media(max-width:520px){.holding-ai-actions{width:100%;justify-content:stretch}.holding-ai-actions button{flex:1}.holding-ai-record details>summary{align-items:flex-start;flex-direction:column}.holding-ai-record details>summary .muted{text-align:left}}
