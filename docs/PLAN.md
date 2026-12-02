@@ -1012,3 +1012,14 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - [x] Update Gemini instructions to connect reported events to existing technical signals, RSI/ATR availability, market freshness, stop, TP1/TP2 reward-risk, trailing stop and position status without inventing financial impact or changing deterministic levels.
 - [x] Keep all event labels advisory, preserve hard risk gates, no-auto-buy, no-order and read-only behaviour.
 - [ ] Run CI and Validate; verify deployed AI output separately.
+
+
+## Automatic exit-trigger assessment
+
+- [x] Add deterministic trigger evaluation to the existing exit plan: effective stop first (sell all current remaining shares), TP2 (sell all then-current shares, including TP2-first), TP1 (sell configured rounded partial quantity), otherwise hold.
+- [x] Require a fresh dated Yahoo daily close and a sellable instrument before emitting a triggered quantity. Stale/unknown/manual-price observations and non-sellable holdings return unavailable rather than inventing an action.
+- [x] Surface the trigger state, exact quantity, trigger level and reason in `/report`; keep all actions advisory and read-only. No broker order, holding quantity, cash or trade record is changed.
+- [x] Add regression tests for TP1 partial, TP2-first full exit, stop full exit, TP1-filled hold, stale-price suppression and non-sellable suppression.
+- [ ] Run CI/Validate and independently verify Cloudflare production deployment and live report output.
+
+**Default remains unchanged:** TP1 30% (rounded down to the known lot increment, with existing USD minimum-one-share rule), TP2 full current remainder, SL full current remainder. This is automatic trigger assessment, not automatic trade execution.

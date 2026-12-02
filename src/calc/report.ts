@@ -163,6 +163,9 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
           tp1Price: bracket.takeProfit1,
           tp2Price: bracket.takeProfit2,
           stopPrice: bracket.stopLoss,
+          currentPrice: result.marketPrice,
+          priceIsFresh: source.asOf !== null && (source.source === "yahoo" || source.source === "cache") && assessMarketFreshness(source.asOf, source.exchangeTimezone, now).status === "fresh",
+          sellable: source.ticker.toUpperCase() !== "18003765.FD",
         });
       })(),
     };
