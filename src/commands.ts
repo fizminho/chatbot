@@ -7,7 +7,6 @@ export type Command =
   | { kind: "add" | "sell"; ticker: string; qty: number; price: number; fee: number }
   | { kind: "nav"; ticker: string; price: number }
   | { kind: "cash"; currency: Currency; amount: number }
-  | { kind: "exitpolicy"; ticker: string; action: "show" | "clear" | "set" | "mark_tp1_filled" | "reset_tp1"; tp1Fraction?: number; lotSize?: number }
   | { kind: "import"; rows: Array<{ ticker: string; yahooSymbol: string | null; name: string; assetType: AssetType; currency: Currency; qty: number; avgCost: number; volClass: VolClass }> }
   | { kind: "unknown" };
 
@@ -71,17 +70,6 @@ export function parseCommand(input: string): Command {
   if (text === "/help") return { kind: "help" };
   if (text === "/holdings") return { kind: "holdings" };
   if (text === "/report") return { kind: "report" };
-  let policyMatch = text.match(/^\/exitpolicy\s+([A-Z0-9.^_-]{1,24})(?:\s+(clear))?$/i);
-  if (policyMatch) return { kind: "exitpolicy", ticker: policyMatch[1].toUpperCase(), action: policyMatch[2] ? "clear" : "show" };
-  policyMatch = text.match(/^\/exitpolicy\s+([A-Z0-9.^_-]{1,24})\s+(tp1-filled|tp1-pending)$/i);
-  if (policyMatch) return { kind: "exitpolicy", ticker: policyMatch[1].toUpperCase(), action: policyMatch[2].toLowerCase() === "tp1-filled" ? "mark_tp1_filled" : "reset_tp1" };
-  policyMatch = text.match(/^\/exitpolicy\s+([A-Z0-9.^_-]{1,24})\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)$/i);
-  if (policyMatch) {
-    const percent = number(policyMatch[2], "TP1 percentage", Number.MIN_VALUE);
-    const lotSize = number(policyMatch[3], "Lot size", Number.MIN_VALUE);
-    if (percent >= 100) throw new CommandInputError("TP1 percentage must be greater than 0 and less than 100.");
-    return { kind: "exitpolicy", ticker: policyMatch[1].toUpperCase(), action: "set", tp1Fraction: percent / 100, lotSize };
-  }
   if (text.startsWith("/import")) return parseImport(text.slice(7).trim());
 
   let m = text.match(/^\/newpos\s+(\S+)\s+(\S+)\s+(equity|etf|mmf)\s+(USD|MYR)\s+(.+)$/i);
