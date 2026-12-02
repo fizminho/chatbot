@@ -15,16 +15,16 @@ const newsContext = {
  positions:[{ticker:"ABC",name:"ABC Berhad",newsStatus:"available",articles:[{id:"a",ticker:"ABC",title:"ABC wins a contract",url:"https://example.com/news",publisher:"Example",publishedAt:"2026-12-02T09:00:00.000Z",retrievedAt:"2026-12-02T10:01:00.000Z",freshness:"fresh",ageHours:1,source:"bing_news_rss",categories:["contract_or_order"],headlineTone:"potentially_positive",eventNature:"company_specific",materiality:"medium",thesisRelevance:"direct_fundamental",primarySourceVerified:false}]}],
  limitations:["Discovery only"],
 };
-const loadPortfolioNews=vi.fn(async()=>newsContext);
+const loadPortfolioNews=vi.fn(async(..._args:any[])=>newsContext);
 const generatePortfolioAdvice=vi.fn(async()=>({ok:true,text:"## Executive view\nReview the current evidence."}));
 const buildNewsAwarePortfolioDecision=vi.fn(()=>({positions:[{ticker:"ABC",decision:"hold",newsImpact:"context_only"}]}));
 const buildReportPositionScenarioContext=vi.fn(()=>[]);
 vi.mock("../src/auth",()=>({isAccessConfigured:()=>true,authenticateAccess:vi.fn(async()=>({subject:"owner"}))}));
 vi.mock("../src/portfolio",()=>({executeCommand:vi.fn(async(_db:unknown,_command:unknown,_cache:unknown,formatter?: (value:ComputedReport,fallback:string)=>Promise<string>)=>formatter?formatter(report,"fallback"):"ok")}));
-vi.mock("../src/news/context",()=>({loadPortfolioNews:(...args:unknown[])=>loadPortfolioNews(...args)}));
-vi.mock("../src/ai/gemini",()=>({generatePortfolioAdvice:(...args:unknown[])=>generatePortfolioAdvice(...args)}));
-vi.mock("../src/calc/news-assessment",()=>({buildNewsAwarePortfolioDecision:(...args:unknown[])=>buildNewsAwarePortfolioDecision(...args)}));
-vi.mock("../src/calc/position-scenarios",()=>({buildReportPositionScenarioContext:(...args:unknown[])=>buildReportPositionScenarioContext(...args)}));
+vi.mock("../src/news/context",()=>({loadPortfolioNews:(...args:any[])=>loadPortfolioNews(...args)}));
+vi.mock("../src/ai/gemini",()=>({generatePortfolioAdvice:(...args:any[])=>generatePortfolioAdvice(...args)}));
+vi.mock("../src/calc/news-assessment",()=>({buildNewsAwarePortfolioDecision:(...args:any[])=>buildNewsAwarePortfolioDecision(...args)}));
+vi.mock("../src/calc/position-scenarios",()=>({buildReportPositionScenarioContext:(...args:any[])=>buildReportPositionScenarioContext(...args)}));
 vi.mock("../src/data/fx",()=>({getUsdMyrRate:vi.fn(async()=>{throw new Error("FX unavailable")})}));
 
 function makeDb(){
