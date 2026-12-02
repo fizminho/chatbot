@@ -272,6 +272,17 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  if(concentrated.length) for(const p of concentrated) lines.push("- **"+p.ticker+" ("+p.currency+"):** "+p.weightPct!.toFixed(2)+"%, above the 25% single-position review threshold.");
  else lines.push("- No priced position exceeds 25% of its native-currency portfolio. Concentration cannot be confirmed where valuation is incomplete.");
  lines.push("- Beta-based exposure screening is unavailable because beta data is not currently supplied.");
+ lines.push("","","### Automatic position-risk sizing","","Read-only sizing reference using native-currency NAV: 1% risk budget per position, 5% aggregate current-price-to-stop exposure cap, and 25% maximum position weight. Limited-history confidence reduces the per-position budget (moderate 75%, low 50%, very low 25%). A fresh price and valid stop for every holding in the currency sleeve are required; otherwise sizing is withheld. Quantities are rounded down to 100 shares for MYR and 1 share for USD, and additional quantity is also limited by available cash. These are model assumptions for review, not user-configured settings, guaranteed losses or orders.","","Ticker | Status | Risk budget | Current stop exposure | Max allowed qty | Additional qty | Excess qty","--- | --- | ---: | ---: | ---: | ---: | ---");
+ for(const p of computedReport.positions){
+  if(p.assetType==="mmf"||p.portfolio.quantity<=0)continue;
+  const s=p.sizing;
+  if(!s){lines.push(p.portfolio.ticker+" | unavailable | N/A | N/A | N/A | N/A | N/A");continue;}
+  const fmt=(v:number|null)=>v===null?"N/A":v.toLocaleString("en-US",{maximumFractionDigits:4});
+  const money=(v:number|null)=>v===null?"N/A":p.portfolio.currency+" "+v.toFixed(2);
+  lines.push(p.portfolio.ticker+" | "+s.status.replace(/_/g," ").toUpperCase()+" | "+money(s.riskBudget)+" | "+money(s.currentStopExposure)+" | "+fmt(s.maximumAllowedQuantity)+" | "+fmt(s.recommendedAdditionalQuantity)+" | "+fmt(s.excessQuantity));
+  lines.push("  - "+s.reason+(s.provisional?" Confidence haircut applied: "+(s.confidenceFactor*100).toFixed(0)+"%.":""));
+ }
+ lines.push("A zero additional quantity means the risk, concentration or cash limit leaves no room to add. An excess quantity means the current holding exceeds the model's reference size; it is a review flag, not an automatic sell instruction. This calculation uses current-price-to-stop distance, not cost-basis P/L at stop.");
  lines.push("","","### Portfolio risk at current stop levels","","This is a native-currency scenario, not a forecast. It assumes each non-MMF position exits at its calculated stop; fees, slippage, gaps and liquidity are excluded.");
  for(const c of risk.currencies){
   const total=c.totalValue===null?"N/A":c.totalValue.toFixed(2);
