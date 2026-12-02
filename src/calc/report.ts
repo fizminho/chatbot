@@ -149,11 +149,19 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       stopProtection: calculateStopProtectionReview({ currentPrice: source.marketPrice, gainLockFloor: bracket.profitLockLevel, effectiveStop: bracket.stopLoss, quantity: result.quantity }),
       management,
       exitPlan: source.assetType === "mmf" || source.ticker.toUpperCase() === "18003765.FD" ? null : (() => {
-        const policy = calculateAutomaticExitPolicy({
+        const allocationAtr = indicators?.adaptive.atr ?? indicators?.atr14 ?? null;
+        const allocationPrice = result.marketPrice;
+        const allocationAtrPct = allocationAtr !== null && allocationPrice !== null && allocationPrice > 0
+          ? (allocationAtr / allocationPrice) * 100 : null;
+        // TP1 sizing uses measured ATR%, never the manually stored vol_class field.
+        const allocationVolatility = allocationAtrPct === null ? null
+          : allocationAtrPct < 2 ? "low" as const
+          : allocationAtrPct <= 5 ? "normal" as const : "high" as const;
+        const policy = allocationVolatility === null ? null : calculateAutomaticExitPolicy({
           ticker: source.ticker, assetType: source.assetType, currency: source.currency, quantity: result.quantity,
-          volatilityClass: source.volatilityClass ?? "normal",
-          confidence: source.indicators?.adaptive.confidence ?? source.bracket.confidence,
-          maturityStage: source.indicators?.adaptive.maturityStage ?? source.bracket.maturityStage,
+          volatilityClass: allocationVolatility,
+          confidence: indicators?.adaptive.confidence ?? bracket.confidence,
+          maturityStage: indicators?.adaptive.maturityStage ?? bracket.maturityStage,
           riskReward1: bracket.riskReward1, riskReward2: bracket.riskReward2,
           tp1Filled: source.tp1AlreadyFilled,
         });

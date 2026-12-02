@@ -234,7 +234,7 @@ export function buildNewsAwarePortfolioDecision(
       "This overlay does not create a new buy order or automatically change an existing holding action.",
       "Add-more assessment requires a separately sized purchase scenario; no assumed spend or quantity is invented.",
       "SL, TP1, TP2 and trailing-stop values are copied from the deterministic report and are not recalculated by news.",
-      "Exit quantities are shown only when a per-ticker TP1 fraction and lot size are explicitly configured; otherwise quantities remain unavailable.",
+      "Exit quantities are calculated automatically from each holding’s technical evidence when its instrument lot increment is known; otherwise quantities remain unavailable.",
       "Cross-currency concentration is calculated only when both currency valuations are complete and a fresh USD/MYR rate is supplied; otherwise percentages are explicitly scoped to the native currency sleeve.",
       "USD and MYR cash, exposure and risk remain separate; the optional combined MYR denominator is for concentration comparison only.",
     ],

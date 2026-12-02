@@ -30,7 +30,7 @@ const SYSTEM_INSTRUCTION = [
   "Do not infer that no news means positive news. Flag ambiguous ticker matches, stale or undated headlines, missing coverage and provider failures. When coverage.partialTickers is non-empty, explicitly disclose that those positions rely on Bing-only results because Google News is in provider cooldown; do not describe that coverage as complete. If a position is unavailable because the remaining provider returned no usable articles, say coverage is unavailable rather than claiming there is no news.",
   "News must never override a breached stop, stale/unknown market data, portfolio cash constraints, concentration risk, or deterministic risk gates.",
   "Do not silently change SL, TP1, TP2, trailing stop, quantities, cash, indicators or any computed metric. Explain a review trigger separately from an actual bracket change.",
-  "When an exitPlan is configured, state whether TP1 is pending or manually marked filled. For a pending TP1, report the exact rounded TP1 sell quantity and its actual percentage of the current holding using exitPlan.tp1ActualFraction, plus the remaining quantity. If useful, distinguish the configured target percentage in exitPlan.tp1Fraction from the actual rounded percentage; never label the configured target as the actual sell percentage. State the exact TP2 quantity that remains after TP1 has filled, and separately state that TP2 reached before TP1 applies to the full then-current holding. State the full current quantity covered by SL. Include estimated proceeds only when supplied. If exit sizing is unavailable, say no safe quantity is proposed because the broker/security increment is unknown. An /exitpolicy override is optional, not required; mention it only as an option after the user confirms the exact tradable increment with their broker. Never suggest guessing or setting a lot size to force a quantity.",
+  "When an exitPlan is configured, state whether TP1 is pending or already completed according to the recorded trade ledger. TP1 allocation is calculated automatically from the current technical evidence; there is no manual percentage override or manual TP1-stage command. For a pending TP1, report the exact rounded TP1 sell quantity and its actual percentage of the current holding using exitPlan.tp1ActualFraction, plus the remaining quantity. Distinguish the calculated target percentage in exitPlan.tp1Fraction from the actual rounded percentage; never label the target percentage as the actual sell percentage. State the exact TP2 quantity after TP1 has been recorded, and separately state that TP2 reached before TP1 applies to the full then-current holding. State the full current quantity covered by SL. Include estimated proceeds only when supplied. If exit sizing is unavailable, say no safe quantity is proposed because the broker/security increment is unknown. Never invent a manual allocation or claim an order has been placed.",
   "Never recommend selling or redeeming 18003765.FD. It is explicitly marked non-sellable by the user; it is a cash-equivalent/MMF holding for NAV tracking only. Respect the report sellable flag for every position and never override a false value.",
   "When an opportunity analysis supplies a lot size, respect its rounded estimated quantity and lotSizeValid flag. If lot size is unknown, explicitly say trading-unit validity is unknown. Never invent a lot size or purchase budget.",
   "Explain the user's question using the report for all portfolio facts and the news context only for sourced headline evidence.",
@@ -51,6 +51,7 @@ export type GeminiFailureReason =
 export interface GeminiAdviceResult {
   ok: boolean;
   text: string | null;
+  model?: string;
   reason?: GeminiFailureReason;
   attemptedModels?: string[];
   retryAfterMs?: number | null;
@@ -143,9 +144,15 @@ function numericTokens(value: string): Set<string> {
 }
 
 /** Returns numeric claims in model prose that cannot be found in the computed report JSON. */
-export function unsupportedNumericClaims(text: string, report: ComputedReport): string[] {
-  const allowed = numericTokens(JSON.stringify(report));
+export function unsupportedNumericClaims(text: string, report: ComputedReport, additionalEvidence: unknown = null): string[] {
+  const allowed = numericTokens(JSON.stringify({ report, additionalEvidence }));
   return [...new Set([...text.matchAll(/(?<![A-Za-z])[-+]?\d[\d,]*(?:\.\d+)?%?/g)]
+    .filter(match => {
+      // Markdown ordered-list markers are formatting, not financial claims.
+      const lineStart = text.lastIndexOf("\n", match.index) + 1;
+      const prefix = text.slice(lineStart, match.index);
+      return !/^\s*\d+[.)]\s*$/.test(prefix);
+    })
     .map(match => match[0])
     .filter(raw => {
       const normalized = raw.replace(/,/g, "").replace(/%$/, "");
@@ -284,9 +291,14 @@ export async function generatePortfolioAdvice(
         console.warn("[gemini] empty or oversized model output", { model, diagnostic: lastProviderMessage });
         break;
       }
-      const unsupported = unsupportedNumericClaims(text, report);
-      if (unsupported.length) console.warn("[gemini] unsupported numeric claims", { model, numbers: unsupported });
-      return { ok: true, text };
+      const unsupported = unsupportedNumericClaims(text, report, { newsContext: options.newsContext ?? null, newsDecision: options.newsDecision ?? null, positionScenarios: options.positionScenarios ?? null, question });
+      if (unsupported.length) {
+        sawInvalid = true;
+        lastProviderMessage = "Gemini response contained numeric claims not present in supplied evidence: " + unsupported.join(", ");
+        console.warn("[gemini] rejected unsupported numeric claims", { model, numbers: unsupported });
+        break;
+      }
+      return { ok: true, text, model };
     }
   }
 
