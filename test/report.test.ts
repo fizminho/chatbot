@@ -130,10 +130,21 @@ describe("computeReport deterministic orchestration", () => {
     expect(plan.tp1AlreadyFilled).toBe(true);
   });
 
-  it("leaves ETFs and unsupported instruments unconfigured without a manual override", () => {
+  it("calculates automatic exit allocation and trigger assessment for US ETFs such as SPUS", () => {
     const spus = { ...base.positions[0], ticker: "SPUS", assetType: "etf" as const, qty: 15 };
     const plan = computeReport({ ...base, positions: [spus] }).positions[0].exitPlan!;
+    expect(plan.configured).toBe(true);
+    expect(plan.policySource).toBe("automatic");
+    expect(plan.lotSize).toBe(1);
+    expect(plan.tp1Quantity).toBeGreaterThan(0);
+    expect(["hold", "sell_tp1_partial", "sell_tp2_remaining", "sell_all_stop"]).toContain(plan.decision.status);
+  });
+
+  it("leaves unsupported or unpriced instruments unconfigured without a manual override", () => {
+    const unknownVolatility = { ...base.positions[0], ticker: "UNKNOWN_ETF", assetType: "etf" as const, indicators: null, volatilityClass: undefined };
+    const plan = computeReport({ ...base, positions: [unknownVolatility] }).positions[0].exitPlan!;
     expect(plan.configured).toBe(false);
+    expect(plan.decision.status).toBe("unavailable");
   });
 
   it("uses the effective ratcheted trailing stop for management and portfolio risk", () => {
