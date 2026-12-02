@@ -92,6 +92,7 @@ export async function loadPortfolioNews(
   cache?: KVNamespace,
   fetcher: typeof fetch = fetch,
   now = new Date(),
+  forceRefresh = false,
 ): Promise<PortfolioNewsContext> {
   const positions = report.positions
     .filter(position => position.assetType !== "mmf" && position.portfolio.quantity > 0)
@@ -125,7 +126,7 @@ export async function loadPortfolioNews(
     let partialCoverage = false;
     let servedStale = false;
 
-    if (cache) {
+    if (cache && !forceRefresh) {
       try {
         const cached = await cache.get(key);
         if (cached) {
