@@ -135,7 +135,8 @@ describe("computeReport deterministic orchestration", () => {
     const position = computeReport({ ...base, positions: [spus] }).positions[0];
     expect(position.exitPlan?.configured).toBe(true);
     expect(position.exitPlan?.lotSize).toBe(0.0001);
-    expect(position.exitPlan?.tp1Quantity).toBeCloseTo(5.2848, 8);
+    expect(position.exitPlan?.tp1Fraction).toBe(0.4);
+    expect(position.exitPlan?.tp1Quantity).toBeCloseTo(6.0398, 8);
     expect(position.sizing?.maximumQuantityByRisk).not.toBeNull();
   });
 
