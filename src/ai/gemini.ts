@@ -146,6 +146,12 @@ function numericTokens(value: string): Set<string> {
 export function unsupportedNumericClaims(text: string, report: ComputedReport, additionalEvidence: unknown = null): string[] {
   const allowed = numericTokens(JSON.stringify({ report, additionalEvidence }));
   return [...new Set([...text.matchAll(/(?<![A-Za-z])[-+]?\d[\d,]*(?:\.\d+)?%?/g)]
+    .filter(match => {
+      // Markdown ordered-list markers are formatting, not financial claims.
+      const lineStart = text.lastIndexOf("\\n", match.index) + 1;
+      const prefix = text.slice(lineStart, match.index);
+      return !/^\\s*\\d+[.)]\\s*$/.test(prefix);
+    })
     .map(match => match[0])
     .filter(raw => {
       const normalized = raw.replace(/,/g, "").replace(/%$/, "");
