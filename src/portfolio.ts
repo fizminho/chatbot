@@ -160,7 +160,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const transactions=await db.prepare("SELECT id,ticker,side,qty,price,fee,ts FROM transactions ORDER BY id ASC").all<{id:number;ticker:string;side:"buy"|"sell";qty:number;price:number;fee:number;ts:string}>();
  const cashRows=await db.prepare("SELECT currency,COALESCE(SUM(amount),0) AS amount FROM cash_movements GROUP BY currency").all<{currency:"USD"|"MYR";amount:number}>();
  const cashMap=new Map((cashRows.results??[]).map(x=>[x.currency,x.amount]));
- await db.prepare("DELETE FROM settings WHERE key LIKE 'exit_policy_%'").run();
+ await db.prepare("DELETE FROM settings WHERE key GLOB 'exit_policy_*'").run();
  const latestTradeByTicker=new Map<string,{side:"buy"|"sell";ts:string}>();
  for(const trade of transactions.results??[])latestTradeByTicker.set(trade.ticker.toUpperCase(),{side:trade.side,ts:trade.ts});
  const computedReport=computeReport({
