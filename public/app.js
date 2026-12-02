@@ -830,12 +830,12 @@ async function loadDashboard(showNotice=false){
 
 function appendInline(parent,text){
  const tick=String.fromCharCode(96);
- const re=new RegExp("(\\\\[[^\\\\]]+\\\\]\\\\(https:\\\\/\\\\/[^)\\\\s]+\\\\)|\\\\*\\\\*[^*]+\\\\*\\\\*|"+tick+"[^"+tick+"]+"+tick+"|\\\\*[^*]+\\\\*)","g");let at=0;
+ const re=new RegExp("(\\[[^\\]]+\\]\\(https:\\/\\/[^)\\s]+\\)|\\*\\*[^*]+\\*\\*|"+tick+"[^"+tick+"]+"+tick+"|\\*[^*]+\\*)","g");let at=0;
  for(const match of text.matchAll(re)){
   if(match.index>at)parent.append(document.createTextNode(text.slice(at,match.index)));
   const raw=match[0];let node;
   if(raw.startsWith("[")){
-   const parsed=raw.match(/^\\[([^\\]]+)\\]\\((https:\\/\\/[^)\\s]+)\\)$/);
+   const parsed=raw.match(/^\[([^\]]+)\]\((https:\/\/[^)\s]+)\)$/);
    if(parsed){try{const url=new URL(parsed[2]);if(url.protocol==="https:"){node=document.createElement("a");node.href=url.toString();node.target="_blank";node.rel="noopener noreferrer";node.textContent=parsed[1]}}catch{}}
    if(!node)node=document.createTextNode(raw);
   }else if(raw.startsWith("**")){node=document.createElement("strong");node.textContent=raw.slice(2,-2)}
