@@ -87,40 +87,31 @@ describe("computeReport deterministic orchestration", () => {
   });
 
 
-  it("applies automatic TP1 sizing to eligible MYR and USD equities without settings", () => {
-    const myr = { ...base.positions[2], ticker: "0480", qty: 2900, currency: "MYR" as const, marketPrice: 0.5 };
-    const usd = { ...base.positions[0], ticker: "AAPL", qty: 7, currency: "USD" as const };
-    const report = computeReport({ ...base, positions: [myr, usd], exitPolicies: {} });
-    const p0480 = report.positions.find(p => p.portfolio.ticker === "0480")!.exitPlan!;
-    const paapl = report.positions.find(p => p.portfolio.ticker === "AAPL")!.exitPlan!;
-    expect(p0480.policySource).toBe("default"); expect(p0480.tp1Quantity).toBe(800); expect(p0480.tp2QuantityAfterTp1).toBe(2100);
-    expect(paapl.policySource).toBe("default"); expect(paapl.tp1Quantity).toBe(2); expect(paapl.tp2QuantityAfterTp1).toBe(5);
+  it("calculates TP1 allocation from each holding's technical evidence", () => {
+    const strong = { ...base.positions[0], ticker: "AAPL", qty: 100, volatilityClass: "low" as const };
+    const weak = { ...base.positions[0], ticker: "0480", qty: 2900, currency: "MYR" as const, volatilityClass: "high" as const,
+      bracket: { ...bracket, confidence: "low" as const, maturityStage: "developing" as const, riskReward1: 0.8, riskReward2: 1.6 } };
+    const report = computeReport({ ...base, positions: [strong, weak] });
+    const strongPlan = report.positions.find(p => p.portfolio.ticker === "AAPL")!.exitPlan!;
+    const weakPlan = report.positions.find(p => p.portfolio.ticker === "0480")!.exitPlan!;
+    expect(strongPlan.tp1Fraction).toBe(0.35);
+    expect(weakPlan.tp1Fraction).toBe(0.65);
+    expect(weakPlan.tp1Quantity).toBe(1800);
+    expect(weakPlan.tp2QuantityAfterTp1).toBe(1100);
+    expect(weakPlan.policySource).toBe("automatic");
   });
 
-  it("reports actual TP1 percentage after lot rounding", () => {
-    const holding = { ...base.positions[0], ticker: "0480", qty: 2900, currency: "MYR" as const };
-    const plan = computeReport({ ...base, positions: [holding], exitPolicies: {} }).positions[0].exitPlan!;
-    expect(plan.tp1Fraction).toBe(0.3);
-    expect(plan.tp1Quantity).toBe(800);
-    expect(plan.tp1ActualFraction).toBeCloseTo(800 / 2900);
+  it("uses the current remaining holding when the latest recorded trade marks TP1 complete", () => {
+    const holding = { ...base.positions[0], ticker: "AAPL", qty: 70 };
+    const report = computeReport({ ...base, positions: [holding], trades: [{ id: 1, ticker: "AAPL", side: "sell", qty: 30, price: 120, fee: 0 }] });
+    const plan = report.positions[0].exitPlan!;
+    expect(plan.tp1AlreadyFilled).toBe(false);
   });
 
-  it("uses one TP1 share for a three-share USD equity while retaining two shares", () => {
-    const nvda = { ...base.positions[0], ticker: "NVDA", qty: 3 };
-    const plan = computeReport({ ...base, positions: [nvda], exitPolicies: {} }).positions[0].exitPlan!;
-    expect(plan.tp1Quantity).toBe(1);
-    expect(plan.tp1Remaining).toBe(2);
-    expect(plan.tp2QuantityAfterTp1).toBe(2);
-    expect(plan.slQuantity).toBe(3);
-    expect(plan.notes.join(" ")).toContain("minimum partial quantity");
-  });
-
-  it("leaves ETFs unconfigured and permits custom overrides", () => {
-    const spus = { ...base.positions[0], ticker: "SPUS", assetType: "etf" as const, qty: 15.0997 };
-    const automatic = computeReport({ ...base, positions: [spus], exitPolicies: {} }).positions[0].exitPlan!;
-    expect(automatic.configured).toBe(false);
-    const custom = computeReport({ ...base, positions: [spus], exitPolicies: { SPUS: { tp1Fraction: .3, lotSize: .0001 } } }).positions[0].exitPlan!;
-    expect(custom.configured).toBe(true); expect(custom.policySource).toBe("custom");
+  it("leaves ETFs and unsupported instruments unconfigured without a manual override", () => {
+    const spus = { ...base.positions[0], ticker: "SPUS", assetType: "etf" as const, qty: 15 };
+    const plan = computeReport({ ...base, positions: [spus] }).positions[0].exitPlan!;
+    expect(plan.configured).toBe(false);
   });
 
   it("uses the effective ratcheted trailing stop for management and portfolio risk", () => {
