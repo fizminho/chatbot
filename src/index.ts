@@ -15,7 +15,7 @@ import {generatePortfolioAdvice} from "./ai/gemini";
 import {loadPortfolioNews} from "./news/context";
 import {buildNewsAwarePortfolioDecision} from "./calc/news-assessment";
 import {adviseAccumulation} from "./calc/accumulation";
-import {calculateExitPlan, type ExitPolicy} from "./calc/exit-plan";
+import {calculateExitPlan, calculateAutomaticExitPolicy} from "./calc/exit-plan";
 import {CommandInputError,parseCommand} from "./commands";
 import {readChatContext,writeChatContext} from "./chat-cache";
 import {isSameOriginRequest,isValidSessionId,parseChatPayload} from "./validation";
@@ -635,6 +635,7 @@ async function positionChart(request:Request,env:Env,ticker:string):Promise<Resp
    },
    indicators:position.indicators??indicators,
    management:position.management,
+   exitPlan:position.exitPlan??null,
    trailing:position.trailing??null,
    history:(history.results??[]).reverse(),
    generatedAt:reportResult.report?.generatedAt??new Date().toISOString(),
@@ -679,9 +680,6 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
   const holdingsResult=await env.DB.prepare("SELECT ticker,name,yahoo_symbol,asset_type,currency,qty,avg_cost,manual_price,vol_class FROM holdings ORDER BY ticker").all<{ticker:string;name:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR";qty:number;avg_cost:number;manual_price:number|null;vol_class:"low"|"normal"|"high"}>();
   const holdings=holdingsResult.results??[];
   const existing=holdings.find(h=>h.ticker===ticker)??null;
-  const exitPolicyRow=await env.DB.prepare("SELECT value FROM settings WHERE key=?").bind("exit_policy_"+ticker).first<{value:string}>();
-  let exitPolicy:ExitPolicy|null=null;
-  if(exitPolicyRow){try{const candidate=JSON.parse(exitPolicyRow.value) as ExitPolicy;if(Number.isFinite(candidate.tp1Fraction)&&candidate.tp1Fraction>0&&candidate.tp1Fraction<1&&Number.isFinite(candidate.lotSize)&&candidate.lotSize>0)exitPolicy=candidate;}catch{exitPolicy=null;}}
   if(existing&&(existing.currency!==currency||existing.asset_type!==assetType))return json({error:"existing_position_mismatch",message:"This ticker already exists with a different currency or asset type. Review Holdings first."},422);
   const cashRows=await env.DB.prepare("SELECT currency,SUM(amount) AS amount FROM cash_movements GROUP BY currency").all<{currency:"USD"|"MYR";amount:number}>();
   const cashByCurrency:Record<"USD"|"MYR",number>={USD:0,MYR:0};for(const row of cashRows.results??[])cashByCurrency[row.currency]=Number(row.amount)||0;
@@ -697,10 +695,13 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
    currencyMarketValue+=h.qty*price;
   }));
   const cash=cashByCurrency[currency],portfolioValue=valuationComplete?currencyMarketValue+cash:null;
-  const input={currency,entry:latest.close,quantity,spend,fee,lotSize:exitPolicy?.lotSize??null,cash,existingQuantity:existing?.qty??0,existingAverageCost:existing?.avg_cost??0,existingMarketValue:existing?existing.qty*latest.close:0,currencyPortfolioValue:portfolioValue,bracket,freshnessStatus:(freshness.status==="fresh"?"fresh":freshness.status==="stale"?"stale":"unknown") as "fresh"|"stale"|"unknown"};
+  const scenarioQuantity=quantity??(spend!==null?Math.floor((spend-fee)/latest.close):null);
+  const automaticExitPolicy=scenarioQuantity!==null?calculateAutomaticExitPolicy({ticker,assetType,currency,quantity:scenarioQuantity,volatilityClass,confidence:indicators.adaptive.confidence,maturityStage:indicators.adaptive.maturityStage,riskReward1:bracket.riskReward1,riskReward2:bracket.riskReward2}):null;
+  const input={currency,entry:latest.close,quantity,spend,fee,lotSize:automaticExitPolicy?.lotSize??null,cash,existingQuantity:existing?.qty??0,existingAverageCost:existing?.avg_cost??0,existingMarketValue:existing?existing.qty*latest.close:0,currencyPortfolioValue:portfolioValue,bracket,freshnessStatus:(freshness.status==="fresh"?"fresh":freshness.status==="stale"?"stale":"unknown") as "fresh"|"stale"|"unknown"};
   const analysis=analyseOpportunity(input);
-  const scenarioQuantity=analysis.projectedQuantity??analysis.estimatedQuantity;
-  const proposedExitPlan=scenarioQuantity!==null&&scenarioQuantity>0?calculateExitPlan({quantity:scenarioQuantity,policy:exitPolicy,tp1Price:bracket.takeProfit1,tp2Price:bracket.takeProfit2,stopPrice:bracket.stopLoss}):null;
+  const finalScenarioQuantity=analysis.projectedQuantity??analysis.estimatedQuantity;
+  const finalExitPolicy=finalScenarioQuantity!==null?calculateAutomaticExitPolicy({ticker,assetType,currency,quantity:finalScenarioQuantity,volatilityClass,confidence:indicators.adaptive.confidence,maturityStage:indicators.adaptive.maturityStage,riskReward1:bracket.riskReward1,riskReward2:bracket.riskReward2}):null;
+  const proposedExitPlan=finalScenarioQuantity!==null&&finalScenarioQuantity>0?calculateExitPlan({quantity:finalScenarioQuantity,policy:finalExitPolicy,policySource:finalExitPolicy?"automatic":undefined,tp1Price:bracket.takeProfit1,tp2Price:bracket.takeProfit2,stopPrice:bracket.stopLoss}):null;
   if(indicators.signal.label==="Negative")analysis.reasons.push("The technical rule-count signal is Negative; review the thesis before adding exposure.");
   if(indicators.rsi14!==null&&indicators.rsi14>=70)analysis.reasons.push("RSI(14) is at or above 70; momentum is elevated and a pullback is possible.");
   const existingBracket=existing?calculateBracket({assetType:existing.asset_type as "equity"|"etf"|"mmf",currency:existing.currency,last:latest.close,averageCost:existing.avg_cost,volatilityClass:existing.vol_class,atr14:indicators.atr14,swingLow20:indicators.swing20.low,bollingerUpper20:indicators.bollinger20.upper,sma30:indicators.sma[30],high52Week,adaptive:{...indicators.adaptive,barsAvailable:indicators.barsAvailable}}):null;
