@@ -57,7 +57,7 @@ describe("portfolio news context", () => {
     expect(result.positions[0].retrievalError).toContain("HTTP 503");
   });
 
-  it("does not cache total provider failures and retries both providers on the next chat request", async () => {
+  it("does not cache total provider failures and cools down Google before the next chat request", async () => {
     const cache = memoryCache();
     let calls = 0;
     const failed = await loadPortfolioNews(report([{ticker:"ABC",name:"ABC",quantity:1}]), cache,
@@ -69,6 +69,26 @@ describe("portfolio news context", () => {
       }, new Date("2026-12-01T12:01:00.000Z"));
     expect(failed.positions[0].newsStatus).toBe("unavailable");
     expect(recovered.positions[0].newsStatus).toBe("available");
-    expect(calls).toBe(4);
+    expect(calls).toBe(3);
+    expect(recovered.coverage.partialTickers).toEqual(["ABC"]);
+  });
+
+  it("backs off Google across held tickers and marks Bing-only results as partial", async () => {
+    const cache = memoryCache();
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("news.google.com")) return new Response("temporarily unavailable", {status:503});
+      return new Response('<rss><channel><item><title>Company update</title><link>https://example.com/update</link><pubDate>Tue, 01 Dec 2026 10:00:00 GMT</pubDate></item></channel></rss>', {status:200});
+    });
+    const result = await loadPortfolioNews(report([
+      {ticker:"AAA",name:"Alpha Berhad",quantity:1},
+      {ticker:"BBB",name:"Beta Berhad",quantity:1},
+    ]), cache, fetcher, new Date("2026-12-01T12:00:00.000Z"));
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(String(fetcher.mock.calls[0][0])).toContain("news.google.com");
+    expect(String(fetcher.mock.calls[1][0])).toContain("bing.com/news");
+    expect(String(fetcher.mock.calls[2][0])).toContain("bing.com/news");
+    expect(result.coverage.partialTickers).toEqual(["AAA", "BBB"]);
+    expect(result.positions.every(position => position.newsStatus === "available")).toBe(true);
   });
 });
