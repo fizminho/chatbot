@@ -10,7 +10,7 @@ export interface ExitDecision { status: ExitDecisionStatus; quantity: number | n
 export interface ExitPlan {
   decision: ExitDecision;
   configured: boolean;
-  policySource: "default" | "custom" | "unavailable";
+  policySource: "automatic" | "unavailable";
   quantity: number;
   lotSize: number | null;
   /** Configured TP1 target fraction. */
@@ -29,19 +29,37 @@ export interface ExitPlan {
 }
 const valid=(v:number)=>Number.isFinite(v)&&v>0;
 /**
- * Conservative automatic defaults. We only infer standard whole-unit increments
- * for ordinary listed equities: Bursa MYR equities use the 100-unit board lot,
- * and whole-share USD equities use 1 share. Fractional positions and ETFs are
- * deliberately left unconfigured until the broker/security increment is known.
- * Per-ticker settings always override these defaults.
+ * Derive a per-position TP1 allocation from the current technical evidence.
+ * Higher uncertainty increases the amount realised at TP1; stronger, mature
+ * setups retain more shares for TP2. This is deterministic and has no user
+ * configurable percentage.
  */
-export function defaultExitPolicy(input:{ticker:string;assetType:"equity"|"etf"|"mmf";currency:"USD"|"MYR";quantity:number}):ExitPolicy|null {
-  const ticker=input.ticker.toUpperCase();
-  if(ticker==="18003765.FD"||input.assetType==="mmf"||!Number.isInteger(input.quantity)||input.quantity<=0)return null;
+export function calculateAutomaticExitPolicy(input:{
+  ticker:string;
+  assetType:"equity"|"etf"|"mmf";
+  currency:"USD"|"MYR";
+  quantity:number;
+  volatilityClass:"low"|"normal"|"high";
+  confidence:"standard"|"moderate"|"low"|"very_low";
+  maturityStage:"ipo_discovery"|"early_technical"|"developing"|"mature";
+  riskReward1:number|null;
+  riskReward2:number|null;
+  tp1Filled?:boolean;
+}):ExitPolicy|null {
+  if(input.assetType==="mmf"||!Number.isInteger(input.quantity)||input.quantity<=0)return null;
   if(input.assetType!=="equity")return null;
-  if(input.currency==="MYR")return {tp1Fraction:0.30,lotSize:100};
-  if(input.currency==="USD")return {tp1Fraction:0.30,lotSize:1,minimumTp1Quantity:1};
-  return null;
+  const ticker=input.ticker.toUpperCase();
+  if(ticker==="18003765.FD")return null;
+  const lotSize=input.currency==="MYR"?100:input.currency==="USD"?1:null;
+  if(lotSize===null)return null;
+  let fraction=0.30;
+  fraction += input.confidence==="moderate"?0.05:input.confidence==="low"?0.10:input.confidence==="very_low"?0.15:0;
+  fraction += input.maturityStage==="early_technical"?0.05:input.maturityStage==="developing"?0.05:input.maturityStage==="ipo_discovery"?0.10:0;
+  fraction += input.volatilityClass==="high"?0.10:input.volatilityClass==="normal"?0.05:0;
+  if(input.riskReward1!==null&&input.riskReward1<1)fraction+=0.10;
+  if(input.riskReward2!==null&&input.riskReward2<2)fraction+=0.05;
+  fraction=Math.min(0.65,Math.max(0.30,fraction));
+  return {tp1Fraction:Number(fraction.toFixed(2)),lotSize,tp1Filled:input.tp1Filled===true,...(input.currency==="USD"?{minimumTp1Quantity:1}:{})};
 }
 
 function floorToLot(quantity:number,lotSize:number):number {
@@ -63,7 +81,7 @@ export function calculateExitPlan(input:{
   /** Only a fresh, dated exchange daily close may activate a trigger. */
   priceIsFresh?:boolean;
   sellable?:boolean;
-  policySource?:"default"|"custom";
+  policySource?:"automatic";
 }):ExitPlan {
   const quantity=valid(input.quantity)?input.quantity:0;
   if(!input.policy||!Number.isFinite(input.policy.tp1Fraction)||input.policy.tp1Fraction<=0||input.policy.tp1Fraction>=1||!valid(input.policy.lotSize)){
@@ -76,10 +94,10 @@ export function calculateExitPlan(input:{
   const tp1Remaining=tp1AlreadyFilled?quantity:Number((quantity-tp1Quantity).toFixed(8));
   const tp2QuantityAfterTp1=tp1Remaining;
   const notes:string[]=[];
-  if(input.policySource==="default")notes.push("Automatic conservative default: TP1 30%, rounded down to the standard whole-unit increment. A per-ticker /exitpolicy setting can override this.");
-  if(tp1AlreadyFilled)notes.push("TP1 is manually marked as filled. TP2 now applies to the full current remaining quantity.");
+  if(input.policySource==="automatic")notes.push("TP1 allocation is calculated automatically from technical confidence, price-history maturity, volatility and reward/risk. No manual percentage override is used.");
+  if(tp1AlreadyFilled)notes.push("A sell transaction has been recorded since the latest buy. TP1 is treated as completed; TP2 now applies to the current remaining quantity.");
   else if(tp1Quantity===0)notes.push("TP1 partial quantity rounds down to zero at the configured lot size. Skip the TP1 partial trim; TP2 applies to the full current quantity if reached.");
-  else if(minimumTp1Quantity!==undefined&&tp1Quantity===minimumTp1Quantity&&floorToLot(quantity*input.policy.tp1Fraction,input.policy.lotSize)===0)notes.push("The 30% TP1 calculation rounded to zero, so the configured minimum partial quantity is used while retaining at least one unit.");
+  else if(minimumTp1Quantity!==undefined&&tp1Quantity===minimumTp1Quantity&&floorToLot(quantity*input.policy.tp1Fraction,input.policy.lotSize)===0)notes.push("The calculated TP1 quantity rounded to zero, so the minimum whole-share quantity is used while retaining at least one share.");
   if(tp1Quantity>0&&tp1Remaining>0)notes.push("TP2 quantity assumes TP1 has already filled. If price reaches TP2 before TP1, TP2 applies to the full then-remaining quantity.");
   if(tp2QuantityAfterTp1>0&&Math.abs(tp2QuantityAfterTp1/input.policy.lotSize-Math.round(tp2QuantityAfterTp1/input.policy.lotSize))>1e-8)notes.push("The TP2 remainder is not a whole configured lot; broker odd-lot rules may apply. SL still covers the full current remaining quantity.");
   if(tp1Quantity===quantity)notes.push("TP1 would close the entire position after lot rounding; review the configured percentage.");
@@ -91,7 +109,7 @@ export function calculateExitPlan(input:{
   else if(input.tp1Price!==null&&input.currentPrice>=input.tp1Price&&!tp1AlreadyFilled&&tp1Quantity>0) decision={status:"sell_tp1_partial",quantity:tp1Quantity,triggerPrice:input.tp1Price,reason:"TP1 is reached. Sell the configured rounded partial quantity and retain the balance for TP2."};
   else decision={status:"hold",quantity:0,triggerPrice:null,reason:tp1AlreadyFilled?"TP1 is already marked filled and TP2/stop has not triggered; hold the remaining position.":tp1Quantity===0?"No valid TP1 partial quantity is available at the configured lot increment; hold pending TP2 or stop.":"No TP1, TP2 or stop trigger has been reached on the latest fresh daily close."};
   return {
-    configured:true,decision,policySource:input.policySource??"custom",quantity,lotSize:input.policy.lotSize,tp1Fraction:input.policy.tp1Fraction,tp1ActualFraction:tp1AlreadyFilled||quantity<=0?null:tp1Quantity/quantity,tp1AlreadyFilled,
+    configured:true,decision,policySource:input.policySource??"automatic",quantity,lotSize:input.policy.lotSize,tp1Fraction:input.policy.tp1Fraction,tp1ActualFraction:tp1AlreadyFilled||quantity<=0?null:tp1Quantity/quantity,tp1AlreadyFilled,
     tp1Quantity,tp1Remaining,tp2QuantityAfterTp1,
     slQuantity:quantity,
     tp1EstimatedProceeds:tp1AlreadyFilled||input.tp1Price===null?null:tp1Quantity*input.tp1Price,

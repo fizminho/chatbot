@@ -645,43 +645,51 @@ function renderPositionLevels(data,portfolio){
  renderExitPlan(root,data,portfolio);
 }
 function renderExitPlan(root,data,portfolio){
- const currency=data.currency,qty=Number(portfolio?.quantity),averageCost=Number(portfolio?.averageCost),levels=data.levels||{};
+ const currency=data.currency,qty=Number(portfolio?.quantity),averageCost=Number(portfolio?.averageCost),levels=data.levels||{},plan=data.exitPlan||null;
  const section=el("section","exit-plan"),heading=el("div","exit-plan-heading");
- heading.append(el("strong","","Quantity-aware exit plan"),el("span","","50% at TP1 · balance at TP2"));
+ const configured=!!plan?.configured,alreadyFilled=plan?.tp1AlreadyFilled===true;
+ const fraction=Number(plan?.tp1Fraction),allocation=configured&&Number.isFinite(fraction)?number(fraction*100,0)+"% at TP1 · balance at TP2":"Calculated from available technical evidence";
+ heading.append(el("strong","","Automatic quantity-aware exit plan"),el("span","",allocation));
  section.append(heading);
  if(!Number.isFinite(qty)||qty<=0||!Number.isFinite(averageCost)||averageCost<=0){
   section.append(el("p","empty-note","Exit quantities are unavailable because holding quantity or average cost is incomplete."));
   root.append(section);return;
  }
- const half=qty*0.5,remaining=qty-half;
+ if(!configured){
+  section.append(el("p","empty-note",plan?.decision?.reason||"Automatic exit sizing is unavailable because the instrument lot or fractional-share increment is not safely known."));
+  root.append(section);return;
+ }
+ const tp1Qty=alreadyFilled?0:Number(plan.tp1Quantity??0),tp1Remaining=Number(plan.tp1Remaining??qty),tp2Qty=Number(plan.tp2QuantityAfterTp1??tp1Remaining),slQty=Number(plan.slQuantity??qty);
  const fmtQty=value=>number(value,4)+" units";
- const fmtPrice=value=>value===null||value===undefined? "N/A":money(value,currency,currency==="MYR"&&value<1?3:2);
+ const fmtPrice=value=>value===null||value===undefined?"N/A":money(value,currency,currency==="MYR"&&value<1?3:2);
  const scenario=(title,price,sellQty,note)=>{
   const card=el("article","exit-plan-row"),top=el("div","exit-plan-row-top");
   top.append(el("strong","",title),el("span","",fmtQty(sellQty)+" to sell"));
   card.append(top);
   if(price===null||price===undefined||!Number.isFinite(Number(price))){
-   card.append(el("p","", "Target price unavailable. No proceeds or P/L estimate can be calculated."));
+   card.append(el("p","","Target price unavailable. No proceeds or P/L estimate can be calculated."));
    return card;
   }
   const proceeds=sellQty*price,pnl=sellQty*(price-averageCost),after=Math.max(0,qty-sellQty);
   const metrics=el("div","exit-plan-metrics");
-  for(const [label,value] of [["Target price",fmtPrice(price)],["Gross proceeds",money(proceeds,currency)],["Gross P/L",signedMoney(pnl,currency)],["Remaining",fmtQty(after)] ]){
+  for(const [label,value] of [["Target price",fmtPrice(price)],["Gross proceeds",money(proceeds,currency)],["Gross P/L",signedMoney(pnl,currency)],["Remaining",fmtQty(after)]]){
    const cell=el("div","exit-plan-metric");cell.append(el("span","",label),el("strong","",value));if(label==="Gross P/L")cell.classList.add(pnl>=0?"pnl-positive":"pnl-negative");metrics.append(cell);
   }
   card.append(metrics,el("small","exit-plan-note",note+" P/L is measured against average cost; fees, taxes and slippage are excluded."));
   return card;
  };
- section.append(scenario("TP1 · partial sale",levels.takeProfit1,half,"Sell 50% of the original holding."));
- section.append(scenario("TP2 · sell the balance",levels.takeProfit2,remaining,"Assumes TP1 has already executed and the remaining 50% is sold."));
+ if(alreadyFilled)section.append(el("p","exit-plan-combined","A recorded sell transaction since the latest buy indicates the first partial exit has already been taken. TP1 will not be recommended again."));
+ else section.append(scenario("TP1 · automatic partial sale",levels.takeProfit1,tp1Qty,"Sell "+number(fraction*100,0)+"% based on current confidence, maturity, volatility and reward/risk, rounded to the known lot size."));
+ section.append(scenario("TP2 · sell the remaining position",levels.takeProfit2,tp2Qty,"Assumes TP1 has been recorded as sold. If TP2 triggers first, the full current holding is the exit quantity."));
  const bothValid=Number.isFinite(levels.takeProfit1)&&Number.isFinite(levels.takeProfit2);
- if(bothValid){
-  const combined=half*(levels.takeProfit1-averageCost)+remaining*(levels.takeProfit2-averageCost);
+ if(bothValid&&!alreadyFilled){
+  const combined=tp1Qty*(levels.takeProfit1-averageCost)+tp2Qty*(levels.takeProfit2-averageCost);
   section.append(el("p","exit-plan-combined","If both targets execute in sequence: estimated combined gross P/L "+signedMoney(combined,currency)+"."));
  }
- section.append(scenario("Stop-loss · before TP1",levels.stopLoss,qty,"If the stop triggers before either target, sell the full holding."));
- section.append(scenario("Stop-loss · after TP1",levels.stopLoss,remaining,"If TP1 has executed first, sell only the remaining half."));
- section.append(el("p","exit-plan-disclaimer","Planning estimates only. Touching a target does not record a sale or change your holdings. Record an actual trade separately. Fractional quantities are shown to 4 decimals; broker minimums and execution rules may differ."));
+ section.append(scenario("Stop-loss · before TP1",levels.stopLoss,slQty,"If the stop triggers before a partial sale, sell the full current holding."));
+ section.append(scenario("Stop-loss · after TP1",levels.stopLoss,alreadyFilled?qty:tp1Remaining,"If a partial sale has already been recorded, sell only the current remaining position."));
+ section.append(el("p","exit-plan-disclaimer","Automatically calculated on analysis refresh. Planning estimates only. Touching a target does not record a sale or place an order. Record actual trades separately. Fees, taxes, slippage and broker execution rules are excluded."));
+ if(Array.isArray(plan.notes))for(const note of plan.notes)section.append(el("p","exit-plan-note",note));
  if(levels.analysisMode!=="standard")section.append(el("p","exit-plan-warning","Provisional plan: this position has limited price history. Its TP/SL levels are lower-confidence references, not confirmed risk controls."));
  root.append(section);
 }
