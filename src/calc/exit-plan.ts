@@ -95,7 +95,7 @@ export function calculateExitPlan(input:{
   const tp2QuantityAfterTp1=tp1Remaining;
   const notes:string[]=[];
   if(input.policySource==="automatic")notes.push("TP1 allocation is calculated automatically from technical confidence, price-history maturity, volatility and reward/risk. No manual percentage override is used.");
-  if(tp1AlreadyFilled)notes.push("TP1 is manually marked as filled. TP2 now applies to the full current remaining quantity.");
+  if(tp1AlreadyFilled)notes.push("A sell transaction has been recorded since the latest buy. TP1 is treated as completed; TP2 now applies to the current remaining quantity.");
   else if(tp1Quantity===0)notes.push("TP1 partial quantity rounds down to zero at the configured lot size. Skip the TP1 partial trim; TP2 applies to the full current quantity if reached.");
   else if(minimumTp1Quantity!==undefined&&tp1Quantity===minimumTp1Quantity&&floorToLot(quantity*input.policy.tp1Fraction,input.policy.lotSize)===0)notes.push("The 30% TP1 calculation rounded to zero, so the configured minimum partial quantity is used while retaining at least one unit.");
   if(tp1Quantity>0&&tp1Remaining>0)notes.push("TP2 quantity assumes TP1 has already filled. If price reaches TP2 before TP1, TP2 applies to the full then-remaining quantity.");
@@ -109,7 +109,7 @@ export function calculateExitPlan(input:{
   else if(input.tp1Price!==null&&input.currentPrice>=input.tp1Price&&!tp1AlreadyFilled&&tp1Quantity>0) decision={status:"sell_tp1_partial",quantity:tp1Quantity,triggerPrice:input.tp1Price,reason:"TP1 is reached. Sell the configured rounded partial quantity and retain the balance for TP2."};
   else decision={status:"hold",quantity:0,triggerPrice:null,reason:tp1AlreadyFilled?"TP1 is already marked filled and TP2/stop has not triggered; hold the remaining position.":tp1Quantity===0?"No valid TP1 partial quantity is available at the configured lot increment; hold pending TP2 or stop.":"No TP1, TP2 or stop trigger has been reached on the latest fresh daily close."};
   return {
-    configured:true,decision,policySource:input.policySource??"custom",quantity,lotSize:input.policy.lotSize,tp1Fraction:input.policy.tp1Fraction,tp1ActualFraction:tp1AlreadyFilled||quantity<=0?null:tp1Quantity/quantity,tp1AlreadyFilled,
+    configured:true,decision,policySource:input.policySource??"automatic",quantity,lotSize:input.policy.lotSize,tp1Fraction:input.policy.tp1Fraction,tp1ActualFraction:tp1AlreadyFilled||quantity<=0?null:tp1Quantity/quantity,tp1AlreadyFilled,
     tp1Quantity,tp1Remaining,tp2QuantityAfterTp1,
     slQuantity:quantity,
     tp1EstimatedProceeds:tp1AlreadyFilled||input.tp1Price===null?null:tp1Quantity*input.tp1Price,
