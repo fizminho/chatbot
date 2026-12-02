@@ -87,8 +87,8 @@ describe("computeReport deterministic orchestration", () => {
   });
 
 
-  it("withholds automatic TP1 sizing when volatility classification is missing", () => {
-    const holding = { ...base.positions[0], ticker: "UNKNOWN_VOL", volatilityClass: undefined };
+  it("withholds automatic TP1 sizing when ATR evidence is missing", () => {
+    const holding = { ...base.positions[0], ticker: "UNKNOWN_VOL", indicators: null, volatilityClass: undefined };
     const plan = computeReport({ ...base, positions: [holding] }).positions[0].exitPlan!;
     expect(plan.configured).toBe(false);
     expect(plan.tp1Quantity).toBeNull();
@@ -103,11 +103,20 @@ describe("computeReport deterministic orchestration", () => {
     const report = computeReport({ ...base, positions: [strong, weak] });
     const strongPlan = report.positions.find(p => p.portfolio.ticker === "AAPL")!.exitPlan!;
     const weakPlan = report.positions.find(p => p.portfolio.ticker === "0480")!.exitPlan!;
-    expect(strongPlan.tp1Fraction).toBe(0.45);
-    expect(weakPlan.tp1Fraction).toBe(0.65);
-    expect(weakPlan.tp1Quantity).toBe(1800);
-    expect(weakPlan.tp2QuantityAfterTp1).toBe(1100);
+    expect(strongPlan.tp1Fraction).toBe(0.4);
+    expect(weakPlan.tp1Fraction).toBe(0.6);
+    expect(weakPlan.tp1Quantity).toBe(1700);
+    expect(weakPlan.tp2QuantityAfterTp1).toBe(1200);
     expect(weakPlan.policySource).toBe("automatic");
+  });
+
+  it("uses measured ATR volatility rather than the manually stored volatility class for TP1 sizing", () => {
+    const lowSetting = { ...base.positions[0], ticker: "LOW_SETTING", qty: 100, volatilityClass: "low" as const };
+    const highSetting = { ...base.positions[0], ticker: "HIGH_SETTING", qty: 100, volatilityClass: "high" as const };
+    const report = computeReport({ ...base, positions: [lowSetting, highSetting] });
+    const lowPlan = report.positions.find(position => position.portfolio.ticker === "LOW_SETTING")!.exitPlan!;
+    const highPlan = report.positions.find(position => position.portfolio.ticker === "HIGH_SETTING")!.exitPlan!;
+    expect(lowPlan.tp1Fraction).toBe(highPlan.tp1Fraction);
   });
 
   it("uses the current remaining holding when TP1 completion is inferred from the trade ledger", () => {
