@@ -725,6 +725,7 @@ const REQUIRED_SCHEMA:{table:string;columns:string[]}[]=[
  {table:"portfolio_mutations",columns:["actor","idempotency_key","request_hash","operation","request_json","status","created_at"]},
  {table:"cash_movements",columns:["id","currency","movement_type","amount","description","ts","actor"]},
  {table:"portfolio_value_history",columns:["currency","snapshot_date","recorded_at","total_value","net_external_flow","completeness"]},
+ {table:"holding_ai_analyses",columns:["id","ticker","created_at","model","news_snapshot_json","analysis_text","created_by"]},
 ];
 async function releaseReadiness(request:Request,env:Env):Promise<Response>{
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
