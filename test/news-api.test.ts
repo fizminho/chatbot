@@ -53,6 +53,12 @@ describe("GET /api/news", () => {
     expect(body.news.positions.map(position => position.ticker)).toEqual(["ABC"]);
   });
 
+  it("bypasses the short-lived cache when refresh=1 is requested", async () => {
+    const response = await worker.fetch(new Request("https://sembang.example/api/news?ticker=abc&refresh=1"), env);
+    expect(response.status).toBe(200);
+    expect(loadPortfolioNews).toHaveBeenCalledWith(expect.objectContaining({positions:[expect.objectContaining({portfolio:expect.objectContaining({ticker:"ABC"})})]}),expect.anything(),expect.any(Function),expect.any(Date),true);
+  });
+
   it("rejects malformed tickers before any provider request", async () => {
     const response = await worker.fetch(new Request("https://sembang.example/api/news?ticker=%3Cscript%3E"), env);
     expect(response.status).toBe(400);
