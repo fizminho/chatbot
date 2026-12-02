@@ -69,7 +69,7 @@ describe("aggregated portfolio news discovery", () => {
     ]);
 
     await expect(fetchGoogleNewsRss("ACME", "Acme Berhad", fetcher, NOW))
-      .rejects.toMatchObject({ name: "NewsRetrievalError", attempts: ["Google News RSS: successful feed returned no usable articles", "Bing News RSS: Bing unavailable"] });
+      .rejects.toMatchObject({ name: "NewsRetrievalError", attempts: ["Google News RSS: successful feed returned no usable articles", "Bing News RSS: Bing unavailable", "Yahoo Finance RSS: Unexpected provider request"] });
   });
 
   it("parses Atom entries and their href links when a provider returns an Atom feed", async () => {
@@ -111,5 +111,43 @@ describe("aggregated portfolio news discovery", () => {
 
     await expect(fetchGoogleNewsRss("ACME", "Acme Berhad", fetcher, NOW))
       .rejects.toBeInstanceOf(NewsRetrievalError);
+  });
+
+  it("retries a provider once after HTTP 503 and uses the retry result", async () => {
+    const fetcher = mockFetch([
+      new Response("unavailable", { status: 503 }),
+      feed([{ title: "Acme wins contract", link: "https://news.example.com/a", publisher: "Example News", date: "Tue, 01 Dec 2026 09:00:00 GMT" }]),
+      new Response("<rss><channel></channel></rss>", { status: 200 }),
+    ]);
+
+    const articles = await fetchGoogleNewsRss("ACME", "Acme Berhad", fetcher, NOW);
+
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(articles).toHaveLength(1);
+    expect(articles[0].source).toBe("google_news_rss");
+  });
+
+  it("sends browser-style request headers", async () => {
+    const fetcher = mockFetch([
+      feed([{ title: "Acme wins contract", link: "https://news.example.com/a", publisher: "Example News", date: "Tue, 01 Dec 2026 09:00:00 GMT" }]),
+      new Response("<rss><channel></channel></rss>", { status: 200 }),
+    ]);
+    await fetchGoogleNewsRss("ACME", "Acme Berhad", fetcher, NOW);
+    const headers = fetcher.mock.calls[0][1]?.headers as Record<string, string>;
+    expect(headers["User-Agent"]).toBeTruthy();
+  });
+
+  it("falls back to Yahoo Finance RSS when Google and Bing both fail", async () => {
+    const fetcher = mockFetch([
+      new Response("x", { status: 503 }), new Response("x", { status: 503 }),
+      new Response("x", { status: 503 }), new Response("x", { status: 503 }),
+      feed([{ title: "Acme dividend declared", link: "https://finance.example.com/d", publisher: "Yahoo Finance", date: "Tue, 01 Dec 2026 09:00:00 GMT" }]),
+    ]);
+
+    const articles = await fetchGoogleNewsRss("ACME", "Acme Berhad", fetcher, NOW);
+
+    expect(articles).toHaveLength(1);
+    expect(articles[0].source).toBe("yahoo_finance_rss");
+    expect(String(fetcher.mock.calls[4][0])).toContain("feeds.finance.yahoo.com");
   });
 });

@@ -19,3 +19,26 @@ describe("mobile navigation shell", () => {
     }
   });
 });
+
+const appJs = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+
+describe("v2 UX additions", () => {
+  it("exposes news panels, holdings sort/filter and keeps six nav destinations", () => {
+    for (const id of ["news-content", "news-refresh", "position-news", "holding-sort", "holding-status", "holding-reset", "holdings-count"]) {
+      expect(html).toContain(`id="${id}"`);
+    }
+    const nav = html.match(/<nav class="bottom-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
+    expect([...nav.matchAll(/class="nav-item(?: active)?"/g)]).toHaveLength(6);
+  });
+
+  it("only links https headlines with noopener and uses text nodes for feed content", () => {
+    expect(appJs).toContain("safeHttps");
+    expect(appJs).toContain("noopener noreferrer");
+    expect(appJs).not.toMatch(/news[\s\S]{0,200}innerHTML/);
+  });
+
+  it("supports deep links via the URL hash", () => {
+    expect(appJs).toContain("popstate");
+    expect(appJs).toContain("routeFromLocation");
+  });
+});

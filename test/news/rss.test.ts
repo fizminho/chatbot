@@ -80,19 +80,21 @@ describe("Google News RSS normalisation", () => {
   it("does not treat an HTML block page as a successful empty feed", async () => {
     const fetcher = vi.fn(async () => new Response("<html>blocked</html>", { status: 200 }));
     await expect(fetchGoogleNewsRss("ABC", "ABC", fetcher, new Date(now))).rejects.toThrow("valid RSS/XML");
-    expect(fetcher).toHaveBeenCalledTimes(2);
+    // Google, Bing, then the Yahoo Finance fallback; non-transient parse errors are not retried.
+    expect(fetcher).toHaveBeenCalledTimes(3);
   });
 
   it("retains Bing RSS results when Google News is unavailable", async () => {
     const calls: string[] = [];
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       calls.push(String(input));
-      if (calls.length === 1) return new Response("blocked", { status: 503 });
+      if (String(input).includes("news.google.com")) return new Response("blocked", { status: 503 });
       return new Response(feed(item("ABC update from Bing", "https://example.com/bing", "Tue, 01 Dec 2026 10:00:00 GMT", "Bing Publisher")), { status: 200 });
     });
     const result = await fetchGoogleNewsRss("ABC", "ABC Berhad", fetcher, new Date(now));
-    expect(calls).toHaveLength(2);
-    expect(calls[1]).toContain("bing.com/news/search");
+    // Google is retried once after the 503, then Bing succeeds.
+    expect(calls).toHaveLength(3);
+    expect(calls[2]).toContain("bing.com/news/search");
     expect(result[0]).toMatchObject({ source: "bing_news_rss", publisher: "Bing Publisher" });
   });
 });

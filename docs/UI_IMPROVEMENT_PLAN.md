@@ -680,3 +680,18 @@ A user can enter a potential stock ticker and ask: “If I buy at the latest ava
 - Confirm cash movements recorded from Opportunities refresh the same USD/MYR balances shown in Activity.
 
 **Safety:** Opportunity analysis is hypothetical and read-only. It never creates a holding, transaction, cash movement or broker order. Latest daily close is not a live quote. Levels are educational formula outputs, not predictions or investment instructions.
+
+## UI-13 — news resilience and holdings workflow (2 December 2026)
+
+### Delivered in source
+- **News 503 fix:** browser-style request headers, one retry after HTTP 429/5xx or network timeout, edge caching, Yahoo Finance RSS fallback and a 24-hour last-good headline cache, flagged "Cached" in the UI.
+- **`GET /api/news[?ticker=]`:** Access-authenticated read-only endpoint over the existing news context. Ticker input is validated before any provider request.
+- **Overview "Holdings news" panel and position "Recent news" panel:** per-ticker status (available, cached, unavailable), coverage count, retry control, https-only links, "Verify first" and wording-tone chips. Headlines never change stops, targets or quantities.
+- **Holdings:** status filter (needs attention, stale/unpriced, active, drafts), sort (value, return %, weight, ticker, attention first), reset, result count and session-persisted preferences. Presentation only; no financial value is altered. Zero-quantity drafts have a distinct dashed style.
+- **Navigation:** views are deep-linkable (`#holdings`, etc.), browser Back/Forward works, and the page title follows the view.
+- **Freshness:** the dashboard re-checks when the app returns to the foreground after 10+ minutes.
+
+### Validation
+- `test/news-api.test.ts`, extended `test/news/*.test.ts`, `test/news-rss-aggregation.test.ts` and `test/ui-shell.test.js`.
+- Browser smoke test (390px) covered news rendering, unsafe-link filtering, sort/filter, draft styling and Back navigation.
+- GitHub Actions validation and production deployment remain release gates.

@@ -12,8 +12,11 @@ function signedMoney(value,currency){if(value===null||value===undefined||!Number
 function statusClass(status){if(["stop_breached","stale"].includes(status))return "danger";if(["tp1_reached","tp2_reached","protect_gains","fresh"].includes(status))return "positive";if(["monitor","cash_equivalent","not_applicable"].includes(status))return "neutral";return "warning"}
 function chip(status){const node=document.createElement("span");node.className="status-chip "+statusClass(status);const labels={limited_history:"Limited history",ipo_early_stage:"IPO early stage",review_risk:"Review risk",stop_watch:"Stop watch",stop_breached:"Stop breached",tp1_reached:"TP1 reached",tp2_reached:"TP2 reached",protect_gains:"Protect gains",cash_equivalent:"Cash equivalent"};node.textContent=labels[status]||String(status||"unknown").replaceAll("_"," ");return node}
 function el(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node}
-function showView(name){$$(".view").forEach(view=>view.classList.toggle("active",view.id==="view-"+name));$$("[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view===name));const main=$("#main-content");if(main)window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})}
-$$("[data-view]").forEach(button=>button.addEventListener("click",()=>{showView(button.dataset.view);if(button.dataset.view==="activity"){void loadActivity(false);void loadCashMovements()}else if(button.dataset.view==="performance")void loadPortfolioHistory();else if(button.dataset.view==="opportunities")void loadOpportunityCash()}));
+function showView(name,opts={}){$$(".view").forEach(view=>view.classList.toggle("active",view.id==="view-"+name));$$("[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view===name));const main=$("#main-content");if(main)window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});document.title="Sembang · "+(name.charAt(0).toUpperCase()+name.slice(1));if(opts.push!==false&&location.hash!=="#"+name)history.pushState(null,"","#"+name)}
+function enterView(name){if(name==="activity"){void loadActivity(false);void loadCashMovements()}else if(name==="performance")void loadPortfolioHistory();else if(name==="opportunities")void loadOpportunityCash()}
+$$("[data-view]").forEach(button=>button.addEventListener("click",()=>{showView(button.dataset.view);enterView(button.dataset.view)}));
+function routeFromLocation(){const name=location.hash.replace(/^#\/?/,"").split("/")[0];const valid=$$(".view").some(view=>view.id==="view-"+name);if(!valid){showView("overview",{push:false});return}if(name==="position"){if(activePositionTicker&&dashboardData)void loadPosition(activePositionTicker);else showView("holdings",{push:false});return}showView(name,{push:false});enterView(name)}
+window.addEventListener("popstate",routeFromLocation);
 $("#refresh-button").addEventListener("click",()=>void loadDashboard(true));
 $("#retry-button").addEventListener("click",()=>void loadDashboard(true));
 $("#holding-search").addEventListener("input",renderHoldings);
@@ -22,6 +25,9 @@ $("#opportunity-form").addEventListener("submit",event=>{event.preventDefault();
 $("#opportunity-cash-refresh").addEventListener("click",()=>void loadOpportunityCash());
 $("#opportunity-add-cash").addEventListener("click",()=>openAction("cash"));
 $("#currency-filter").addEventListener("change",renderHoldings);
+$("#holding-status").addEventListener("change",renderHoldings);
+$("#holding-sort").addEventListener("change",renderHoldings);
+$("#holding-reset").addEventListener("click",()=>{$("#holding-search").value="";$("#currency-filter").value="all";$("#holding-status").value="all";$("#holding-sort").value="value";renderHoldings()});
 
 function renderDashboard(data){
  const report=data.report,positions=report.positions||[],currencies=report.currencies||[];
@@ -103,15 +109,24 @@ function renderAttention(positions,concentration){
  }
 }
 
+const HOLDING_PREFS_KEY="portfolio-advisor-holding-prefs-v1";
+function needsAttention(p){return!["monitor","cash_equivalent"].includes(p.management.status)||["stale","unknown"].includes(p.freshness.status)}
+function attentionRank(p){const status=p.management.status;if(status==="stop_breached")return 0;if(["stale","unknown"].includes(p.freshness.status)&&p.assetType!=="mmf")return 1;if(needsAttention(p))return 2;return 3}
+function loadHoldingPrefs(){try{const saved=JSON.parse(sessionStorage.getItem(HOLDING_PREFS_KEY)||"{}");for(const [id,key] of [["#currency-filter","currency"],["#holding-status","status"],["#holding-sort","sort"]]){const node=$(id);if(node&&typeof saved[key]==="string"&&Array.from(node.options).some(option=>option.value===saved[key]))node.value=saved[key]}}catch{/* preferences are optional */}}
+function saveHoldingPrefs(){try{sessionStorage.setItem(HOLDING_PREFS_KEY,JSON.stringify({currency:$("#currency-filter").value,status:$("#holding-status").value,sort:$("#holding-sort").value}))}catch{/* storage may be unavailable */}}
+function sortHoldings(list,mode){const num=value=>value===null||value===undefined||!Number.isFinite(Number(value))?null:Number(value);const byDesc=pick=>(a,b)=>{const x=num(pick(a)),y=num(pick(b));if(x===null&&y===null)return 0;if(x===null)return 1;if(y===null)return-1;return y-x};const copy=[...list];if(mode==="ticker")return copy.sort((a,b)=>a.portfolio.ticker.localeCompare(b.portfolio.ticker));if(mode==="return")return copy.sort(byDesc(p=>p.portfolio.unrealizedReturnPct));if(mode==="weight")return copy.sort(byDesc(p=>p.portfolio.weightPct));if(mode==="attention")return copy.sort((a,b)=>attentionRank(a)-attentionRank(b)||a.portfolio.ticker.localeCompare(b.portfolio.ticker));return copy.sort(byDesc(p=>p.portfolio.marketValue))}
 function renderHoldings(){
  if(!dashboardData)return;
- const positions=dashboardData.report.positions||[],search=($("#holding-search").value||"").trim().toLowerCase(),currency=$("#currency-filter").value;
- const filtered=positions.filter(p=>(currency==="all"||p.portfolio.currency===currency)&&(!search||p.portfolio.ticker.toLowerCase().includes(search)||String(p.name||"").toLowerCase().includes(search)));
+ const positions=dashboardData.report.positions||[],search=($("#holding-search").value||"").trim().toLowerCase(),currency=$("#currency-filter").value,status=$("#holding-status").value;
+ const statusMatch=p=>status==="all"||(status==="attention"&&needsAttention(p))||(status==="stale"&&(["stale","unknown"].includes(p.freshness.status)||p.portfolio.marketValue===null))||(status==="active"&&Number(p.portfolio.quantity)>0)||(status==="draft"&&!(Number(p.portfolio.quantity)>0));
+ const filtered=sortHoldings(positions.filter(p=>(currency==="all"||p.portfolio.currency===currency)&&statusMatch(p)&&(!search||p.portfolio.ticker.toLowerCase().includes(search)||String(p.name||"").toLowerCase().includes(search))),$("#holding-sort").value);
+ $("#holdings-count").textContent="Showing "+filtered.length+" of "+positions.length+" position"+(positions.length===1?"":"s")+". Sorting and filters change the view only, never your values.";
+ saveHoldingPrefs();
  const root=$("#holdings-list");root.replaceChildren();
- if(!filtered.length){root.append(el("div","state-card","No matching positions."));return}
+ if(!filtered.length){root.append(el("div","state-card","No matching positions. Try clearing the search or filters."));return}
  for(const p of filtered){
   const v=p.portfolio,b=p.bracket,a=p.management;
-  const card=el("article","holding-card");
+  const card=el("article","holding-card"+(Number(v.quantity)>0?"":" holding-draft"));if(!(Number(v.quantity)>0))card.setAttribute("aria-label",v.ticker+" draft position, zero quantity");
   const main=el("div","holding-main"),title=el("div","holding-title");
   title.append(el("strong","",v.ticker),el("small","",p.name||""),el("small","",p.assetType.toUpperCase()+" · "+v.currency+" · "+number(v.quantity,4)+" units"));
   const value=el("div","holding-value",v.marketValue===null?"Unpriced":money(v.marketValue,v.currency));
@@ -485,6 +500,7 @@ async function loadPosition(ticker){
  activePositionTicker=ticker;positionChartData=null;$("#position-loading").hidden=false;$("#position-error").hidden=true;$("#position-content").hidden=true;$("#position-actions").hidden=true;
  showView("position");$$(".nav-item[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view==="holdings"));
  $("#position-title").textContent=ticker;$("#position-subtitle").textContent="Loading position details…";
+ void loadPositionNews(ticker);
  try{
   const summary=dashboardData?.report.positions.find(item=>item.portfolio.ticker===ticker);
   if(!summary)throw new Error("This position is not present in the latest portfolio report. Refresh Holdings and try again.");
@@ -679,6 +695,59 @@ function renderPositionHistory(data){
  for(const item of history){const row=el("div","history-row");row.append(el("strong","",item.as_of_date),chip(item.status));const details=el("span","", "Close "+(item.close_price===null?"N/A":money(item.close_price,data.currency))+" · Stop "+(item.stop_loss===null?"N/A":money(item.stop_loss,data.currency))+" · TP1 "+(item.take_profit1===null?"N/A":money(item.take_profit1,data.currency))+" · TP2 "+(item.take_profit2===null?"N/A":money(item.take_profit2,data.currency)));row.append(details);root.append(row)}
 }
 
+/* ---------- News (headline discovery, never changes calculated levels) ---------- */
+let newsLoading=false;
+function relativeAge(iso){if(!iso)return"undated";const ms=Date.now()-Date.parse(iso);if(!Number.isFinite(ms)||ms<0)return"undated";const h=Math.floor(ms/3600000);if(h<1)return"under 1h ago";if(h<48)return h+"h ago";return Math.floor(h/24)+"d ago"}
+function safeHttps(url){try{const parsed=new URL(url);return parsed.protocol==="https:"?parsed.toString():null}catch{return null}}
+function renderNewsInto(root,news,{limit=3,onRetry}={}){
+ root.replaceChildren();
+ if(!news||!Array.isArray(news.positions)||!news.positions.length){root.append(el("p","empty-note","No held equities or ETFs to look up headlines for."));return}
+ const cov=news.coverage||{requested:news.positions.length,successful:0};
+ root.append(el("p","muted news-coverage","Headlines loaded for "+cov.successful+" of "+cov.requested+" holding"+(cov.requested===1?"":"s")+". Open the publisher before acting; headlines do not change stops or targets."));
+ for(const position of news.positions){
+  const block=el("article","news-block"),head=el("div","news-head");
+  head.append(el("strong","",position.ticker),el("span","muted",position.name&&position.name!==position.ticker?position.name:""));
+  if(position.newsStatus==="unavailable"){head.append(el("span","status-chip danger","Unavailable"));block.append(head);block.append(el("p","news-empty","News providers did not respond for this ticker. This is not evidence of no news."));if(onRetry){const retry=el("button","secondary-button news-retry","Retry");retry.type="button";retry.addEventListener("click",()=>onRetry(position.ticker));block.append(retry)}root.append(block);continue}
+  if(position.retrievalError)head.append(el("span","status-chip warning","Cached"));
+  block.append(head);
+  if(position.retrievalError)block.append(el("p","news-empty",position.retrievalError));
+  if(!position.articles.length){block.append(el("p","news-empty","No recent headlines found (not evidence of no material news)."));root.append(block);continue}
+  const list=el("ul","news-list");
+  for(const article of position.articles.slice(0,limit)){
+   const item=el("li","news-item"),href=safeHttps(article.url);
+   if(href){const link=el("a","news-link",article.title);link.href=href;link.target="_blank";link.rel="noopener noreferrer";item.append(link)}else item.append(el("span","news-link",article.title));
+   const meta=el("div","news-meta");meta.append(el("span","muted",article.publisher+" · "+relativeAge(article.publishedAt)));
+   if(article.materiality==="high")meta.append(el("span","status-chip warning","Verify first"));
+   if(article.headlineTone==="potentially_negative")meta.append(el("span","status-chip danger","Negative wording"));else if(article.headlineTone==="potentially_positive")meta.append(el("span","status-chip positive","Positive wording"));
+   item.append(meta);list.append(item);
+  }
+  block.append(list);root.append(block);
+ }
+}
+async function fetchNews(ticker){
+ const response=await fetch("/api/news"+(ticker?"?ticker="+encodeURIComponent(ticker):""),{headers:{Accept:"application/json"},cache:"no-store"});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.message||"Headlines could not be loaded right now.");
+ return data.news;
+}
+async function loadNews(){
+ if(newsLoading)return;newsLoading=true;
+ const root=$("#news-content"),button=$("#news-refresh");button.disabled=true;
+ root.replaceChildren(el("p","empty-note","Loading headlines…"));
+ try{renderNewsInto(root,await fetchNews(),{limit:3,onRetry:()=>void loadNews()})}
+ catch(error){root.replaceChildren();root.append(el("p","empty-note",(error instanceof Error?error.message:"Headlines could not be loaded.")+" Your portfolio data is unaffected."));const retry=el("button","secondary-button news-retry","Try again");retry.type="button";retry.addEventListener("click",()=>void loadNews());root.append(retry)}
+ finally{newsLoading=false;button.disabled=false}
+}
+async function loadPositionNews(ticker){
+ const root=$("#position-news"),button=$("#position-news-refresh");button.disabled=true;
+ root.replaceChildren(el("p","empty-note","Loading headlines…"));
+ try{renderNewsInto(root,await fetchNews(ticker),{limit:6,onRetry:()=>void loadPositionNews(ticker)})}
+ catch(error){root.replaceChildren(el("p","empty-note",(error instanceof Error?error.message:"Headlines could not be loaded.")+" Your position data is unaffected."))}
+ finally{button.disabled=false}
+}
+$("#news-refresh").addEventListener("click",()=>void loadNews());
+$("#position-news-refresh").addEventListener("click",()=>{if(activePositionTicker)void loadPositionNews(activePositionTicker)});
+
 async function loadDashboard(showNotice=false){
  if(refreshing)return;refreshing=true;
  $("#dashboard-error").hidden=true;
@@ -693,6 +762,7 @@ async function loadDashboard(showNotice=false){
   renderDashboard(data);
   $("#dashboard-loading").hidden=true;$("#dashboard-content").hidden=false;
   if(showNotice)notify("Portfolio refreshed.");
+  void loadNews();
  }catch(error){
   $("#dashboard-loading").hidden=true;$("#dashboard-content").hidden=true;
   $("#dashboard-error").hidden=false;
@@ -715,6 +785,7 @@ form.addEventListener("submit",event=>{event.preventDefault();void sendMessage(i
 input.addEventListener("input",()=>{input.style.height="auto";input.style.height=Math.min(input.scrollHeight,130)+"px"});
 input.addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();form.requestSubmit()}});
 $$("[data-prompt]").forEach(button=>button.addEventListener("click",()=>{input.value=button.dataset.prompt;input.style.height="auto";input.style.height=Math.min(input.scrollHeight,130)+"px";input.focus();input.setSelectionRange(input.value.length,input.value.length);input.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"nearest"})}));
+loadHoldingPrefs();
 void loadDashboard();
 void loadHistory();
 
@@ -855,3 +926,12 @@ function renderOpportunity(data){
  const accumulation=data.accumulation,panel=$("#accumulation-panel");panel.hidden=!accumulation;if(accumulation){$("#accumulation-title").textContent="Add more or protect?";$("#accumulation-verdict").textContent=accumulation.verdict.replaceAll("_"," ");$("#accumulation-verdict").className="status-chip "+(accumulation.verdict==="add_more"?"positive":accumulation.verdict==="reduce_risk"?"warning":"neutral");$("#accumulation-summary").textContent=accumulation.title+" This is a hypothetical decision aid, not an instruction to trade.";const metrics=$("#accumulation-metrics");metrics.replaceChildren();for(const [label,value] of [["Existing stop distance",accumulation.stopDistancePct===null?"N/A":number(accumulation.stopDistancePct,2)+"%"],["Projected total-position loss at unchanged stop",fmt(accumulation.projectedStopRisk)],["Current average cost",data.existingPosition?fmt(data.existingPosition.averageCost):"N/A"],["Average cost after hypothetical add",fmt(a.projectedAverageCost)]]){const row=el("div","review-row");row.append(el("span","",label),el("strong","",value));metrics.append(row)}const list=$("#accumulation-reasons");list.replaceChildren();for(const reason of accumulation.reasons)list.append(el("li","",reason));}
  $("#opportunity-disclaimer").textContent="Daily close as of "+data.asOf+" from Yahoo Finance ("+data.source+"). Levels are formula-based educational references, not forecasts or order instructions. No portfolio data was changed.";
 }
+
+/* ---------- Boot-time routing and freshness ---------- */
+if(location.hash&&location.hash!=="#overview")routeFromLocation();
+document.addEventListener("visibilitychange",()=>{
+ // Re-check data when the tab/app returns to the foreground after 10+ minutes.
+ if(document.visibilityState!=="visible"||!dashboardData)return;
+ const generated=Date.parse(dashboardData.generatedAt||dashboardData.report?.generatedAt||"");
+ if(Number.isFinite(generated)&&Date.now()-generated>10*60*1000)void loadDashboard(false);
+});

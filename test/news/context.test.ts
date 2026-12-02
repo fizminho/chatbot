@@ -69,7 +69,7 @@ describe("portfolio news context", () => {
       }, new Date("2026-12-01T12:01:00.000Z"));
     expect(failed.positions[0].newsStatus).toBe("unavailable");
     expect(recovered.positions[0].newsStatus).toBe("available");
-    expect(calls).toBe(3);
+    expect(calls).toBe(7);
     expect(recovered.coverage.partialTickers).toEqual(["ABC"]);
   });
 
