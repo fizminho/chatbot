@@ -24,8 +24,9 @@ describe("automatic position risk sizing", () => {
   it("reduces remaining risk budget by the other holdings' current stop exposure", () => {
     const other = { ...base, ticker: "MSFT", quantity: 500, currentPrice: 100, stopLoss: 90 };
     const [result] = calculatePositionSizing([base, other], totals);
-    expect(result.riskBudget).toBe(0);
+    expect(result.riskBudget).toBe(1000);
     expect(result.recommendedAdditionalQuantity).toBe(0);
+    expect(result.reason).toContain("aggregate portfolio stop-risk cap");
   });
 
   it("shares remaining portfolio risk across all open positions instead of reusing the same budget", () => {
@@ -83,6 +84,11 @@ describe("automatic position risk sizing", () => {
     expect(result.status).toBe("over_budget");
     expect(result.excessQuantity).toBe(50);
     expect(result.recommendedAdditionalQuantity).toBe(0);
+  });
+
+  it("rejects non-finite or negative holding quantities", () => {
+    expect(() => calculatePositionSizing([{ ...base, quantity: Number.POSITIVE_INFINITY }], totals)).toThrow("quantity is invalid");
+    expect(() => calculatePositionSizing([{ ...base, quantity: -1 }], totals)).toThrow("quantity is invalid");
   });
 
   it("rejects invalid risk policy percentages", () => {
