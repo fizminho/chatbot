@@ -87,6 +87,14 @@ describe("computeReport deterministic orchestration", () => {
   });
 
 
+  it("withholds automatic TP1 sizing when volatility classification is missing", () => {
+    const holding = { ...base.positions[0], ticker: "UNKNOWN_VOL", volatilityClass: undefined };
+    const plan = computeReport({ ...base, positions: [holding] }).positions[0].exitPlan!;
+    expect(plan.configured).toBe(false);
+    expect(plan.tp1Quantity).toBeNull();
+    expect(plan.decision.status).toBe("unavailable");
+  });
+
   it("calculates TP1 allocation from each holding's technical evidence", () => {
     const strong = { ...base.positions[0], ticker: "AAPL", qty: 100, volatilityClass: "normal" as const };
     const weak = { ...base.positions[0], ticker: "0480", qty: 2900, currency: "MYR" as const, volatilityClass: "high" as const,
