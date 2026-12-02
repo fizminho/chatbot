@@ -64,7 +64,9 @@ describe("Gemini portfolio prose", () => {
       expect(body.system_instruction).toContain("BUY_MORE must be described as not assessed");
       expect(body.system_instruction).toContain("using exitPlan.tp1ActualFraction");
       expect(body.system_instruction).toContain("exact TP2 quantity");
-      expect(body.system_instruction).toContain("An /exitpolicy override is optional, not required");
+      expect(body.system_instruction).not.toContain("/exitpolicy");
+      expect(body.system_instruction).not.toContain("manually marked filled");
+      expect(body.system_instruction).toContain("there is no manual percentage override or manual TP1-stage command");
       expect(body.system_instruction).toContain("Illustrative position scenarios (not recommendations)");
       expect(body.system_instruction).toContain("only the hold/defer comparison baseline");
       expect(body.system_instruction).toContain("Never describe a native-currency position weight as a percentage of the combined MYR-converted portfolio");
