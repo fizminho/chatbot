@@ -22,6 +22,11 @@ describe("exit quantity planning",()=>{
   const p=calculateExitPlan({quantity:20,policy:{tp1Fraction:.1,lotSize:100},tp1Price:10,tp2Price:12,stopPrice:8});
   expect(p.tp1Quantity).toBe(0);expect(p.notes.length).toBeGreaterThan(0);
  });
+ it("automatically signals a partial TP1 exit only on a fresh dated close",()=>{const policy=defaultExitPolicy({ticker:"AAPL",assetType:"equity",currency:"USD",quantity:10})!;const p=calculateExitPlan({quantity:10,policy,currentPrice:205,priceIsFresh:true,sellable:true,tp1Price:200,tp2Price:220,stopPrice:150});expect(p.decision).toMatchObject({status:"sell_tp1_partial",quantity:3,triggerPrice:200});});
+ it("prioritises stop loss and sells the full current position",()=>{const p=calculateExitPlan({quantity:700,policy:{tp1Fraction:.3,lotSize:100,tp1Filled:true},currentPrice:8,priceIsFresh:true,sellable:true,tp1Price:12,tp2Price:14,stopPrice:9});expect(p.decision).toMatchObject({status:"sell_all_stop",quantity:700,triggerPrice:9});});
+ it("uses the full current holding when TP2 is reached before TP1",()=>{const p=calculateExitPlan({quantity:1000,policy:{tp1Fraction:.3,lotSize:100},currentPrice:14,priceIsFresh:true,sellable:true,tp1Price:12,tp2Price:14,stopPrice:9});expect(p.decision).toMatchObject({status:"sell_tp2_remaining",quantity:1000,triggerPrice:14});});
+ it("withholds exit triggers on stale prices or non-sellable holdings",()=>{const base={quantity:1000,policy:{tp1Fraction:.3,lotSize:100},currentPrice:12.5,tp1Price:12,tp2Price:14,stopPrice:9};expect(calculateExitPlan({...base,priceIsFresh:false,sellable:true}).decision.status).toBe("unavailable");expect(calculateExitPlan({...base,priceIsFresh:true,sellable:false}).decision.status).toBe("unavailable");});
+ it("holds after TP1 is already filled until TP2 or stop triggers",()=>{const p=calculateExitPlan({quantity:700,policy:{tp1Fraction:.3,lotSize:100,tp1Filled:true},currentPrice:12.5,priceIsFresh:true,sellable:true,tp1Price:12,tp2Price:14,stopPrice:9});expect(p.decision).toMatchObject({status:"hold",quantity:0});});
  it("keeps TP2 remainder conditional on TP1 filling",()=>{
   const p=calculateExitPlan({quantity:100,policy:{tp1Fraction:.4,lotSize:1},tp1Price:10,tp2Price:12,stopPrice:8});
   expect(p.tp2QuantityAfterTp1).toBe(60);expect(p.notes.join(" ")).toContain("If price reaches TP2 before TP1");

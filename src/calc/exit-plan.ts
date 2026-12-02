@@ -5,7 +5,10 @@ export interface ExitPolicy {
   /** Optional minimum partial quantity when a position can retain at least one unit. */
   minimumTp1Quantity?: number;
 }
+export type ExitDecisionStatus = "sell_tp1_partial" | "sell_tp2_remaining" | "sell_all_stop" | "hold" | "unavailable";
+export interface ExitDecision { status: ExitDecisionStatus; quantity: number | null; triggerPrice: number | null; reason: string; }
 export interface ExitPlan {
+  decision: ExitDecision;
   configured: boolean;
   policySource: "default" | "custom" | "unavailable";
   quantity: number;
@@ -56,11 +59,15 @@ export function calculateExitPlan(input:{
   tp1Price:number|null;
   tp2Price:number|null;
   stopPrice:number|null;
+  currentPrice?:number|null;
+  /** Only a fresh, dated exchange daily close may activate a trigger. */
+  priceIsFresh?:boolean;
+  sellable?:boolean;
   policySource?:"default"|"custom";
 }):ExitPlan {
   const quantity=valid(input.quantity)?input.quantity:0;
   if(!input.policy||!Number.isFinite(input.policy.tp1Fraction)||input.policy.tp1Fraction<=0||input.policy.tp1Fraction>=1||!valid(input.policy.lotSize)){
-    return {configured:false,policySource:"unavailable",quantity,lotSize:null,tp1Fraction:null,tp1ActualFraction:null,tp1AlreadyFilled:false,tp1Quantity:null,tp1Remaining:null,tp2QuantityAfterTp1:null,slQuantity:null,tp1EstimatedProceeds:null,tp2EstimatedProceedsAfterTp1:null,slEstimatedProceeds:null,notes:["Automatic sizing is unavailable because the instrument lot increment is not safely known. Confirm broker rules before configuring an override."]};
+    return {configured:false,decision:{status:"unavailable",quantity:null,triggerPrice:null,reason:"Automatic sizing is unavailable because the instrument lot increment is not safely known."},policySource:"unavailable",quantity,lotSize:null,tp1Fraction:null,tp1ActualFraction:null,tp1AlreadyFilled:false,tp1Quantity:null,tp1Remaining:null,tp2QuantityAfterTp1:null,slQuantity:null,tp1EstimatedProceeds:null,tp2EstimatedProceedsAfterTp1:null,slEstimatedProceeds:null,notes:["Automatic sizing is unavailable because the instrument lot increment is not safely known. Confirm broker rules before configuring an override."]};
   }
   const tp1AlreadyFilled=input.policy.tp1Filled===true;
   let tp1Quantity=tp1AlreadyFilled?0:floorToLot(quantity*input.policy.tp1Fraction,input.policy.lotSize);
@@ -76,8 +83,15 @@ export function calculateExitPlan(input:{
   if(tp1Quantity>0&&tp1Remaining>0)notes.push("TP2 quantity assumes TP1 has already filled. If price reaches TP2 before TP1, TP2 applies to the full then-remaining quantity.");
   if(tp2QuantityAfterTp1>0&&Math.abs(tp2QuantityAfterTp1/input.policy.lotSize-Math.round(tp2QuantityAfterTp1/input.policy.lotSize))>1e-8)notes.push("The TP2 remainder is not a whole configured lot; broker odd-lot rules may apply. SL still covers the full current remaining quantity.");
   if(tp1Quantity===quantity)notes.push("TP1 would close the entire position after lot rounding; review the configured percentage.");
+  let decision:ExitDecision;
+  if(input.sellable===false) decision={status:"unavailable",quantity:null,triggerPrice:null,reason:"This holding is marked non-sellable; no exit action is proposed."};
+  else if(input.priceIsFresh!==true||input.currentPrice===null||input.currentPrice===undefined||!Number.isFinite(input.currentPrice)||input.currentPrice<=0) decision={status:"unavailable",quantity:null,triggerPrice:null,reason:"A fresh, dated exchange daily close is required before an exit trigger can be evaluated."};
+  else if(input.stopPrice!==null&&input.currentPrice<=input.stopPrice) decision={status:"sell_all_stop",quantity,triggerPrice:input.stopPrice,reason:"The latest fresh daily close is at or below the effective stop. Review selling the full current remaining position."};
+  else if(input.tp2Price!==null&&input.currentPrice>=input.tp2Price) decision={status:"sell_tp2_remaining",quantity,triggerPrice:input.tp2Price,reason:"TP2 is reached. Sell the full current remaining quantity; if TP1 was not filled first, this is the full current position."};
+  else if(input.tp1Price!==null&&input.currentPrice>=input.tp1Price&&!tp1AlreadyFilled&&tp1Quantity>0) decision={status:"sell_tp1_partial",quantity:tp1Quantity,triggerPrice:input.tp1Price,reason:"TP1 is reached. Sell the configured rounded partial quantity and retain the balance for TP2."};
+  else decision={status:"hold",quantity:0,triggerPrice:null,reason:tp1AlreadyFilled?"TP1 is already marked filled and TP2/stop has not triggered; hold the remaining position.":tp1Quantity===0?"No valid TP1 partial quantity is available at the configured lot increment; hold pending TP2 or stop.":"No TP1, TP2 or stop trigger has been reached on the latest fresh daily close."};
   return {
-    configured:true,policySource:input.policySource??"custom",quantity,lotSize:input.policy.lotSize,tp1Fraction:input.policy.tp1Fraction,tp1ActualFraction:tp1AlreadyFilled||quantity<=0?null:tp1Quantity/quantity,tp1AlreadyFilled,
+    configured:true,decision,policySource:input.policySource??"custom",quantity,lotSize:input.policy.lotSize,tp1Fraction:input.policy.tp1Fraction,tp1ActualFraction:tp1AlreadyFilled||quantity<=0?null:tp1Quantity/quantity,tp1AlreadyFilled,
     tp1Quantity,tp1Remaining,tp2QuantityAfterTp1,
     slQuantity:quantity,
     tp1EstimatedProceeds:tp1AlreadyFilled||input.tp1Price===null?null:tp1Quantity*input.tp1Price,
