@@ -112,10 +112,11 @@ describe("portfolio news context", () => {
       {ticker:"AAA",name:"Alpha Berhad",quantity:1},
       {ticker:"BBB",name:"Beta Berhad",quantity:1},
     ]), cache, fetcher, new Date("2026-12-01T12:00:00.000Z"));
-    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(fetcher).toHaveBeenCalledTimes(4);
     expect(String(fetcher.mock.calls[0][0])).toContain("news.google.com");
-    expect(String(fetcher.mock.calls[1][0])).toContain("bing.com/news");
+    expect(String(fetcher.mock.calls[1][0])).toContain("news.google.com");
     expect(String(fetcher.mock.calls[2][0])).toContain("bing.com/news");
+    expect(String(fetcher.mock.calls[3][0])).toContain("bing.com/news");
     expect(result.coverage.partialTickers).toEqual(["AAA", "BBB"]);
     expect(result.positions.every(position => position.newsStatus === "available")).toBe(true);
   });
