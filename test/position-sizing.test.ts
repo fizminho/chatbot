@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import { calculatePositionSizing } from "../src/calc/position-sizing";
+
+const totals = [{ currency: "USD" as const, totalValue: 100000, availableCash: 5000 }];
+const base = {
+  ticker: "AAPL", currency: "USD" as const, assetType: "equity" as const,
+  quantity: 20, currentPrice: 100, stopLoss: 90, marketDataFresh: true,
+  analysisMode: "standard" as const, confidence: "standard" as const,
+};
+
+describe("automatic position risk sizing", () => {
+  it("limits additional quantity by risk budget, concentration and available cash", () => {
+    const [result] = calculatePositionSizing([base], totals);
+    expect(result.status).toBe("ready");
+    expect(result.riskBudget).toBe(1000);
+    expect(result.maximumQuantityByRisk).toBe(100);
+    expect(result.maximumQuantityByAllocation).toBe(250);
+    expect(result.maximumAllowedQuantity).toBe(100);
+    expect(result.maximumAdditionalQuantity).toBe(80);
+    expect(result.recommendedAdditionalQuantity).toBe(50);
+    expect(result.cashRequired).toBe(5000);
+  });
+
+  it("reduces remaining risk budget by the other holdings' current stop exposure", () => {
+    const other = { ...base, ticker: "MSFT", quantity: 400, currentPrice: 100, stopLoss: 90 };
+    const [result] = calculatePositionSizing([base, other], totals);
+    expect(result.riskBudget).toBe(0);
+    expect(result.recommendedAdditionalQuantity).toBe(0);
+  });
+
+  it("haircuts the per-position risk budget for limited history and low confidence", () => {
+    const provisional = { ...base, ticker: "SKACAP", currency: "MYR" as const,
+      currentPrice: 0.385, stopLoss: 0.32, quantity: 1000,
+      analysisMode: "limited_history" as const, confidence: "low" as const };
+    const [result] = calculatePositionSizing([provisional], [
+      { currency: "MYR", totalValue: 100000, availableCash: 10000 },
+    ]);
+    expect(result.status).toBe("ready");
+    expect(result.provisional).toBe(true);
+    expect(result.confidenceFactor).toBe(0.5);
+    expect(result.riskBudget).toBe(500);
+    expect(result.maximumQuantityByRisk).toBe(7600);
+    expect(result.maximumAdditionalQuantity).toBe(6600);
+    expect(result.recommendedAdditionalQuantity).toBe(6600);
+  });
+
+  it("blocks all new sizing in a currency when another holding has stale or missing stop data", () => {
+    const incomplete = { ...base, ticker: "UNKNOWN", stopLoss: null };
+    const result = calculatePositionSizing([base, incomplete], totals);
+    expect(result).toHaveLength(2);
+    expect(result.every(row => row.status === "blocked")).toBe(true);
+    expect(result[0].recommendedAdditionalQuantity).toBeNull();
+  });
+
+  it("blocks IPO-discovery holdings and never mixes USD and MYR budgets", () => {
+    const result = calculatePositionSizing([
+      base,
+      { ...base, ticker: "IPO", analysisMode: "ipo_early_stage" as const },
+      { ...base, ticker: "BURSA", currency: "MYR" as const, currentPrice: 1, stopLoss: 0.9 },
+    ], [
+      { currency: "USD", totalValue: 100000, availableCash: 5000 },
+      { currency: "MYR", totalValue: 10000, availableCash: 1000 },
+    ]);
+    expect(result.find(row => row.ticker === "IPO")?.status).toBe("blocked");
+    expect(result.find(row => row.ticker === "BURSA")?.riskBudget).toBe(100);
+  });
+
+  it("reports an existing position above its risk-based maximum without proposing an add", () => {
+    const oversized = { ...base, quantity: 150 };
+    const [result] = calculatePositionSizing([oversized], totals);
+    expect(result.status).toBe("over_budget");
+    expect(result.excessQuantity).toBe(50);
+    expect(result.recommendedAdditionalQuantity).toBe(0);
+  });
+
+  it("rejects invalid risk policy percentages", () => {
+    expect(() => calculatePositionSizing([base], totals, { perPositionRiskPct: 6 })).toThrow("percentages are invalid");
+  });
+});
