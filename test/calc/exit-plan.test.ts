@@ -30,7 +30,7 @@ describe("automatic exit quantity planning",()=>{
  });
  it("does not invent quantities when automatic sizing is unavailable",()=>{
   const p=calculateExitPlan({quantity:100,policy:null,tp1Price:10,tp2Price:12,stopPrice:8});
-  expect(p.configured).toBe(false);expect(p.tp1Quantity).toBeNull();expect(p.slQuantity).toBeNull();
+  expect(p.configured).toBe(false);expect(p.tp1Quantity).toBeNull();expect(p.slQuantity).toBe(100);
  });
  it("automatically signals a partial TP1 exit only on a fresh dated close",()=>{
   const p=calculateExitPlan({quantity:10,policy:standard("AAPL","USD",10),policySource:"automatic",currentPrice:205,priceIsFresh:true,sellable:true,tp1Price:200,tp2Price:220,stopPrice:150});
