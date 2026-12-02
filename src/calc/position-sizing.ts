@@ -41,6 +41,8 @@ export interface PositionSizingPolicy {
   portfolioRiskCapPct?: number;
   maxPositionWeightPct?: number;
   lotSize?: (position: PositionSizingInput) => number;
+  /** Broker minimum order notional for recommending an additional buy. */
+  minimumOrderValue?: (position: PositionSizingInput) => number;
 }
 const roundDown = (value: number, lot: number) => Math.floor((value + 1e-10) / lot) * lot;
 const valid = (value: number) => Number.isFinite(value);
@@ -126,7 +128,11 @@ export function calculatePositionSizing(
       const maximumAdditionalByPortfolio = roundDown(portfolioAddBudget / perShareRisk, lot);
       const maximumAdditionalQuantity = Math.min(maximumAdditionalByPosition, maximumAdditionalByPortfolio);
       const cashLimitedAdditional = roundDown(cash / price, lot);
-      const recommendedAdditionalQuantity = Math.min(maximumAdditionalQuantity, cashLimitedAdditional);
+      let recommendedAdditionalQuantity = Math.min(maximumAdditionalQuantity, cashLimitedAdditional);
+      const minimumOrderValue = policy.minimumOrderValue?.(p) ?? 0;
+      if (!valid(minimumOrderValue) || minimumOrderValue < 0) throw new Error("Position-sizing minimum order value must be non-negative.");
+      const belowMinimumOrderValue = recommendedAdditionalQuantity > 0 && recommendedAdditionalQuantity * price + 1e-10 < minimumOrderValue;
+      if (belowMinimumOrderValue) recommendedAdditionalQuantity = 0;
       const excessQuantity = Math.max(0, p.quantity - maximumAllowedQuantity);
       const cashRequired = recommendedAdditionalQuantity * price;
       const status = excessQuantity > 0 ? "over_budget" : "ready";
@@ -135,9 +141,11 @@ export function calculatePositionSizing(
           ? "Provisional short-history sizing: the per-position risk budget is reduced by the confidence factor. No purchase is suggested unless the full portfolio inputs are valid."
           : recommendedAdditionalQuantity === 0 && portfolioBudgetRemaining <= 0
             ? "No additional quantity: the aggregate portfolio stop-risk cap is already fully used."
-            : recommendedAdditionalQuantity === 0 && cashLimitedAdditional === 0
-              ? "No additional quantity: available cash is below the minimum lot cost."
-              : "Risk-based maximum quantity is constrained by per-position risk, aggregate portfolio stop exposure, 25% concentration and available cash.",
+            : belowMinimumOrderValue
+              ? "No additional quantity: the calculated order value is below the broker minimum order amount."
+              : recommendedAdditionalQuantity === 0 && cashLimitedAdditional === 0
+                ? "No additional quantity: available cash is below the minimum lot cost."
+                : "Risk-based maximum quantity is constrained by per-position risk, aggregate portfolio stop exposure, 25% concentration and available cash.",
         riskBudget,currentStopExposure,perShareRisk,maximumQuantityByRisk,maximumQuantityByAllocation,
         maximumAllowedQuantity,maximumAdditionalQuantity,recommendedAdditionalQuantity,excessQuantity,
         cashRequired,confidenceFactor,provisional});
