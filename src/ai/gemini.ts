@@ -51,6 +51,7 @@ export type GeminiFailureReason =
 export interface GeminiAdviceResult {
   ok: boolean;
   text: string | null;
+  model?: string;
   reason?: GeminiFailureReason;
   attemptedModels?: string[];
   retryAfterMs?: number | null;
@@ -297,7 +298,7 @@ export async function generatePortfolioAdvice(
         console.warn("[gemini] rejected unsupported numeric claims", { model, numbers: unsupported });
         break;
       }
-      return { ok: true, text };
+      return { ok: true, text, model };
     }
   }
 
