@@ -1,0 +1,702 @@
+diff -ruN orig/chatbot-main/docs/NEWS_RELIABILITY_AND_CONFIDENCE.md chatbot-main/docs/NEWS_RELIABILITY_AND_CONFIDENCE.md
+--- orig/chatbot-main/docs/NEWS_RELIABILITY_AND_CONFIDENCE.md	2026-12-01 15:07:13.000000000 +0000
++++ chatbot-main/docs/NEWS_RELIABILITY_AND_CONFIDENCE.md	2026-12-02 11:08:28.363931139 +0000
+@@ -5,7 +5,10 @@
+ 
+ ## News discovery
+ - Google News RSS is the primary free, keyless discovery provider.
+-- Bing News RSS is queried when Google fails or returns no usable recent articles.
++- Bing News RSS is always queried alongside Google and the results are merged.
++- Yahoo Finance RSS is a third, fallback provider, queried only when Google and Bing together yield no articles.
++- Every feed request sends browser-style headers (User-Agent, Accept-Language) and is retried once after HTTP 429/5xx or a network timeout. This addresses the recurring HTTP 503 responses.
++- If all providers still fail, the last successful headlines for that ticker (up to 24 hours old) are served and flagged as cached.
+ - All feeds use the same bounded RSS parser, HTTPS-only article links, 14-day publication window, deduplication and response-size limit.
+ - Provider failures are recorded per ticker with a bounded diagnostic (provider and HTTP/network reason).
+ - Provider failures are not cached. Successful results are cached for 15 minutes and successful empty results for 5 minutes.
+diff -ruN orig/chatbot-main/docs/UI_IMPROVEMENT_PLAN.md chatbot-main/docs/UI_IMPROVEMENT_PLAN.md
+--- orig/chatbot-main/docs/UI_IMPROVEMENT_PLAN.md	2026-12-01 15:07:13.000000000 +0000
++++ chatbot-main/docs/UI_IMPROVEMENT_PLAN.md	2026-12-02 11:13:23.935995228 +0000
+@@ -680,3 +680,18 @@
+ - Confirm cash movements recorded from Opportunities refresh the same USD/MYR balances shown in Activity.
+ 
+ **Safety:** Opportunity analysis is hypothetical and read-only. It never creates a holding, transaction, cash movement or broker order. Latest daily close is not a live quote. Levels are educational formula outputs, not predictions or investment instructions.
++
++## UI-13 — news resilience and holdings workflow (2 December 2026)
++
++### Delivered in source
++- **News 503 fix:** browser-style request headers, one retry after HTTP 429/5xx or network timeout, edge caching, Yahoo Finance RSS fallback and a 24-hour last-good headline cache, flagged "Cached" in the UI.
++- **`GET /api/news[?ticker=]`:** Access-authenticated read-only endpoint over the existing news context. Ticker input is validated before any provider request.
++- **Overview "Holdings news" panel and position "Recent news" panel:** per-ticker status (available, cached, unavailable), coverage count, retry control, https-only links, "Verify first" and wording-tone chips. Headlines never change stops, targets or quantities.
++- **Holdings:** status filter (needs attention, stale/unpriced, active, drafts), sort (value, return %, weight, ticker, attention first), reset, result count and session-persisted preferences. Presentation only; no financial value is altered. Zero-quantity drafts have a distinct dashed style.
++- **Navigation:** views are deep-linkable (`#holdings`, etc.), browser Back/Forward works, and the page title follows the view.
++- **Freshness:** the dashboard re-checks when the app returns to the foreground after 10+ minutes.
++
++### Validation
++- `test/news-api.test.ts`, extended `test/news/*.test.ts`, `test/news-rss-aggregation.test.ts` and `test/ui-shell.test.js`.
++- Browser smoke test (390px) covered news rendering, unsafe-link filtering, sort/filter, draft styling and Back navigation.
++- GitHub Actions validation and production deployment remain release gates.
+diff -ruN orig/chatbot-main/public/app.js chatbot-main/public/app.js
+--- orig/chatbot-main/public/app.js	2026-12-01 15:07:13.000000000 +0000
++++ chatbot-main/public/app.js	2026-12-02 11:12:35.703009251 +0000
+@@ -12,8 +12,11 @@
+ function statusClass(status){if(["stop_breached","stale"].includes(status))return "danger";if(["tp1_reached","tp2_reached","protect_gains","fresh"].includes(status))return "positive";if(["monitor","cash_equivalent","not_applicable"].includes(status))return "neutral";return "warning"}
+ function chip(status){const node=document.createElement("span");node.className="status-chip "+statusClass(status);const labels={limited_history:"Limited history",ipo_early_stage:"IPO early stage",review_risk:"Review risk",stop_watch:"Stop watch",stop_breached:"Stop breached",tp1_reached:"TP1 reached",tp2_reached:"TP2 reached",protect_gains:"Protect gains",cash_equivalent:"Cash equivalent"};node.textContent=labels[status]||String(status||"unknown").replaceAll("_"," ");return node}
+ function el(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node}
+-function showView(name){$$(".view").forEach(view=>view.classList.toggle("active",view.id==="view-"+name));$$("[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view===name));const main=$("#main-content");if(main)window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})}
+-$$("[data-view]").forEach(button=>button.addEventListener("click",()=>{showView(button.dataset.view);if(button.dataset.view==="activity"){void loadActivity(false);void loadCashMovements()}else if(button.dataset.view==="performance")void loadPortfolioHistory();else if(button.dataset.view==="opportunities")void loadOpportunityCash()}));
++function showView(name,opts={}){$$(".view").forEach(view=>view.classList.toggle("active",view.id==="view-"+name));$$("[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view===name));const main=$("#main-content");if(main)window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});document.title="Sembang · "+(name.charAt(0).toUpperCase()+name.slice(1));if(opts.push!==false&&location.hash!=="#"+name)history.pushState(null,"","#"+name)}
++function enterView(name){if(name==="activity"){void loadActivity(false);void loadCashMovements()}else if(name==="performance")void loadPortfolioHistory();else if(name==="opportunities")void loadOpportunityCash()}
++$$("[data-view]").forEach(button=>button.addEventListener("click",()=>{showView(button.dataset.view);enterView(button.dataset.view)}));
++function routeFromLocation(){const name=location.hash.replace(/^#\/?/,"").split("/")[0];const valid=$$(".view").some(view=>view.id==="view-"+name);if(!valid){showView("overview",{push:false});return}if(name==="position"){if(activePositionTicker&&dashboardData)void loadPosition(activePositionTicker);else showView("holdings",{push:false});return}showView(name,{push:false});enterView(name)}
++window.addEventListener("popstate",routeFromLocation);
+ $("#refresh-button").addEventListener("click",()=>void loadDashboard(true));
+ $("#retry-button").addEventListener("click",()=>void loadDashboard(true));
+ $("#holding-search").addEventListener("input",renderHoldings);
+@@ -22,6 +25,9 @@
+ $("#opportunity-cash-refresh").addEventListener("click",()=>void loadOpportunityCash());
+ $("#opportunity-add-cash").addEventListener("click",()=>openAction("cash"));
+ $("#currency-filter").addEventListener("change",renderHoldings);
++$("#holding-status").addEventListener("change",renderHoldings);
++$("#holding-sort").addEventListener("change",renderHoldings);
++$("#holding-reset").addEventListener("click",()=>{$("#holding-search").value="";$("#currency-filter").value="all";$("#holding-status").value="all";$("#holding-sort").value="value";renderHoldings()});
+ 
+ function renderDashboard(data){
+  const report=data.report,positions=report.positions||[],currencies=report.currencies||[];
+@@ -103,15 +109,24 @@
+  }
+ }
+ 
++const HOLDING_PREFS_KEY="portfolio-advisor-holding-prefs-v1";
++function needsAttention(p){return!["monitor","cash_equivalent"].includes(p.management.status)||["stale","unknown"].includes(p.freshness.status)}
++function attentionRank(p){const status=p.management.status;if(status==="stop_breached")return 0;if(["stale","unknown"].includes(p.freshness.status)&&p.assetType!=="mmf")return 1;if(needsAttention(p))return 2;return 3}
++function loadHoldingPrefs(){try{const saved=JSON.parse(sessionStorage.getItem(HOLDING_PREFS_KEY)||"{}");for(const [id,key] of [["#currency-filter","currency"],["#holding-status","status"],["#holding-sort","sort"]]){const node=$(id);if(node&&typeof saved[key]==="string"&&Array.from(node.options).some(option=>option.value===saved[key]))node.value=saved[key]}}catch{/* preferences are optional */}}
++function saveHoldingPrefs(){try{sessionStorage.setItem(HOLDING_PREFS_KEY,JSON.stringify({currency:$("#currency-filter").value,status:$("#holding-status").value,sort:$("#holding-sort").value}))}catch{/* storage may be unavailable */}}
++function sortHoldings(list,mode){const num=value=>value===null||value===undefined||!Number.isFinite(Number(value))?null:Number(value);const byDesc=pick=>(a,b)=>{const x=num(pick(a)),y=num(pick(b));if(x===null&&y===null)return 0;if(x===null)return 1;if(y===null)return-1;return y-x};const copy=[...list];if(mode==="ticker")return copy.sort((a,b)=>a.portfolio.ticker.localeCompare(b.portfolio.ticker));if(mode==="return")return copy.sort(byDesc(p=>p.portfolio.unrealizedReturnPct));if(mode==="weight")return copy.sort(byDesc(p=>p.portfolio.weightPct));if(mode==="attention")return copy.sort((a,b)=>attentionRank(a)-attentionRank(b)||a.portfolio.ticker.localeCompare(b.portfolio.ticker));return copy.sort(byDesc(p=>p.portfolio.marketValue))}
+ function renderHoldings(){
+  if(!dashboardData)return;
+- const positions=dashboardData.report.positions||[],search=($("#holding-search").value||"").trim().toLowerCase(),currency=$("#currency-filter").value;
+- const filtered=positions.filter(p=>(currency==="all"||p.portfolio.currency===currency)&&(!search||p.portfolio.ticker.toLowerCase().includes(search)||String(p.name||"").toLowerCase().includes(search)));
++ const positions=dashboardData.report.positions||[],search=($("#holding-search").value||"").trim().toLowerCase(),currency=$("#currency-filter").value,status=$("#holding-status").value;
++ const statusMatch=p=>status==="all"||(status==="attention"&&needsAttention(p))||(status==="stale"&&(["stale","unknown"].includes(p.freshness.status)||p.portfolio.marketValue===null))||(status==="active"&&Number(p.portfolio.quantity)>0)||(status==="draft"&&!(Number(p.portfolio.quantity)>0));
++ const filtered=sortHoldings(positions.filter(p=>(currency==="all"||p.portfolio.currency===currency)&&statusMatch(p)&&(!search||p.portfolio.ticker.toLowerCase().includes(search)||String(p.name||"").toLowerCase().includes(search))),$("#holding-sort").value);
++ $("#holdings-count").textContent="Showing "+filtered.length+" of "+positions.length+" position"+(positions.length===1?"":"s")+". Sorting and filters change the view only, never your values.";
++ saveHoldingPrefs();
+  const root=$("#holdings-list");root.replaceChildren();
+- if(!filtered.length){root.append(el("div","state-card","No matching positions."));return}
++ if(!filtered.length){root.append(el("div","state-card","No matching positions. Try clearing the search or filters."));return}
+  for(const p of filtered){
+   const v=p.portfolio,b=p.bracket,a=p.management;
+-  const card=el("article","holding-card");
++  const card=el("article","holding-card"+(Number(v.quantity)>0?"":" holding-draft"));if(!(Number(v.quantity)>0))card.setAttribute("aria-label",v.ticker+" draft position, zero quantity");
+   const main=el("div","holding-main"),title=el("div","holding-title");
+   title.append(el("strong","",v.ticker),el("small","",p.name||""),el("small","",p.assetType.toUpperCase()+" · "+v.currency+" · "+number(v.quantity,4)+" units"));
+   const value=el("div","holding-value",v.marketValue===null?"Unpriced":money(v.marketValue,v.currency));
+@@ -485,6 +500,7 @@
+  activePositionTicker=ticker;positionChartData=null;$("#position-loading").hidden=false;$("#position-error").hidden=true;$("#position-content").hidden=true;$("#position-actions").hidden=true;
+  showView("position");$$(".nav-item[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view==="holdings"));
+  $("#position-title").textContent=ticker;$("#position-subtitle").textContent="Loading position details…";
++ void loadPositionNews(ticker);
+  try{
+   const summary=dashboardData?.report.positions.find(item=>item.portfolio.ticker===ticker);
+   if(!summary)throw new Error("This position is not present in the latest portfolio report. Refresh Holdings and try again.");
+@@ -679,6 +695,59 @@
+  for(const item of history){const row=el("div","history-row");row.append(el("strong","",item.as_of_date),chip(item.status));const details=el("span","", "Close "+(item.close_price===null?"N/A":money(item.close_price,data.currency))+" · Stop "+(item.stop_loss===null?"N/A":money(item.stop_loss,data.currency))+" · TP1 "+(item.take_profit1===null?"N/A":money(item.take_profit1,data.currency))+" · TP2 "+(item.take_profit2===null?"N/A":money(item.take_profit2,data.currency)));row.append(details);root.append(row)}
+ }
+ 
++/* ---------- News (headline discovery, never changes calculated levels) ---------- */
++let newsLoading=false;
++function relativeAge(iso){if(!iso)return"undated";const ms=Date.now()-Date.parse(iso);if(!Number.isFinite(ms)||ms<0)return"undated";const h=Math.floor(ms/3600000);if(h<1)return"under 1h ago";if(h<48)return h+"h ago";return Math.floor(h/24)+"d ago"}
++function safeHttps(url){try{const parsed=new URL(url);return parsed.protocol==="https:"?parsed.toString():null}catch{return null}}
++function renderNewsInto(root,news,{limit=3,onRetry}={}){
++ root.replaceChildren();
++ if(!news||!Array.isArray(news.positions)||!news.positions.length){root.append(el("p","empty-note","No held equities or ETFs to look up headlines for."));return}
++ const cov=news.coverage||{requested:news.positions.length,successful:0};
++ root.append(el("p","muted news-coverage","Headlines loaded for "+cov.successful+" of "+cov.requested+" holding"+(cov.requested===1?"":"s")+". Open the publisher before acting; headlines do not change stops or targets."));
++ for(const position of news.positions){
++  const block=el("article","news-block"),head=el("div","news-head");
++  head.append(el("strong","",position.ticker),el("span","muted",position.name&&position.name!==position.ticker?position.name:""));
++  if(position.newsStatus==="unavailable"){head.append(el("span","status-chip danger","Unavailable"));block.append(head);block.append(el("p","news-empty","News providers did not respond for this ticker. This is not evidence of no news."));if(onRetry){const retry=el("button","secondary-button news-retry","Retry");retry.type="button";retry.addEventListener("click",()=>onRetry(position.ticker));block.append(retry)}root.append(block);continue}
++  if(position.retrievalError)head.append(el("span","status-chip warning","Cached"));
++  block.append(head);
++  if(position.retrievalError)block.append(el("p","news-empty",position.retrievalError));
++  if(!position.articles.length){block.append(el("p","news-empty","No recent headlines found (not evidence of no material news)."));root.append(block);continue}
++  const list=el("ul","news-list");
++  for(const article of position.articles.slice(0,limit)){
++   const item=el("li","news-item"),href=safeHttps(article.url);
++   if(href){const link=el("a","news-link",article.title);link.href=href;link.target="_blank";link.rel="noopener noreferrer";item.append(link)}else item.append(el("span","news-link",article.title));
++   const meta=el("div","news-meta");meta.append(el("span","muted",article.publisher+" · "+relativeAge(article.publishedAt)));
++   if(article.materiality==="high")meta.append(el("span","status-chip warning","Verify first"));
++   if(article.headlineTone==="potentially_negative")meta.append(el("span","status-chip danger","Negative wording"));else if(article.headlineTone==="potentially_positive")meta.append(el("span","status-chip positive","Positive wording"));
++   item.append(meta);list.append(item);
++  }
++  block.append(list);root.append(block);
++ }
++}
++async function fetchNews(ticker){
++ const response=await fetch("/api/news"+(ticker?"?ticker="+encodeURIComponent(ticker):""),{headers:{Accept:"application/json"},cache:"no-store"});
++ const data=await response.json().catch(()=>({}));
++ if(!response.ok)throw new Error(data.message||"Headlines could not be loaded right now.");
++ return data.news;
++}
++async function loadNews(){
++ if(newsLoading)return;newsLoading=true;
++ const root=$("#news-content"),button=$("#news-refresh");button.disabled=true;
++ root.replaceChildren(el("p","empty-note","Loading headlines…"));
++ try{renderNewsInto(root,await fetchNews(),{limit:3,onRetry:()=>void loadNews()})}
++ catch(error){root.replaceChildren();root.append(el("p","empty-note",(error instanceof Error?error.message:"Headlines could not be loaded.")+" Your portfolio data is unaffected."));const retry=el("button","secondary-button news-retry","Try again");retry.type="button";retry.addEventListener("click",()=>void loadNews());root.append(retry)}
++ finally{newsLoading=false;button.disabled=false}
++}
++async function loadPositionNews(ticker){
++ const root=$("#position-news"),button=$("#position-news-refresh");button.disabled=true;
++ root.replaceChildren(el("p","empty-note","Loading headlines…"));
++ try{renderNewsInto(root,await fetchNews(ticker),{limit:6,onRetry:()=>void loadPositionNews(ticker)})}
++ catch(error){root.replaceChildren(el("p","empty-note",(error instanceof Error?error.message:"Headlines could not be loaded.")+" Your position data is unaffected."))}
++ finally{button.disabled=false}
++}
++$("#news-refresh").addEventListener("click",()=>void loadNews());
++$("#position-news-refresh").addEventListener("click",()=>{if(activePositionTicker)void loadPositionNews(activePositionTicker)});
++
+ async function loadDashboard(showNotice=false){
+  if(refreshing)return;refreshing=true;
+  $("#dashboard-error").hidden=true;
+@@ -693,6 +762,7 @@
+   renderDashboard(data);
+   $("#dashboard-loading").hidden=true;$("#dashboard-content").hidden=false;
+   if(showNotice)notify("Portfolio refreshed.");
++  void loadNews();
+  }catch(error){
+   $("#dashboard-loading").hidden=true;$("#dashboard-content").hidden=true;
+   $("#dashboard-error").hidden=false;
+@@ -715,6 +785,7 @@
+ input.addEventListener("input",()=>{input.style.height="auto";input.style.height=Math.min(input.scrollHeight,130)+"px"});
+ input.addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();form.requestSubmit()}});
+ $$("[data-prompt]").forEach(button=>button.addEventListener("click",()=>{input.value=button.dataset.prompt;input.style.height="auto";input.style.height=Math.min(input.scrollHeight,130)+"px";input.focus();input.setSelectionRange(input.value.length,input.value.length);input.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"nearest"})}));
++loadHoldingPrefs();
+ void loadDashboard();
+ void loadHistory();
+ 
+@@ -855,3 +926,12 @@
+  const accumulation=data.accumulation,panel=$("#accumulation-panel");panel.hidden=!accumulation;if(accumulation){$("#accumulation-title").textContent="Add more or protect?";$("#accumulation-verdict").textContent=accumulation.verdict.replaceAll("_"," ");$("#accumulation-verdict").className="status-chip "+(accumulation.verdict==="add_more"?"positive":accumulation.verdict==="reduce_risk"?"warning":"neutral");$("#accumulation-summary").textContent=accumulation.title+" This is a hypothetical decision aid, not an instruction to trade.";const metrics=$("#accumulation-metrics");metrics.replaceChildren();for(const [label,value] of [["Existing stop distance",accumulation.stopDistancePct===null?"N/A":number(accumulation.stopDistancePct,2)+"%"],["Projected total-position loss at unchanged stop",fmt(accumulation.projectedStopRisk)],["Current average cost",data.existingPosition?fmt(data.existingPosition.averageCost):"N/A"],["Average cost after hypothetical add",fmt(a.projectedAverageCost)]]){const row=el("div","review-row");row.append(el("span","",label),el("strong","",value));metrics.append(row)}const list=$("#accumulation-reasons");list.replaceChildren();for(const reason of accumulation.reasons)list.append(el("li","",reason));}
+  $("#opportunity-disclaimer").textContent="Daily close as of "+data.asOf+" from Yahoo Finance ("+data.source+"). Levels are formula-based educational references, not forecasts or order instructions. No portfolio data was changed.";
+ }
++
++/* ---------- Boot-time routing and freshness ---------- */
++if(location.hash&&location.hash!=="#overview")routeFromLocation();
++document.addEventListener("visibilitychange",()=>{
++ // Re-check data when the tab/app returns to the foreground after 10+ minutes.
++ if(document.visibilityState!=="visible"||!dashboardData)return;
++ const generated=Date.parse(dashboardData.generatedAt||dashboardData.report?.generatedAt||"");
++ if(Number.isFinite(generated)&&Date.now()-generated>10*60*1000)void loadDashboard(false);
++});
+diff -ruN orig/chatbot-main/public/index.html chatbot-main/public/index.html
+--- orig/chatbot-main/public/index.html	2026-12-01 15:07:13.000000000 +0000
++++ chatbot-main/public/index.html	2026-12-02 11:12:24.634944493 +0000
+@@ -59,6 +59,10 @@
+                 <div id="attention-content"></div>
+               </section>
+             </div>
++            <section class="panel news-panel" aria-labelledby="news-title">
++              <div class="panel-heading"><div><p class="eyebrow">HEADLINES · UNVERIFIED DISCOVERY</p><h2 id="news-title">Holdings news</h2></div><button id="news-refresh" class="secondary-button" type="button">Refresh</button></div>
++              <div id="news-content" aria-live="polite"><p class="empty-note">Headlines load after your portfolio.</p></div>
++            </section>
+             <p class="disclaimer">Market values use the latest available daily close, not live intraday prices. Brackets and risk are reference levels, not trading instructions. USD and MYR accounting remain separate.</p>
+           </div>
+         </section>
+@@ -66,6 +70,8 @@
+         <section id="view-holdings" class="view" aria-labelledby="holdings-title">
+           <div class="page-heading"><div><p class="eyebrow">POSITIONS</p><h1 id="holdings-title">Holdings</h1><p class="muted">Your positions, current value and management status.</p></div><div class="heading-actions"><button class="secondary-button" type="button" data-view="opportunities">Analyse idea</button><button id="add-position-button" class="primary-button" type="button">+ Add</button></div></div>
+           <div class="toolbar"><label class="search-box"><span aria-hidden="true">⌕</span><input id="holding-search" type="search" placeholder="Search ticker or name" autocomplete="off"></label><select id="currency-filter" aria-label="Filter by currency"><option value="all">All currencies</option><option value="USD">USD</option><option value="MYR">MYR</option></select></div>
++          <div class="toolbar toolbar-secondary"><select id="holding-status" aria-label="Filter by status"><option value="all">All statuses</option><option value="attention">Needs attention</option><option value="stale">Stale / unpriced</option><option value="active">Active only</option><option value="draft">Drafts (zero qty)</option></select><select id="holding-sort" aria-label="Sort holdings"><option value="value">Sort: value</option><option value="return">Sort: return %</option><option value="weight">Sort: weight</option><option value="ticker">Sort: ticker</option><option value="attention">Sort: attention first</option></select><button id="holding-reset" class="secondary-button toolbar-reset" type="button">Reset</button></div>
++          <p id="holdings-count" class="muted holdings-count" aria-live="polite"></p>
+           <div id="holdings-list" class="holdings-list"><div class="state-card">Holdings will appear here after the dashboard loads.</div></div>
+         </section>
+ 
+@@ -136,6 +142,7 @@
+             </section>
+             <section class="panel"><div class="panel-heading"><div><p class="eyebrow">CURRENT LEVELS</p><h2>Risk and targets</h2></div></div><div id="position-levels" class="position-levels"></div></section>
+             <section class="panel"><div class="panel-heading"><div><p class="eyebrow">POSITION REVIEW</p><h2 id="position-advice-title">Management view</h2></div></div><p id="position-advice" class="advice-copy"></p><div id="position-indicators" class="indicator-strip"></div></section>
++            <section class="panel news-panel"><div class="panel-heading"><div><p class="eyebrow">HEADLINES · UNVERIFIED DISCOVERY</p><h2>Recent news</h2></div><button id="position-news-refresh" class="secondary-button" type="button">Refresh</button></div><div id="position-news" aria-live="polite"><p class="empty-note">Headlines load with the position.</p></div></section>
+             <section class="panel"><div class="panel-heading"><div><p class="eyebrow">RECORDED SNAPSHOTS</p><h2>Historical TP/SL levels</h2></div></div><div id="position-history"></div></section>
+             <p class="disclaimer">Chart uses daily Yahoo OHLC observations. Stop and target overlays are calculated reference levels, not broker orders or guaranteed execution prices. Historical levels appear only where dated monitoring snapshots exist.</p>
+             </div>
+diff -ruN orig/chatbot-main/public/styles.css chatbot-main/public/styles.css
+--- orig/chatbot-main/public/styles.css	2026-12-01 15:07:13.000000000 +0000
++++ chatbot-main/public/styles.css	2026-12-02 11:12:35.703009251 +0000
+@@ -181,3 +181,10 @@
+ .quick-actions{display:flex;gap:7px;flex-wrap:wrap;padding:0 0 11px}
+ .quick-actions button{min-height:36px;border:1px solid var(--line);border-radius:10px;background:#17283c;color:#cbd9e7;padding:7px 11px;font-size:10px;font-weight:700;text-align:left;line-height:1.35;cursor:pointer}
+ .quick-actions button:hover,.quick-actions button:focus-visible{border-color:var(--accent);color:#fff;outline:none;background:#1c3547}
++
++/* --- v2 UX additions: news, holdings toolbar, drafts --- */
++.toolbar-secondary{margin-top:-4px}.toolbar-secondary select{flex:1;min-width:0;max-width:none;min-height:42px}.toolbar-reset{min-height:42px;padding:0 12px}.holdings-count{margin:0 2px 11px;font-size:11px}
++.holding-draft{border-style:dashed;opacity:.88}
++.news-panel{margin-top:12px}.news-coverage{margin:0 0 10px}.news-block{padding:11px 0;border-top:1px solid var(--line)}.news-block:first-of-type{border-top:0}.news-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.news-head strong{font-size:13px}.news-empty{margin:8px 0 0;color:var(--muted);font-size:11px;line-height:1.5}.news-retry{margin-top:10px;min-height:38px}
++.news-list{list-style:none;margin:9px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}.news-link{color:#e3edf7;font-size:12px;line-height:1.5;text-decoration:none;overflow-wrap:anywhere}a.news-link:hover,a.news-link:focus-visible{text-decoration:underline;color:var(--accent)}.news-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:4px}.news-meta .muted{margin:0;font-size:10px}
++@media(max-width:360px){.toolbar-secondary{flex-wrap:wrap}}
+diff -ruN orig/chatbot-main/src/index.ts chatbot-main/src/index.ts
+--- orig/chatbot-main/src/index.ts	2026-12-01 15:07:13.000000000 +0000
++++ chatbot-main/src/index.ts	2026-12-02 11:11:36.092318594 +0000
+@@ -468,6 +468,26 @@
+  }
+ }
+ 
++async function newsEndpoint(request:Request,env:Env):Promise<Response>{
++ const user=await requireAccess(request,env);
++ if(user instanceof Response)return user;
++ if(!env.DB)return json({error:"database_not_configured"},503);
++ const wanted=new URL(request.url).searchParams.get("ticker");
++ if(wanted!==null&&!/^[A-Za-z0-9.^_-]{1,24}$/.test(wanted))return json({error:"invalid_ticker"},400);
++ const result:{report:ComputedReport|null}={report:null};
++ try{
++  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{result.report=report;return ""});
++  if(!result.report)return json({error:"news_unavailable"},500);
++  const base=result.report;
++  const scoped=wanted?{...base,positions:base.positions.filter(position=>position.portfolio.ticker.toUpperCase()===wanted.toUpperCase())}:base;
++  const news=await loadPortfolioNews(scoped,env.CACHE);
++  return json({generatedAt:new Date().toISOString(),news});
++ }catch(error){
++  console.error("Portfolio news request failed",{reason:error instanceof Error?error.message:"unknown"});
++  return json({error:"news_unavailable",message:"Headlines could not be loaded right now. Your portfolio data is unaffected."},502);
++ }
++}
++
+ async function positionChart(request:Request,env:Env,ticker:string):Promise<Response>{
+  const user=await requireAccess(request,env);
+  if(user instanceof Response)return user;
+@@ -653,4 +673,4 @@
+ }
+ 
+ async function history(request:Request,env:Env):Promise<Response>{const user=await requireAccess(request,env);if(user instanceof Response)return user;if(!env.DB)return json({error:"database_not_configured"},503);const id=new URL(request.url).searchParams.get("session_id");if(!id||!isValidSessionId(id))return json({error:"invalid_session_id"},400);try{return json({messages:await getRecentMessages(env.DB,id)})}catch{return json({error:"history_unavailable"},500)}}
+-export default{async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="GET"&&u.pathname==="/health")return json({status:"ok",version:env.APP_VERSION??"unversioned"});if(request.method==="GET"&&u.pathname==="/api/diagnostics")return releaseReadiness(request,env);if(request.method==="POST"&&u.pathname==="/api/chat")return chat(request,env);if(request.method==="GET"&&u.pathname==="/api/history")return history(request,env);if(request.method==="GET"&&u.pathname==="/api/dashboard")return dashboard(request,env);if(request.method==="POST"&&u.pathname==="/api/opportunities/analyse")return opportunityAnalysis(request,env);if(request.method==="GET"&&u.pathname==="/api/export")return exportBackup(request,env);if(request.method==="POST"&&u.pathname==="/api/restore/preview")return restorePreview(request,env);if(request.method==="POST"&&u.pathname==="/api/restore/confirm")return restoreConfirm(request,env);if(request.method==="POST"&&u.pathname==="/api/import/preview")return previewImport(request,env);if(request.method==="POST"&&u.pathname==="/api/import/confirm")return confirmImport(request,env);if(request.method==="GET"&&u.pathname==="/api/activity")return activity(request,env);if(request.method==="GET"&&u.pathname==="/api/cash-movements")return cashMovements(request,env);if(request.method==="POST"&&u.pathname==="/api/cash-movements")return createCashMovement(request,env);if(request.method==="GET"&&u.pathname==="/api/portfolio-history")return portfolioHistory(request,env);if(request.method==="POST"&&u.pathname==="/api/positions")return createPosition(request,env);const tradeMatch=request.method==="POST"?u.pathname.match(/^\/api\/positions\/([^/]+)\/trades$/):null;if(tradeMatch){let ticker:string;try{ticker=decodeURIComponent(tradeMatch[1])}catch{return json({error:"invalid_ticker"},400)}return tradePosition(request,env,ticker)}const navMatch=request.method==="PUT"?u.pathname.match(/^\/api\/positions\/([^/]+)\/nav$/):null;if(navMatch){let ticker:string;try{ticker=decodeURIComponent(navMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionNav(request,env,ticker)}const deleteMatch=request.method==="DELETE"?u.pathname.match(/^\/api\/positions\/([^/]+)$/):null;if(deleteMatch){let ticker:string;try{ticker=decodeURIComponent(deleteMatch[1])}catch{return json({error:"invalid_ticker"},400)}return deletePosition(request,env,ticker)}const metadataMatch=request.method==="PATCH"?u.pathname.match(/^\/api\/positions\/([^/]+)$/):null;if(metadataMatch){let ticker:string;try{ticker=decodeURIComponent(metadataMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionMetadata(request,env,ticker)}const chartMatch=request.method==="GET"?u.pathname.match(/^\/api\/positions\/([^/]+)\/chart$/):null;if(chartMatch){let ticker:string;try{ticker=decodeURIComponent(chartMatch[1])}catch{return json({error:"invalid_ticker"},400)}return positionChart(request,env,ticker);}if(u.pathname.startsWith("/api/"))return json({error:"not_found"},404);if(request.method==="GET"||request.method==="HEAD")return secureAsset(await env.ASSETS.fetch(request));return json({error:"method_not_allowed"},405)},scheduled(controller:ScheduledControllerLike,env:Env,ctx:ExecutionContextLike):void{ctx.waitUntil(runDailyPortfolioSnapshot(env,controller.scheduledTime));}};
++export default{async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="GET"&&u.pathname==="/health")return json({status:"ok",version:env.APP_VERSION??"unversioned"});if(request.method==="GET"&&u.pathname==="/api/diagnostics")return releaseReadiness(request,env);if(request.method==="POST"&&u.pathname==="/api/chat")return chat(request,env);if(request.method==="GET"&&u.pathname==="/api/history")return history(request,env);if(request.method==="GET"&&u.pathname==="/api/dashboard")return dashboard(request,env);if(request.method==="GET"&&u.pathname==="/api/news")return newsEndpoint(request,env);if(request.method==="POST"&&u.pathname==="/api/opportunities/analyse")return opportunityAnalysis(request,env);if(request.method==="GET"&&u.pathname==="/api/export")return exportBackup(request,env);if(request.method==="POST"&&u.pathname==="/api/restore/preview")return restorePreview(request,env);if(request.method==="POST"&&u.pathname==="/api/restore/confirm")return restoreConfirm(request,env);if(request.method==="POST"&&u.pathname==="/api/import/preview")return previewImport(request,env);if(request.method==="POST"&&u.pathname==="/api/import/confirm")return confirmImport(request,env);if(request.method==="GET"&&u.pathname==="/api/activity")return activity(request,env);if(request.method==="GET"&&u.pathname==="/api/cash-movements")return cashMovements(request,env);if(request.method==="POST"&&u.pathname==="/api/cash-movements")return createCashMovement(request,env);if(request.method==="GET"&&u.pathname==="/api/portfolio-history")return portfolioHistory(request,env);if(request.method==="POST"&&u.pathname==="/api/positions")return createPosition(request,env);const tradeMatch=request.method==="POST"?u.pathname.match(/^\/api\/positions\/([^/]+)\/trades$/):null;if(tradeMatch){let ticker:string;try{ticker=decodeURIComponent(tradeMatch[1])}catch{return json({error:"invalid_ticker"},400)}return tradePosition(request,env,ticker)}const navMatch=request.method==="PUT"?u.pathname.match(/^\/api\/positions\/([^/]+)\/nav$/):null;if(navMatch){let ticker:string;try{ticker=decodeURIComponent(navMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionNav(request,env,ticker)}const deleteMatch=request.method==="DELETE"?u.pathname.match(/^\/api\/positions\/([^/]+)$/):null;if(deleteMatch){let ticker:string;try{ticker=decodeURIComponent(deleteMatch[1])}catch{return json({error:"invalid_ticker"},400)}return deletePosition(request,env,ticker)}const metadataMatch=request.method==="PATCH"?u.pathname.match(/^\/api\/positions\/([^/]+)$/):null;if(metadataMatch){let ticker:string;try{ticker=decodeURIComponent(metadataMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionMetadata(request,env,ticker)}const chartMatch=request.method==="GET"?u.pathname.match(/^\/api\/positions\/([^/]+)\/chart$/):null;if(chartMatch){let ticker:string;try{ticker=decodeURIComponent(chartMatch[1])}catch{return json({error:"invalid_ticker"},400)}return positionChart(request,env,ticker);}if(u.pathname.startsWith("/api/"))return json({error:"not_found"},404);if(request.method==="GET"||request.method==="HEAD")return secureAsset(await env.ASSETS.fetch(request));return json({error:"method_not_allowed"},405)},scheduled(controller:ScheduledControllerLike,env:Env,ctx:ExecutionContextLike):void{ctx.waitUntil(runDailyPortfolioSnapshot(env,controller.scheduledTime));}};
+diff -ruN orig/chatbot-main/src/news/context.ts chatbot-main/src/news/context.ts
+--- orig/chatbot-main/src/news/context.ts	2026-12-01 15:07:13.000000000 +0000
++++ chatbot-main/src/news/context.ts	2026-12-02 11:07:53.468428463 +0000
+@@ -25,7 +25,7 @@
+ }
+ 
+ export interface PortfolioNewsContext {
+-  provider: "Google News RSS + Bing News RSS";
++  provider: "Google News RSS + Bing News RSS (+ Yahoo Finance RSS fallback)";
+   retrievedAt: string;
+   coverage: { requested: number; successful: number; unavailableTickers: string[] };
+   positions: PositionNewsContext[];
+@@ -36,6 +36,8 @@
+ const SUCCESS_TTL_SECONDS = 15 * 60;
+ const EMPTY_TTL_SECONDS = 5 * 60;
+ const MAX_TICKERS = 8;
++const STALE_TTL_SECONDS = 24 * 60 * 60;
++const STALE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+ 
+ function classifyHeadline(article: NewsArticle): ClassifiedNewsArticle {
+   const title = article.title.toLowerCase();
+@@ -75,6 +77,10 @@
+   return { ...article, categories, headlineTone, eventNature, materiality, thesisRelevance, primarySourceVerified: false };
+ }
+ 
++function staleKey(key: string): string {
++  return key.replace("portfolio-news:", "portfolio-news-stale:");
++}
++
+ function cacheKey(ticker: string, name: string): string {
+   return "portfolio-news:" + CACHE_VERSION + ":" +
+     encodeURIComponent(ticker.toUpperCase()) + ":" +
+@@ -102,6 +108,7 @@
+     let articles: NewsArticle[] | null = null;
+     let unavailable = false;
+     let retrievalError: string | null = null;
++    let servedStale = false;
+ 
+     if (cache) {
+       try {
+@@ -123,11 +130,30 @@
+             await cache.put(key, JSON.stringify({ articles }), {
+               expirationTtl: articles.length ? SUCCESS_TTL_SECONDS : EMPTY_TTL_SECONDS,
+             });
++            if (articles.length) {
++              await cache.put(staleKey(key), JSON.stringify({ articles, savedAt: now.toISOString() }), {
++                expirationTtl: STALE_TTL_SECONDS,
++              });
++            }
+           } catch { /* Cache write failure is non-fatal. */ }
+         }
+       } catch (error) {
+-        unavailable = true;
+-        retrievalError = error instanceof NewsRetrievalError
++        // Providers are rate-limiting/503ing: serve the last good copy (<24h) rather than no news.
++        if (cache) {
++          try {
++            const stale = await cache.get(staleKey(key));
++            if (stale) {
++              const parsed = JSON.parse(stale) as { articles?: NewsArticle[]; savedAt?: string };
++              const age = now.getTime() - Date.parse(parsed.savedAt ?? "");
++              if (Array.isArray(parsed.articles) && parsed.articles.length && Number.isFinite(age) && age >= 0 && age <= STALE_MAX_AGE_MS) {
++                articles = parsed.articles;
++                servedStale = true;
++              }
++            }
++          } catch { /* Stale cache is best effort. */ }
++        }
++        if (articles === null) unavailable = true;
++        if (unavailable) retrievalError = error instanceof NewsRetrievalError
+           ? error.message
+           : error instanceof Error ? error.message.slice(0, 240) : "Unknown provider error";
+       }
+@@ -141,12 +167,12 @@
+       name,
+       newsStatus: unavailable ? "unavailable" : safeArticles.length ? "available" : "no_recent_articles",
+       articles: safeArticles,
+-      retrievalError,
++      retrievalError: servedStale ? "Live providers unavailable; showing cached headlines from the last 24 hours." : retrievalError,
+     });
+   }
+ 
+   return {
+-    provider: "Google News RSS + Bing News RSS",
++    provider: "Google News RSS + Bing News RSS (+ Yahoo Finance RSS fallback)",
+     retrievedAt: now.toISOString(),
+     coverage: { requested: positions.length, successful, unavailableTickers },
+     positions: output,
+@@ -157,7 +183,7 @@
+       "No recent headline is not evidence that a company has no material news.",
+       "Google News RSS and Bing News RSS are queried independently and merged; syndicated duplicates are collapsed by headline and publisher.",
+       "Both feeds may omit articles and may identify a ticker ambiguously. Confirm the issuer and event at the publisher or a company/exchange/regulator source.",
+-      "Provider failures are not cached; the next request can retry immediately. Successful empty feeds are cached briefly.",
++      "Provider failures are not cached; the next request can retry immediately. When every provider fails, the last successful headlines (up to 24 hours old) are shown and flagged. Successful empty feeds are cached briefly.",
+       "News does not change computed indicators, stop-loss, take-profit or position quantities.",
+     ],
+   };
+diff -ruN orig/chatbot-main/src/news/rss.ts chatbot-main/src/news/rss.ts
+--- orig/chatbot-main/src/news/rss.ts	2026-12-01 15:07:13.000000000 +0000
++++ chatbot-main/src/news/rss.ts	2026-12-02 11:07:53.468281428 +0000
+@@ -10,7 +10,7 @@
+   retrievedAt: string;
+   freshness: NewsFreshness;
+   ageHours: number | null;
+-  source: "google_news_rss" | "bing_news_rss";
++  source: "google_news_rss" | "bing_news_rss" | "yahoo_finance_rss";
+ }
+ 
+ const MAX_FEED_BYTES = 300_000;
+@@ -110,27 +110,64 @@
+   constructor(attempts: string[]) {
+     super(attempts.join("; ").slice(0, 500) || "No news provider returned usable coverage.");
+     this.name = "NewsRetrievalError";
+-    this.attempts = attempts.slice(0, 4);
++    this.attempts = attempts.slice(0, 6);
+   }
+ }
+ 
++const FEED_HEADERS: Record<string, string> = {
++  Accept: "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5",
++  "Accept-Language": "en-US,en;q=0.9",
++  // Public news endpoints frequently answer 503/429 to header-less datacenter requests.
++  "User-Agent": "Mozilla/5.0 (compatible; PortfolioAdvisor/1.0; +https://developers.cloudflare.com/workers/)",
++};
++const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504]);
++const MAX_ATTEMPTS = 2;
++const RETRY_DELAY_MS = 400;
++
++function sleep(ms: number): Promise<void> {
++  return ms <= 0 ? Promise.resolve() : new Promise(resolve => setTimeout(resolve, ms));
++}
++
+ async function requestFeed(
+   url: string,
+   ticker: string,
+   source: NewsArticle["source"],
+   fetcher: typeof fetch,
+   now: Date,
++  retryDelayMs = RETRY_DELAY_MS,
+ ): Promise<NewsArticle[]> {
+-  const response = await fetcher(url, {
+-    headers: { Accept: "application/rss+xml, application/xml, text/xml" },
+-    signal: AbortSignal.timeout(7_000),
+-  });
+-  if (!response.ok) throw new Error("HTTP " + response.status);
+-  const declaredLength = Number(response.headers.get("content-length") ?? "0");
+-  if (declaredLength > MAX_FEED_BYTES) throw new Error("response exceeded size limit");
+-  const xml = await response.text();
+-  if (!/<(?:rss|feed)\b/i.test(xml.trim())) throw new Error("provider response was not valid RSS/XML");
+-  return parseNewsRss(xml, ticker, now.toISOString(), source);
++  let lastError: Error = new Error("no attempt made");
++  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
++    try {
++      const response = await fetcher(url, {
++        headers: FEED_HEADERS,
++        signal: AbortSignal.timeout(7_000),
++        // Let Cloudflare's edge cache absorb repeated identical feed requests.
++        cf: { cacheTtl: 300, cacheEverything: true },
++      } as RequestInit);
++      if (!response.ok) {
++        const error = new Error("HTTP " + response.status);
++        if (RETRYABLE_STATUS.has(response.status) && attempt < MAX_ATTEMPTS) {
++          lastError = error;
++          await sleep(retryDelayMs);
++          continue;
++        }
++        throw error;
++      }
++      const declaredLength = Number(response.headers.get("content-length") ?? "0");
++      if (declaredLength > MAX_FEED_BYTES) throw new Error("response exceeded size limit");
++      const xml = await response.text();
++      if (!/<(?:rss|feed)\b/i.test(xml.trim())) throw new Error("provider response was not valid RSS/XML");
++      return parseNewsRss(xml, ticker, now.toISOString(), source);
++    } catch (error) {
++      lastError = error instanceof Error ? error : new Error("network error");
++      // Network errors/timeouts are retried once; parse and size errors are not.
++      const transient = /HTTP (?:429|5\d\d)|timed? ?out|network|fetch failed|abort/i.test(lastError.message);
++      if (!transient || attempt >= MAX_ATTEMPTS) throw lastError;
++      await sleep(retryDelayMs);
++    }
++  }
++  throw lastError;
+ }
+ 
+ /**
+@@ -159,10 +196,17 @@
+     q: terms, format: "rss", setlang: "en-MY",
+   }).toString();
+ 
++  const yahooUrl = "https://feeds.finance.yahoo.com/rss/2.0/headline?" + new URLSearchParams({
++    s: normalizedTicker.replace(/\.KL$/i, ".KL"), region: "US", lang: "en-US",
++  }).toString();
++
+   const providers = [
+     { name: "Google News RSS", url: googleUrl, source: "google_news_rss" as const },
+     { name: "Bing News RSS", url: bingUrl, source: "bing_news_rss" as const },
+   ];
++  // Third provider is a fallback only: it is queried when the first two produced no articles,
++  // so the normal path stays at two subrequests per ticker.
++  const fallbackProvider = { name: "Yahoo Finance RSS", url: yahooUrl, source: "yahoo_finance_rss" as const };
+   const failures: string[] = [];
+   let successfulProviders = 0;
+   const combined: NewsArticle[] = [];
+@@ -183,6 +227,18 @@
+     }
+   }
+ 
++  if (combined.length === 0) {
++    try {
++      const yahooArticles = await requestFeed(fallbackProvider.url, normalizedTicker, fallbackProvider.source, fetcher, now);
++      combined.push(...yahooArticles);
++      successfulProviders++;
++      if (yahooArticles.length === 0) failures.push(fallbackProvider.name + ": successful feed returned no usable articles");
++    } catch (error) {
++      const detail = error instanceof Error ? error.message : "network error";
++      failures.push(fallbackProvider.name + ": " + detail.slice(0, 160));
++    }
++  }
++
+   // A successful-but-empty feed cannot stand in for a second provider that failed.
+   // Mark coverage unavailable rather than telling users that no recent news exists.
+   if (successfulProviders === 0 || (failures.some(failure => !failure.includes("successful feed returned no usable articles")) && combined.length === 0)) {
+diff -ruN orig/chatbot-main/test/news/context.test.ts chatbot-main/test/news/context.test.ts
+--- orig/chatbot-main/test/news/context.test.ts	2026-12-01 15:07:13.000000000 +0000
++++ chatbot-main/test/news/context.test.ts	2026-12-02 11:08:18.315758140 +0000
+@@ -69,6 +69,7 @@
+       }, new Date("2026-12-01T12:01:00.000Z"));
+     expect(failed.positions[0].newsStatus).toBe("unavailable");
+     expect(recovered.positions[0].newsStatus).toBe("available");
+-    expect(calls).toBe(4);
++    // Failed request: 3 providers x 2 attempts; recovered request: Google + Bing.
++    expect(calls).toBe(8);
+   });
+ });
+diff -ruN orig/chatbot-main/test/news/rss.test.ts chatbot-main/test/news/rss.test.ts
+--- orig/chatbot-main/test/news/rss.test.ts	2026-12-01 15:07:13.000000000 +0000
++++ chatbot-main/test/news/rss.test.ts	2026-12-02 11:08:18.315462162 +0000
+@@ -80,19 +80,21 @@
+   it("does not treat an HTML block page as a successful empty feed", async () => {
+     const fetcher = vi.fn(async () => new Response("<html>blocked</html>", { status: 200 }));
+     await expect(fetchGoogleNewsRss("ABC", "ABC", fetcher, new Date(now))).rejects.toThrow("valid RSS/XML");
+-    expect(fetcher).toHaveBeenCalledTimes(2);
++    // Google, Bing, then the Yahoo Finance fallback; non-transient parse errors are not retried.
++    expect(fetcher).toHaveBeenCalledTimes(3);
+   });
+ 
+   it("retains Bing RSS results when Google News is unavailable", async () => {
+     const calls: string[] = [];
+     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+       calls.push(String(input));
+-      if (calls.length === 1) return new Response("blocked", { status: 503 });
++      if (String(input).includes("news.google.com")) return new Response("blocked", { status: 503 });
+       return new Response(feed(item("ABC update from Bing", "https://example.com/bing", "Tue, 01 Dec 2026 10:00:00 GMT", "Bing Publisher")), { status: 200 });
+     });
+     const result = await fetchGoogleNewsRss("ABC", "ABC Berhad", fetcher, new Date(now));
+-    expect(calls).toHaveLength(2);
+-    expect(calls[1]).toContain("bing.com/news/search");
++    // Google is retried once after the 503, then Bing succeeds.
++    expect(calls).toHaveLength(3);
++    expect(calls[2]).toContain("bing.com/news/search");
+     expect(result[0]).toMatchObject({ source: "bing_news_rss", publisher: "Bing Publisher" });
+   });
+ });
+diff -ruN orig/chatbot-main/test/news-api.test.ts chatbot-main/test/news-api.test.ts
+--- orig/chatbot-main/test/news-api.test.ts	1970-01-01 00:00:00.000000000 +0000
++++ chatbot-main/test/news-api.test.ts	2026-12-02 11:12:53.246834509 +0000
+@@ -0,0 +1,67 @@
++import { beforeEach, describe, expect, it, vi } from "vitest";
++import worker from "../src/index";
++import type { ComputedReport } from "../src/calc/report";
++import type { D1Database, Env } from "../src/types";
++
++const report = {
++  generatedAt: "2026-12-01T12:00:00.000Z",
++  freshness: { status: "fresh", staleTickers: [], undatedTickers: [] },
++  positions: [
++    { name: "ABC Berhad", assetType: "equity", portfolio: { ticker: "ABC", quantity: 10 } },
++    { name: "XYZ Inc", assetType: "equity", portfolio: { ticker: "XYZ", quantity: 5 } },
++  ],
++  currencies: [],
++  risk: [],
++  concentration: [],
++} as unknown as ComputedReport;
++
++const loadPortfolioNews = vi.fn(async (scoped: ComputedReport) => ({
++  provider: "test",
++  retrievedAt: "2026-12-01T12:00:00.000Z",
++  coverage: { requested: scoped.positions.length, successful: scoped.positions.length, unavailableTickers: [] },
++  positions: scoped.positions.map(position => ({ ticker: position.portfolio.ticker, name: position.name, newsStatus: "no_recent_articles", articles: [] })),
++  limitations: [],
++}));
++
++vi.mock("../src/auth", () => ({
++  isAccessConfigured: () => true,
++  authenticateAccess: vi.fn(async () => ({ subject: "owner" })),
++}));
++vi.mock("../src/portfolio", () => ({
++  executeCommand: vi.fn(async (_db: unknown, _command: unknown, _cache: unknown, formatter?: (value: ComputedReport, fallback: string) => Promise<string>) => {
++    if (formatter) return formatter(report, "fallback");
++    return "ok";
++  }),
++}));
++vi.mock("../src/news/context", () => ({ loadPortfolioNews: (...args: [ComputedReport]) => loadPortfolioNews(...args) }));
++
++const env = { DB: {} as D1Database, CACHE: {} as Env["CACHE"], ACCESS_TEAM_DOMAIN: "team.example", ACCESS_AUD: "aud" } as Env;
++
++describe("GET /api/news", () => {
++  beforeEach(() => vi.clearAllMocks());
++
++  it("returns headlines for every held position", async () => {
++    const response = await worker.fetch(new Request("https://sembang.example/api/news"), env);
++    expect(response.status).toBe(200);
++    const body = await response.json() as { news: { positions: unknown[] } };
++    expect(body.news.positions).toHaveLength(2);
++  });
++
++  it("scopes the lookup to one ticker", async () => {
++    const response = await worker.fetch(new Request("https://sembang.example/api/news?ticker=abc"), env);
++    const body = await response.json() as { news: { positions: Array<{ ticker: string }> } };
++    expect(body.news.positions.map(position => position.ticker)).toEqual(["ABC"]);
++  });
++
++  it("rejects malformed tickers before any provider request", async () => {
++    const response = await worker.fetch(new Request("https://sembang.example/api/news?ticker=%3Cscript%3E"), env);
++    expect(response.status).toBe(400);
++    expect(loadPortfolioNews).not.toHaveBeenCalled();
++  });
++
++  it("keeps a clear error when the news module throws", async () => {
++    loadPortfolioNews.mockRejectedValueOnce(new Error("boom"));
++    const response = await worker.fetch(new Request("https://sembang.example/api/news"), env);
++    expect(response.status).toBe(502);
++  });
++});
+diff -ruN orig/chatbot-main/test/news-rss-aggregation.test.ts chatbot-main/test/news-rss-aggregation.test.ts
+--- orig/chatbot-main/test/news-rss-aggregation.test.ts	2026-12-01 15:07:13.000000000 +0000
++++ chatbot-main/test/news-rss-aggregation.test.ts	2026-12-02 11:08:03.517233327 +0000
+@@ -69,7 +69,7 @@
+     ]);
+ 
+     await expect(fetchGoogleNewsRss("ACME", "Acme Berhad", fetcher, NOW))
+-      .rejects.toMatchObject({ name: "NewsRetrievalError", attempts: ["Google News RSS: successful feed returned no usable articles", "Bing News RSS: Bing unavailable"] });
++      .rejects.toMatchObject({ name: "NewsRetrievalError", attempts: ["Google News RSS: successful feed returned no usable articles", "Bing News RSS: Bing unavailable", "Yahoo Finance RSS: Unexpected provider request"] });
+   });
+ 
+   it("parses Atom entries and their href links when a provider returns an Atom feed", async () => {
+@@ -100,4 +100,42 @@
+     await expect(fetchGoogleNewsRss("ACME", "Acme Berhad", fetcher, NOW))
+       .rejects.toBeInstanceOf(NewsRetrievalError);
+   });
++
++  it("retries a provider once after HTTP 503 and uses the retry result", async () => {
++    const fetcher = mockFetch([
++      new Response("unavailable", { status: 503 }),
++      feed([{ title: "Acme wins contract", link: "https://news.example.com/a", publisher: "Example News", date: "Tue, 01 Dec 2026 09:00:00 GMT" }]),
++      new Response("<rss><channel></channel></rss>", { status: 200 }),
++    ]);
++
++    const articles = await fetchGoogleNewsRss("ACME", "Acme Berhad", fetcher, NOW);
++
++    expect(fetcher).toHaveBeenCalledTimes(3);
++    expect(articles).toHaveLength(1);
++    expect(articles[0].source).toBe("google_news_rss");
++  });
++
++  it("sends browser-style request headers", async () => {
++    const fetcher = mockFetch([
++      feed([{ title: "Acme wins contract", link: "https://news.example.com/a", publisher: "Example News", date: "Tue, 01 Dec 2026 09:00:00 GMT" }]),
++      new Response("<rss><channel></channel></rss>", { status: 200 }),
++    ]);
++    await fetchGoogleNewsRss("ACME", "Acme Berhad", fetcher, NOW);
++    const headers = fetcher.mock.calls[0][1]?.headers as Record<string, string>;
++    expect(headers["User-Agent"]).toBeTruthy();
++  });
++
++  it("falls back to Yahoo Finance RSS when Google and Bing both fail", async () => {
++    const fetcher = mockFetch([
++      new Response("x", { status: 503 }), new Response("x", { status: 503 }),
++      new Response("x", { status: 503 }), new Response("x", { status: 503 }),
++      feed([{ title: "Acme dividend declared", link: "https://finance.example.com/d", publisher: "Yahoo Finance", date: "Tue, 01 Dec 2026 09:00:00 GMT" }]),
++    ]);
++
++    const articles = await fetchGoogleNewsRss("ACME", "Acme Berhad", fetcher, NOW);
++
++    expect(articles).toHaveLength(1);
++    expect(articles[0].source).toBe("yahoo_finance_rss");
++    expect(String(fetcher.mock.calls[4][0])).toContain("feeds.finance.yahoo.com");
++  });
+ });
+diff -ruN orig/chatbot-main/test/ui-shell.test.js chatbot-main/test/ui-shell.test.js
+--- orig/chatbot-main/test/ui-shell.test.js	2026-12-01 15:07:13.000000000 +0000
++++ chatbot-main/test/ui-shell.test.js	2026-12-02 11:12:53.246834509 +0000
+@@ -19,3 +19,26 @@
+     }
+   });
+ });
++
++const appJs = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
++
++describe("v2 UX additions", () => {
++  it("exposes news panels, holdings sort/filter and keeps six nav destinations", () => {
++    for (const id of ["news-content", "news-refresh", "position-news", "holding-sort", "holding-status", "holding-reset", "holdings-count"]) {
++      expect(html).toContain(`id="${id}"`);
++    }
++    const nav = html.match(/<nav class="bottom-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
++    expect([...nav.matchAll(/class="nav-item(?: active)?"/g)]).toHaveLength(6);
++  });
++
++  it("only links https headlines with noopener and uses text nodes for feed content", () => {
++    expect(appJs).toContain("safeHttps");
++    expect(appJs).toContain("noopener noreferrer");
++    expect(appJs).not.toMatch(/news[\s\S]{0,200}innerHTML/);
++  });
++
++  it("supports deep links via the URL hash", () => {
++    expect(appJs).toContain("popstate");
++    expect(appJs).toContain("routeFromLocation");
++  });
++});
+diff -ruN orig/chatbot-main/wrangler.toml chatbot-main/wrangler.toml
+--- orig/chatbot-main/wrangler.toml	2026-12-01 15:07:13.000000000 +0000
++++ chatbot-main/wrangler.toml	2026-12-02 11:13:23.944496878 +0000
+@@ -10,7 +10,7 @@
+ 
+ [vars]
+ APP_ENV = "production"
+-APP_VERSION = "ui11-full-portfolio-20261201"
++APP_VERSION = "ui13-news-resilience-20261202"
+ ACCESS_AUD = "8b9ae507cbbdae43062660317740277f0e3156688adce7eab8a07ef747fcf54d"
+ ACCESS_TEAM_DOMAIN = "sewalahnet.cloudflareaccess.com"
+ 
