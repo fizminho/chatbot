@@ -71,3 +71,29 @@ describe("read-only position management advisor", () => {
     expect(result.status).toBe("protect_gains");
   });
 });
+
+
+describe("limited-history risk classification", () => {
+  it("escalates a short-history position with a negative signal to explicit risk review", () => {
+    const result = advisePosition({
+      ...base, analysisMode: "limited_history", barsAvailable: 16,
+      confidence: "low", signal: "Negative", atr14: 0.05, last: 0.385,
+      stopLoss: 0.32, takeProfit1: 0.50, takeProfit2: 0.58,
+      stopAboveCost: false, bracketStatus: "ready",
+    });
+    expect(result.status).toBe("review_risk");
+    expect(result.actionLabel).toBe("Exit Review");
+    expect(result.flags.some(flag => flag.includes("not evidence of low volatility"))).toBe(true);
+  });
+
+  it("escalates very high ATR relative to price even without a negative signal", () => {
+    const result = advisePosition({
+      ...base, analysisMode: "limited_history", barsAvailable: 16,
+      confidence: "low", signal: "Neutral", atr14: 0.05, last: 0.385,
+      stopLoss: 0.32, takeProfit1: 0.50, takeProfit2: 0.58,
+      stopAboveCost: false, bracketStatus: "ready",
+    });
+    expect(result.status).toBe("review_risk");
+    expect(result.flags.some(flag => flag.includes("ATR is 13.0%"))).toBe(true);
+  });
+});
