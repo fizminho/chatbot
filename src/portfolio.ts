@@ -242,6 +242,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    lines.push("  - "+h.ticker+" indicative gain-lock reference is "+n(b.profitLockGainPerShare)+" per share ("+n(lockedTotal)+" total) at the current calculation. This is an indicative amount above average cost, not a realised or protected gain. The effective stop currently implies "+signedMoney(stopGainPerShare)+" per share ("+signedMoney(stopGainTotal)+" total) versus average cost, before exit fees and slippage. This gain-lock reference recalculates from the latest close and is advisory only; it does not automatically move or enforce the effective stop.");
   }
   if(b.status!=="ready") lines.push("  - "+h.ticker+": "+b.note);
+  else if(b.note.includes("Target ladder anchored")) lines.push("  - "+h.ticker+": "+b.note);
   if(b.analysisMode!=="standard") lines.push("  - Analysis mode: "+b.analysisMode+" ("+b.confidence+" confidence; "+b.barsAvailable+" bars). ATR("+b.atrPeriod+") and "+b.swingPeriod+"-bar swing levels are provisional.");
   lines.push("  - TP1 method: "+(b.takeProfit1Method==="technical_resistance"?"capped by observed technical resistance at "+(b.takeProfit1Reference===null?"N/A":n(b.takeProfit1Reference)):"configured minimum reward/risk multiple from latest close")+".");
   lines.push("  - TP2 method: "+(b.takeProfit2Method==="risk_multiple_capped_by_52_week_high"?"2.5R objective capped by the 52-week high at "+(b.takeProfit2Reference===null?"N/A":n(b.takeProfit2Reference)):"2.5R objective from latest close")+".");
