@@ -44,6 +44,10 @@ describe("computeReport deterministic orchestration", () => {
     expect(report.currencies.find(c => c.currency === "USD")?.totalValue).toBeCloseTo(251.6);
     expect(report.currencies.find(c => c.currency === "MYR")?.totalValue).toBeNull();
     expect(report.risk.find(c => c.currency === "MYR")?.incompleteTickers).toContain("BBB");
+    const sizing = report.positions[0].sizing!;
+    expect(sizing.status).toBe("over_budget");
+    expect(sizing.currency).toBe("USD");
+    expect(sizing.riskBudget).toBeCloseTo(2.516);
   });
 
   it("includes an advisory stop protection review without changing the effective stop", () => {

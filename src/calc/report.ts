@@ -1,5 +1,6 @@
 import { calculatePortfolio, type CashInput, type Currency, type PortfolioCalculation, type PositionInput, type TradeInput } from "./portfolio";
 import { calculatePortfolioRisk, type CurrencyRiskResult } from "./portfolio-risk";
+import { calculatePositionSizing, type PositionSizingResult } from "./position-sizing";
 import { advisePosition, type ManagementAdvice } from "./management";
 import type { BracketResult } from "./brackets";
 import { describeTrailingStopSource } from "./trailing";
@@ -54,6 +55,7 @@ export interface ComputedReportPosition {
   stopProtection: StopProtectionReview;
   management: ManagementAdvice;
   exitPlan?: ExitPlan | null;
+  sizing?: PositionSizingResult | null;
 }
 
 export interface ComputedReport {
@@ -192,6 +194,29 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
     })),
     portfolio.currencies.map(currency => ({ currency: currency.currency, totalValue: currency.totalValue })),
   ).currencies;
+  const sizing = calculatePositionSizing(
+    positions.map(position => ({
+      ticker: position.portfolio.ticker,
+      currency: position.portfolio.currency,
+      assetType: position.assetType,
+      quantity: position.portfolio.quantity,
+      currentPrice: position.portfolio.marketPrice,
+      stopLoss: position.bracket.stopLoss,
+      marketDataFresh: position.freshness.status === "fresh",
+      analysisMode: position.indicators?.adaptive.mode ?? position.bracket.analysisMode,
+      confidence: position.indicators?.adaptive.confidence ?? position.bracket.confidence,
+    })),
+    portfolio.currencies.map(currency => ({
+      currency: currency.currency,
+      totalValue: currency.totalValue,
+      availableCash: currency.cash,
+    })),
+  );
+  const sizingByTicker = new Map(sizing.map(item => [item.ticker, item]));
+  const sizedPositions = positions.map(position => ({
+    ...position,
+    sizing: sizingByTicker.get(position.portfolio.ticker) ?? null,
+  }));
   const concentration = positions.flatMap(position => {
     const weightPct = position.portfolio.weightPct;
     return weightPct !== null && weightPct > 25
@@ -206,7 +231,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       staleTickers: positions.filter(p => p.freshness.status === "stale").map(p => p.portfolio.ticker),
       undatedTickers: positions.filter(p => p.assetType !== "mmf" && p.freshness.status === "unknown").map(p => p.portfolio.ticker),
     },
-    positions,
+    positions: sizedPositions,
     currencies: portfolio.currencies,
     risk,
     concentration,

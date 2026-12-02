@@ -7,6 +7,7 @@ import {calculateBracket, type BracketResult} from "./calc/brackets";
 import {advisePosition, type ManagementAdvice} from "./calc/management";
 import {compareMonitoringSnapshots, type MonitoringSnapshot} from "./calc/monitoring-history";
 import {updateTrailingState, type TrailingState} from "./calc/trailing";
+import {calculateAnchoredTargets} from "./calc/exit-plan";
 import type {ComputedReport} from "./calc/report";
 
 import {getYahooDailyData, yahooCandleDate} from "./data/yahoo";
@@ -15,16 +16,16 @@ import {calculateCombinedMyrDisplay} from "./calc/fx";
 import type {KVNamespace} from "./types";
 import type {VolClass} from "./commands";
 
-interface Holding{ticker:string;yahoo_symbol:string|null;name:string;asset_type:string;currency:string;qty:number;avg_cost:number;manual_price:number|null;vol_class:string}
+interface Holding{ticker:string;yahoo_symbol:string|null;name:string;asset_type:string;currency:string;qty:number;avg_cost:number;manual_price:number|null;vol_class:string;updated_at:string}
 const stamp=()=>new Date().toISOString();
-async function one(db:D1Database,ticker:string):Promise<Holding|null>{return db.prepare("SELECT ticker,yahoo_symbol,name,asset_type,currency,qty,avg_cost,manual_price,vol_class FROM holdings WHERE ticker=?").bind(ticker).first<Holding>()}
+async function one(db:D1Database,ticker:string):Promise<Holding|null>{return db.prepare("SELECT ticker,yahoo_symbol,name,asset_type,currency,qty,avg_cost,manual_price,vol_class,updated_at FROM holdings WHERE ticker=?").bind(ticker).first<Holding>()}
 function missing(ticker:string):never{throw new CommandInputError(`${ticker} is not defined. Add it first with /newpos.`)}
 export type ReportFormatter=(report:ComputedReport,fallbackText:string)=>Promise<string>;
 export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter):Promise<string>{
  switch(command.kind){
  case"help":return ["Commands:","/newpos TICKER YAHOO_SYMBOL TYPE CCY NAME","/add TICKER QTY PRICE [FEE]","/sell TICKER QTY PRICE [FEE]","/holdings","/nav TICKER PRICE (money-market funds only)","/cash USD|MYR AMOUNT","/import followed by CSV: ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class","/report (native-currency valuation, indicators and formula brackets)",].join("\n");
  case"report":{
- const holdings=await db.prepare("SELECT ticker,name,yahoo_symbol,asset_type,currency,qty,avg_cost,manual_price,vol_class FROM holdings ORDER BY ticker").all<{ticker:string;name:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR";qty:number;avg_cost:number;manual_price:number|null;vol_class:VolClass}>();
+ const holdings=await db.prepare("SELECT ticker,name,yahoo_symbol,asset_type,currency,qty,avg_cost,manual_price,vol_class,updated_at FROM holdings ORDER BY ticker").all<{ticker:string;name:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR";qty:number;avg_cost:number;manual_price:number|null;vol_class:VolClass;updated_at:string}>();
  const rows=holdings.results??[];
  const marketData=new Map<string,{source:string;date:string;exchangeTimezone:string|null;splits:Array<{date:string;ratio:number}>;indicators:ReturnType<typeof calculateIndicators>;bracket:BracketResult}>();
  const trailingByTicker=new Map<string,{state:TrailingState|null;resetReason:"new_position"|"added_shares"|"cost_basis_changed"|"split_adjusted"|null;candidateChandelier:number|null;effectiveStop:number|null;technicalStop:number|null;previousStop:number|null}>();
@@ -147,6 +148,23 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    aboveVwapSessions:md?.indicators.adaptive.aboveVwapSessions??null,
    higherSwingLow:md?.indicators.adaptive.higherSwingLow??null}));
  }
+ const transactions=await db.prepare("SELECT id,ticker,side,qty,price,fee,ts FROM transactions ORDER BY id ASC").all<{id:number;ticker:string;side:"buy"|"sell";qty:number;price:number;fee:number;ts:string}>();
+ const latestBuyByTicker=new Map<string,string>();
+ for(const trade of transactions.results??[])if(trade.side==="buy")latestBuyByTicker.set(trade.ticker.toUpperCase(),trade.ts);
+ // Keep the first valid TP ladder recorded after the latest purchase. A sell
+ // does not reset the thesis; a new buy starts a new position tranche/anchor.
+ for(const h of rows){
+  if(!marketData.has(h.ticker))continue;
+  // Imported positions may have no transaction ledger; use their creation/update
+  // timestamp as the anchor boundary instead of reviving an older closed cycle.
+  const anchorSince=latestBuyByTicker.get(h.ticker.toUpperCase())??h.updated_at;
+  const anchor=await db.prepare("SELECT as_of_date,take_profit1,take_profit2 FROM position_monitoring_history WHERE ticker=? AND recorded_at>=? AND take_profit1 IS NOT NULL AND take_profit2 IS NOT NULL ORDER BY as_of_date ASC LIMIT 1")
+   .bind(h.ticker,anchorSince).first<{as_of_date:string;take_profit1:number;take_profit2:number}>();
+  if(!anchor||!Number.isFinite(anchor.take_profit1)||!Number.isFinite(anchor.take_profit2)||anchor.take_profit1<=0||anchor.take_profit2<=anchor.take_profit1)continue;
+  const current=bracketByTicker.get(h.ticker)!;
+  const anchored=calculateAnchoredTargets({asOfDate:anchor.as_of_date,takeProfit1:anchor.take_profit1,takeProfit2:anchor.take_profit2},priceByTicker.get(h.ticker)??null,current.stopLoss,current.note);
+  if(anchored)bracketByTicker.set(h.ticker,{...current,...anchored});
+ }
  // Only dated Yahoo market observations belong in daily candle history.
  // A later valid observation replaces an earlier incomplete record for that candle.
  const snapshotRows=rows.filter(h=>marketData.has(h.ticker));
@@ -157,7 +175,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   return db.prepare("INSERT INTO position_monitoring_history (ticker,as_of_date,recorded_at,close_price,status,stop_loss,take_profit1,take_profit2,gain_lock_floor,atr14,rsi14,signal,stop_distance_atr) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(ticker,as_of_date) DO UPDATE SET recorded_at=excluded.recorded_at,close_price=excluded.close_price,status=excluded.status,stop_loss=excluded.stop_loss,take_profit1=excluded.take_profit1,take_profit2=excluded.take_profit2,gain_lock_floor=excluded.gain_lock_floor,atr14=excluded.atr14,rsi14=excluded.rsi14,signal=excluded.signal,stop_distance_atr=excluded.stop_distance_atr")
    .bind(h.ticker,md.date,recordedAt,priceByTicker.get(h.ticker)??null,a.status,b.stopLoss,b.takeProfit1,b.takeProfit2,b.profitLockLevel,md.indicators.atr14,md.indicators.rsi14,md.indicators.signal.label,a.stopDistanceAtr);
  }));
- const transactions=await db.prepare("SELECT id,ticker,side,qty,price,fee,ts FROM transactions ORDER BY id ASC").all<{id:number;ticker:string;side:"buy"|"sell";qty:number;price:number;fee:number;ts:string}>();
+
  const cashRows=await db.prepare("SELECT currency,COALESCE(SUM(amount),0) AS amount FROM cash_movements GROUP BY currency").all<{currency:"USD"|"MYR";amount:number}>();
  const cashMap=new Map((cashRows.results??[]).map(x=>[x.currency,x.amount]));
  await db.prepare("DELETE FROM settings WHERE key GLOB 'exit_policy_*'").run();
@@ -224,6 +242,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    lines.push("  - "+h.ticker+" indicative gain-lock reference is "+n(b.profitLockGainPerShare)+" per share ("+n(lockedTotal)+" total) at the current calculation. This is an indicative amount above average cost, not a realised or protected gain. The effective stop currently implies "+signedMoney(stopGainPerShare)+" per share ("+signedMoney(stopGainTotal)+" total) versus average cost, before exit fees and slippage. This gain-lock reference recalculates from the latest close and is advisory only; it does not automatically move or enforce the effective stop.");
   }
   if(b.status!=="ready") lines.push("  - "+h.ticker+": "+b.note);
+  else if(b.note.includes("Target ladder anchored")) lines.push("  - "+h.ticker+": "+b.note);
   if(b.analysisMode!=="standard") lines.push("  - Analysis mode: "+b.analysisMode+" ("+b.confidence+" confidence; "+b.barsAvailable+" bars). ATR("+b.atrPeriod+") and "+b.swingPeriod+"-bar swing levels are provisional.");
   lines.push("  - TP1 method: "+(b.takeProfit1Method==="technical_resistance"?"capped by observed technical resistance at "+(b.takeProfit1Reference===null?"N/A":n(b.takeProfit1Reference)):"configured minimum reward/risk multiple from latest close")+".");
   lines.push("  - TP2 method: "+(b.takeProfit2Method==="risk_multiple_capped_by_52_week_high"?"2.5R objective capped by the 52-week high at "+(b.takeProfit2Reference===null?"N/A":n(b.takeProfit2Reference)):"2.5R objective from latest close")+".");
@@ -253,6 +272,17 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  if(concentrated.length) for(const p of concentrated) lines.push("- **"+p.ticker+" ("+p.currency+"):** "+p.weightPct!.toFixed(2)+"%, above the 25% single-position review threshold.");
  else lines.push("- No priced position exceeds 25% of its native-currency portfolio. Concentration cannot be confirmed where valuation is incomplete.");
  lines.push("- Beta-based exposure screening is unavailable because beta data is not currently supplied.");
+ lines.push("","","### Automatic position-risk sizing","","Read-only sizing reference using native-currency NAV: 1% risk budget per position, 5% aggregate current-price-to-stop exposure cap, and 25% maximum position weight. Limited-history confidence reduces the per-position budget (moderate 75%, low 50%, very low 25%). A fresh price and valid stop for every holding in the currency sleeve are required; otherwise sizing is withheld. Quantities are rounded down to 100 shares for MYR and 1 share for USD, and additional quantity is also limited by available cash. These are model assumptions for review, not user-configured settings, guaranteed losses or orders.","","Ticker | Status | Risk budget | Current stop exposure | Max allowed qty | Additional qty | Excess qty","--- | --- | ---: | ---: | ---: | ---: | ---");
+ for(const p of computedReport.positions){
+  if(p.assetType==="mmf"||p.portfolio.quantity<=0)continue;
+  const s=p.sizing;
+  if(!s){lines.push(p.portfolio.ticker+" | unavailable | N/A | N/A | N/A | N/A | N/A");continue;}
+  const fmt=(v:number|null)=>v===null?"N/A":v.toLocaleString("en-US",{maximumFractionDigits:4});
+  const money=(v:number|null)=>v===null?"N/A":p.portfolio.currency+" "+v.toFixed(2);
+  lines.push(p.portfolio.ticker+" | "+s.status.replace(/_/g," ").toUpperCase()+" | "+money(s.riskBudget)+" | "+money(s.currentStopExposure)+" | "+fmt(s.maximumAllowedQuantity)+" | "+fmt(s.recommendedAdditionalQuantity)+" | "+fmt(s.excessQuantity));
+  lines.push("  - "+s.reason+(s.provisional?" Confidence haircut applied: "+(s.confidenceFactor*100).toFixed(0)+"%.":""));
+ }
+ lines.push("A zero additional quantity means the risk, concentration or cash limit leaves no room to add. An excess quantity means the current holding exceeds the model's reference size; it is a review flag, not an automatic sell instruction. This calculation uses current-price-to-stop distance, not cost-basis P/L at stop.");
  lines.push("","","### Portfolio risk at current stop levels","","This is a native-currency scenario, not a forecast. It assumes each non-MMF position exits at its calculated stop; fees, slippage, gaps and liquidity are excluded.");
  for(const c of risk.currencies){
   const total=c.totalValue===null?"N/A":c.totalValue.toFixed(2);

@@ -1020,6 +1020,37 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - [x] Require a fresh dated Yahoo daily close and a sellable instrument before emitting a triggered quantity. Stale/unknown/manual-price observations and non-sellable holdings return unavailable rather than inventing an action.
 - [x] Surface the trigger state, exact quantity, trigger level and reason in `/report`; keep all actions advisory and read-only. No broker order, holding quantity, cash or trade record is changed.
 - [x] Add regression tests for TP1 partial, TP2-first full exit, stop full exit, TP1-filled hold, stale-price suppression and non-sellable suppression.
+- [x] Preserve the ETF fractional-increment safety guardrail: SPUS has a fractional recorded quantity, so do not invent a broker lot increment or an automatic partial-exit quantity. Its bracket/target analysis remains available, but the exit quantity/trigger plan stays unavailable until a supported increment is known.
 - [ ] Run CI/Validate and independently verify Cloudflare production deployment and live report output.
 
 **Default remains unchanged:** TP1 30% (rounded down to the known lot increment, with existing USD minimum-one-share rule), TP2 full current remainder, SL full current remainder. This is automatic trigger assessment, not automatic trade execution.
+
+
+## Anchored take-profit targets and limited-history risk review
+
+- [x] Preserve the first valid TP1/TP2 ladder recorded after the latest purchase, using dated position-monitoring history; imported positions without a transaction ledger use their current holding update timestamp as the lifecycle boundary.
+- [x] Keep target levels stable across price-only declines. A new purchase starts a new target-anchor cycle; partial sells do not reset the anchor.
+- [x] Recalculate reward/risk against the current close and effective stop without moving the anchored target levels. Once a target has been crossed, its remaining reward/risk is reported as unavailable rather than positive.
+- [x] Reuse the anchored report bracket in the position chart API through its existing report orchestration path.
+- [x] Promote limited-history positions to explicit **Elevated short-history risk / Exit Review** when the technical signal is Negative or measured ATR is at least 10% of price; add a direct warning that limited history is not evidence of low volatility or low downside risk.
+- [x] Add regression tests for target anchoring, crossed targets, invalid anchors, unavailable stop inputs, negative limited-history signals and very high ATR relative to price.
+- [x] GitHub Actions CI run [#281](https://github.com/fizminho/chatbot/actions/runs/46915347717) passed: TypeScript build, Vitest suite and Wrangler deploy dry-run.
+- [x] GitHub Actions Validate run [#732](https://github.com/fizminho/chatbot/actions/runs/46915347528) reached the npm audit gate but was blocked by the existing transitive `ws` high-severity advisory (`ws` 8.0.0–8.22.2 through Wrangler/Miniflare); build/test steps in that workflow were skipped. The separate CI run above passed build, tests and dry-run. Avoided `npm audit fix --force` because npm reports it would downgrade Wrangler to 3.107.3.
+- [ ] Verify Cloudflare production deployment and live SKACAP/NVDA/SPUS output separately. No holding, cash, trade, order or existing trailing-stop state is changed by this implementation.
+
+**Guardrails:** Target anchoring is automatic and has no manual override. The anchor is reset only by a new purchase cycle (or a new imported holding lifecycle when there is no transaction ledger); a sell does not reset the thesis. A falling close alone cannot lower TP1/TP2. Material fundamental/thesis invalidation is surfaced for review rather than guessed from price movement. Stop calculation and the existing monotonic trailing-stop ratchet remain separate from the target ladder.
+
+
+## Automatic position-risk sizing
+
+- [x] Add a deterministic, read-only sizing calculator using native-currency portfolio NAV and current-price-to-stop distance.
+- [x] Apply an automatic 1% per-position risk reference, 5% aggregate portfolio stop-exposure cap, and 25% maximum position-weight reference; these are explicit model assumptions, not editable holding-level exit policies.
+- [x] Reduce the per-position budget by confidence: standard 100%, moderate 75%, low 50%, very low 25%. Limited-history positions therefore receive a smaller risk allowance.
+- [x] Limit additional quantity by the remaining per-position and portfolio risk budgets, the 25% concentration ceiling, available cash and known market lot increments (MYR 100, USD 1).
+- [x] Withhold sizing for the entire currency sleeve if any non-MMF holding has stale/missing market data, no valid stop, IPO-discovery history, or incomplete NAV/cash. USD and MYR remain separate.
+- [x] Expose maximum allowed quantity, suggested additional quantity, excess quantity and the assumptions in the deterministic report/API; never create orders or mutate holdings.
+- [x] Add unit tests for cash/risk/concentration constraints, aggregate exposure, limited-history haircuts, incomplete inputs, currency separation and over-budget holdings.
+- [ ] Run GitHub Actions CI, full Validate workflow and Wrangler dry-run on the updated PR.
+- [ ] Verify production report output for SKACAP, MYDCD, NVDA and SPUS after merge/deployment.
+
+**Guardrails:** This is an automatic sizing reference, not a trade instruction. It uses current-price-to-stop exposure, not cost-basis P/L, and cannot guarantee realised loss. The 1%/5%/25% limits are model defaults, not a personal risk assessment. No broker orders, quantities, cash, holdings, exit policy or trailing-stop state are changed.
