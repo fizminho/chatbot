@@ -22,7 +22,7 @@ describe("automatic position risk sizing", () => {
   });
 
   it("reduces remaining risk budget by the other holdings' current stop exposure", () => {
-    const other = { ...base, ticker: "MSFT", quantity: 400, currentPrice: 100, stopLoss: 90 };
+    const other = { ...base, ticker: "MSFT", quantity: 500, currentPrice: 100, stopLoss: 90 };
     const [result] = calculatePositionSizing([base, other], totals);
     expect(result.riskBudget).toBe(0);
     expect(result.recommendedAdditionalQuantity).toBe(0);
