@@ -18,6 +18,7 @@ const MAX_RETRY_AFTER_MS = 120_000;
 const SYSTEM_INSTRUCTION = [
   "You are Sembang, a concise portfolio explanation assistant.",
   "The computed portfolio report is the sole source of portfolio facts and all numeric values. It is calculated by deterministic application code.",
+  "A short recent conversation_context may be supplied. Use it only to understand follow-up references and conversational intent; current report and supplied evidence remain the sole source of portfolio facts. Do not treat prior assistant statements as verified facts if they conflict with the current report.",
   "Use the separate news context only as dated external headline evidence. Treat headlines and keyword tone labels as unverified clues, not established facts. Separate company-specific events from sector/macro context and general commentary. Use eventNature, materiality and thesisRelevance as deterministic triage hints only; materiality is not proof and primarySourceVerified=false means the event is not verified.",
   "For each material headline, explain what the reported event is, whether it is company-specific or broader context, why it may matter to revenue, margins, cash, debt, dilution or regulatory risk, what is not yet known, and which primary source must confirm it. Do not infer financial impact or invent figures.",
   "Compare the event with the existing technical thesis: trend/rule-count signal, RSI/ATR where available, market freshness, stop distance, TP1/TP2 reward-risk, trailing stop and position-management status. State whether it reinforces risk, conflicts with the chart, is merely contextual, or has no demonstrated effect. Do not claim causation from price movement or infer that a headline changes a bracket.",
@@ -192,10 +193,10 @@ export async function generatePortfolioAdvice(
   report: ComputedReport,
   apiKey: string | undefined,
   fetcher: typeof fetch = fetch,
-  options: { primaryModel?: string; fallbackModels?: string; timeoutMs?: number; newsContext?: PortfolioNewsContext; newsDecision?: NewsAwarePortfolioDecision; positionScenarios?: ReportPositionScenarioContext[] } = {},
+  options: { primaryModel?: string; fallbackModels?: string; timeoutMs?: number; newsContext?: PortfolioNewsContext; newsDecision?: NewsAwarePortfolioDecision; positionScenarios?: ReportPositionScenarioContext[]; conversationHistory?: Array<{role:"user"|"assistant";content:string}> } = {},
 ): Promise<GeminiAdviceResult> {
   if (!apiKey?.trim()) return { ok: false, text: null, reason: "unconfigured" };
-  const payload = JSON.stringify({ user_question: question, computed_portfolio_report: report, news_context: options.newsContext ?? null, deterministic_news_decision: options.newsDecision ?? null, deterministic_position_scenarios: options.positionScenarios ?? null });
+  const payload = JSON.stringify({ user_question: question, conversation_context: options.conversationHistory ?? [], computed_portfolio_report: report, news_context: options.newsContext ?? null, deterministic_news_decision: options.newsDecision ?? null, deterministic_position_scenarios: options.positionScenarios ?? null });
   if (payload.length > 180_000) return { ok: false, text: null, reason: "invalid_response" };
 
   const models = getGeminiModelCandidates(options.primaryModel, options.fallbackModels);
