@@ -88,7 +88,7 @@ describe("computeReport deterministic orchestration", () => {
 
 
   it("calculates TP1 allocation from each holding's technical evidence", () => {
-    const strong = { ...base.positions[0], ticker: "AAPL", qty: 100, volatilityClass: "low" as const };
+    const strong = { ...base.positions[0], ticker: "AAPL", qty: 100, volatilityClass: "normal" as const };
     const weak = { ...base.positions[0], ticker: "0480", qty: 2900, currency: "MYR" as const, volatilityClass: "high" as const,
       indicators: { ...indicators, adaptive: { ...indicators.adaptive, confidence: "low" as const, maturityStage: "developing" as const } },
       bracket: { ...bracket, confidence: "low" as const, maturityStage: "developing" as const, riskReward1: 0.8, riskReward2: 1.6 } };
