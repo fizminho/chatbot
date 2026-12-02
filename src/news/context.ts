@@ -27,14 +27,16 @@ export interface PositionNewsContext {
 export interface PortfolioNewsContext {
   provider: "Google News RSS + Bing News RSS";
   retrievedAt: string;
-  coverage: { requested: number; successful: number; unavailableTickers: string[] };
+  coverage: { requested: number; successful: number; unavailableTickers: string[]; partialTickers: string[] };
   positions: PositionNewsContext[];
   limitations: string[];
 }
 
-const CACHE_VERSION = "v4";
+const CACHE_VERSION = "v5";
 const SUCCESS_TTL_SECONDS = 15 * 60;
 const EMPTY_TTL_SECONDS = 5 * 60;
+const GOOGLE_COOLDOWN_KEY = "portfolio-news:provider:google:cooldown:v1";
+const GOOGLE_COOLDOWN_TTL_SECONDS = 15 * 60;
 const MAX_TICKERS = 8;
 
 function classifyHeadline(article: NewsArticle): ClassifiedNewsArticle {
@@ -92,7 +94,21 @@ export async function loadPortfolioNews(
     .slice(0, MAX_TICKERS);
   const output: PositionNewsContext[] = [];
   const unavailableTickers: string[] = [];
+  const partialTickers: string[] = [];
   let successful = 0;
+  let googleCooldownUntil = 0;
+
+  if (cache) {
+    try {
+      const savedCooldown = await cache.get(GOOGLE_COOLDOWN_KEY);
+      if (savedCooldown) {
+        const parsed = JSON.parse(savedCooldown) as { until?: number };
+        if (typeof parsed.until === "number" && parsed.until > now.getTime()) googleCooldownUntil = parsed.until;
+      }
+    } catch {
+      // A malformed or unavailable provider-health key must not block news retrieval.
+    }
+  }
 
   // Sequential bounded retrieval avoids a burst of external requests from one chat message.
   for (const position of positions) {
@@ -102,13 +118,15 @@ export async function loadPortfolioNews(
     let articles: NewsArticle[] | null = null;
     let unavailable = false;
     let retrievalError: string | null = null;
+    let partialCoverage = false;
 
     if (cache) {
       try {
         const cached = await cache.get(key);
         if (cached) {
-          const parsed = JSON.parse(cached) as { articles?: NewsArticle[] };
+          const parsed = JSON.parse(cached) as { articles?: NewsArticle[]; partialCoverage?: boolean };
           if (Array.isArray(parsed.articles)) articles = parsed.articles;
+          partialCoverage = parsed.partialCoverage === true;
         }
       } catch {
         // Cache faults must not block the portfolio report or news discovery.
@@ -116,11 +134,31 @@ export async function loadPortfolioNews(
     }
 
     if (articles === null && !unavailable) {
+      const googleWasCoolingDown = googleCooldownUntil > now.getTime();
+      let googleFailed = false;
       try {
-        articles = await fetchGoogleNewsRss(ticker, name, fetcher, now);
+        articles = await fetchGoogleNewsRss(ticker, name, fetcher, now, {
+          googleCooldownUntil,
+          onGoogleFailure: async reason => {
+            googleFailed = true;
+            const cooldownMs = /HTTP 429|HTTP 503|timeout|abort|network|fetch failed/i.test(reason)
+              ? GOOGLE_COOLDOWN_TTL_SECONDS * 1000
+              : 5 * 60 * 1000;
+            googleCooldownUntil = Math.max(googleCooldownUntil, now.getTime() + cooldownMs);
+            if (cache) {
+              try {
+                await cache.put(GOOGLE_COOLDOWN_KEY, JSON.stringify({
+                  until: googleCooldownUntil,
+                  reason: reason.slice(0, 160),
+                }), { expirationTtl: Math.ceil(cooldownMs / 1000) });
+              } catch { /* Provider cooldown persistence is best-effort. */ }
+            }
+          },
+        });
+        partialCoverage = googleWasCoolingDown || googleFailed;
         if (cache) {
           try {
-            await cache.put(key, JSON.stringify({ articles }), {
+            await cache.put(key, JSON.stringify({ articles, partialCoverage }), {
               expirationTtl: articles.length ? SUCCESS_TTL_SECONDS : EMPTY_TTL_SECONDS,
             });
           } catch { /* Cache write failure is non-fatal. */ }
@@ -135,6 +173,7 @@ export async function loadPortfolioNews(
 
     if (!unavailable) successful++;
     else if (!unavailableTickers.includes(ticker)) unavailableTickers.push(ticker);
+    if (!unavailable && partialCoverage && !partialTickers.includes(ticker)) partialTickers.push(ticker);
     const safeArticles = (articles ?? []).slice(0, 8).map(classifyHeadline);
     output.push({
       ticker,
@@ -148,7 +187,7 @@ export async function loadPortfolioNews(
   return {
     provider: "Google News RSS + Bing News RSS",
     retrievedAt: now.toISOString(),
-    coverage: { requested: positions.length, successful, unavailableTickers },
+    coverage: { requested: positions.length, successful, unavailableTickers, partialTickers },
     positions: output,
     limitations: [
       "Headlines are discovery signals, not verified facts or investment advice.",
@@ -157,7 +196,9 @@ export async function loadPortfolioNews(
       "No recent headline is not evidence that a company has no material news.",
       "Google News RSS and Bing News RSS are queried independently and merged; syndicated duplicates are collapsed by headline and publisher.",
       "Both feeds may omit articles and may identify a ticker ambiguously. Confirm the issuer and event at the publisher or a company/exchange/regulator source.",
-      "Provider failures are not cached; the next request can retry immediately. Successful empty feeds are cached briefly.",
+      "Google News HTTP 429/503, timeouts and network failures trigger a shared 15-minute KV cooldown to avoid repeatedly hitting an unhealthy provider across tickers and chat requests. Other Google failures trigger a shorter 5-minute cooldown.",
+      "While Google News is cooling down, results rely on Bing News RSS and are marked as partial coverage; an empty Bing result is unavailable, not proof that no recent news exists.",
+      "Provider failures are not cached as news results; successful empty feeds are cached briefly.",
       "News does not change computed indicators, stop-loss, take-profit or position quantities.",
     ],
   };

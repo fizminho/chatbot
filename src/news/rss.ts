@@ -105,6 +105,13 @@ export function parseGoogleNewsRss(xml: string, ticker: string, retrievedAt = ne
   return parseNewsRss(xml, ticker, retrievedAt, "google_news_rss");
 }
 
+export interface NewsProviderControls {
+  /** Unix epoch milliseconds until Google News RSS should be skipped. */
+  googleCooldownUntil?: number;
+  /** Called after a Google provider failure so the caller can persist a shared cooldown. */
+  onGoogleFailure?: (reason: string) => void | Promise<void>;
+}
+
 export class NewsRetrievalError extends Error {
   readonly attempts: string[];
   constructor(attempts: string[]) {
@@ -143,6 +150,7 @@ export async function fetchGoogleNewsRss(
   companyName: string,
   fetcher: typeof fetch = fetch,
   now = new Date(),
+  controls: NewsProviderControls = {},
 ): Promise<NewsArticle[]> {
   const normalizedTicker = ticker.trim().toUpperCase();
   if (!/^[A-Z0-9.^_-]{1,24}$/.test(normalizedTicker)) throw new Error("Invalid ticker.");
@@ -159,11 +167,14 @@ export async function fetchGoogleNewsRss(
     q: terms, format: "rss", setlang: "en-MY",
   }).toString();
 
+  const googleCoolingDown = (controls.googleCooldownUntil ?? 0) > now.getTime();
   const providers = [
-    { name: "Google News RSS", url: googleUrl, source: "google_news_rss" as const },
+    ...(!googleCoolingDown ? [{ name: "Google News RSS", url: googleUrl, source: "google_news_rss" as const }] : []),
     { name: "Bing News RSS", url: bingUrl, source: "bing_news_rss" as const },
   ];
-  const failures: string[] = [];
+  const failures: string[] = googleCoolingDown
+    ? ["Google News RSS: skipped during provider cooldown"]
+    : [];
   let successfulProviders = 0;
   const combined: NewsArticle[] = [];
 
@@ -177,6 +188,9 @@ export async function fetchGoogleNewsRss(
     } catch (error) {
       const detail = error instanceof Error ? error.message : "network error";
       failures.push(provider.name + ": " + detail.slice(0, 160));
+      if (provider.source === "google_news_rss") {
+        try { await controls.onGoogleFailure?.(detail.slice(0, 160)); } catch { /* Cooldown persistence is best-effort. */ }
+      }
       console.warn("[news] provider retrieval failed", {
         ticker: normalizedTicker, provider: provider.name, reason: detail.slice(0, 160),
       });

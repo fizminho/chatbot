@@ -91,6 +91,18 @@ describe("aggregated portfolio news discovery", () => {
     });
   });
 
+  it("skips Google during its cooldown and still uses Bing", async () => {
+    const fetcher = mockFetch([
+      feed([{ title: "Acme update", link: "https://market.example.com/update", publisher: "Market Wire", date: "Tue, 01 Dec 2026 10:00:00 GMT" }]),
+    ]);
+    const articles = await fetchGoogleNewsRss("ACME", "Acme Berhad", fetcher, NOW, {
+      googleCooldownUntil: NOW.getTime() + 15 * 60_000,
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(String(fetcher.mock.calls[0][0])).toContain("bing.com/news");
+    expect(articles[0].source).toBe("bing_news_rss");
+  });
+
   it("reports retrieval unavailable only when both providers fail", async () => {
     const fetcher = mockFetch([
       new Error("Google unavailable"),
