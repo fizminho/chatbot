@@ -1020,6 +1020,7 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - [x] Require a fresh dated Yahoo daily close and a sellable instrument before emitting a triggered quantity. Stale/unknown/manual-price observations and non-sellable holdings return unavailable rather than inventing an action.
 - [x] Surface the trigger state, exact quantity, trigger level and reason in `/report`; keep all actions advisory and read-only. No broker order, holding quantity, cash or trade record is changed.
 - [x] Add regression tests for TP1 partial, TP2-first full exit, stop full exit, TP1-filled hold, stale-price suppression and non-sellable suppression.
+- [x] Preserve the ETF fractional-increment safety guardrail: SPUS has a fractional recorded quantity, so do not invent a broker lot increment or an automatic partial-exit quantity. Its bracket/target analysis remains available, but the exit quantity/trigger plan stays unavailable until a supported increment is known.
 - [ ] Run CI/Validate and independently verify Cloudflare production deployment and live report output.
 
 **Default remains unchanged:** TP1 30% (rounded down to the known lot increment, with existing USD minimum-one-share rule), TP2 full current remainder, SL full current remainder. This is automatic trigger assessment, not automatic trade execution.
