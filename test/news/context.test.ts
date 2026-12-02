@@ -73,6 +73,19 @@ describe("portfolio news context", () => {
     expect(recovered.coverage.partialTickers).toEqual(["ABC"]);
   });
 
+  it("does not call an empty Bing result no-news while Google is cooling down", async () => {
+    const cache = memoryCache();
+    cache.values.set("portfolio-news:provider:google:cooldown:v1", JSON.stringify({
+      until: new Date("2026-12-01T12:15:00.000Z").getTime(),
+    }));
+    const result = await loadPortfolioNews(report([{ticker:"ABC",name:"ABC",quantity:1}]), cache,
+      async () => new Response("<rss><channel></channel></rss>", {status:200}),
+      new Date("2026-12-01T12:01:00.000Z"));
+    expect(result.positions[0].newsStatus).toBe("unavailable");
+    expect(result.positions[0].retrievalError).toContain("skipped during provider cooldown");
+    expect(result.coverage.unavailableTickers).toEqual(["ABC"]);
+  });
+
   it("backs off Google across held tickers and marks Bing-only results as partial", async () => {
     const cache = memoryCache();
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
