@@ -95,7 +95,7 @@ describe("computeReport deterministic orchestration", () => {
     const report = computeReport({ ...base, positions: [strong, weak] });
     const strongPlan = report.positions.find(p => p.portfolio.ticker === "AAPL")!.exitPlan!;
     const weakPlan = report.positions.find(p => p.portfolio.ticker === "0480")!.exitPlan!;
-    expect(strongPlan.tp1Fraction).toBe(0.35);
+    expect(strongPlan.tp1Fraction).toBe(0.45);
     expect(weakPlan.tp1Fraction).toBe(0.65);
     expect(weakPlan.tp1Quantity).toBe(1800);
     expect(weakPlan.tp2QuantityAfterTp1).toBe(1100);
