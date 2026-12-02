@@ -47,7 +47,7 @@ export function calculateAutomaticExitPolicy(input:{
   tp1Filled?:boolean;
 }):ExitPolicy|null {
   if(input.assetType==="mmf"||!Number.isInteger(input.quantity)||input.quantity<=0)return null;
-  if((input.assetType!=="equity"&&input.assetType!=="etf")||!input.ticker.trim())return null;
+  if(input.assetType!=="equity"||!input.ticker.trim())return null;
   if(!["low","normal","high"].includes(input.volatilityClass)||!["standard","moderate","low","very_low"].includes(input.confidence)||!["ipo_discovery","early_technical","developing","mature"].includes(input.maturityStage))return null;
   if(input.riskReward1===null||input.riskReward2===null||!Number.isFinite(input.riskReward1)||!Number.isFinite(input.riskReward2)||input.riskReward1<=0||input.riskReward2<=0)return null;
   const ticker=input.ticker.toUpperCase();
