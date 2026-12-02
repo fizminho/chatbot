@@ -468,6 +468,100 @@ async function dashboard(request:Request,env:Env):Promise<Response>{
  }
 }
 
+async function newsEndpoint(request:Request,env:Env):Promise<Response>{
+ const user=await requireAccess(request,env);
+ if(user instanceof Response)return user;
+ if(!env.DB)return json({error:"database_not_configured"},503);
+ const wanted=new URL(request.url).searchParams.get("ticker");
+ if(wanted!==null&&!/^[A-Za-z0-9.^_-]{1,24}$/.test(wanted))return json({error:"invalid_ticker"},400);
+ const result:{report:ComputedReport|null}={report:null};
+ try{
+  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{result.report=report;return ""});
+  if(!result.report)return json({error:"news_unavailable"},500);
+  const base=result.report;
+  const scoped=wanted?{...base,positions:base.positions.filter(position=>position.portfolio.ticker.toUpperCase()===wanted.toUpperCase())}:base;
+  const forceRefresh=new URL(request.url).searchParams.get("refresh")==="1";
+  const news=await loadPortfolioNews(scoped,env.CACHE,fetch,new Date(),forceRefresh);
+  return json({generatedAt:new Date().toISOString(),news});
+ }catch(error){
+  console.error("Portfolio news request failed",{reason:error instanceof Error?error.message:"unknown"});
+  return json({error:"news_unavailable",message:"Headlines could not be loaded right now. Your portfolio data is unaffected."},502);
+ }
+}
+
+
+interface StoredHoldingAnalysis {
+ id:string;ticker:string;created_at:string;model:string;report_generated_at:string;
+ news_retrieved_at:string;news_snapshot_json:string;decision_json:string|null;analysis_text:string;
+}
+function parseStoredJson<T>(value:string|null|undefined,fallback:T):T{
+ if(!value)return fallback;
+ try{return JSON.parse(value) as T}catch{return fallback}
+}
+async function holdingAnalyses(request:Request,env:Env,ticker:string):Promise<Response>{
+ const user=await requireAccess(request,env);if(user instanceof Response)return user;
+ if(!env.DB)return json({error:"database_not_configured"},503);
+ const normalized=ticker.toUpperCase();if(!/^[A-Z0-9.^_-]{1,24}$/.test(normalized))return json({error:"invalid_ticker"},400);
+ try{
+  const holding=await env.DB.prepare("SELECT ticker FROM holdings WHERE ticker=?").bind(normalized).first<{ticker:string}>();
+  if(!holding)return json({error:"position_not_found"},404);
+  const rows=await env.DB.prepare("SELECT id,ticker,created_at,model,report_generated_at,news_retrieved_at,news_snapshot_json,decision_json,analysis_text FROM holding_ai_analyses WHERE ticker=? ORDER BY created_at DESC LIMIT 12").bind(normalized).all<StoredHoldingAnalysis>();
+  const analyses=(rows.results??[]).map(row=>({
+   id:row.id,ticker:row.ticker,createdAt:row.created_at,model:row.model,
+   reportGeneratedAt:row.report_generated_at,newsRetrievedAt:row.news_retrieved_at,
+   newsSnapshot:parseStoredJson(row.news_snapshot_json,null),
+   decision:parseStoredJson(row.decision_json,null),text:row.analysis_text,
+  }));
+  return json({ticker:normalized,analyses});
+ }catch(error){
+  console.error("Saved holding analyses could not be loaded",{ticker:normalized,reason:error instanceof Error?error.message:"unknown"});
+  return json({error:"holding_analysis_history_unavailable"},503);
+ }
+}
+async function createHoldingAnalysis(request:Request,env:Env,ticker:string):Promise<Response>{
+ if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
+ const user=await requireAccess(request,env);if(user instanceof Response)return user;
+ if(!env.DB)return json({error:"database_not_configured"},503);
+ if(!env.GEMINI_API_KEY)return json({error:"ai_not_configured",message:"AI analysis is not configured. Existing portfolio and news views remain available."},503);
+ const limited=await rateLimit(env,user.subject);if(limited)return limited;
+ const normalized=ticker.toUpperCase();if(!/^[A-Z0-9.^_-]{1,24}$/.test(normalized))return json({error:"invalid_ticker"},400);
+ try{
+  const holding=await env.DB.prepare("SELECT ticker,name,asset_type,qty FROM holdings WHERE ticker=?").bind(normalized).first<{ticker:string;name:string;asset_type:string;qty:number}>();
+  if(!holding)return json({error:"position_not_found"},404);
+  if(holding.asset_type==="mmf")return json({error:"analysis_not_applicable",message:"AI technical holding analysis is available for equity and ETF positions, not manual NAV funds."},422);
+  if(!(Number(holding.qty)>0))return json({error:"empty_position",message:"Add a holding quantity before generating its AI analysis."},422);
+  const reportResult:{report:ComputedReport|null}={report:null};
+  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{reportResult.report=report;return "";});
+  if(!reportResult.report)return json({error:"position_report_unavailable"},502);
+  const report=reportResult.report;
+  const position=report.positions.find(item=>item.portfolio.ticker.toUpperCase()===normalized);
+  if(!position)return json({error:"position_report_unavailable"},502);
+  const scopedReport={...report,positions:[position]} as ComputedReport;
+  const newsContext=await loadPortfolioNews(scopedReport,env.CACHE,fetch,new Date(),true);
+  const fxRate=await getUsdMyrRate(env.CACHE).catch(()=>null);
+  const newsDecision=buildNewsAwarePortfolioDecision(scopedReport,newsContext,fxRate?{rate:fxRate.rate,asOf:fxRate.asOf}:null);
+  const positionScenarios=buildReportPositionScenarioContext(scopedReport);
+  const question="Create a standalone saved AI review for "+normalized+" only. Use these sections in this order: Executive view; AI-compiled news brief; News evidence and uncertainty; Technical and TP/SL comparison; Position risk and management; What to monitor next. Summarise related headlines by event and date, separate company-specific news from sector or macro context, remove duplicate stories, explain potential relevance without inventing financial impact, and include publisher, publication date and source URL for every material item. Explicitly state when news coverage is partial, unavailable, stale or empty. Compare the news with this holding's current price, average cost, technical indicators, market freshness, SL, TP1, TP2 and trailing stop. The deterministic decision overlay is authoritative. This is an explanation, not an order or a new buy/sell instruction. Do not change any calculated level, quantity or portfolio value. Keep the review focused on this one holding.";
+  const generated=await generatePortfolioAdvice(question,scopedReport,env.GEMINI_API_KEY,fetch,{
+   primaryModel:env.GEMINI_MODEL,fallbackModels:env.GEMINI_MODEL_FALLBACKS,
+   newsContext,newsDecision,positionScenarios,
+  });
+  if(!generated.ok||!generated.text){
+   const retry=generated.retryAfterMs?Math.ceil(generated.retryAfterMs/60000):null;
+   return json({error:"ai_analysis_unavailable",reason:generated.reason??"unknown",retryAfterMinutes:retry,message:generated.reason==="quota_exhausted"?"The free AI quota is currently unavailable. Your saved analyses and source headlines are unchanged.":"AI analysis could not be generated right now. Your saved results are unchanged."},503);
+  }
+  const id=crypto.randomUUID(),createdAt=new Date().toISOString(),model=env.GEMINI_MODEL??"gemini-3.8-flash";
+  const snapshot={provider:newsContext.provider,retrievedAt:newsContext.retrievedAt,coverage:newsContext.coverage,positions:newsContext.positions,limitations:newsContext.limitations};
+  const decision=newsDecision.positions.find(item=>item.ticker===normalized)??null;
+  await env.DB.prepare("INSERT INTO holding_ai_analyses(id,ticker,created_at,model,report_generated_at,news_retrieved_at,news_snapshot_json,decision_json,analysis_text,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)")
+   .bind(id,normalized,createdAt,model,report.generatedAt,newsContext.retrievedAt,JSON.stringify(snapshot),JSON.stringify(decision),generated.text,user.subject).run();
+  return json({analysis:{id,ticker:normalized,createdAt,model,reportGeneratedAt:report.generatedAt,newsRetrievedAt:newsContext.retrievedAt,newsSnapshot:snapshot,decision,text:generated.text}},201);
+ }catch(error){
+  console.error("Holding AI analysis failed",{ticker:normalized,reason:error instanceof Error?error.message:"unknown"});
+  return json({error:"holding_analysis_failed",message:"The holding analysis could not be completed or saved. Existing saved results are unchanged."},502);
+ }
+}
+
 async function positionChart(request:Request,env:Env,ticker:string):Promise<Response>{
  const user=await requireAccess(request,env);
  if(user instanceof Response)return user;
@@ -631,6 +725,7 @@ const REQUIRED_SCHEMA:{table:string;columns:string[]}[]=[
  {table:"portfolio_mutations",columns:["actor","idempotency_key","request_hash","operation","request_json","status","created_at"]},
  {table:"cash_movements",columns:["id","currency","movement_type","amount","description","ts","actor"]},
  {table:"portfolio_value_history",columns:["currency","snapshot_date","recorded_at","total_value","net_external_flow","completeness"]},
+ {table:"holding_ai_analyses",columns:["id","ticker","created_at","model","news_snapshot_json","analysis_text","created_by"]},
 ];
 async function releaseReadiness(request:Request,env:Env):Promise<Response>{
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
@@ -653,4 +748,4 @@ async function releaseReadiness(request:Request,env:Env):Promise<Response>{
 }
 
 async function history(request:Request,env:Env):Promise<Response>{const user=await requireAccess(request,env);if(user instanceof Response)return user;if(!env.DB)return json({error:"database_not_configured"},503);const id=new URL(request.url).searchParams.get("session_id");if(!id||!isValidSessionId(id))return json({error:"invalid_session_id"},400);try{return json({messages:await getRecentMessages(env.DB,id)})}catch{return json({error:"history_unavailable"},500)}}
-export default{async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="GET"&&u.pathname==="/health")return json({status:"ok",version:env.APP_VERSION??"unversioned"});if(request.method==="GET"&&u.pathname==="/api/diagnostics")return releaseReadiness(request,env);if(request.method==="POST"&&u.pathname==="/api/chat")return chat(request,env);if(request.method==="GET"&&u.pathname==="/api/history")return history(request,env);if(request.method==="GET"&&u.pathname==="/api/dashboard")return dashboard(request,env);if(request.method==="POST"&&u.pathname==="/api/opportunities/analyse")return opportunityAnalysis(request,env);if(request.method==="GET"&&u.pathname==="/api/export")return exportBackup(request,env);if(request.method==="POST"&&u.pathname==="/api/restore/preview")return restorePreview(request,env);if(request.method==="POST"&&u.pathname==="/api/restore/confirm")return restoreConfirm(request,env);if(request.method==="POST"&&u.pathname==="/api/import/preview")return previewImport(request,env);if(request.method==="POST"&&u.pathname==="/api/import/confirm")return confirmImport(request,env);if(request.method==="GET"&&u.pathname==="/api/activity")return activity(request,env);if(request.method==="GET"&&u.pathname==="/api/cash-movements")return cashMovements(request,env);if(request.method==="POST"&&u.pathname==="/api/cash-movements")return createCashMovement(request,env);if(request.method==="GET"&&u.pathname==="/api/portfolio-history")return portfolioHistory(request,env);if(request.method==="POST"&&u.pathname==="/api/positions")return createPosition(request,env);const tradeMatch=request.method==="POST"?u.pathname.match(/^\/api\/positions\/([^/]+)\/trades$/):null;if(tradeMatch){let ticker:string;try{ticker=decodeURIComponent(tradeMatch[1])}catch{return json({error:"invalid_ticker"},400)}return tradePosition(request,env,ticker)}const navMatch=request.method==="PUT"?u.pathname.match(/^\/api\/positions\/([^/]+)\/nav$/):null;if(navMatch){let ticker:string;try{ticker=decodeURIComponent(navMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionNav(request,env,ticker)}const deleteMatch=request.method==="DELETE"?u.pathname.match(/^\/api\/positions\/([^/]+)$/):null;if(deleteMatch){let ticker:string;try{ticker=decodeURIComponent(deleteMatch[1])}catch{return json({error:"invalid_ticker"},400)}return deletePosition(request,env,ticker)}const metadataMatch=request.method==="PATCH"?u.pathname.match(/^\/api\/positions\/([^/]+)$/):null;if(metadataMatch){let ticker:string;try{ticker=decodeURIComponent(metadataMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionMetadata(request,env,ticker)}const chartMatch=request.method==="GET"?u.pathname.match(/^\/api\/positions\/([^/]+)\/chart$/):null;if(chartMatch){let ticker:string;try{ticker=decodeURIComponent(chartMatch[1])}catch{return json({error:"invalid_ticker"},400)}return positionChart(request,env,ticker);}if(u.pathname.startsWith("/api/"))return json({error:"not_found"},404);if(request.method==="GET"||request.method==="HEAD")return secureAsset(await env.ASSETS.fetch(request));return json({error:"method_not_allowed"},405)},scheduled(controller:ScheduledControllerLike,env:Env,ctx:ExecutionContextLike):void{ctx.waitUntil(runDailyPortfolioSnapshot(env,controller.scheduledTime));}};
+export default{async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="GET"&&u.pathname==="/health")return json({status:"ok",version:env.APP_VERSION??"unversioned"});if(request.method==="GET"&&u.pathname==="/api/diagnostics")return releaseReadiness(request,env);if(request.method==="POST"&&u.pathname==="/api/chat")return chat(request,env);if(request.method==="GET"&&u.pathname==="/api/history")return history(request,env);if(request.method==="GET"&&u.pathname==="/api/dashboard")return dashboard(request,env);if(request.method==="GET"&&u.pathname==="/api/news")return newsEndpoint(request,env);const holdingAnalysisMatch=u.pathname.match(/^\/api\/positions\/([^/]+)\/(analyses|analyse)$/);if(holdingAnalysisMatch){let ticker:string;try{ticker=decodeURIComponent(holdingAnalysisMatch[1])}catch{return json({error:"invalid_ticker"},400)}if(request.method==="GET"&&holdingAnalysisMatch[2]==="analyses")return holdingAnalyses(request,env,ticker);if(request.method==="POST"&&holdingAnalysisMatch[2]==="analyse")return createHoldingAnalysis(request,env,ticker);return json({error:"method_not_allowed"},405)}if(request.method==="POST"&&u.pathname==="/api/opportunities/analyse")return opportunityAnalysis(request,env);if(request.method==="GET"&&u.pathname==="/api/export")return exportBackup(request,env);if(request.method==="POST"&&u.pathname==="/api/restore/preview")return restorePreview(request,env);if(request.method==="POST"&&u.pathname==="/api/restore/confirm")return restoreConfirm(request,env);if(request.method==="POST"&&u.pathname==="/api/import/preview")return previewImport(request,env);if(request.method==="POST"&&u.pathname==="/api/import/confirm")return confirmImport(request,env);if(request.method==="GET"&&u.pathname==="/api/activity")return activity(request,env);if(request.method==="GET"&&u.pathname==="/api/cash-movements")return cashMovements(request,env);if(request.method==="POST"&&u.pathname==="/api/cash-movements")return createCashMovement(request,env);if(request.method==="GET"&&u.pathname==="/api/portfolio-history")return portfolioHistory(request,env);if(request.method==="POST"&&u.pathname==="/api/positions")return createPosition(request,env);const tradeMatch=request.method==="POST"?u.pathname.match(/^\/api\/positions\/([^/]+)\/trades$/):null;if(tradeMatch){let ticker:string;try{ticker=decodeURIComponent(tradeMatch[1])}catch{return json({error:"invalid_ticker"},400)}return tradePosition(request,env,ticker)}const navMatch=request.method==="PUT"?u.pathname.match(/^\/api\/positions\/([^/]+)\/nav$/):null;if(navMatch){let ticker:string;try{ticker=decodeURIComponent(navMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionNav(request,env,ticker)}const deleteMatch=request.method==="DELETE"?u.pathname.match(/^\/api\/positions\/([^/]+)$/):null;if(deleteMatch){let ticker:string;try{ticker=decodeURIComponent(deleteMatch[1])}catch{return json({error:"invalid_ticker"},400)}return deletePosition(request,env,ticker)}const metadataMatch=request.method==="PATCH"?u.pathname.match(/^\/api\/positions\/([^/]+)$/):null;if(metadataMatch){let ticker:string;try{ticker=decodeURIComponent(metadataMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionMetadata(request,env,ticker)}const chartMatch=request.method==="GET"?u.pathname.match(/^\/api\/positions\/([^/]+)\/chart$/):null;if(chartMatch){let ticker:string;try{ticker=decodeURIComponent(chartMatch[1])}catch{return json({error:"invalid_ticker"},400)}return positionChart(request,env,ticker);}if(u.pathname.startsWith("/api/"))return json({error:"not_found"},404);if(request.method==="GET"||request.method==="HEAD")return secureAsset(await env.ASSETS.fetch(request));return json({error:"method_not_allowed"},405)},scheduled(controller:ScheduledControllerLike,env:Env,ctx:ExecutionContextLike):void{ctx.waitUntil(runDailyPortfolioSnapshot(env,controller.scheduledTime));}};

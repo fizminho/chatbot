@@ -25,7 +25,7 @@ export interface PositionNewsContext {
 }
 
 export interface PortfolioNewsContext {
-  provider: "Google News RSS + Bing News RSS";
+  provider: "Google News RSS + Bing News RSS (+ Yahoo Finance RSS fallback)";
   retrievedAt: string;
   coverage: { requested: number; successful: number; unavailableTickers: string[]; partialTickers: string[] };
   positions: PositionNewsContext[];
@@ -38,6 +38,8 @@ const EMPTY_TTL_SECONDS = 5 * 60;
 const GOOGLE_COOLDOWN_KEY = "portfolio-news:provider:google:cooldown:v1";
 const GOOGLE_COOLDOWN_TTL_SECONDS = 15 * 60;
 const MAX_TICKERS = 8;
+const STALE_TTL_SECONDS = 86400;
+const STALE_MAX_AGE_MS = 86400000;
 
 function classifyHeadline(article: NewsArticle): ClassifiedNewsArticle {
   const title = article.title.toLowerCase();
@@ -77,6 +79,8 @@ function classifyHeadline(article: NewsArticle): ClassifiedNewsArticle {
   return { ...article, categories, headlineTone, eventNature, materiality, thesisRelevance, primarySourceVerified: false };
 }
 
+function staleKey(key: string): string { return key.replace("portfolio-news:", "portfolio-news-stale:"); }
+
 function cacheKey(ticker: string, name: string): string {
   return "portfolio-news:" + CACHE_VERSION + ":" +
     encodeURIComponent(ticker.toUpperCase()) + ":" +
@@ -88,6 +92,7 @@ export async function loadPortfolioNews(
   cache?: KVNamespace,
   fetcher: typeof fetch = fetch,
   now = new Date(),
+  forceRefresh = false,
 ): Promise<PortfolioNewsContext> {
   const positions = report.positions
     .filter(position => position.assetType !== "mmf" && position.portfolio.quantity > 0)
@@ -119,8 +124,9 @@ export async function loadPortfolioNews(
     let unavailable = false;
     let retrievalError: string | null = null;
     let partialCoverage = false;
+    let servedStale = false;
 
-    if (cache) {
+    if (cache && !forceRefresh) {
       try {
         const cached = await cache.get(key);
         if (cached) {
@@ -161,11 +167,24 @@ export async function loadPortfolioNews(
             await cache.put(key, JSON.stringify({ articles, partialCoverage }), {
               expirationTtl: articles.length ? SUCCESS_TTL_SECONDS : EMPTY_TTL_SECONDS,
             });
+            if (articles.length) await cache.put(staleKey(key), JSON.stringify({ articles, savedAt: now.toISOString(), partialCoverage }), { expirationTtl: STALE_TTL_SECONDS });
           } catch { /* Cache write failure is non-fatal. */ }
         }
       } catch (error) {
-        unavailable = true;
-        retrievalError = error instanceof NewsRetrievalError
+        if (cache) {
+          try {
+            const stale = await cache.get(staleKey(key));
+            if (stale) {
+              const parsed = JSON.parse(stale) as { articles?: NewsArticle[]; savedAt?: string; partialCoverage?: boolean };
+              const age = now.getTime() - Date.parse(parsed.savedAt ?? "");
+              if (Array.isArray(parsed.articles) && parsed.articles.length && Number.isFinite(age) && age >= 0 && age <= STALE_MAX_AGE_MS) {
+                articles = parsed.articles; partialCoverage = parsed.partialCoverage === true; servedStale = true;
+              }
+            }
+          } catch { /* Stale cache is best effort. */ }
+        }
+        if (articles === null) unavailable = true;
+        if (unavailable) retrievalError = error instanceof NewsRetrievalError
           ? error.message
           : error instanceof Error ? error.message.slice(0, 240) : "Unknown provider error";
       }
@@ -180,12 +199,12 @@ export async function loadPortfolioNews(
       name,
       newsStatus: unavailable ? "unavailable" : safeArticles.length ? "available" : "no_recent_articles",
       articles: safeArticles,
-      retrievalError,
+      retrievalError: servedStale ? "Live providers unavailable; showing cached headlines from the last 24 hours." : retrievalError,
     });
   }
 
   return {
-    provider: "Google News RSS + Bing News RSS",
+    provider: "Google News RSS + Bing News RSS (+ Yahoo Finance RSS fallback)",
     retrievedAt: now.toISOString(),
     coverage: { requested: positions.length, successful, unavailableTickers, partialTickers },
     positions: output,
@@ -198,7 +217,7 @@ export async function loadPortfolioNews(
       "Both feeds may omit articles and may identify a ticker ambiguously. Confirm the issuer and event at the publisher or a company/exchange/regulator source.",
       "Google News HTTP 429/503, timeouts and network failures trigger a shared 15-minute KV cooldown to avoid repeatedly hitting an unhealthy provider across tickers and chat requests. Other Google failures trigger a shorter 5-minute cooldown.",
       "While Google News is cooling down, results rely on Bing News RSS and are marked as partial coverage; an empty Bing result is unavailable, not proof that no recent news exists.",
-      "Provider failures are not cached as news results; successful empty feeds are cached briefly.",
+      "Provider failures are not cached as news results; successful empty feeds are cached briefly. When all providers fail, the last successful headlines (up to 24 hours old) are served and flagged as cached.",
       "News does not change computed indicators, stop-loss, take-profit or position quantities.",
     ],
   };

@@ -5,7 +5,10 @@ Improve the news-aware portfolio explanation without allowing external headlines
 
 ## News discovery
 - Google News RSS is the primary free, keyless discovery provider.
-- Bing News RSS is queried when Google fails or returns no usable recent articles.
+- Bing News RSS is always queried alongside Google and the results are merged.
+- Yahoo Finance RSS is a third, fallback provider, queried only when Google and Bing together yield no articles.
+- Every feed request sends browser-style headers (User-Agent, Accept-Language) and is retried once after HTTP 429/5xx or a network timeout. This addresses the recurring HTTP 503 responses.
+- If all providers still fail, the last successful headlines for that ticker (up to 24 hours old) are served and flagged as cached.
 - All feeds use the same bounded RSS parser, HTTPS-only article links, 14-day publication window, deduplication and response-size limit.
 - Provider failures are recorded per ticker with a bounded diagnostic (provider and HTTP/network reason).
 - Provider failures are not cached. Successful results are cached for 15 minutes and successful empty results for 5 minutes.

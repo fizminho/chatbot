@@ -322,6 +322,7 @@ describe("portfolio management APIs", () => {
       portfolio_mutations: ["actor","idempotency_key","request_hash","operation","request_json","status","created_at"],
       cash_movements: ["id","currency","movement_type","amount","description","ts","actor"],
       portfolio_value_history: ["currency","snapshot_date","recorded_at","total_value","net_external_flow","completeness"],
+      holding_ai_analyses: ["id","ticker","created_at","model","news_snapshot_json","analysis_text","created_by"],
     };
     const makeDb = (columns: Record<string, string[]>): D1Database => ({
       prepare(sql: string) {

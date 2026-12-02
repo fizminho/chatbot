@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#0b1220">
   <meta name="description" content="Private portfolio management and analysis workspace.">
   <title>Sembang · Portfolio</title>
-  <link rel="stylesheet" href="/styles.css?v=20261201-ui12b">
-  <script src="/app.js?v=20261201-ui12b" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261202-ai-holding-review">
+  <script src="/app.js?v=20261202-ai-holding-review" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -59,6 +59,10 @@
                 <div id="attention-content"></div>
               </section>
             </div>
+            <section class="panel news-panel" aria-labelledby="news-title">
+              <div class="panel-heading"><div><p class="eyebrow">HEADLINES · UNVERIFIED DISCOVERY</p><h2 id="news-title">Holdings news</h2></div><button id="news-refresh" class="secondary-button" type="button">Refresh</button></div>
+              <div id="news-content" aria-live="polite"><p class="empty-note">Headlines load after your portfolio.</p></div>
+            </section>
             <p class="disclaimer">Market values use the latest available daily close, not live intraday prices. Brackets and risk are reference levels, not trading instructions. USD and MYR accounting remain separate.</p>
           </div>
         </section>
@@ -66,6 +70,8 @@
         <section id="view-holdings" class="view" aria-labelledby="holdings-title">
           <div class="page-heading"><div><p class="eyebrow">POSITIONS</p><h1 id="holdings-title">Holdings</h1><p class="muted">Your positions, current value and management status.</p></div><div class="heading-actions"><button class="secondary-button" type="button" data-view="opportunities">Analyse idea</button><button id="add-position-button" class="primary-button" type="button">+ Add</button></div></div>
           <div class="toolbar"><label class="search-box"><span aria-hidden="true">⌕</span><input id="holding-search" type="search" placeholder="Search ticker or name" autocomplete="off"></label><select id="currency-filter" aria-label="Filter by currency"><option value="all">All currencies</option><option value="USD">USD</option><option value="MYR">MYR</option></select></div>
+          <div class="toolbar toolbar-secondary"><select id="holding-status" aria-label="Filter by status"><option value="all">All statuses</option><option value="attention">Needs attention</option><option value="stale">Stale / unpriced</option><option value="active">Active only</option><option value="draft">Drafts (zero qty)</option></select><select id="holding-sort" aria-label="Sort holdings"><option value="value">Sort: value</option><option value="return">Sort: return %</option><option value="weight">Sort: weight</option><option value="ticker">Sort: ticker</option><option value="attention">Sort: attention first</option></select><button id="holding-reset" class="secondary-button toolbar-reset" type="button">Reset</button></div>
+          <p id="holdings-count" class="muted holdings-count" aria-live="polite"></p>
           <div id="holdings-list" class="holdings-list"><div class="state-card">Holdings will appear here after the dashboard loads.</div></div>
         </section>
 
@@ -136,6 +142,7 @@
             </section>
             <section class="panel"><div class="panel-heading"><div><p class="eyebrow">CURRENT LEVELS</p><h2>Risk and targets</h2></div></div><div id="position-levels" class="position-levels"></div></section>
             <section class="panel"><div class="panel-heading"><div><p class="eyebrow">POSITION REVIEW</p><h2 id="position-advice-title">Management view</h2></div></div><p id="position-advice" class="advice-copy"></p><div id="position-indicators" class="indicator-strip"></div></section>
+            <section id="holding-ai-panel" class="panel holding-ai-panel"><div class="panel-heading"><div><p class="eyebrow">SAVED AI REVIEW · ONE HOLDING</p><h2>AI news & position analysis</h2><p id="holding-ai-updated" class="muted">No saved analysis yet.</p></div><div class="holding-ai-actions"><button id="holding-ai-reload" class="secondary-button" type="button">Reload saved</button><button id="holding-ai-run" class="primary-button" type="button">Analyse with AI</button></div></div><div id="holding-ai-results" aria-live="polite"><p class="empty-note">Generate an analysis to save a dated AI news brief and holding review.</p></div></section><section class="panel news-panel"><div class="panel-heading"><div><p class="eyebrow">HEADLINES · UNVERIFIED DISCOVERY</p><h2>Recent news</h2></div><button id="position-news-refresh" class="secondary-button" type="button">Refresh</button></div><div id="position-news" aria-live="polite"><p class="empty-note">Headlines load with the position.</p></div></section>
             <section class="panel"><div class="panel-heading"><div><p class="eyebrow">RECORDED SNAPSHOTS</p><h2>Historical TP/SL levels</h2></div></div><div id="position-history"></div></section>
             <p class="disclaimer">Chart uses daily Yahoo OHLC observations. Stop and target overlays are calculated reference levels, not broker orders or guaranteed execution prices. Historical levels appear only where dated monitoring snapshots exist.</p>
             </div>

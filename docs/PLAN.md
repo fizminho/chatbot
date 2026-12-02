@@ -27,6 +27,8 @@
 > - Weekday Cloudflare Cron Trigger configured at 00:30 UTC (08:30 Malaysia time), reusing the deterministic report pipeline for idempotent monitoring snapshots; no chat/Gemini/order side effects.
 > - Display-only USD/MYR combined estimate in `/report`, using Yahoo `MYR=X` (MYR per USD), a dedicated one-hour KV cache key, exchange-timezone-aware three-calendar-day freshness validation, rate date/source disclosure and fail-closed behaviour when either native total or the rate is incomplete.
 >
+> - Per-holding AI reviews and saved news briefs are implemented in source: each eligible equity/ETF can generate a standalone Gemini review, store its own dated result and source-news snapshot in D1 (`holding_ai_analyses`), reopen up to 12 prior runs, and explicitly refresh news while respecting provider cooldowns. Chat history remains separate. TypeScript build passed; the latest full CI rerun and production migration/deployment remain pending.
+
 > ### Partially complete
 > - Portfolio management commands are implemented. The supplied five-position fixture is now covered by exact parser, D1-upsert binding, mocked `/holdings` output and MMF `/nav` tests; production D1 import and a live `/report` reconciliation have not been run.
 > - Portfolio accounting, weights, concentration and risk remain native-currency. A separate display-only combined MYR estimate is available when both USD and MYR totals are complete and the FX quote is valid and fresh; it is not used for native-currency calculations.

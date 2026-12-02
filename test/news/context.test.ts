@@ -49,6 +49,21 @@ describe("portfolio news context", () => {
     expect(second.positions[0].newsStatus).toBe("no_recent_articles");
   });
 
+  it("bypasses the short-lived article cache when an explicit refresh is requested", async () => {
+    const cache = memoryCache();
+    await loadPortfolioNews(report([{ticker:"ABC",name:"ABC",quantity:1}]), cache,
+      async () => new Response('<rss><channel><item><title>Older cached story</title><link>https://example.com/old</link></item></channel></rss>', {status:200}),
+      new Date("2026-12-01T12:00:00.000Z"));
+    const fetcher = vi.fn(async () => new Response(
+      '<rss><channel><item><title>Fresh refreshed story</title><link>https://example.com/new</link></item></channel></rss>',
+      {status:200},
+    ));
+    const refreshed = await loadPortfolioNews(report([{ticker:"ABC",name:"ABC",quantity:1}]), cache, fetcher,
+      new Date("2026-12-01T12:01:00.000Z"), true);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(refreshed.positions[0].articles[0].title).toBe("Fresh refreshed story");
+  });
+
   it("isolates provider failures and reports unavailable coverage", async () => {
     const result = await loadPortfolioNews(report([{ticker:"ABC",name:"ABC",quantity:1}]),
       undefined, async () => new Response("unavailable", {status:503}));
@@ -69,7 +84,7 @@ describe("portfolio news context", () => {
       }, new Date("2026-12-01T12:01:00.000Z"));
     expect(failed.positions[0].newsStatus).toBe("unavailable");
     expect(recovered.positions[0].newsStatus).toBe("available");
-    expect(calls).toBe(3);
+    expect(calls).toBe(7);
     expect(recovered.coverage.partialTickers).toEqual(["ABC"]);
   });
 
@@ -97,10 +112,11 @@ describe("portfolio news context", () => {
       {ticker:"AAA",name:"Alpha Berhad",quantity:1},
       {ticker:"BBB",name:"Beta Berhad",quantity:1},
     ]), cache, fetcher, new Date("2026-12-01T12:00:00.000Z"));
-    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(fetcher).toHaveBeenCalledTimes(4);
     expect(String(fetcher.mock.calls[0][0])).toContain("news.google.com");
-    expect(String(fetcher.mock.calls[1][0])).toContain("bing.com/news");
+    expect(String(fetcher.mock.calls[1][0])).toContain("news.google.com");
     expect(String(fetcher.mock.calls[2][0])).toContain("bing.com/news");
+    expect(String(fetcher.mock.calls[3][0])).toContain("bing.com/news");
     expect(result.coverage.partialTickers).toEqual(["AAA", "BBB"]);
     expect(result.positions.every(position => position.newsStatus === "available")).toBe(true);
   });

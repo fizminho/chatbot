@@ -10,7 +10,7 @@ export interface NewsArticle {
   retrievedAt: string;
   freshness: NewsFreshness;
   ageHours: number | null;
-  source: "google_news_rss" | "bing_news_rss";
+  source: "google_news_rss" | "bing_news_rss" | "yahoo_finance_rss";
 }
 
 const MAX_FEED_BYTES = 300_000;
@@ -117,27 +117,35 @@ export class NewsRetrievalError extends Error {
   constructor(attempts: string[]) {
     super(attempts.join("; ").slice(0, 500) || "No news provider returned usable coverage.");
     this.name = "NewsRetrievalError";
-    this.attempts = attempts.slice(0, 4);
+    this.attempts = attempts.slice(0, 6);
   }
 }
 
-async function requestFeed(
-  url: string,
-  ticker: string,
-  source: NewsArticle["source"],
-  fetcher: typeof fetch,
-  now: Date,
-): Promise<NewsArticle[]> {
-  const response = await fetcher(url, {
-    headers: { Accept: "application/rss+xml, application/xml, text/xml" },
-    signal: AbortSignal.timeout(7_000),
-  });
-  if (!response.ok) throw new Error("HTTP " + response.status);
-  const declaredLength = Number(response.headers.get("content-length") ?? "0");
-  if (declaredLength > MAX_FEED_BYTES) throw new Error("response exceeded size limit");
-  const xml = await response.text();
-  if (!/<(?:rss|feed)\b/i.test(xml.trim())) throw new Error("provider response was not valid RSS/XML");
-  return parseNewsRss(xml, ticker, now.toISOString(), source);
+async function requestFeed(url: string, ticker: string, source: NewsArticle["source"], fetcher: typeof fetch, now: Date): Promise<NewsArticle[]> {
+  let lastError: Error = new Error("no attempt made");
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const response = await fetcher(url, {
+        headers: { Accept: "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5", "Accept-Language": "en-US,en;q=0.9", "User-Agent": "Mozilla/5.0 (compatible; PortfolioAdvisor/1.0; +https://developers.cloudflare.com/workers/)" },
+        signal: AbortSignal.timeout(7_000), cf: { cacheTtl: 300, cacheEverything: true },
+      } as RequestInit);
+      if (!response.ok) {
+        const error = new Error("HTTP " + response.status);
+        if ([429, 500, 502, 503, 504].includes(response.status) && attempt < 2) { lastError = error; await new Promise(resolve => setTimeout(resolve, 400)); continue; }
+        throw error;
+      }
+      const declaredLength = Number(response.headers.get("content-length") ?? "0");
+      if (declaredLength > MAX_FEED_BYTES) throw new Error("response exceeded size limit");
+      const xml = await response.text();
+      if (!/<(?:rss|feed)\b/i.test(xml.trim())) throw new Error("provider response was not valid RSS/XML");
+      return parseNewsRss(xml, ticker, now.toISOString(), source);
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error("network error");
+      if (!/HTTP (?:429|5\d\d)|timed? ?out|network|fetch failed|abort/i.test(lastError.message) || attempt >= 2) throw lastError;
+      await new Promise(resolve => setTimeout(resolve, 400));
+    }
+  }
+  throw lastError;
 }
 
 /**
@@ -194,6 +202,18 @@ export async function fetchGoogleNewsRss(
       console.warn("[news] provider retrieval failed", {
         ticker: normalizedTicker, provider: provider.name, reason: detail.slice(0, 160),
       });
+    }
+  }
+
+  if (combined.length === 0) {
+    const yahooUrl = "https://feeds.finance.yahoo.com/rss/2.0/headline?" + new URLSearchParams({ s: normalizedTicker, region: "US", lang: "en-US" }).toString();
+    try {
+      const yahooArticles = await requestFeed(yahooUrl, normalizedTicker, "yahoo_finance_rss", fetcher, now);
+      combined.push(...yahooArticles); successfulProviders++;
+      if (yahooArticles.length === 0) failures.push("Yahoo Finance RSS: successful feed returned no usable articles");
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "network error";
+      failures.push("Yahoo Finance RSS: " + detail.slice(0, 160));
     }
   }
 
