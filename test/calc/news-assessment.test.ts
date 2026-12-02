@@ -21,7 +21,7 @@ function fixture(status: string = "monitor", freshness: string = "fresh", techni
 }
 function news(tone: "potentially_positive" | "potentially_negative" | "mixed_or_unclear", category: string): PortfolioNewsContext {
   return {
-    provider: "Google News RSS + Bing News RSS",
+    provider: "Google News RSS + Bing News RSS (+ Yahoo Finance RSS fallback)",
     retrievedAt: "2026-12-01T12:00:00.000Z",
     coverage: { requested: 1, successful: 1, unavailableTickers: [], partialTickers: [] },
     positions: [{
