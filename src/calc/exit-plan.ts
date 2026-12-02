@@ -4,6 +4,8 @@ export interface ExitPolicy {
   tp1Filled?: boolean;
   /** Optional minimum partial quantity when a position can retain at least one unit. */
   minimumTp1Quantity?: number;
+  /** Minimum USD notional required for a fractional TP1 sell order. */
+  minimumTp1OrderValue?: number;
 }
 export type ExitDecisionStatus = "sell_tp1_partial" | "sell_tp2_remaining" | "sell_all_stop" | "hold" | "unavailable";
 export interface ExitDecision { status: ExitDecisionStatus; quantity: number | null; triggerPrice: number | null; reason: string; }
@@ -46,13 +48,17 @@ export function calculateAutomaticExitPolicy(input:{
   riskReward2:number|null;
   tp1Filled?:boolean;
 }):ExitPolicy|null {
-  if(input.assetType==="mmf"||!Number.isInteger(input.quantity)||input.quantity<=0)return null;
-  if(input.assetType!=="equity"||!input.ticker.trim())return null;
+  if(input.assetType==="mmf"||!Number.isFinite(input.quantity)||input.quantity<=0)return null;
+  if(!input.ticker.trim())return null;
   if(!["low","normal","high"].includes(input.volatilityClass)||!["standard","moderate","low","very_low"].includes(input.confidence)||!["ipo_discovery","early_technical","developing","mature"].includes(input.maturityStage))return null;
   if(input.riskReward1===null||input.riskReward2===null||!Number.isFinite(input.riskReward1)||!Number.isFinite(input.riskReward2)||input.riskReward1<=0||input.riskReward2<=0)return null;
   const ticker=input.ticker.toUpperCase();
   if(ticker==="18003765.FD")return null;
-  const lotSize=input.currency==="MYR"?100:input.currency==="USD"?1:null;
+  const isMoomooSpus=ticker==="SPUS"&&input.assetType==="etf"&&input.currency==="USD";
+  if(input.assetType!=="equity"&&!isMoomooSpus)return null;
+  if(!isMoomooSpus&&!Number.isInteger(input.quantity))return null;
+  if(isMoomooSpus&&Math.abs(input.quantity*10000-Math.round(input.quantity*10000))>1e-7)return null;
+  const lotSize=isMoomooSpus?0.0001:input.currency==="MYR"?100:input.currency==="USD"?1:null;
   if(lotSize===null)return null;
   let fraction=0.30;
   fraction += input.confidence==="moderate"?0.05:input.confidence==="low"?0.10:input.confidence==="very_low"?0.15:0;
@@ -61,7 +67,7 @@ export function calculateAutomaticExitPolicy(input:{
   if(input.riskReward1!==null&&input.riskReward1<1)fraction+=0.10;
   if(input.riskReward2!==null&&input.riskReward2<2)fraction+=0.05;
   fraction=Math.min(0.65,Math.max(0.30,fraction));
-  return {tp1Fraction:Number(fraction.toFixed(2)),lotSize,tp1Filled:input.tp1Filled===true,...(input.currency==="USD"?{minimumTp1Quantity:1}:{})};
+  return {tp1Fraction:Number(fraction.toFixed(2)),lotSize,tp1Filled:input.tp1Filled===true,...(input.currency==="USD"&&!isMoomooSpus?{minimumTp1Quantity:1}:{}),...(isMoomooSpus?{minimumTp1OrderValue:0.01}:{})};
 }
 
 function floorToLot(quantity:number,lotSize:number):number {
@@ -93,11 +99,15 @@ export function calculateExitPlan(input:{
   let tp1Quantity=tp1AlreadyFilled?0:floorToLot(quantity*input.policy.tp1Fraction,input.policy.lotSize);
   const minimumTp1Quantity=input.policy.minimumTp1Quantity;
   if(!tp1AlreadyFilled&&tp1Quantity===0&&minimumTp1Quantity!==undefined&&Number.isFinite(minimumTp1Quantity)&&minimumTp1Quantity>0&&quantity>=minimumTp1Quantity*2)tp1Quantity=minimumTp1Quantity;
+  const minimumTp1OrderValue=input.policy.minimumTp1OrderValue;
+  const tp1BelowMinimumOrderValue=!tp1AlreadyFilled&&tp1Quantity>0&&minimumTp1OrderValue!==undefined&&input.tp1Price!==null&&tp1Quantity*input.tp1Price+1e-10<minimumTp1OrderValue;
+  if(tp1BelowMinimumOrderValue)tp1Quantity=0;
   const tp1Remaining=tp1AlreadyFilled?quantity:Number((quantity-tp1Quantity).toFixed(8));
   const tp2QuantityAfterTp1=tp1Remaining;
   const notes:string[]=[];
   if(input.policySource==="automatic")notes.push("TP1 allocation is calculated automatically from technical confidence, price-history maturity, volatility and reward/risk. No manual percentage override is used.");
   if(tp1AlreadyFilled)notes.push("A sell transaction has been recorded since the latest buy. TP1 is treated as completed; TP2 now applies to the current remaining quantity.");
+  else if(tp1BelowMinimumOrderValue)notes.push("The calculated fractional TP1 sell value is below Moomoo MY’s US$0.01 minimum sell amount. Skip the partial TP1 order; TP2 or the full-position stop remains available.");
   else if(tp1Quantity===0)notes.push("TP1 partial quantity rounds down to zero at the configured lot size. Skip the TP1 partial trim; TP2 applies to the full current quantity if reached.");
   else if(minimumTp1Quantity!==undefined&&tp1Quantity===minimumTp1Quantity&&floorToLot(quantity*input.policy.tp1Fraction,input.policy.lotSize)===0)notes.push("The calculated TP1 quantity rounded to zero, so the minimum whole-share quantity is used while retaining at least one share.");
   if(tp1Quantity>0&&tp1Remaining>0)notes.push("TP2 quantity assumes TP1 has already filled. If price reaches TP2 before TP1, TP2 applies to the full then-remaining quantity.");
@@ -109,7 +119,7 @@ export function calculateExitPlan(input:{
   else if(input.stopPrice!==null&&input.currentPrice<=input.stopPrice) decision={status:"sell_all_stop",quantity,triggerPrice:input.stopPrice,reason:"The latest fresh daily close is at or below the effective stop. Review selling the full current remaining position."};
   else if(input.tp2Price!==null&&input.currentPrice>=input.tp2Price) decision={status:"sell_tp2_remaining",quantity,triggerPrice:input.tp2Price,reason:"TP2 is reached. Sell the full current remaining quantity; if TP1 was not filled first, this is the full current position."};
   else if(input.tp1Price!==null&&input.currentPrice>=input.tp1Price&&!tp1AlreadyFilled&&tp1Quantity>0) decision={status:"sell_tp1_partial",quantity:tp1Quantity,triggerPrice:input.tp1Price,reason:"TP1 is reached. Sell the configured rounded partial quantity and retain the balance for TP2."};
-  else decision={status:"hold",quantity:0,triggerPrice:null,reason:tp1AlreadyFilled?"TP1 is already marked filled and TP2/stop has not triggered; hold the remaining position.":tp1Quantity===0?"No valid TP1 partial quantity is available at the configured lot increment; hold pending TP2 or stop.":"No TP1, TP2 or stop trigger has been reached on the latest fresh daily close."};
+  else decision={status:"hold",quantity:0,triggerPrice:null,reason:tp1AlreadyFilled?"TP1 is already marked filled and TP2/stop has not triggered; hold the remaining position.":tp1BelowMinimumOrderValue?"The calculated TP1 sell value is below the broker minimum; hold pending TP2 or stop.":tp1Quantity===0?"No valid TP1 partial quantity is available at the configured lot increment; hold pending TP2 or stop.":"No TP1, TP2 or stop trigger has been reached on the latest fresh daily close."};
   return {
     configured:true,decision,policySource:input.policySource??"automatic",quantity,lotSize:input.policy.lotSize,tp1Fraction:input.policy.tp1Fraction,tp1ActualFraction:tp1AlreadyFilled||quantity<=0?null:tp1Quantity/quantity,tp1AlreadyFilled,
     tp1Quantity,tp1Remaining,tp2QuantityAfterTp1,
