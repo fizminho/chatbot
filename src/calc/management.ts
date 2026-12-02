@@ -94,7 +94,7 @@ export function advisePosition(input: ManagementInput): ManagementAdvice {
       "review_risk",
       "Elevated short-history risk",
       "The short trading record cannot produce a complete, validated bracket. Treat downside as unresolved, review the position exposure and original thesis, and do not interpret missing stop or volatility evidence as safety.",
-      ["Automatic stop/target assessment is incomplete; no reliable volatility-based risk distance can be calculated."],
+      ["Risk distance cannot be calculated reliably because the automatic stop/target assessment is incomplete."],
       ["Elevated unresolved risk: limited history with missing ATR, stop or target evidence. Automatic sizing and stop coverage must remain unavailable."],
     );
   }
