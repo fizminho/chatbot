@@ -158,16 +158,23 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   // Imported positions may have no transaction ledger; use their creation/update
   // timestamp as the anchor boundary instead of reviving an older closed cycle.
   const anchorSince=latestBuyByTicker.get(h.ticker.toUpperCase())??h.updated_at;
-  // Keep the highest valid target levels observed in this purchase cycle.
-  // This lets a stronger setup raise an objective without a later pullback
-  // erasing that improvement.
-  const anchor=await db.prepare("SELECT MIN(as_of_date) AS as_of_date,MAX(take_profit1) AS take_profit1,MAX(take_profit2) AS take_profit2 FROM position_monitoring_history WHERE ticker=? AND recorded_at>=? AND take_profit1 IS NOT NULL AND take_profit2 IS NOT NULL")
-   .bind(h.ticker,anchorSince).first<{as_of_date:string;take_profit1:number;take_profit2:number}>();
-  if(!anchor||!Number.isFinite(anchor.take_profit1)||!Number.isFinite(anchor.take_profit2)||anchor.take_profit1<=0||anchor.take_profit2<=anchor.take_profit1)continue;
+  // Replay this purchase cycle's valid target snapshots in date order.
+  // Each update may raise the ladder, but an incoherent pair is never accepted.
+  const anchorRows=await db.prepare("SELECT as_of_date,take_profit1,take_profit2 FROM position_monitoring_history WHERE ticker=? AND recorded_at>=? AND take_profit1 IS NOT NULL AND take_profit2 IS NOT NULL ORDER BY as_of_date ASC")
+   .bind(h.ticker,anchorSince).all<{as_of_date:string;take_profit1:number;take_profit2:number}>();
+  let anchor:{asOfDate:string;takeProfit1:number;takeProfit2:number}|null=null;
+  for(const row of anchorRows.results??[]){
+   if(!anchor){
+    if(row.take_profit1>0&&row.take_profit2>row.take_profit1)anchor={asOfDate:row.as_of_date,takeProfit1:row.take_profit1,takeProfit2:row.take_profit2};
+    continue;
+   }
+   const raised=calculateAnchoredTargets(anchor,null,null,"",{takeProfit1:row.take_profit1,takeProfit2:row.take_profit2});
+   if(raised)anchor={...anchor,takeProfit1:raised.takeProfit1,takeProfit2:raised.takeProfit2};
+  }
+  if(!anchor)continue;
   const current=bracketByTicker.get(h.ticker)!;
   const anchored=calculateAnchoredTargets(
-   {asOfDate:anchor.as_of_date,takeProfit1:anchor.take_profit1,takeProfit2:anchor.take_profit2},
-   priceByTicker.get(h.ticker)??null,current.stopLoss,current.note,
+   anchor,priceByTicker.get(h.ticker)??null,current.stopLoss,current.note,
    {takeProfit1:current.takeProfit1,takeProfit2:current.takeProfit2},
   );
   if(anchored)bracketByTicker.set(h.ticker,{...current,...anchored});
