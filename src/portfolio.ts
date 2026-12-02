@@ -7,6 +7,7 @@ import {calculateBracket, type BracketResult} from "./calc/brackets";
 import {advisePosition, type ManagementAdvice} from "./calc/management";
 import {compareMonitoringSnapshots, type MonitoringSnapshot} from "./calc/monitoring-history";
 import {updateTrailingState, type TrailingState} from "./calc/trailing";
+import {calculateAnchoredTargets} from "./calc/exit-plan";
 import type {ComputedReport} from "./calc/report";
 
 import {getYahooDailyData, yahooCandleDate} from "./data/yahoo";
@@ -159,17 +160,8 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    .bind(h.ticker,latestBuy,latestBuy).first<{as_of_date:string;take_profit1:number;take_profit2:number}>();
   if(!anchor||!Number.isFinite(anchor.take_profit1)||!Number.isFinite(anchor.take_profit2)||anchor.take_profit1<=0||anchor.take_profit2<=anchor.take_profit1)continue;
   const current=bracketByTicker.get(h.ticker)!;
-  const price=priceByTicker.get(h.ticker)??null;
-  const stop=current.stopLoss;
-  const risk=price!==null&&stop!==null&&price>stop?price-stop:null;
-  bracketByTicker.set(h.ticker,{
-   ...current,
-   takeProfit1:anchor.take_profit1,
-   takeProfit2:anchor.take_profit2,
-   riskReward1:risk!==null&&anchor.take_profit1>price?(anchor.take_profit1-price)/risk:null,
-   riskReward2:risk!==null&&anchor.take_profit2>price?(anchor.take_profit2-price)/risk:null,
-   note:current.note+" Target ladder anchored to the first valid plan since the latest recorded purchase ("+anchor.as_of_date+"); price-only declines do not lower TP1 or TP2.",
-  });
+  const anchored=calculateAnchoredTargets({asOfDate:anchor.as_of_date,takeProfit1:anchor.take_profit1,takeProfit2:anchor.take_profit2},priceByTicker.get(h.ticker)??null,current.stopLoss,current.note);
+  if(anchored)bracketByTicker.set(h.ticker,{...current,...anchored});
  }
  // Only dated Yahoo market observations belong in daily candle history.
  // A later valid observation replaces an earlier incomplete record for that candle.
