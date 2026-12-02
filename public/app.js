@@ -727,7 +727,7 @@ function renderNewsInto(root,news,{limit=3,onRetry}={}){
 }
 async function fetchNews(ticker,forceRefresh=false){
  const params=new URLSearchParams();if(ticker)params.set("ticker",ticker);if(forceRefresh)params.set("refresh","1");
- const response=await fetch("/api/news"+(params.size?"?"+params.toString():""),{headers:{Accept:"application/json"},cache:"no-store"});
+ const response=await fetch("/api/news"+(params.toString()?"?"+params.toString():""),{headers:{Accept:"application/json"},cache:"no-store"});
  const data=await response.json().catch(()=>({}));
  if(!response.ok)throw new Error(data.message||"Headlines could not be loaded right now.");
  return data.news;
