@@ -106,6 +106,7 @@ export function calculateExitPlan(input:{
   const tp2QuantityAfterTp1=tp1Remaining;
   const notes:string[]=[];
   if(input.policySource==="automatic")notes.push("TP1 allocation is calculated automatically from technical confidence, price-history maturity, volatility and reward/risk. No manual percentage override is used.");
+  if(input.policy.minimumTp1OrderValue!==undefined)notes.push("Moomoo MY fractional sizing uses 0.0001-share increments. Fractional availability is symbol-specific and can change; confirm SPUS still shows the Fractional Shares indicator in Moomoo before placing any order. This app does not submit orders.");
   if(tp1AlreadyFilled)notes.push("A sell transaction has been recorded since the latest buy. TP1 is treated as completed; TP2 now applies to the current remaining quantity.");
   else if(tp1BelowMinimumOrderValue)notes.push("The calculated fractional TP1 sell value is below Moomoo MY’s US$0.01 minimum sell amount. Skip the partial TP1 order; TP2 or the full-position stop remains available.");
   else if(tp1Quantity===0)notes.push("TP1 partial quantity rounds down to zero at the configured lot size. Skip the TP1 partial trim; TP2 applies to the full current quantity if reached.");
