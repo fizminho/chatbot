@@ -124,7 +124,7 @@ export async function loadPortfolioNews(
       try {
         const cached = await cache.get(key);
         if (cached) {
-          const parsed = JSON.parse(cached) as { articles?: NewsArticle[] };
+          const parsed = JSON.parse(cached) as { articles?: NewsArticle[]; partialCoverage?: boolean };
           if (Array.isArray(parsed.articles)) articles = parsed.articles;
           partialCoverage = parsed.partialCoverage === true;
         }
