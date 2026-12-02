@@ -24,6 +24,7 @@ export interface ComputeReportPosition extends PositionInput {
   name?: string;
   assetType: "equity" | "etf" | "mmf";
   source: "yahoo" | "cache" | "manual" | "unavailable";
+  volatilityClass: "low" | "normal" | "high";
   asOf: string | null;
   exchangeTimezone: string | null;
   bracket: BracketResult;
@@ -150,7 +151,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       exitPlan: source.assetType === "mmf" || source.ticker.toUpperCase() === "18003765.FD" ? null : (() => {
         const policy = calculateAutomaticExitPolicy({
           ticker: source.ticker, assetType: source.assetType, currency: source.currency, quantity: result.quantity,
-          volatilityClass: source.indicators?.volatilityClass ?? "normal",
+          volatilityClass: source.volatilityClass,
           confidence: source.indicators?.adaptive.confidence ?? source.bracket.confidence,
           maturityStage: source.indicators?.adaptive.maturityStage ?? source.bracket.maturityStage,
           riskReward1: bracket.riskReward1, riskReward2: bracket.riskReward2,
