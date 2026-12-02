@@ -64,6 +64,11 @@ export function calculatePositionSizing(
       perPositionRiskPct > portfolioRiskCapPct || maxPositionWeightPct > 100) {
     throw new Error("Position-sizing policy percentages are invalid.");
   }
+  for (const position of positions) {
+    if (position.assetType !== "mmf" && (!valid(position.quantity) || position.quantity < 0)) {
+      throw new Error(`Position quantity is invalid for ${position.ticker}.`);
+    }
+  }
   const results: PositionSizingResult[] = [];
   for (const currency of ["USD", "MYR"] as const) {
     const members = positions.filter(p => p.currency === currency && p.assetType !== "mmf" && p.quantity > 0);
@@ -126,9 +131,13 @@ export function calculatePositionSizing(
       const cashRequired = recommendedAdditionalQuantity * price;
       const status = excessQuantity > 0 ? "over_budget" : "ready";
       results.push({ticker:p.ticker,currency,status,
-        reason:provisional
+        reason: provisional
           ? "Provisional short-history sizing: the per-position risk budget is reduced by the confidence factor. No purchase is suggested unless the full portfolio inputs are valid."
-          : "Risk-based maximum quantity is constrained by per-position risk, aggregate portfolio stop exposure, 25% concentration and available cash.",
+          : recommendedAdditionalQuantity === 0 && portfolioBudgetRemaining <= 0
+            ? "No additional quantity: the aggregate portfolio stop-risk cap is already fully used."
+            : recommendedAdditionalQuantity === 0 && cashLimitedAdditional === 0
+              ? "No additional quantity: available cash is below the minimum lot cost."
+              : "Risk-based maximum quantity is constrained by per-position risk, aggregate portfolio stop exposure, 25% concentration and available cash.",
         riskBudget,currentStopExposure,perShareRisk,maximumQuantityByRisk,maximumQuantityByAllocation,
         maximumAllowedQuantity,maximumAdditionalQuantity,recommendedAdditionalQuantity,excessQuantity,
         cashRequired,confidenceFactor,provisional});
