@@ -47,7 +47,9 @@ export function calculateAutomaticExitPolicy(input:{
   tp1Filled?:boolean;
 }):ExitPolicy|null {
   if(input.assetType==="mmf"||!Number.isInteger(input.quantity)||input.quantity<=0)return null;
-  if(input.assetType!=="equity")return null;
+  if(input.assetType!=="equity"||!input.ticker.trim())return null;
+  if(!["low","normal","high"].includes(input.volatilityClass)||!["standard","moderate","low","very_low"].includes(input.confidence)||!["ipo_discovery","early_technical","developing","mature"].includes(input.maturityStage))return null;
+  if(input.riskReward1===null||input.riskReward2===null||!Number.isFinite(input.riskReward1)||!Number.isFinite(input.riskReward2)||input.riskReward1<=0||input.riskReward2<=0)return null;
   const ticker=input.ticker.toUpperCase();
   if(ticker==="18003765.FD")return null;
   const lotSize=input.currency==="MYR"?100:input.currency==="USD"?1:null;
@@ -85,7 +87,7 @@ export function calculateExitPlan(input:{
 }):ExitPlan {
   const quantity=valid(input.quantity)?input.quantity:0;
   if(!input.policy||!Number.isFinite(input.policy.tp1Fraction)||input.policy.tp1Fraction<=0||input.policy.tp1Fraction>=1||!valid(input.policy.lotSize)){
-    return {configured:false,decision:{status:"unavailable",quantity:null,triggerPrice:null,reason:"Automatic sizing is unavailable because the instrument lot increment is not safely known."},policySource:"unavailable",quantity,lotSize:null,tp1Fraction:null,tp1ActualFraction:null,tp1AlreadyFilled:false,tp1Quantity:null,tp1Remaining:null,tp2QuantityAfterTp1:null,slQuantity:null,tp1EstimatedProceeds:null,tp2EstimatedProceedsAfterTp1:null,slEstimatedProceeds:null,notes:["Automatic sizing is unavailable because the instrument lot increment is not safely known. No manual override is available; verify the instrument trading increment before relying on a sell quantity."]};
+    return {configured:false,decision:{status:"unavailable",quantity:null,triggerPrice:null,reason:"Automatic sizing is unavailable because the instrument trading increment or required technical evidence is incomplete."},policySource:"unavailable",quantity,lotSize:null,tp1Fraction:null,tp1ActualFraction:null,tp1AlreadyFilled:false,tp1Quantity:null,tp1Remaining:null,tp2QuantityAfterTp1:null,slQuantity:null,tp1EstimatedProceeds:null,tp2EstimatedProceedsAfterTp1:null,slEstimatedProceeds:null,notes:["Automatic sizing is unavailable because the instrument trading increment or required technical evidence is incomplete. No manual override is available; refresh the analysis when reliable inputs are available."]};
   }
   const tp1AlreadyFilled=input.policy.tp1Filled===true;
   let tp1Quantity=tp1AlreadyFilled?0:floorToLot(quantity*input.policy.tp1Fraction,input.policy.lotSize);
