@@ -211,6 +211,10 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       totalValue: currency.totalValue,
       availableCash: currency.cash,
     })),
+    {
+      lotSize: position => position.ticker.toUpperCase() === "SPUS" && position.currency === "USD" ? 0.0001 : position.currency === "MYR" ? 100 : 1,
+      minimumOrderValue: position => position.ticker.toUpperCase() === "SPUS" && position.currency === "USD" ? 5 : 0,
+    },
   );
   const sizingByTicker = new Map(sizing.map(item => [item.ticker, item]));
   const sizedPositions = positions.map(position => ({
