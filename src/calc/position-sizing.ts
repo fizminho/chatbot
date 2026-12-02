@@ -106,18 +106,22 @@ export function calculatePositionSizing(
           excessQuantity:null,cashRequired:null,confidenceFactor,provisional});
         continue;
       }
-      const otherExposure = [...exposures.entries()].reduce((sum,[ticker,value])=>sum+(ticker===p.ticker?0:value),0);
-      const portfolioBudgetRemaining = Math.max(0, nav * portfolioRiskCapPct / 100 - otherExposure);
-      const riskBudget = Math.min(nav * perPositionRiskPct / 100 * confidenceFactor, portfolioBudgetRemaining);
+      const totalCurrentExposure = [...exposures.values()].reduce((sum,value)=>sum+value,0);
+      const portfolioBudgetRemaining = Math.max(0, nav * portfolioRiskCapPct / 100 - totalCurrentExposure);
+      const riskBudget = nav * perPositionRiskPct / 100 * confidenceFactor;
       const lot = policy.lotSize?.(p) ?? (currency === "MYR" ? 100 : 1);
       if (!valid(lot) || lot <= 0) throw new Error("Position-sizing lot size must be positive.");
       const maximumQuantityByRisk = roundDown(riskBudget / perShareRisk, lot);
       const maximumQuantityByAllocation = roundDown((nav * maxPositionWeightPct / 100) / price, lot);
       const maximumAllowedQuantity = Math.min(maximumQuantityByRisk, maximumQuantityByAllocation);
-      const maximumAdditionalByRisk = Math.max(0, maximumAllowedQuantity - p.quantity);
+      const maximumAdditionalByPosition = Math.max(0, maximumAllowedQuantity - p.quantity);
+      // Divide remaining portfolio risk equally across currently open positions.
+      // This prevents each holding from independently consuming the same budget.
+      const portfolioAddBudget = portfolioBudgetRemaining / members.length;
+      const maximumAdditionalByPortfolio = roundDown(portfolioAddBudget / perShareRisk, lot);
+      const maximumAdditionalQuantity = Math.min(maximumAdditionalByPosition, maximumAdditionalByPortfolio);
       const cashLimitedAdditional = roundDown(cash / price, lot);
-      const recommendedAdditionalQuantity = Math.min(maximumAdditionalByRisk, cashLimitedAdditional);
-      const maximumAdditionalQuantity = Math.max(0, maximumAllowedQuantity - p.quantity);
+      const recommendedAdditionalQuantity = Math.min(maximumAdditionalQuantity, cashLimitedAdditional);
       const excessQuantity = Math.max(0, p.quantity - maximumAllowedQuantity);
       const cashRequired = recommendedAdditionalQuantity * price;
       const status = excessQuantity > 0 ? "over_budget" : "ready";
