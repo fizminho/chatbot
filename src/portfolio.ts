@@ -16,16 +16,16 @@ import {calculateCombinedMyrDisplay} from "./calc/fx";
 import type {KVNamespace} from "./types";
 import type {VolClass} from "./commands";
 
-interface Holding{ticker:string;yahoo_symbol:string|null;name:string;asset_type:string;currency:string;qty:number;avg_cost:number;manual_price:number|null;vol_class:string}
+interface Holding{ticker:string;yahoo_symbol:string|null;name:string;asset_type:string;currency:string;qty:number;avg_cost:number;manual_price:number|null;vol_class:string;updated_at:string}
 const stamp=()=>new Date().toISOString();
-async function one(db:D1Database,ticker:string):Promise<Holding|null>{return db.prepare("SELECT ticker,yahoo_symbol,name,asset_type,currency,qty,avg_cost,manual_price,vol_class FROM holdings WHERE ticker=?").bind(ticker).first<Holding>()}
+async function one(db:D1Database,ticker:string):Promise<Holding|null>{return db.prepare("SELECT ticker,yahoo_symbol,name,asset_type,currency,qty,avg_cost,manual_price,vol_class,updated_at FROM holdings WHERE ticker=?").bind(ticker).first<Holding>()}
 function missing(ticker:string):never{throw new CommandInputError(`${ticker} is not defined. Add it first with /newpos.`)}
 export type ReportFormatter=(report:ComputedReport,fallbackText:string)=>Promise<string>;
 export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter):Promise<string>{
  switch(command.kind){
  case"help":return ["Commands:","/newpos TICKER YAHOO_SYMBOL TYPE CCY NAME","/add TICKER QTY PRICE [FEE]","/sell TICKER QTY PRICE [FEE]","/holdings","/nav TICKER PRICE (money-market funds only)","/cash USD|MYR AMOUNT","/import followed by CSV: ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class","/report (native-currency valuation, indicators and formula brackets)",].join("\n");
  case"report":{
- const holdings=await db.prepare("SELECT ticker,name,yahoo_symbol,asset_type,currency,qty,avg_cost,manual_price,vol_class FROM holdings ORDER BY ticker").all<{ticker:string;name:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR";qty:number;avg_cost:number;manual_price:number|null;vol_class:VolClass}>();
+ const holdings=await db.prepare("SELECT ticker,name,yahoo_symbol,asset_type,currency,qty,avg_cost,manual_price,vol_class,updated_at FROM holdings ORDER BY ticker").all<{ticker:string;name:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR";qty:number;avg_cost:number;manual_price:number|null;vol_class:VolClass;updated_at:string}>();
  const rows=holdings.results??[];
  const marketData=new Map<string,{source:string;date:string;exchangeTimezone:string|null;splits:Array<{date:string;ratio:number}>;indicators:ReturnType<typeof calculateIndicators>;bracket:BracketResult}>();
  const trailingByTicker=new Map<string,{state:TrailingState|null;resetReason:"new_position"|"added_shares"|"cost_basis_changed"|"split_adjusted"|null;candidateChandelier:number|null;effectiveStop:number|null;technicalStop:number|null;previousStop:number|null}>();
@@ -155,9 +155,11 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  // does not reset the thesis; a new buy starts a new position tranche/anchor.
  for(const h of rows){
   if(!marketData.has(h.ticker))continue;
-  const latestBuy=latestBuyByTicker.get(h.ticker.toUpperCase())??null;
-  const anchor=await db.prepare("SELECT as_of_date,take_profit1,take_profit2 FROM position_monitoring_history WHERE ticker=? AND (? IS NULL OR recorded_at>=?) AND take_profit1 IS NOT NULL AND take_profit2 IS NOT NULL ORDER BY as_of_date ASC LIMIT 1")
-   .bind(h.ticker,latestBuy,latestBuy).first<{as_of_date:string;take_profit1:number;take_profit2:number}>();
+  // Imported positions may have no transaction ledger; use their creation/update
+  // timestamp as the anchor boundary instead of reviving an older closed cycle.
+  const anchorSince=latestBuyByTicker.get(h.ticker.toUpperCase())??h.updated_at;
+  const anchor=await db.prepare("SELECT as_of_date,take_profit1,take_profit2 FROM position_monitoring_history WHERE ticker=? AND recorded_at>=? AND take_profit1 IS NOT NULL AND take_profit2 IS NOT NULL ORDER BY as_of_date ASC LIMIT 1")
+   .bind(h.ticker,anchorSince).first<{as_of_date:string;take_profit1:number;take_profit2:number}>();
   if(!anchor||!Number.isFinite(anchor.take_profit1)||!Number.isFinite(anchor.take_profit2)||anchor.take_profit1<=0||anchor.take_profit2<=anchor.take_profit1)continue;
   const current=bracketByTicker.get(h.ticker)!;
   const anchored=calculateAnchoredTargets({asOfDate:anchor.as_of_date,takeProfit1:anchor.take_profit1,takeProfit2:anchor.take_profit2},priceByTicker.get(h.ticker)??null,current.stopLoss,current.note);
