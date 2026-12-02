@@ -149,9 +149,9 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       stopProtection: calculateStopProtectionReview({ currentPrice: source.marketPrice, gainLockFloor: bracket.profitLockLevel, effectiveStop: bracket.stopLoss, quantity: result.quantity }),
       management,
       exitPlan: source.assetType === "mmf" || source.ticker.toUpperCase() === "18003765.FD" ? null : (() => {
-        const policy = calculateAutomaticExitPolicy({
+        const policy = source.volatilityClass === undefined ? null : calculateAutomaticExitPolicy({
           ticker: source.ticker, assetType: source.assetType, currency: source.currency, quantity: result.quantity,
-          volatilityClass: source.volatilityClass ?? "normal",
+          volatilityClass: source.volatilityClass,
           confidence: source.indicators?.adaptive.confidence ?? source.bracket.confidence,
           maturityStage: source.indicators?.adaptive.maturityStage ?? source.bracket.maturityStage,
           riskReward1: bracket.riskReward1, riskReward2: bracket.riskReward2,
