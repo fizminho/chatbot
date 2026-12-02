@@ -45,7 +45,7 @@ describe("Gemini portfolio prose", () => {
     });
     const result = await generatePortfolioAdvice("Why is AAPL up?", report, "test-secret", fetcher);
     expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(result).toEqual({ ok: true, text: "AAPL has a market value of 123.45." });
+    expect(result).toMatchObject({ ok: true, text: "AAPL has a market value of 123.45.", model: GEMINI_MODEL });
   });
 
   it("passes deterministic position scenario comparisons to Gemini as separate trusted context", async () => {
@@ -81,6 +81,21 @@ describe("Gemini portfolio prose", () => {
     });
     const result = await generatePortfolioAdvice("Should I add NVDA?", report, "test-secret", fetcher, { positionScenarios });
     expect(result.ok).toBe(true);
+  });
+
+  it("records the actual fallback model that generated the successful response", async () => {
+    const calls: string[] = [];
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const model = JSON.parse(String(init?.body)).model;
+      calls.push(model);
+      if (calls.length === 1) return new Response("model not found", { status: 404 });
+      return success();
+    });
+    const result = await generatePortfolioAdvice("Review", report, "test-secret", fetcher, {
+      primaryModel: GEMINI_MODEL,
+      fallbackModels: "gemini-3.1-flash-lite",
+    });
+    expect(result).toMatchObject({ ok: true, model: "gemini-3.1-flash-lite" });
   });
 
   it("uses the legacy thinking budget for Gemini 2.5 models", async () => {
@@ -221,7 +236,7 @@ describe("Gemini portfolio prose", () => {
       status: "completed", output_text: "AAPL commentary from Gemini.",
     }), { status: 200 }));
     const result = await generatePortfolioAdvice("Review", report, "test-secret", fetcher);
-    expect(result).toEqual({ ok: true, text: "AAPL commentary from Gemini." });
+    expect(result).toMatchObject({ ok: true, text: "AAPL commentary from Gemini.", model: GEMINI_MODEL });
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
