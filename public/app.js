@@ -149,6 +149,7 @@ function renderHoldings(){
   const open=el("button","holding-open","Chart & analysis");open.type="button";open.dataset.position=v.ticker;actions.append(open);
   if(p.assetType==="mmf"){const nav=el("button","holding-action","Update NAV");nav.type="button";nav.dataset.action="nav";nav.dataset.ticker=v.ticker;actions.append(nav);if(p.sellable!==false){const sell=el("button","holding-action","Sell / Redeem");sell.type="button";sell.dataset.action="trade";sell.dataset.ticker=v.ticker;sell.dataset.side="sell";actions.append(sell)}else{actions.append(el("span","status-chip warning","Non-sellable · NAV tracking only"))}}
   else{for(const side of ["Buy","Sell"]){const trade=el("button","holding-action",side);trade.type="button";trade.dataset.action="trade";trade.dataset.ticker=v.ticker;actions.append(trade)}}
+  if(p.assetType!=="mmf"&&Number(v.quantity)>0){const ai=el("button","holding-action holding-ai-quick","AI review");ai.type="button";ai.dataset.aiAnalyse=v.ticker;actions.append(ai)}
   const edit=el("button","holding-action","Edit details");edit.type="button";edit.dataset.action="edit";edit.dataset.ticker=v.ticker;actions.append(edit);
   card.append(actions);root.append(card);
  }
@@ -473,7 +474,7 @@ async function loadActivity(append=false){
 }
 
 let positionChartData=null,activePositionTicker=null,positionChartRange="1y",activeChartLevels=new Set(["averageCost","stopLoss","technicalStop","trailingStop","gainLockFloor","takeProfit1","takeProfit2"]);
-$("#holdings-list").addEventListener("click",event=>{const button=event.target.closest("button");if(!button)return;if(button.dataset.position)void loadPosition(button.dataset.position);else if(button.dataset.action){openAction(button.dataset.action,button.dataset.ticker);if(button.dataset.side)$("#action-fields [name=side]").value=button.dataset.side}});
+$("#holdings-list").addEventListener("click",event=>{const button=event.target.closest("button");if(!button)return;if(button.dataset.position)void loadPosition(button.dataset.position);else if(button.dataset.aiAnalyse){const ticker=button.dataset.aiAnalyse;void (async()=>{await loadPosition(ticker);if(positionChartData)await runHoldingAnalysis(ticker)})();}else if(button.dataset.action){openAction(button.dataset.action,button.dataset.ticker);if(button.dataset.side)$("#action-fields [name=side]").value=button.dataset.side}});
 $("#position-back").addEventListener("click",()=>showView("holdings"));
 $("#position-accumulate").addEventListener("click",()=>{if(!positionChartData?.yahooSymbol){const box=$("#opportunity-error");box.textContent="Holding symbol is unavailable. Refresh the position details and try again.";box.hidden=false;showView("opportunities");return;}const form=$("#opportunity-form");form.elements.ticker.value=activePositionTicker;form.elements.yahooSymbol.value=positionChartData.yahooSymbol;form.elements.assetType.value=positionChartData.assetType;form.elements.currency.value=positionChartData.currency;form.elements.volatilityClass.value=positionChartData.volatilityClass||"normal";$("#opportunity-sizing").value="quantity";toggleOpportunitySizing();form.elements.quantity.value="1";form.elements.spend.value="";$("#opportunities-title").textContent="Add more or protect?";showView("opportunities");void loadOpportunityCash();});
 $("#position-buy").addEventListener("click",()=>{openAction("trade",activePositionTicker);$("#action-fields [name=side]").value="buy"});
@@ -500,7 +501,7 @@ async function loadPosition(ticker){
  activePositionTicker=ticker;positionChartData=null;$("#position-loading").hidden=false;$("#position-error").hidden=true;$("#position-content").hidden=true;$("#position-actions").hidden=true;
  showView("position");$$(".nav-item[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view==="holdings"));
  $("#position-title").textContent=ticker;$("#position-subtitle").textContent="Loading position details…";
- void loadPositionNews(ticker);
+ void loadPositionNews(ticker);holdingAnalysisRows=[];$("#holding-ai-results").replaceChildren(el("p","empty-note","Loading saved AI reviews…"));$("#holding-ai-panel").hidden=false;void loadHoldingAnalyses(ticker);
  try{
   const summary=dashboardData?.report.positions.find(item=>item.portfolio.ticker===ticker);
   if(!summary)throw new Error("This position is not present in the latest portfolio report. Refresh Holdings and try again.");
@@ -517,7 +518,7 @@ async function loadPosition(ticker){
   const facts=[["Quantity",number(p.quantity,4)],["Average cost",format(p.averageCost)],["Cost basis",format(p.costBasis)],["Latest value",format(p.marketValue)],["Unrealised P/L",p.unrealizedPnl===null?"N/A":signedMoney(p.unrealizedPnl,currency)],["Return",p.unrealizedReturnPct===null?"N/A":(p.unrealizedReturnPct>0?"+":"")+number(p.unrealizedReturnPct,2)+"%"],["Portfolio weight",p.weightPct===null?"N/A":number(p.weightPct,2)+"%"],["Realised P/L",p.realizedHistoryComplete?signedMoney(p.realizedPnl??0,currency):"History incomplete"]];
   for(const [label,value] of facts){const cell=el("div","position-accounting-cell");cell.append(el("span","",label),el("strong","",value));accounting.append(cell)}
   $("#position-actions").hidden=false;$("#position-nav").hidden=!isMmf;$("#position-accumulate").hidden=isMmf;$("#position-buy").hidden=isMmf;$("#position-sell").hidden=false;$("#position-sell").textContent=isMmf?"Sell / Redeem":"Sell";
-  $("#mmf-detail-panel").hidden=!isMmf;$("#equity-analysis-content").hidden=isMmf;
+  $("#mmf-detail-panel").hidden=!isMmf;$("#equity-analysis-content").hidden=isMmf;$("#holding-ai-panel").hidden=isMmf;
   if(isMmf){
    $("#mmf-detail-note").textContent=summary.management.title+". "+summary.management.action+" Money-market fund valuation uses the recorded manual NAV. There is no Yahoo equity candle chart or technical TP/SL overlay. Update NAV to record a new valuation.";
    $("#position-advice-title").textContent=summary.management.title;$("#position-advice").textContent=summary.management.action;
@@ -724,29 +725,84 @@ function renderNewsInto(root,news,{limit=3,onRetry}={}){
   block.append(list);root.append(block);
  }
 }
-async function fetchNews(ticker){
- const response=await fetch("/api/news"+(ticker?"?ticker="+encodeURIComponent(ticker):""),{headers:{Accept:"application/json"},cache:"no-store"});
+async function fetchNews(ticker,forceRefresh=false){
+ const params=new URLSearchParams();if(ticker)params.set("ticker",ticker);if(forceRefresh)params.set("refresh","1");
+ const response=await fetch("/api/news"+(params.size?"?"+params.toString():""),{headers:{Accept:"application/json"},cache:"no-store"});
  const data=await response.json().catch(()=>({}));
  if(!response.ok)throw new Error(data.message||"Headlines could not be loaded right now.");
  return data.news;
 }
-async function loadNews(){
+async function loadNews(forceRefresh=false){
  if(newsLoading)return;newsLoading=true;
  const root=$("#news-content"),button=$("#news-refresh");button.disabled=true;
  root.replaceChildren(el("p","empty-note","Loading headlines…"));
- try{renderNewsInto(root,await fetchNews(),{limit:3,onRetry:()=>void loadNews()})}
+ try{renderNewsInto(root,await fetchNews(null,forceRefresh),{limit:3,onRetry:()=>void loadNews(true)})}
  catch(error){root.replaceChildren();root.append(el("p","empty-note",(error instanceof Error?error.message:"Headlines could not be loaded.")+" Your portfolio data is unaffected."));const retry=el("button","secondary-button news-retry","Try again");retry.type="button";retry.addEventListener("click",()=>void loadNews());root.append(retry)}
  finally{newsLoading=false;button.disabled=false}
 }
-async function loadPositionNews(ticker){
+async function loadPositionNews(ticker,forceRefresh=false){
  const root=$("#position-news"),button=$("#position-news-refresh");button.disabled=true;
  root.replaceChildren(el("p","empty-note","Loading headlines…"));
- try{renderNewsInto(root,await fetchNews(ticker),{limit:6,onRetry:()=>void loadPositionNews(ticker)})}
+ try{renderNewsInto(root,await fetchNews(ticker,forceRefresh),{limit:6,onRetry:()=>void loadPositionNews(ticker,true)})}
  catch(error){root.replaceChildren(el("p","empty-note",(error instanceof Error?error.message:"Headlines could not be loaded.")+" Your position data is unaffected."))}
  finally{button.disabled=false}
 }
-$("#news-refresh").addEventListener("click",()=>void loadNews());
-$("#position-news-refresh").addEventListener("click",()=>{if(activePositionTicker)void loadPositionNews(activePositionTicker)});
+$("#news-refresh").addEventListener("click",()=>void loadNews(true));
+$("#position-news-refresh").addEventListener("click",()=>{if(activePositionTicker)void loadPositionNews(activePositionTicker,true)});
+
+let holdingAnalysisLoading=false,holdingAnalysisRows=[];
+function renderHoldingAnalyses(){
+ const root=$("#holding-ai-results");root.replaceChildren();
+ if(!holdingAnalysisRows.length){root.append(el("p","empty-note","No saved AI analysis for this holding yet. Select Analyse with AI to create the first saved review."));$("#holding-ai-updated").textContent="No saved analysis yet.";$("#holding-ai-run").textContent="Analyse with AI";return}
+ const latest=holdingAnalysisRows[0];$("#holding-ai-updated").textContent="Last saved "+new Date(latest.createdAt).toLocaleString("en-MY")+" · "+(latest.model||"Gemini");
+ $("#holding-ai-run").textContent="Refresh AI analysis";
+ holdingAnalysisRows.forEach((record,index)=>{
+  const card=el("article","holding-analysis-record"),details=document.createElement("details");details.open=index===0;
+  const summary=document.createElement("summary");summary.append(el("strong","",index===0?"Latest saved review":"Previous review"),el("span","muted",new Date(record.createdAt).toLocaleString("en-MY")+" · "+(record.model||"Gemini")));details.append(summary);
+  const content=el("div","holding-analysis-copy");content.append(renderMarkdown(record.text||"No analysis text was saved."));
+  const snapshot=record.newsSnapshot||{},positions=Array.isArray(snapshot.positions)?snapshot.positions:[],position=positions[0],articles=Array.isArray(position?.articles)?position.articles:[];
+  const news=el("section","holding-ai-sources"),heading=el("div","holding-ai-sources-heading");
+  heading.append(el("strong","","Saved source headlines"),el("span","muted",snapshot.retrievedAt?"Retrieved "+new Date(snapshot.retrievedAt).toLocaleString("en-MY"):"Retrieval time unavailable"));news.append(heading);
+  if(position?.retrievalError)news.append(el("p","news-empty",position.retrievalError));
+  if(position?.newsStatus==="unavailable")news.append(el("p","news-empty","News retrieval unavailable. This is not evidence that no news exists."));
+  else if(!articles.length)news.append(el("p","news-empty","No usable headlines were saved for this run. This is not evidence that no material news exists."));
+  else{
+   const list=el("ul","news-list");
+   articles.forEach(article=>{
+    const item=el("li","news-item"),href=safeHttps(article.url);
+    if(href){const link=el("a","news-link",article.title);link.href=href;link.target="_blank";link.rel="noopener noreferrer";item.append(link)}else item.append(el("span","news-link",article.title));
+    const meta=el("div","news-meta");meta.append(el("span","muted",(article.publisher||"Unknown publisher")+" · "+(article.publishedAt?new Date(article.publishedAt).toLocaleString("en-MY"):"undated")+" · "+(article.source||"RSS")));
+    if(article.materiality==="high")meta.append(el("span","status-chip warning","Verify first"));item.append(meta);list.append(item);
+   });news.append(list);
+  }
+  if(snapshot.coverage?.partialTickers?.length)news.append(el("p","form-warning","Partial provider coverage: Google News was in cooldown for this result."));
+  content.append(news);details.append(content);card.append(details);root.append(card);
+ });
+}
+async function loadHoldingAnalyses(ticker){
+ const root=$("#holding-ai-results");root.replaceChildren(el("p","empty-note","Loading saved AI reviews…"));
+ try{
+  const response=await fetch("/api/positions/"+encodeURIComponent(ticker)+"/analyses",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
+  if(!response.ok)throw new Error(data.message||data.error||"Saved analyses could not be loaded.");
+  if(activePositionTicker!==ticker)return;
+  holdingAnalysisRows=Array.isArray(data.analyses)?data.analyses:[];renderHoldingAnalyses();
+ }catch(error){root.replaceChildren(el("p","news-empty",error instanceof Error?error.message:"Saved analyses could not be loaded."))}
+}
+async function runHoldingAnalysis(ticker){
+ if(holdingAnalysisLoading||!ticker)return;
+ holdingAnalysisLoading=true;const button=$("#holding-ai-run"),old=button.textContent;button.disabled=true;button.textContent="Analysing…";
+ $("#holding-ai-results").replaceChildren(el("p","empty-note","Refreshing headlines and preparing a saved AI review. This may take a little while."));
+ try{
+  const response=await fetch("/api/positions/"+encodeURIComponent(ticker)+"/analyse",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({refreshNews:true}),cache:"no-store"});
+  const data=await response.json();if(!response.ok)throw new Error(data.message||data.error||"AI analysis could not be generated.");
+  if(activePositionTicker!==ticker)return;
+  holdingAnalysisRows=[data.analysis,...holdingAnalysisRows.filter(item=>item.id!==data.analysis.id)];renderHoldingAnalyses();notify("AI review and source headlines saved for "+ticker+".");
+ }catch(error){$("#holding-ai-results").replaceChildren(el("p","form-error",error instanceof Error?error.message:"AI analysis could not be generated. Your previous saved reviews remain available."));}
+ finally{holdingAnalysisLoading=false;button.disabled=false;button.textContent=holdingAnalysisRows.length?"Refresh AI analysis":old;}
+}
+$("#holding-ai-run").addEventListener("click",()=>{if(activePositionTicker)void runHoldingAnalysis(activePositionTicker)});
+$("#holding-ai-reload").addEventListener("click",()=>{if(activePositionTicker)void loadHoldingAnalyses(activePositionTicker)});
+
 
 async function loadDashboard(showNotice=false){
  if(refreshing)return;refreshing=true;
@@ -774,7 +830,7 @@ async function loadDashboard(showNotice=false){
 
 function appendInline(parent,text){const re=/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;let at=0;for(const match of text.matchAll(re)){if(match.index>at)parent.append(document.createTextNode(text.slice(at,match.index)));const raw=match[0],node=document.createElement(raw.startsWith("**")?"strong":raw.startsWith("`")?"code":"em");node.textContent=raw.startsWith("**")?raw.slice(2,-2):raw.slice(1,-1);parent.append(node);at=match.index+raw.length}if(at<text.length)parent.append(document.createTextNode(text.slice(at)))}
 function renderTable(lines){const wrap=el("div","table-scroll"),table=document.createElement("table"),head=document.createElement("thead"),body=document.createElement("tbody");const cells=line=>line.trim().replace(/^\||\|$/g,"").split("|").map(x=>x.trim());const hr=document.createElement("tr");for(const value of cells(lines[0]))hr.append(el("th","",value));head.append(hr);for(const line of lines.slice(2)){const tr=document.createElement("tr");for(const value of cells(line)){const td=document.createElement("td");appendInline(td,value);tr.append(td)}body.append(tr)}table.append(head,body);wrap.append(table);return wrap}
-function renderMarkdown(content){const fragment=document.createDocumentFragment(),lines=String(content).replace(/\r/g,"").split("\\n");for(let i=0;i<lines.length;){const line=lines[i],trim=line.trim();if(!trim){i++;continue}if(line.includes("|")&&i+1<lines.length&&/^\s*\|?\s*:?-{3,}/.test(lines[i+1])){const group=[line];i+=2;while(i<lines.length&&lines[i].includes("|"))group.push(lines[i++]);fragment.append(renderTable(group));continue}if(/^#{1,4}\s/.test(trim)){const level=Math.min(4,trim.match(/^#+/)[0].length),h=document.createElement("h"+level);appendInline(h,trim.replace(/^#{1,4}\s*/,""));fragment.append(h);i++;continue}if(/^[-*]\s/.test(trim)){const list=document.createElement("ul");while(i<lines.length&&/^\s*[-*]\s/.test(lines[i])){const li=document.createElement("li");appendInline(li,lines[i++].replace(/^\s*[-*]\s/,""));list.append(li)}fragment.append(list);continue}if(/^\d+\.\s/.test(trim)){const list=document.createElement("ol");while(i<lines.length&&/^\s*\d+\.\s/.test(lines[i])){const li=document.createElement("li");appendInline(li,lines[i++].replace(/^\s*\d+\.\s/,""));list.append(li)}fragment.append(list);continue}const p=document.createElement("p");appendInline(p,trim);fragment.append(p);i++}return fragment}
+function renderMarkdown(content){const fragment=document.createDocumentFragment(),lines=String(content).replace(/\r/g,"").split("\n");for(let i=0;i<lines.length;){const line=lines[i],trim=line.trim();if(!trim){i++;continue}if(line.includes("|")&&i+1<lines.length&&/^\s*\|?\s*:?-{3,}/.test(lines[i+1])){const group=[line];i+=2;while(i<lines.length&&lines[i].includes("|"))group.push(lines[i++]);fragment.append(renderTable(group));continue}if(/^#{1,4}\s/.test(trim)){const level=Math.min(4,trim.match(/^#+/)[0].length),h=document.createElement("h"+level);appendInline(h,trim.replace(/^#{1,4}\s*/,""));fragment.append(h);i++;continue}if(/^[-*]\s/.test(trim)){const list=document.createElement("ul");while(i<lines.length&&/^\s*[-*]\s/.test(lines[i])){const li=document.createElement("li");appendInline(li,lines[i++].replace(/^\s*[-*]\s/,""));list.append(li)}fragment.append(list);continue}if(/^\d+\.\s/.test(trim)){const list=document.createElement("ol");while(i<lines.length&&/^\s*\d+\.\s/.test(lines[i])){const li=document.createElement("li");appendInline(li,lines[i++].replace(/^\s*\d+\.\s/,""));list.append(li)}fragment.append(list);continue}const p=document.createElement("p");appendInline(p,trim);fragment.append(p);i++}return fragment}
 async function copyReply(content,button){const original=button.textContent;try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(String(content))}else{const helper=el("textarea","");helper.value=String(content);helper.setAttribute("readonly","");helper.style.position="fixed";helper.style.opacity="0";document.body.append(helper);helper.select();const copied=document.execCommand("copy");helper.remove();if(!copied)throw new Error("Clipboard unavailable")}button.textContent="Copied";notify("Assistant reply copied.");window.setTimeout(()=>{button.textContent=original},1800)}catch{notify("Could not copy this reply. Please select the text and copy it manually.")}}
 function addMessage(role,content){const article=el("article","message "+role),avatar=el("div","message-avatar",role==="user"?"Y":"S"),body=el("div","message-body"),bubble=el("div","message-bubble");avatar.setAttribute("aria-hidden","true");bubble.append(renderMarkdown(content));body.append(bubble);if(role==="assistant"){const actions=el("div","message-actions"),copy=el("button","message-copy","Copy all");copy.type="button";copy.setAttribute("aria-label","Copy entire assistant reply");copy.addEventListener("click",()=>void copyReply(content,copy));actions.append(copy);body.append(actions)}article.append(avatar,body);messages.append(article);messages.scrollTop=messages.scrollHeight}
 function showTyping(){const article=el("article","message assistant typing-message"),avatar=el("div","message-avatar","S"),bubble=el("div","message-bubble typing-bubble");article.id="typing-indicator";bubble.setAttribute("role","status");bubble.setAttribute("aria-label","Preparing portfolio response");for(let i=0;i<3;i++)bubble.append(el("span",""));article.append(avatar,bubble);messages.append(article);messages.scrollTop=messages.scrollHeight}
