@@ -49,6 +49,21 @@ describe("portfolio news context", () => {
     expect(second.positions[0].newsStatus).toBe("no_recent_articles");
   });
 
+  it("bypasses the short-lived article cache when an explicit refresh is requested", async () => {
+    const cache = memoryCache();
+    await loadPortfolioNews(report([{ticker:"ABC",name:"ABC",quantity:1}]), cache,
+      async () => new Response('<rss><channel><item><title>Older cached story</title><link>https://example.com/old</link></item></channel></rss>', {status:200}),
+      new Date("2026-12-01T12:00:00.000Z"));
+    const fetcher = vi.fn(async () => new Response(
+      '<rss><channel><item><title>Fresh refreshed story</title><link>https://example.com/new</link></item></channel></rss>',
+      {status:200},
+    ));
+    const refreshed = await loadPortfolioNews(report([{ticker:"ABC",name:"ABC",quantity:1}]), cache, fetcher,
+      new Date("2026-12-01T12:01:00.000Z"), true);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(refreshed.positions[0].articles[0].title).toBe("Fresh refreshed story");
+  });
+
   it("isolates provider failures and reports unavailable coverage", async () => {
     const result = await loadPortfolioNews(report([{ticker:"ABC",name:"ABC",quantity:1}]),
       undefined, async () => new Response("unavailable", {status:503}));
