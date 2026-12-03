@@ -78,6 +78,16 @@ For each completed item, update this plan in the same change: tick only newly ve
 
 ---
 
+### Position review clarity — three separate assessment lenses
+
+- Added a mobile-first three-lens summary to the position Evidence Review:
+  1. Evidence quality remains the existing 100-point completeness/freshness score and is explicitly not a probability of profit.
+  2. Market condition reports the adaptive trend direction, directional agreement and recovery evidence independently of the score.
+  3. Exit readiness reports the deterministic management state, whether stop/TP references are present, and clarifies that status uses the latest daily close.
+- Adverse trend is not converted into a missing-data gap or hidden by a high evidence score. Exit readiness is descriptive only and does not alter the automatic stop, target, quantity or exit policy.
+- Implementation is presentation-only in `public/app.js` and `public/styles.css`; no API, D1 schema, scoring weights, market indicators or trading rules changed.
+- Validation: pending GitHub Actions on the feature pull request. Production deployment and live iPhone verification are not yet confirmed.
+
 ## 1. Goal
 
 A web chatbot, served entirely by a Cloudflare Worker (chat UI + API in one project), that answers questions like *"Should I set my take profit and stop loss based on my portfolio?"* with a structured report:
