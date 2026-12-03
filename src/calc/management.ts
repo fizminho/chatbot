@@ -105,6 +105,18 @@ export function advisePosition(input: ManagementInput): ManagementAdvice {
 
   const flags: string[] = [];
   const atrPctOfPrice = input.last > 0 ? (input.atr14 / input.last) * 100 : null;
+  // Reconcile any persisted bracket warning against the same latest-close and
+  // effective-stop inputs used by the live position review. A stale base-bracket
+  // status must not override a valid tighter effective stop.
+  const stopRisk = input.last - input.stopLoss;
+  const tp1RemainingReward = input.takeProfit1 - input.last;
+  const tp1RewardRisk = stopRisk > 0 && tp1RemainingReward > 0
+    ? tp1RemainingReward / stopRisk
+    : null;
+  const weakRewardRisk = input.bracketStatus === "weak_reward_risk" &&
+    (tp1RewardRisk === null || tp1RewardRisk < 1);
+  const bracketStatusMismatch = input.bracketStatus === "weak_reward_risk" &&
+    tp1RewardRisk !== null && tp1RewardRisk >= 1;
   if (analysisMode === "limited_history") {
     flags.push("Elevated-risk classification: limited history is not evidence of low volatility or low downside risk. Treat this position as provisional and size conservatively.");
     flags.push("Limited-history mode: " + barsAvailable + " daily bars. Confidence is " + (input.confidence ?? "low") + "; provisional levels use ATR(" + (input.atrPeriod ?? "N/A") + ") and " + (input.swingPeriod ?? "N/A") + "-bar swing data, not the standard 20-bar setup.");
@@ -114,7 +126,13 @@ export function advisePosition(input: ManagementInput): ManagementAdvice {
       : recoveryStatus === "unavailable" ? "Recovery confirmation is unavailable because anchored VWAP or volume history is missing."
       : "Recovery confirmation is weak: fewer than two checks are currently met.");
   }
-  if (input.bracketStatus === "weak_reward_risk") flags.push("TP1 offers less than 1R from the latest close because nearby resistance limits the reward.");
+  if (weakRewardRisk) {
+    flags.push(tp1RewardRisk === null
+      ? "The remaining TP1 reward/risk cannot be validated against the effective stop and latest close."
+      : "TP1 offers " + tp1RewardRisk.toFixed(2) + "R from the latest close against the effective stop, below the 1.0R minimum.");
+  } else if (bracketStatusMismatch) {
+    flags.push("The supplied bracket status flags weak reward/risk, but TP1 provides " + tp1RewardRisk!.toFixed(2) + "R against the effective stop; the effective-stop calculation takes precedence.");
+  }
   if (input.signal === "Negative") flags.push("The technical rule-count signal is Negative; review the position thesis and risk rather than relying on targets alone.");
   if (input.rsi14 !== null && input.rsi14 >= 70) flags.push("RSI(" + (input.rsiPeriod ?? 14) + ") is at or above 70, indicating an overbought reading, not a sell signal by itself.");
 
@@ -137,8 +155,8 @@ export function advisePosition(input: ManagementInput): ManagementAdvice {
   if (analysisMode === "limited_history" && (input.signal === "Negative" || (atrPctOfPrice !== null && atrPctOfPrice >= 10))) {
     return empty("review_risk", "Elevated short-history risk", "The short trading record is accompanied by a negative technical signal or very high measured volatility. Review the original thesis and position exposure; do not interpret limited history as a neutral or low-risk status.", ["Provisional indicators cannot establish mature support/resistance. The position deserves an explicit risk review rather than an automatic wait label."], flags, stopDistanceAtr);
   }
-  if (input.bracketStatus === "weak_reward_risk") {
-    return empty("review_risk", "Review reward versus risk", "TP1 offers less than 1R from the latest close. Avoid adding solely because the position is already held; reassess whether the remaining upside justifies the downside exposure.", [], flags, stopDistanceAtr);
+  if (weakRewardRisk) {
+    return empty("review_risk", "Review reward versus risk", tp1RewardRisk === null ? "The remaining TP1 reward/risk cannot be validated against the effective stop and latest close. Avoid adding solely because the position is already held; reassess the remaining upside against downside exposure." : "TP1 offers " + tp1RewardRisk.toFixed(2) + "R from the latest close against the effective stop, below the 1.0R minimum. Avoid adding solely because the position is already held; reassess whether the remaining upside justifies the downside exposure.", [], flags, stopDistanceAtr);
   }
   if (analysisMode === "limited_history") return empty("limited_history", "Limited trading history", "Use the provisional stop and risk-multiple targets as review levels only. Avoid adding solely on the basis of this short chart; confidence should improve as more sessions accumulate.", ["Targets without confirmed resistance are calculated from risk multiples, not historical supply zones."], flags, stopDistanceAtr);
   return empty("monitor", "Monitor position", "No target or stop threshold has been reached. Keep the current plan under review and reassess after new daily price data; do not treat the indicator signal as a standalone trade instruction.", [], flags, stopDistanceAtr);
