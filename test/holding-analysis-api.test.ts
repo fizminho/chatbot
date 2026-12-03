@@ -56,7 +56,7 @@ describe("per-holding saved AI analysis",()=>{
   const {db,inserted}=makeDb();
   const response=await worker.fetch(new Request("https://sembang.example/api/positions/ABC/analyse",{method:"POST",headers:{Origin:"https://sembang.example","Content-Type":"application/json"},body:"{}"}),makeEnv(db));
   expect(response.status).toBe(201);
-  const body=await response.json() as {analysis:{ticker:string;text:string;newsSnapshot:{positions:unknown[]}}};
+  const body=await response.json() as {analysis:{ticker:string;text:string;provider:string;model:string;newsSnapshot:{positions:unknown[]}}};
   expect(body.analysis.ticker).toBe("ABC");
   expect(body.analysis.text).toContain("Executive view");
   expect(body.analysis.newsSnapshot.positions).toHaveLength(1);
