@@ -41,8 +41,14 @@ export async function generateRoutedPortfolioAdvice(
     try {
       ilmuFailure = await generateIlmuPortfolioAdvice(question, report, env.ILMU_API_KEY, db, fetcher, {
         task: "portfolio_analysis",
-        budgetRm: Number(env.ILMU_BUDGET_RM ?? "20"),
-        maxRequestCostRm: Number(env.ILMU_MAX_REQUEST_COST_RM ?? "0.35"),
+        budgetRm: (() => {
+          const configured = Number(env.ILMU_BUDGET_RM ?? "20");
+          return Number.isFinite(configured) ? Math.min(20, Math.max(0, configured)) : 20;
+        })(),
+        maxRequestCostRm: (() => {
+          const configured = Number(env.ILMU_MAX_REQUEST_COST_RM ?? "0.35");
+          return Number.isFinite(configured) ? Math.max(0, configured) : 0.35;
+        })(),
         ...options,
       });
       if (ilmuFailure.ok && ilmuFailure.text) return { ...ilmuFailure, provider: "ilmu" };
