@@ -1,6 +1,6 @@
 # Daily Top Losers Shortlist
 
-The Opportunities view can fetch provider-ranked daily losers for the US and Bursa Malaysia, then run each ticker through the existing read-only Potential Buy analysis endpoint.
+The dedicated Losers tab fetches provider-ranked daily losers for the US and Bursa Malaysia, then run each ticker through the existing read-only Potential Buy analysis endpoint.
 
 ## Providers
 
@@ -19,7 +19,7 @@ If the key is missing or the provider is unavailable, the Bursa section displays
 
 ## Analysis behaviour
 
-- US and Bursa budgets are independent and editable in the Opportunities view.
+- US and Bursa budgets are independent and editable in the Losers tab.
 - The entered market budget is applied separately to each ticker, not divided across the 10 names.
 - Every candidate is analysed as an equity using the existing Potential Buy API, daily Yahoo candles, Moomoo Malaysia fee estimator, and combined USD/MYR buying-power calculation.
 - Results are illustrative and read-only. No order, holding, transaction, or cash movement is created.
