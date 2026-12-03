@@ -12,6 +12,7 @@ import {analyseOpportunity} from "./calc/opportunity";
 import {comparePositionScenarios,buildReportPositionScenarioContext} from "./calc/position-scenarios";
 import {assessMarketFreshness} from "./calc/freshness";
 import {generateRoutedPortfolioAdvice} from "./ai/router";
+import {generatePortfolioAdvice} from "./ai/gemini";
 import {loadPortfolioNews} from "./news/context";
 import {buildNewsAwarePortfolioDecision} from "./calc/news-assessment";
 import {adviseAccumulation} from "./calc/accumulation";
