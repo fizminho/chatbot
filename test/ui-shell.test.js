@@ -66,8 +66,13 @@ describe("daily losers shortlist",()=>{
   const refresh=appJs.slice(appJs.indexOf("async function analyseLoserMarket("),appJs.indexOf("\nasync function refreshLosers()",appJs.indexOf("async function analyseLoserMarket(")));
   expect(refresh).toContain("/api/opportunities/analyse");
   expect(refresh).not.toContain("/api/opportunities/losers");
+  expect(refresh).toContain("persistLoserSnapshot();");
   expect(refresh).toContain("existing ");
   expect(appJs).toContain('el("button","secondary-button","Refresh analysis")');
   expect(appJs).toContain("No new shortlist or AI selection was requested.");
+  expect(appJs).toContain('const LOSER_SNAPSHOT_KEY="sembang-losers-snapshot-v1"');
+  expect(appJs).toContain("restoreLoserSnapshot();");
+  expect(appJs).toContain("persistLoserSnapshot();");
+  expect(appJs).toContain("/api/opportunities/losers?refresh=1");
  });
 });

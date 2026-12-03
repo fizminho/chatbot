@@ -682,7 +682,8 @@ async function estimateTradeFees(request:Request,env:Env):Promise<Response>{
 async function opportunityLosers(request:Request,env:Env):Promise<Response>{
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
  const cacheKey="market:traded-value-shortlist:v3";
- if(env.CACHE){const cached=await env.CACHE.get(cacheKey);if(cached){try{const parsed=JSON.parse(cached) as {fetchedAt:string};if(Date.now()-Date.parse(parsed.fetchedAt)<30*60*1000)return json(parsed);}catch{/* refresh malformed cache */}}}
+ const forceRefresh=new URL(request.url).searchParams.get("refresh")==="1";
+ if(!forceRefresh&&env.CACHE){const cached=await env.CACHE.get(cacheKey);if(cached){try{const parsed=JSON.parse(cached) as {fetchedAt:string};if(Date.now()-Date.parse(parsed.fetchedAt)<30*60*1000)return json(parsed);}catch{/* refresh malformed cache */}}}
  const results=await Promise.all((["US","MY"] as const).map(async market=>{
   try{
    const source=await getDailyLosers(market,env.OANOR_API_KEY);
