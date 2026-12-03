@@ -55,8 +55,9 @@ describe("transaction action modal", () => {
 
 describe("daily losers shortlist",()=>{
  it("provides separate market budgets and provider-ranked analysis output",()=>{
-  for(const id of ["losers-refresh","losers-us-budget","losers-my-budget","losers-status","losers-results"])expect(html).toContain(`id="${id}"`);
-  expect(html).toContain("Fetch latest lists");
+  for(const id of ["losers-us-refresh","losers-my-refresh","losers-us-budget","losers-my-budget","losers-status","losers-results"])expect(html).toContain(`id="${id}"`);
+  expect(html).toContain("Refresh US list");
+  expect(html).toContain("Refresh Bursa list");
   expect(appJs).toContain("/api/opportunities/losers");
   expect(appJs).toContain("candidate.yahooSymbol");
   expect(appJs).toContain("symbolResolutionError");
@@ -73,6 +74,6 @@ describe("daily losers shortlist",()=>{
   expect(appJs).toContain('const LOSER_SNAPSHOT_KEY="sembang-losers-snapshot-v1"');
   expect(appJs).toContain("restoreLoserSnapshot();");
   expect(appJs).toContain("persistLoserSnapshot();");
-  expect(appJs).toContain("/api/opportunities/losers?refresh=1");
+  expect(appJs).toContain("market="+market+"+&refresh=1");
  });
 });
