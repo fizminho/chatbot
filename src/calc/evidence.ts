@@ -93,6 +93,7 @@ export function assessPositionEvidence(input: PositionEvidenceInput): PositionEv
     input.takeProfit1 !== null && Number.isFinite(input.takeProfit1) && input.takeProfit1 > 0 &&
     input.takeProfit2 !== null && Number.isFinite(input.takeProfit2) && input.takeProfit2 > input.takeProfit1 &&
     input.stopLoss < price;
+  // Calculate reward/risk before exit-structure diagnostics so both use the same effective stop.
   const risk = levelsValid && price !== null && input.stopLoss !== null ? price - input.stopLoss : null;
   const rr1 = risk !== null && risk > 0 && input.takeProfit1 !== null && input.takeProfit1 > price! ? (input.takeProfit1 - price!) / risk : null;
   const rr2 = risk !== null && risk > 0 && input.takeProfit2 !== null && input.takeProfit2 > price! ? (input.takeProfit2 - price!) / risk : null;
