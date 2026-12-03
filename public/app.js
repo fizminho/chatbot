@@ -694,7 +694,10 @@ function renderEvidenceImprovement(data){
  const list=el("div","evidence-dimension-list");
  for(const item of evidence.dimensions){
   const row=el("article","evidence-dimension"),top=el("div","evidence-dimension-top");
-  top.append(el("strong","",item.label),el("span","evidence-points",item.points+"/"+item.maxPoints));
+  top.append(el("strong","",item.label),el("span","evidence-points",item.status==="pending"?"Pending data":item.points+"/"+item.maxPoints));
+  if(item.status==="provisional")top.append(el("span","status-chip warning","Provisional"));
+  else if(item.status==="adverse")top.append(el("span","status-chip danger","Adverse"));
+  else if(item.status==="pending")top.append(el("span","status-chip neutral","Unassessed"));
   const track=el("div","evidence-meter"),fill=el("span","evidence-meter-fill");
   fill.style.width=Math.max(0,Math.min(100,item.maxPoints>0?item.points/item.maxPoints*100:0))+"%";
   track.append(fill);
@@ -702,6 +705,12 @@ function renderEvidenceImprovement(data){
   list.append(row);
  }
  root.append(list);
+ const trendRules=data.indicators?.adaptive?.trend?.rules||data.indicators?.signal?.rules;
+ if(Array.isArray(trendRules)&&trendRules.length){
+  const rules=el("div","evidence-next-steps");rules.append(el("strong","","Trend rule breakdown"));
+  for(const rule of trendRules){const row=el("div","evidence-dimension-top");row.append(el("span","",rule.label+" · "+rule.observation),chip(rule.direction));rules.append(row,el("p","evidence-dimension-detail","Rule: "+rule.threshold))}
+  root.append(rules);
+ }
  const actions=Array.isArray(evidence.nextEvidence)?evidence.nextEvidence:[];
  const actionBox=el("div","evidence-next-steps");
  actionBox.append(el("strong","","What would improve the evidence"));
