@@ -21,6 +21,12 @@ describe("Bursa to Yahoo Finance symbol resolution",()=>{
   ]}),{status:200}));
   await expect(resolveBursaYahooSymbol("TOPGLOV","Top Glove Corporation Berhad",undefined,fetcher as typeof fetch)).resolves.toBeNull();
  });
+ it("accepts a single Bursa equity returned for a ticker-only Yahoo search",async()=>{
+  const fetcher=vi.fn(async()=>new Response(JSON.stringify({quotes:[
+   {symbol:"1295.KL",quoteType:"EQUITY",shortname:"PUBLIC BANK",longname:"Public Bank Berhad"}
+  ]}),{status:200}));
+  await expect(resolveBursaYahooSymbol("PBBANK","PBBANK",undefined,fetcher as typeof fetch)).resolves.toBe("1295.KL");
+ });
  it("uses the known Bursa company name alias when only the ticker is supplied",async()=>{
   const fetcher=vi.fn(async(input:RequestInfo|URL)=>{
    const url=new URL(String(input));
