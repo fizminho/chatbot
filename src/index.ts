@@ -584,12 +584,19 @@ async function positionChart(request:Request,env:Env,ticker:string):Promise<Resp
   const holding=await env.DB.prepare("SELECT ticker,name,yahoo_symbol,asset_type,currency,qty,avg_cost,vol_class FROM holdings WHERE ticker=?").bind(normalized).first<{ticker:string;name:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR";qty:number;avg_cost:number;vol_class:"low"|"normal"|"high"}>();
   if(!holding)return json({error:"position_not_found"},404);
   if(holding.asset_type==="mmf")return json({error:"chart_not_applicable",message:"Money-market funds use NAV history and do not have an equity price chart."},422);
-  if(!holding.yahoo_symbol)return json({error:"market_symbol_unavailable"},422);
+  let yahooSymbol=holding.yahoo_symbol??"";
+  if(holding.currency==="MYR"&&(!yahooSymbol||yahooSymbol===normalized||yahooSymbol===normalized+".KL")){
+   const resolved=await resolveBursaYahooSymbol(normalized,holding.name,env.CACHE);
+   if(!resolved)return json({error:"market_symbol_unavailable",message:"Yahoo Finance could not confidently match this Bursa holding. No chart data was loaded."},422);
+   yahooSymbol=resolved;
+   await env.DB.prepare("UPDATE holdings SET yahoo_symbol=?,updated_at=? WHERE ticker=?").bind(resolved,new Date().toISOString(),normalized).run();
+  }
+  if(!yahooSymbol)return json({error:"market_symbol_unavailable"},422);
   const reportResult:{report:ComputedReport|null}={report:null};
   await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{reportResult.report=report;return "";});
   const position=reportResult.report?.positions.find(item=>item.portfolio.ticker===normalized);
   if(!position)return json({error:"position_report_unavailable"},502);
-  const market=await getYahooDailyData(holding.yahoo_symbol,env.CACHE);
+  const market=await getYahooDailyData(yahooSymbol,env.CACHE);
   const candles=market.candles.map(candle=>({
    date:yahooCandleDate(candle.timestamp,market.exchangeTimezone),
    timestamp:candle.timestamp,
@@ -611,7 +618,7 @@ async function positionChart(request:Request,env:Env,ticker:string):Promise<Resp
   return json({
    ticker:holding.ticker,
    name:holding.name,
-   yahooSymbol:holding.yahoo_symbol,
+   yahooSymbol,
    volatilityClass:holding.vol_class,
    assetType:holding.asset_type,
    currency:holding.currency,
