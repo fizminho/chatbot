@@ -721,7 +721,7 @@ const REQUIRED_SCHEMA:{table:string;columns:string[]}[]=[
  {table:"transactions",columns:["id","ticker","side","qty","price","fee","ts","currency"]},
  {table:"settings",columns:["key","value"]},
  {table:"chat_messages",columns:["session_id","role","content","ts"]},
- {table:"position_monitoring_history",columns:["ticker","as_of_date","recorded_at","close_price","status"]},
+ {table:"position_monitoring_history",columns:["ticker","as_of_date","recorded_at","close_price","status","evidence_score","evidence_confidence","evidence_json"]},
  {table:"position_trailing_state",columns:["ticker","quantity","average_cost","highest_close","high_watermark_date","trailing_stop","updated_at"]},
  {table:"portfolio_mutations",columns:["actor","idempotency_key","request_hash","operation","request_json","status","created_at"]},
  {table:"cash_movements",columns:["id","currency","movement_type","amount","description","ts","actor"]},
