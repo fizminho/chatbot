@@ -55,7 +55,7 @@ describe("Gemini portfolio prose", () => {
       addMoreAssessment: "not_assessed_without_purchase_size" as const,
       weightBasis: "native_currency_sleeve_including_cash" as const,
       quantityIncrement: 1,
-      scenarios: [{ action: "HOLD" as const, quantity: 3, averageCost: 156.42, positionValue: 457.65, positionWeightPct: 35.52, cashAfter: 0, priceToStopExposure: 91.53, grossLossAtStop: 103.14, gainAtStop: 0, netPnlAtStop: -103.14, grossTrimProceeds: 0, note: "Keep the existing position and current stop unchanged." }],
+      scenarios: [{ action: "HOLD" as const, quantity: 3, averageCost: 156.42, positionValue: 457.65, positionWeightPct: 35.52, cashAfter: 0, priceToStopExposure: 91.53, grossLossAtStop: 103.14, gainAtStop: 0, netPnlAtStop: -103.14, grossTrimProceeds: 0, estimatedSellFees: null, netTrimProceeds: null, cashAfterNetOfFees: null, note: "Keep the existing position and current stop unchanged." }],
     }];
     const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body));

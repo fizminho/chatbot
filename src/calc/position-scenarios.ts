@@ -1,4 +1,7 @@
+import { estimateMoomooMySellFees, type FeeEstimate } from "./fees";
+
 export interface PositionScenarioInput {
+  currency?: "USD" | "MYR";
   currentQuantity: number;
   averageCost: number;
   currentPrice: number;
@@ -14,6 +17,8 @@ export interface PositionScenarioInput {
   currentGrossLossAtStop?: number | null;
   currentGainAtStop?: number | null;
   currentNetPnlAtStop?: number | null;
+  assetType?: "equity" | "etf";
+  usdMyr?: number | null;
 }
 export interface PositionScenario {
   action: "HOLD" | "BUY_MORE" | "REDUCE_25" | "WAIT";
@@ -28,6 +33,9 @@ export interface PositionScenario {
   gainAtStop: number | null;
   netPnlAtStop: number | null;
   grossTrimProceeds: number;
+  estimatedSellFees: FeeEstimate | null;
+  netTrimProceeds: number | null;
+  cashAfterNetOfFees: number | null;
   note: string;
 }
 export interface PositionScenarioComparison {
@@ -69,7 +77,7 @@ export function comparePositionScenarios(input: PositionScenarioInput): Position
     action: "HOLD", quantity: input.currentQuantity, averageCost: input.averageCost,
     positionValue: value(input.currentQuantity), positionWeightPct: weight(input.currentQuantity),
     cashAfter: input.cashAvailable, priceToStopExposure: priceToStopExposure(input.currentQuantity),
-    ...metrics, grossTrimProceeds: 0,
+    ...metrics, grossTrimProceeds: 0, estimatedSellFees: null, netTrimProceeds: null, cashAfterNetOfFees: null,
     note: "Keep the existing position, cash and current stop unchanged.",
   };
   const increment = input.quantityIncrement;
@@ -82,12 +90,19 @@ export function comparePositionScenarios(input: PositionScenarioInput): Position
     ? (() => {
       const reducedQuantity = input.currentQuantity - trimQuantity;
       const stop = stopMetrics(reducedQuantity);
+      const estimatedSellFees = estimateMoomooMySellFees({
+        market: input.currency === "USD" ? "US" : "MY",
+        instrument: input.assetType === "etf" ? "etf" : "equity",
+        quantity: trimQuantity, price: input.currentPrice, usdMyr: input.usdMyr,
+      });
+      const netTrimProceeds = estimatedSellFees.netProceeds;
       return {
         action: "REDUCE_25", quantity: reducedQuantity, averageCost: input.averageCost,
         positionValue: value(reducedQuantity), positionWeightPct: weight(reducedQuantity),
         cashAfter: input.cashAvailable + value(trimQuantity),
         priceToStopExposure: priceToStopExposure(reducedQuantity),
-        ...stop, grossTrimProceeds: value(trimQuantity),
+        ...stop, grossTrimProceeds: value(trimQuantity), estimatedSellFees,
+        netTrimProceeds, cashAfterNetOfFees: netTrimProceeds === null ? null : input.cashAvailable + netTrimProceeds,
         note: increment === undefined
           ? "Mathematical 25% trim only; broker lot-size validity is not confirmed."
           : "Trim quantity is rounded down to the known tradable increment; actual percentage may be below 25%. Illustrative only, before fees and broker checks.",
@@ -112,7 +127,7 @@ export function comparePositionScenarios(input: PositionScenarioInput): Position
       grossLossAtStop: net === null ? null : Math.max(0, -net),
       gainAtStop: net === null ? null : Math.max(0, net),
       netPnlAtStop: net,
-      grossTrimProceeds: 0, note: "Hypothetical purchase at the latest daily close; existing stop is not widened.",
+      grossTrimProceeds: 0, estimatedSellFees: null, netTrimProceeds: null, cashAfterNetOfFees: null, note: "Hypothetical purchase at the latest daily close; existing stop is not widened.",
     };
   }
   const wait: PositionScenario = {
@@ -133,10 +148,11 @@ export interface ReportPositionScenarioContext {
   quantityIncrement: number | null;
   scenarios: PositionScenario[];
   limitation?: string;
+  feeProfile?: string;
 }
 
 /** Builds read-only scenarios from report values and reconciled cost-basis stop risk. */
-export function buildReportPositionScenarioContext(report: ComputedReport): ReportPositionScenarioContext[] {
+export function buildReportPositionScenarioContext(report: ComputedReport, usdMyr?: number | null): ReportPositionScenarioContext[] {
   return report.positions
     .filter(position => position.portfolio.quantity > 0)
     .map(position => {
@@ -151,7 +167,7 @@ export function buildReportPositionScenarioContext(report: ComputedReport): Repo
       if (position.assetType === "mmf" || !position.sellable) {
         return {
           ticker, currency, current, addMoreAssessment: "not_assessed_without_purchase_size" as const,
-          weightBasis: "native_currency_sleeve_including_cash" as const, quantityIncrement: null,
+          weightBasis: "native_currency_sleeve_including_cash" as const, quantityIncrement: null, feeProfile: "moomoo-my-2026-12",
           scenarios: [], limitation: "This holding is not eligible for equity-style trim or add scenarios.",
         };
       }
@@ -166,6 +182,7 @@ export function buildReportPositionScenarioContext(report: ComputedReport): Repo
       const risk = report.risk.find(item => item.currency === currency)?.positions.find(item => item.ticker === ticker);
       const quantityIncrement = position.exitPlan?.configured ? position.exitPlan.lotSize : null;
       const comparison = comparePositionScenarios({
+        currency,
         currentQuantity: current.quantity,
         averageCost: current.averageCost,
         currentPrice: current.marketPrice,
@@ -179,17 +196,19 @@ export function buildReportPositionScenarioContext(report: ComputedReport): Repo
         currentGrossLossAtStop: risk?.grossLoss ?? null,
         currentGainAtStop: risk?.gainAtStop ?? null,
         currentNetPnlAtStop: risk?.pnlAtStop ?? null,
+        assetType: position.assetType === "etf" ? "etf" : "equity",
+        usdMyr,
       });
       const limitations: string[] = [
         "BUY_MORE is not assessed until a purchase quantity or budget is supplied.",
       ];
       if (quantityIncrement === null) limitations.push("REDUCE_25 is withheld because the broker/security quantity increment is unknown.");
-      else limitations.push("REDUCE_25 uses the known " + quantityIncrement + "-unit increment and rounds the trim down; fees and execution are excluded.");
+      else limitations.push("REDUCE_25 uses the known " + quantityIncrement + "-unit increment and rounds the trim down; Moomoo MY estimated sell fees are deducted when complete. US stamp duty requires a valid USD/MYR quote.");
       if (risk?.provisional) limitations.push("Stop-risk figures are provisional because the underlying technical levels are provisional.");
       if (risk && risk.grossLoss === null) limitations.push("Cost-basis stop-risk values are unavailable because the report risk calculation is incomplete.");
       return {
         ticker, currency, current, addMoreAssessment: "not_assessed_without_purchase_size" as const,
-        weightBasis: "native_currency_sleeve_including_cash" as const, quantityIncrement,
+        weightBasis: "native_currency_sleeve_including_cash" as const, quantityIncrement, feeProfile: "moomoo-my-2026-12",
         scenarios: comparison.scenarios, limitation: limitations.join(" "),
       };
     });
