@@ -125,6 +125,8 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       takeProfit1: bracket.takeProfit1,
       takeProfit2: bracket.takeProfit2,
       signal: indicators?.signal.label ?? null,
+      trendSignal: indicators?.adaptive.trend?.label ?? indicators?.signal.label ?? null,
+      trendBasis: indicators?.adaptive.trend?.status ?? (indicators?.signal.label ? "standard" : "pending"),
       rsi: indicators?.adaptive.rsi ?? indicators?.rsi14 ?? null,
       freshness: freshness.status,
       bracketStatus: bracket.status,
