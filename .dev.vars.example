@@ -1,3 +1,4 @@
 ACCESS_TEAM_DOMAIN=your-team.cloudflareaccess.com
 ACCESS_AUD=your-access-application-audience
 APP_ENV=development
+\n# Optional ILMU provider (store as a Worker secret in production)\nILMU_API_KEY=your-ilmu-api-key\nILMU_BUDGET_RM=20\nILMU_MAX_REQUEST_COST_RM=0.35\n
