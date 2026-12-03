@@ -66,7 +66,7 @@ export async function resolveBursaYahooSymbol(
     const bursaQuotes=(payload.quotes??[]).filter(quote=>/^\d{4,6}\.KL$/i.test(quote.symbol??"")&&quote.quoteType==="EQUITY");
     for(const quote of bursaQuotes){
       const symbol=(quote.symbol??"").toUpperCase();
-      const score=scoreMatch(key,searchName,quote)||(query===key&&bursaQuotes.length===1?70:0);
+      const score=scoreMatch(key,searchName,quote)||(query===key&&searchName===key&&bursaQuotes.length===1?70:0);
       if(!best||score>best.score)best={symbol,score};
     }
     if(best&&best.score>=100)break;
