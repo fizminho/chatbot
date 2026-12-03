@@ -1141,3 +1141,14 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - [ ] Verify Cloudflare Workers Builds production deployment and iPhone UI separately. Production deployment is not claimed until independently confirmed.
 
 **Accounting boundary:** Combined buying power is an indicative cross-currency affordability estimate, not a ledger conversion. Recorded trades continue to post against the holding's native currency wallet. If the real broker debits the other wallet or performs an FX conversion, record the actual currency transfer/debit in the cash ledger before relying on per-wallet balances. FX spread and conversion charges are not estimated.
+
+
+## AI-ranked traded-value decliners shortlist
+
+- Fetch a wider provider-ranked daily decliner universe (up to 100 per market) from Yahoo Finance (US) and Oanor (Bursa); retain source price, daily percentage change and volume.
+- Calculate traded value deterministically as close × volume. Gemini is the primary selector; ILMU Nano is the fallback. Both can select only tickers present in the supplied candidate pool and cannot provide or alter prices, volume or traded value.
+- Select up to 10 declining ordinary-share candidates per market, prioritising traded value. If both AI providers are unavailable or return invalid symbols, fall back to deterministic traded-value ranking.
+- Pass selected tickers into existing Potential Buy analysis with separate USD and MYR budgets, fee estimates, affordability and risk calculations.
+- Show source pool size, AI provider (or deterministic fallback), daily change and traded value. Cache completed shortlists for 30 minutes.
+- ILMU Nano is invoked directly as the free fallback; this task does not call paid ILMU portfolio-analysis models or reserve from the RM20 paid-model budget.
+- Guardrails: traded value is not proof of net selling pressure or institutional distribution. AI ranking is advisory; deterministic market data and Potential Buy calculations remain authoritative.
