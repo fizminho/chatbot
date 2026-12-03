@@ -9,6 +9,8 @@ interface YahooSearchQuote {
 }
 interface YahooSearchPayload { quotes?: YahooSearchQuote[] }
 
+const BURSA_TICKER_NAMES:Record<string,string>={PCHEM:"PETRONAS Chemicals Group Berhad"};
+
 function normaliseName(value:string):string {
   return value.toLowerCase().replace(/&/g," and ").replace(/[^a-z0-9]+/g," ").trim()
     .split(/\s+/).filter(token=>token&&!["berhad","bhd","corporation","corp","holdings","holding","group","company","limited","ltd","the"].includes(token)).join(" ");
@@ -43,7 +45,10 @@ export async function resolveBursaYahooSymbol(
     const cached=await cache.get(cacheKey);
     if(cached&&/^\d{4,6}\.KL$/.test(cached))return cached;
   }
-  const queries=[name.trim(),key].filter((value,index,array)=>value&&array.indexOf(value)===index);
+  const suppliedName=name.trim();
+  const aliasName=BURSA_TICKER_NAMES[key];
+  const searchName=!suppliedName||normaliseName(suppliedName)===normaliseName(key)?aliasName??suppliedName:suppliedName;
+  const queries=[searchName,key].filter((value,index,array)=>value&&array.indexOf(value)===index);
   let best:{symbol:string;score:number}|null=null;
   for(const query of queries){
     const url=new URL("https://query1.finance.yahoo.com/v1/finance/search");
@@ -61,7 +66,7 @@ export async function resolveBursaYahooSymbol(
     for(const quote of payload.quotes??[]){
       const symbol=(quote.symbol??"").toUpperCase();
       if(!/^\d{4,6}\.KL$/.test(symbol)||quote.quoteType!=="EQUITY")continue;
-      const score=scoreMatch(key,name,quote);
+      const score=scoreMatch(key,searchName,quote);
       if(!best||score>best.score)best={symbol,score};
     }
     if(best&&best.score>=100)break;
