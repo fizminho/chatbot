@@ -37,6 +37,7 @@ describe("deterministic position evidence assessment", () => {
     expect(trend?.points).toBe(0);
     expect(trend?.status).toBe("pending");
     expect(trend?.detail).toContain("unassessed, not bearish");
+    expect(result.confidence).toBe("low");
   });
 
   it("scores limited-history trend as provisional and never grants high confidence", () => {
