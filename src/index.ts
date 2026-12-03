@@ -734,9 +734,15 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
   let feeEstimate=scenarioQuantity!==null?estimateMoomooMyBuyFees({market:currency==="USD"?"US":"MY",instrument:assetType==="etf"?"etf":"equity",quantity:scenarioQuantity,price:latest.close,usdMyr:fx?.rate??null}):null;
   let fee=manualFee??feeEstimate?.totalKnownFees??0;
   if(quantity===null&&spend!==null){
-   scenarioQuantity=Math.max(0,(spend-fee)/latest.close);
-   if(automaticExitPolicy?.lotSize&&automaticExitPolicy.lotSize>0)scenarioQuantity=Math.floor((scenarioQuantity+1e-10)/automaticExitPolicy.lotSize)*automaticExitPolicy.lotSize;
-   if(scenarioQuantity>0){feeEstimate=estimateMoomooMyBuyFees({market:currency==="USD"?"US":"MY",instrument:assetType==="etf"?"etf":"equity",quantity:scenarioQuantity,price:latest.close,usdMyr:fx?.rate??null});fee=manualFee??feeEstimate.totalKnownFees;}
+   for(let iteration=0;iteration<4;iteration++){
+    scenarioQuantity=Math.max(0,(spend-fee)/latest.close);
+    if(automaticExitPolicy?.lotSize&&automaticExitPolicy.lotSize>0)scenarioQuantity=Math.floor((scenarioQuantity+1e-10)/automaticExitPolicy.lotSize)*automaticExitPolicy.lotSize;
+    if(scenarioQuantity<=0){feeEstimate=null;break;}
+    feeEstimate=estimateMoomooMyBuyFees({market:currency==="USD"?"US":"MY",instrument:assetType==="etf"?"etf":"equity",quantity:scenarioQuantity,price:latest.close,usdMyr:fx?.rate??null});
+    const nextFee=manualFee??feeEstimate.totalKnownFees;
+    if(Math.abs(nextFee-fee)<1e-8){fee=nextFee;break;}
+    fee=nextFee;
+   }
   }
   const input={currency,entry:latest.close,quantity,spend,fee,lotSize:automaticExitPolicy?.lotSize??null,cash,cashComplete,existingQuantity:existing?.qty??0,existingAverageCost:existing?.avg_cost??0,existingMarketValue:existing?existing.qty*latest.close:0,currencyPortfolioValue:portfolioValue,bracket,freshnessStatus:(freshness.status==="fresh"?"fresh":freshness.status==="stale"?"stale":"unknown") as "fresh"|"stale"|"unknown"};
   const analysis=analyseOpportunity(input);
