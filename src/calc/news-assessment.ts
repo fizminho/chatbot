@@ -51,10 +51,18 @@ export interface NewsAwarePortfolioDecision {
 const NEGATIVE_MATERIAL = new Set(["capital_raise", "debt_or_liquidity", "regulatory_or_legal"]);
 const POSITIVE_MATERIAL = new Set(["contract_or_order", "guidance", "dividend_or_buyback"]);
 
+function isDirectionalNews(article: ClassifiedNewsArticle): boolean {
+  return article.eventNature !== "general_commentary" &&
+    article.eventNature !== "unclear" &&
+    article.thesisRelevance !== "commentary_only" &&
+    article.thesisRelevance !== "unassessed";
+}
+
 function signalFor(status: ClassifiedNewsArticle[] | undefined, newsStatus: string | undefined): NewsDecisionSignal {
   if (newsStatus === "unavailable") return "unavailable";
   if (newsStatus === "no_recent_articles" || !status?.length) return "no_recent_articles";
-  const usable = status.filter(article => article.freshness === "fresh" || article.freshness === "recent");
+  const usable = status.filter(article =>
+    (article.freshness === "fresh" || article.freshness === "recent") && isDirectionalNews(article));
   if (!usable.length) return "unclear";
   const positive = usable.filter(article => article.headlineTone === "potentially_positive").length;
   const negative = usable.filter(article => article.headlineTone === "potentially_negative").length;
@@ -67,7 +75,8 @@ function signalFor(status: ClassifiedNewsArticle[] | undefined, newsStatus: stri
 function positionDecision(position: ComputedReportPosition, news: PortfolioNewsContext["positions"][number] | undefined, concentration: NewsAwarePositionDecision["concentration"]): NewsAwarePositionDecision {
   const articles = news?.articles ?? [];
   const signal = signalFor(articles, news?.newsStatus);
-  const usable = articles.filter(article => article.freshness === "fresh" || article.freshness === "recent");
+  const usable = articles.filter(article =>
+    (article.freshness === "fresh" || article.freshness === "recent") && isDirectionalNews(article));
   const positive = usable.some(article => article.headlineTone === "potentially_positive");
   const negative = usable.some(article => article.headlineTone === "potentially_negative");
   const materialNegative = usable.some(article => article.headlineTone === "potentially_negative" &&
