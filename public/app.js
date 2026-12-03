@@ -730,7 +730,7 @@ function renderEvidenceImprovement(data){
   insufficient_data:["Exit assessment unavailable","danger"]
  };
  const [exitLabel,exitTone]=exitStates[management.status]||["Exit status unassessed","neutral"];
- const bracketReady=[levels.stopLoss,levels.takeProfit1,levels.takeProfit2].every(value=>Number.isFinite(Number(value)));
+ const bracketReady=[levels.stopLoss,levels.takeProfit1,levels.takeProfit2].every(value=>value!==null&&value!==undefined&&Number.isFinite(Number(value))&&Number(value)>0);
  const lenses=el("div","assessment-lens-grid");
  const lens=(title,label,tone,detail)=>{
   const card=el("article","assessment-lens");
