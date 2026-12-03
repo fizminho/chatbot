@@ -16,13 +16,13 @@ const newsContext = {
  limitations:["Discovery only"],
 };
 const loadPortfolioNews=vi.fn(async(..._args:any[])=>newsContext);
-const generatePortfolioAdvice=vi.fn(async(..._args:any[])=>({ok:true,text:"## Executive view\nReview the current evidence."}));
+const generateRoutedPortfolioAdvice=vi.fn(async(..._args:any[])=>({ok:true,text:"## Executive view\nReview the current evidence.",provider:"gemini",model:"gemini-3.8-flash"}));
 const buildNewsAwarePortfolioDecision=vi.fn((..._args:any[])=>({positions:[{ticker:"ABC",decision:"hold",newsImpact:"context_only"}]}));
 const buildReportPositionScenarioContext=vi.fn((..._args:any[])=>[]);
 vi.mock("../src/auth",()=>({isAccessConfigured:()=>true,authenticateAccess:vi.fn(async()=>({subject:"owner"}))}));
 vi.mock("../src/portfolio",()=>({executeCommand:vi.fn(async(_db:unknown,_command:unknown,_cache:unknown,formatter?: (value:ComputedReport,fallback:string)=>Promise<string>)=>formatter?formatter(report,"fallback"):"ok")}));
 vi.mock("../src/news/context",()=>({loadPortfolioNews:(...args:any[])=>loadPortfolioNews(...args)}));
-vi.mock("../src/ai/gemini",()=>({generatePortfolioAdvice:(...args:any[])=>generatePortfolioAdvice(...args)}));
+vi.mock("../src/ai/router",()=>({generateRoutedPortfolioAdvice:(...args:any[])=>generateRoutedPortfolioAdvice(...args)}));
 vi.mock("../src/calc/news-assessment",()=>({buildNewsAwarePortfolioDecision:(...args:any[])=>buildNewsAwarePortfolioDecision(...args)}));
 vi.mock("../src/calc/position-scenarios",()=>({buildReportPositionScenarioContext:(...args:any[])=>buildReportPositionScenarioContext(...args)}));
 vi.mock("../src/data/fx",()=>({getUsdMyrRate:vi.fn(async()=>{throw new Error("FX unavailable")})}));
@@ -61,9 +61,9 @@ describe("per-holding saved AI analysis",()=>{
   expect(body.analysis.text).toContain("Executive view");
   expect(body.analysis.newsSnapshot.positions).toHaveLength(1);
   expect(loadPortfolioNews).toHaveBeenCalledWith(expect.objectContaining({positions:[expect.objectContaining({portfolio:expect.objectContaining({ticker:"ABC"})})]}),expect.anything(),expect.any(Function),expect.any(Date),true);
-  expect(generatePortfolioAdvice).toHaveBeenCalledTimes(1);
+  expect(generateRoutedPortfolioAdvice).toHaveBeenCalledTimes(1);
   expect(inserted).toHaveLength(1);
-  expect(inserted[0]).toHaveLength(10);
+  expect(inserted[0]).toHaveLength(11);\n  expect(body.analysis).toMatchObject({provider:"gemini",model:"gemini-3.8-flash"});
  });
  it("returns an empty saved-history collection when a holding has no previous run",async()=>{
   const {db}=makeDb();
