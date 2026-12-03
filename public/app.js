@@ -1110,6 +1110,7 @@ function renderLoserMarkets(markets){
   section.append(table);root.append(section);
  }
 }
+function showLoserFailure(cell,label,message){cell.replaceChildren(el("span","status-chip warning",label),el("small","loser-detail",message));cell.title=message}
 async function analyseLoserMarket(market,button=null){
  const status=$("#losers-status"),marketStatus=$("#losers-results .loser-market[data-market='"+market.market+"'] .loser-market-status");
  const candidates=market.candidates||[],budget=loserBudget(market),ccy=loserCurrency(market);
@@ -1121,7 +1122,7 @@ async function analyseLoserMarket(market,button=null){
   await Promise.all(candidates.slice(offset,offset+2).map(async candidate=>{
    const cell=candidate._row?.querySelector(".loser-analysis");if(!cell)return;
    if(candidate.symbolResolutionError||!candidate.yahooSymbol){
-    cell.textContent="Symbol unavailable";cell.title=candidate.symbolResolutionError||"No verified Yahoo Finance symbol was resolved.";failed++;done++;return;
+    showLoserFailure(cell,"Symbol unavailable",candidate.symbolResolutionError||"No verified Yahoo Finance symbol was resolved.");failed++;done++;return;
    }
    cell.textContent="Analysing…";
    const payload={ticker:candidate.ticker,yahooSymbol:candidate.yahooSymbol,assetType:"equity",currency:ccy,volatilityClass:"normal",quantity:null,spend:budget};
@@ -1132,7 +1133,7 @@ async function analyseLoserMarket(market,button=null){
     const verdict=el("span","status-chip "+(a.verdict==="potential_setup"?"positive":a.verdict==="wait_for_better_entry"?"warning":"neutral"),a.verdict.replaceAll("_"," "));
     const detail=el("small","loser-detail","Qty "+number(a.estimatedQuantity,4)+" · SL "+(b.stopLoss===null?"N/A":number(b.stopLoss,market.market==="MY"?3:2))+" · TP1 "+(b.takeProfit1===null?"N/A":number(b.takeProfit1,market.market==="MY"?3:2))+" · Fee "+(analysis.feeEstimate?money(analysis.feeEstimate.totalKnownFees,ccy):"N/A"));
     cell.append(verdict,detail);cell.title=a.reasons.join(" ");
-   }catch(error){cell.textContent="Unavailable";cell.title=error.message||"Analysis failed";failed++}
+   }catch(error){showLoserFailure(cell,"Unavailable",error.message||"Analysis failed");failed++}
    done++;
   }));
   if(marketStatus)marketStatus.textContent="Potential Buy analysis "+done+"/"+candidates.length+" completed · "+failed+" unavailable.";
