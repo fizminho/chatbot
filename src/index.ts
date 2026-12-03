@@ -198,12 +198,31 @@ function parseImportPositions(value:unknown):{rows:ImportPosition[];errors:strin
  });
  return{rows,errors};
 }
+async function resolveImportedYahooSymbols(rows:ImportPosition[],cache:Env["CACHE"]):Promise<{rows:ImportPosition[];errors:string[]}>{
+ const resolvedRows=[...rows],errors:string[]=[];
+ const pending=rows.map((row,index)=>({row,index})).filter(({row})=>row.assetType!=="mmf"&&row.currency==="MYR"&&(!row.yahooSymbol||row.yahooSymbol===row.ticker||row.yahooSymbol===row.ticker+".KL"));
+ for(let offset=0;offset<pending.length;offset+=3){
+  await Promise.all(pending.slice(offset,offset+3).map(async({row,index})=>{
+   try{
+    const symbol=await resolveBursaYahooSymbol(row.ticker,row.name,cache);
+    if(symbol)resolvedRows[index]={...row,yahooSymbol:symbol};
+    else errors.push("Ticker "+row.ticker+": Yahoo Finance could not confidently match the Bursa company name.");
+   }catch(error){errors.push("Ticker "+row.ticker+": "+(error instanceof Error?error.message:"Yahoo Finance lookup failed."))}
+  }));
+ }
+ for(let i=0;i<resolvedRows.length;i++){
+  const row=resolvedRows[i];
+  if(row.assetType!=="mmf"&&row.currency!=="MYR"&&!row.yahooSymbol)resolvedRows[i]={...row,yahooSymbol:row.ticker};
+ }
+ return{rows:resolvedRows,errors};
+}
 async function previewImport(request:Request,env:Env):Promise<Response>{
  if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
  if(!env.DB)return json({error:"database_not_configured"},503);
  let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}
  const parsed=parseImportPositions(body&&typeof body==="object"&&!Array.isArray(body)?(body as Record<string,unknown>).positions:undefined);
+  if(!parsed.errors.length){const resolved=await resolveImportedYahooSymbols(parsed.rows,env.CACHE);parsed.rows=resolved.rows;parsed.errors.push(...resolved.errors);}
  if(parsed.errors.length)return json({valid:false,errors:parsed.errors,rows:parsed.rows},400);
  const placeholders=parsed.rows.map(()=>"?").join(",");
  const existing=await env.DB.prepare("SELECT ticker FROM holdings WHERE ticker IN ("+placeholders+")").bind(...parsed.rows.map(row=>row.ticker)).all<{ticker:string}>();
@@ -216,6 +235,7 @@ async function confirmImport(request:Request,env:Env):Promise<Response>{
  if(!env.DB)return json({error:"database_not_configured"},503);
  let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}
  const parsed=parseImportPositions(body&&typeof body==="object"&&!Array.isArray(body)?(body as Record<string,unknown>).positions:undefined);
+  if(!parsed.errors.length){const resolved=await resolveImportedYahooSymbols(parsed.rows,env.CACHE);parsed.rows=resolved.rows;parsed.errors.push(...resolved.errors);}
  if(parsed.errors.length)return json({error:"invalid_import",errors:parsed.errors},400);
  const placeholders=parsed.rows.map(()=>"?").join(",");
  const existing=await env.DB.prepare("SELECT ticker FROM holdings WHERE ticker IN ("+placeholders+")").bind(...parsed.rows.map(row=>row.ticker)).all<{ticker:string}>();
