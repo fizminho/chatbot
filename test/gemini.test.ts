@@ -38,7 +38,7 @@ describe("Gemini portfolio prose", () => {
       expect(body.model).toBe(GEMINI_MODEL);
       expect(body.store).toBe(false);
       expect(body.tools).toBeUndefined();
-      expect(body.generation_config).toEqual({ temperature: 0.2, thinking_level: "low", max_output_tokens: 3200 });
+      expect(body.generation_config).toEqual({ temperature: 0.2, max_output_tokens: 3200 });
       expect(body.input).toContain('"user_question":"Why is AAPL up?"');
       expect(body.input).toContain('"marketValue":123.45');
       return success();
@@ -98,15 +98,15 @@ describe("Gemini portfolio prose", () => {
     expect(result).toMatchObject({ ok: true, model: "gemini-3.1-flash-lite" });
   });
 
-  it("uses the legacy thinking budget for Gemini 2.5 models", async () => {
+  it("uses the Interactions API-compatible generation config for Gemini 2.5 models", async () => {
     const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body));
       expect(body.model).toBe("gemini-2.5-flash-lite");
       expect(body.generation_config).toEqual({
         temperature: 0.2,
-        thinking_budget: 512,
         max_output_tokens: 3200,
       });
+      expect(body.generation_config.thinking_budget).toBeUndefined();
       expect(body.generation_config.thinking_level).toBeUndefined();
       return success();
     });
@@ -118,7 +118,7 @@ describe("Gemini portfolio prose", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  it("uses thinking_level for Gemini 3 models after falling back from a missing primary", async () => {
+  it("uses the same compatible generation config across Gemini model fallbacks", async () => {
     const configs: Array<{ model: string; config: Record<string, unknown> }> = [];
     const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body));
@@ -133,8 +133,8 @@ describe("Gemini portfolio prose", () => {
     });
     expect(result.ok).toBe(true);
     expect(configs).toEqual([
-      { model: "gemini-2.5-flash-lite", config: { temperature: 0.2, thinking_budget: 512, max_output_tokens: 3200 } },
-      { model: "gemini-3.1-flash-lite", config: { temperature: 0.2, thinking_level: "low", max_output_tokens: 3200 } },
+      { model: "gemini-2.5-flash-lite", config: { temperature: 0.2, max_output_tokens: 3200 } },
+      { model: "gemini-3.1-flash-lite", config: { temperature: 0.2, max_output_tokens: 3200 } },
     ]);
   });
 
