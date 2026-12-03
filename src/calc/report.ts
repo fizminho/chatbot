@@ -8,6 +8,7 @@ import { calculateStopProtectionReview, type StopProtectionReview } from "./stop
 import type { IndicatorSnapshot } from "./indicators";
 import { assessMarketFreshness, type MarketFreshness } from "./freshness";
 import { calculateExitPlan, calculateAutomaticExitPolicy, type ExitPlan } from "./exit-plan";
+import { assessPositionEvidence, type PositionEvidenceAssessment } from "./evidence";
 
 export interface TrailingReportData {
   highestClose: number;
@@ -54,6 +55,7 @@ export interface ComputedReportPosition {
   trailing: TrailingReportData | null;
   stopProtection: StopProtectionReview;
   management: ManagementAdvice;
+  evidence: PositionEvidenceAssessment;
   exitPlan?: ExitPlan | null;
   sizing?: PositionSizingResult | null;
 }
@@ -112,6 +114,22 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
             riskReward1: risk !== null && risk > 0 && baseBracket.takeProfit1 !== null ? (baseBracket.takeProfit1 - source.marketPrice!) / risk : baseBracket.riskReward1,
             riskReward2: risk !== null && risk > 0 && baseBracket.takeProfit2 !== null ? (baseBracket.takeProfit2 - source.marketPrice!) / risk : baseBracket.riskReward2,
           } : baseBracket;
+    const freshness = source.assetType === "mmf"
+      ? { status: "not_applicable" as const, ageCalendarDays: null, missedTradingSessions: null, exchangeTimezone: source.exchangeTimezone }
+      : assessMarketFreshness(source.asOf, source.exchangeTimezone, now);
+    const evidence = assessPositionEvidence({
+      barsAvailable: indicators?.barsAvailable ?? baseBracket.barsAvailable ?? 0,
+      atr: indicators?.adaptive.atr ?? indicators?.atr14 ?? null,
+      currentPrice: source.marketPrice,
+      stopLoss: bracket.stopLoss,
+      takeProfit1: bracket.takeProfit1,
+      takeProfit2: bracket.takeProfit2,
+      signal: indicators?.signal.label ?? null,
+      rsi: indicators?.adaptive.rsi ?? indicators?.rsi14 ?? null,
+      freshness: freshness.status,
+      bracketStatus: bracket.status,
+      assessedAt: generatedAt,
+    });
     const management = advisePosition({
       assetType: source.assetType,
       quantity: source.qty,
@@ -142,14 +160,13 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       sellable: source.ticker.toUpperCase() !== "18003765.FD",
       source: source.source,
       asOf: source.asOf,
-      freshness: source.assetType === "mmf"
-        ? { status: "not_applicable", ageCalendarDays: null, missedTradingSessions: null, exchangeTimezone: source.exchangeTimezone }
-        : assessMarketFreshness(source.asOf, source.exchangeTimezone, now),
+      freshness,
       bracket,
       indicators,
       trailing: trailing ? { ...trailing, stopSource: describeTrailingStopSource({ effectiveStop: trailing.effectiveStop, technicalStop: trailing.technicalStop ?? null, chandelierCandidate: trailing.chandelierCandidate ?? null, previousStop: trailing.previousStop ?? null, analysisMode, barsAvailable: barsAvailable ?? null, confidence: indicators?.adaptive.confidence ?? baseBracket.confidence }) } : null,
       stopProtection: calculateStopProtectionReview({ currentPrice: source.marketPrice, gainLockFloor: bracket.profitLockLevel, effectiveStop: bracket.stopLoss, quantity: result.quantity }),
       management,
+      evidence,
       exitPlan: source.assetType === "mmf" || source.ticker.toUpperCase() === "18003765.FD" ? null : (() => {
         const allocationAtr = indicators?.adaptive.atr ?? indicators?.atr14 ?? null;
         const allocationPrice = result.marketPrice;
