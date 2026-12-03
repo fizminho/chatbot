@@ -84,7 +84,7 @@ export function assessPositionEvidence(input: PositionEvidenceInput): PositionEv
       : trendSignal === "Negative" ? "Trend inputs are available, but the rule-count signal is Negative; this is adverse evidence, not a missing-data problem."
       : trendSignal + " signal and RSI " + input.rsi!.toFixed(1) + " are available." });
   if (trendPending) nextEvidence.push("Accumulate valid daily candles until two independent provisional inputs or the full 60-session signal are available.");
-  else if (trendProvisional) nextEvidence.push("Continue accumulating valid daily candles; the provisional trend will be replaced by the full 60-session rule set when available.");
+
 
   const price = input.currentPrice;
   const levelsValid = price !== null && Number.isFinite(price) && price > 0 &&

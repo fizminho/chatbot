@@ -710,7 +710,9 @@ function renderEvidenceImprovement(data){
  if(trend){
   const diagnostics=el("div","evidence-next-steps");
   diagnostics.append(el("strong","","Trend direction and rule agreement"));
-  diagnostics.append(el("p","evidence-dimension-detail",(trend.label||"Pending")+" · "+String(trend.ruleAgreement||"unavailable").toUpperCase()+" rule agreement"));
+  const agreementLabel=String(trend.ruleAgreement||"unavailable");
+  const maturityLabel=trend.status==="provisional"?"Provisional":trend.status==="standard"?"Standard":"Unassessed";
+  diagnostics.append(el("p","evidence-dimension-detail",(trend.label||"Pending")+" · "+agreementLabel.charAt(0).toUpperCase()+agreementLabel.slice(1)+" directional agreement · "+maturityLabel));
   if(trend.agreementDetail)diagnostics.append(el("p","evidence-dimension-detail",trend.agreementDetail));
   const recovery=trend.recovery;
   if(recovery){
