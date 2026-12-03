@@ -60,6 +60,7 @@ describe("daily losers shortlist",()=>{
   expect(appJs).toContain("/api/opportunities/losers");
   expect(appJs).toContain("candidate.yahooSymbol");
   expect(appJs).toContain("symbolResolutionError");
+  expect(appJs).toContain("function showLoserFailure(cell,label,message)");
  });
  it("refreshes analysis for the displayed market tickers without fetching a new shortlist",()=>{
   const refresh=appJs.slice(appJs.indexOf("async function analyseLoserMarket("),appJs.indexOf("\nasync function refreshLosers()",appJs.indexOf("async function analyseLoserMarket(")));
