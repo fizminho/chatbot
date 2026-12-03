@@ -31,6 +31,22 @@ describe("deterministic position evidence assessment", () => {
     expect(result.nextEvidence.some(item => item.includes("60 sessions"))).toBe(true);
   });
 
+  it("labels unavailable trend as pending rather than adverse", () => {
+    const result = assessPositionEvidence({ ...base, barsAvailable: 17, signal: null, rsi: 58, trendSignal: null, trendBasis: "pending" });
+    const trend = result.dimensions.find(item => item.key === "trend");
+    expect(trend?.points).toBe(0);
+    expect(trend?.status).toBe("pending");
+    expect(trend?.detail).toContain("unassessed, not bearish");
+  });
+
+  it("scores limited-history trend as provisional and never grants high confidence", () => {
+    const result = assessPositionEvidence({ ...base, barsAvailable: 17, signal: null, rsi: 58, trendSignal: "Positive", trendBasis: "provisional" });
+    const trend = result.dimensions.find(item => item.key === "trend");
+    expect(trend?.points).toBe(10);
+    expect(trend?.status).toBe("provisional");
+    expect(result.confidence).not.toBe("high");
+  });
+
   it("treats stale market data as a hard confidence restriction", () => {
     const result = assessPositionEvidence({ ...base, freshness: "stale" });
     expect(result.confidence).toBe("low");
