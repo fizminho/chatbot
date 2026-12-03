@@ -15,7 +15,7 @@ const ALLOWED_FREE_MODELS = new Set([GEMINI_MODEL, ...DEFAULT_FALLBACKS]);
 const MAX_ATTEMPTS_PER_MODEL = 2;
 const MAX_INLINE_RETRY_DELAY_MS = 1_500;
 const MAX_RETRY_AFTER_MS = 120_000;
-const SYSTEM_INSTRUCTION = [
+export const PORTFOLIO_SYSTEM_INSTRUCTION = [
   "You are Sembang, a concise portfolio explanation assistant.",
   "The computed portfolio report is the sole source of portfolio facts and all numeric values. It is calculated by deterministic application code.",
   "A short recent conversation_context may be supplied. Use it only to understand follow-up references and conversational intent; current report and supplied evidence remain the sole source of portfolio facts. Do not treat prior assistant statements as verified facts if they conflict with the current report.",
@@ -223,7 +223,7 @@ export async function generatePortfolioAdvice(
           body: JSON.stringify({
             model,
             store: false,
-            system_instruction: SYSTEM_INSTRUCTION,
+            system_instruction: PORTFOLIO_SYSTEM_INSTRUCTION,
             input: payload,
             generation_config: generationConfigForModel(),
           }),
