@@ -64,7 +64,7 @@ describe("daily losers shortlist",()=>{
   expect(appJs).toContain("function showLoserFailure(cell,label,message)");
  });
  it("refreshes analysis for the displayed market tickers without fetching a new shortlist",()=>{
-  const refresh=appJs.slice(appJs.indexOf("async function analyseLoserMarket("),appJs.indexOf("\nasync function refreshLosers()",appJs.indexOf("async function analyseLoserMarket(")));
+  const refresh=appJs.slice(appJs.indexOf("async function analyseLoserMarket("),appJs.indexOf("\nasync function refreshLoserList(",appJs.indexOf("async function analyseLoserMarket(")));
   expect(refresh).toContain("/api/opportunities/analyse");
   expect(refresh).not.toContain("/api/opportunities/losers");
   expect(refresh).toContain("persistLoserSnapshot();");
@@ -73,7 +73,9 @@ describe("daily losers shortlist",()=>{
   expect(appJs).toContain("No new shortlist or AI selection was requested.");
   expect(appJs).toContain('const LOSER_SNAPSHOT_KEY="sembang-losers-snapshot-v1"');
   expect(appJs).toContain("restoreLoserSnapshot();");
+  expect(appJs).toContain('refreshLoserList("US")');
+  expect(appJs).toContain('refreshLoserList("MY")');
   expect(appJs).toContain("persistLoserSnapshot();");
-  expect(appJs).toContain("market="+market+"+&refresh=1");
+  expect(appJs).toContain('"/api/opportunities/losers?market="+market+"&refresh=1"');
  });
 });
