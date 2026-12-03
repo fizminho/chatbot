@@ -12,7 +12,6 @@ import {analyseOpportunity} from "./calc/opportunity";
 import {comparePositionScenarios,buildReportPositionScenarioContext} from "./calc/position-scenarios";
 import {assessMarketFreshness} from "./calc/freshness";
 import {generateRoutedPortfolioAdvice} from "./ai/router";
-import {generatePortfolioAdvice} from "./ai/gemini";
 import {loadPortfolioNews} from "./news/context";
 import {buildNewsAwarePortfolioDecision} from "./calc/news-assessment";
 import {adviseAccumulation} from "./calc/accumulation";
@@ -492,7 +491,7 @@ async function newsEndpoint(request:Request,env:Env):Promise<Response>{
 
 
 interface StoredHoldingAnalysis {
- id:string;ticker:string;created_at:string;model:string;report_generated_at:string;
+ id:string;ticker:string;created_at:string;provider:string;model:string;report_generated_at:string;
  news_retrieved_at:string;news_snapshot_json:string;decision_json:string|null;analysis_text:string;
 }
 function parseStoredJson<T>(value:string|null|undefined,fallback:T):T{
@@ -506,9 +505,9 @@ async function holdingAnalyses(request:Request,env:Env,ticker:string):Promise<Re
  try{
   const holding=await env.DB.prepare("SELECT ticker FROM holdings WHERE ticker=?").bind(normalized).first<{ticker:string}>();
   if(!holding)return json({error:"position_not_found"},404);
-  const rows=await env.DB.prepare("SELECT id,ticker,created_at,model,report_generated_at,news_retrieved_at,news_snapshot_json,decision_json,analysis_text FROM holding_ai_analyses WHERE ticker=? ORDER BY created_at DESC LIMIT 12").bind(normalized).all<StoredHoldingAnalysis>();
+  const rows=await env.DB.prepare("SELECT id,ticker,created_at,provider,model,report_generated_at,news_retrieved_at,news_snapshot_json,decision_json,analysis_text FROM holding_ai_analyses WHERE ticker=? ORDER BY created_at DESC LIMIT 12").bind(normalized).all<StoredHoldingAnalysis>();
   const analyses=(rows.results??[]).map(row=>({
-   id:row.id,ticker:row.ticker,createdAt:row.created_at,model:row.model,
+   id:row.id,ticker:row.ticker,createdAt:row.created_at,provider:row.provider,model:row.model,
    reportGeneratedAt:row.report_generated_at,newsRetrievedAt:row.news_retrieved_at,
    newsSnapshot:parseStoredJson(row.news_snapshot_json,null),
    decision:parseStoredJson(row.decision_json,null),text:row.analysis_text,
@@ -523,7 +522,7 @@ async function createHoldingAnalysis(request:Request,env:Env,ticker:string):Prom
  if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
  if(!env.DB)return json({error:"database_not_configured"},503);
- if(!env.GEMINI_API_KEY)return json({error:"ai_not_configured",message:"AI analysis is not configured. Existing portfolio and news views remain available."},503);
+ if(!env.GEMINI_API_KEY&&!env.ILMU_API_KEY)return json({error:"ai_not_configured",message:"AI analysis is not configured. Existing portfolio and news views remain available."},503);
  const limited=await rateLimit(env,user.subject);if(limited)return limited;
  const normalized=ticker.toUpperCase();if(!/^[A-Z0-9.^_-]{1,24}$/.test(normalized))return json({error:"invalid_ticker"},400);
  try{
@@ -543,20 +542,19 @@ async function createHoldingAnalysis(request:Request,env:Env,ticker:string):Prom
   const newsDecision=buildNewsAwarePortfolioDecision(scopedReport,newsContext,fxRate?{rate:fxRate.rate,asOf:fxRate.asOf}:null);
   const positionScenarios=buildReportPositionScenarioContext(scopedReport);
   const question="Create a standalone saved AI review for "+normalized+" only. Use these sections in this order: Executive view; AI-compiled news brief; News evidence and uncertainty; Technical and TP/SL comparison; Position risk and management; What to monitor next. Summarise related headlines by event and date, separate company-specific news from sector or macro context, remove duplicate stories, explain potential relevance without inventing financial impact, and include publisher, publication date and source URL for every material item. Explicitly state when news coverage is partial, unavailable, stale or empty. Compare the news with this holding's current price, average cost, technical indicators, market freshness, SL, TP1, TP2 and trailing stop. The deterministic decision overlay is authoritative. This is an explanation, not an order or a new buy/sell instruction. Do not change any calculated level, quantity or portfolio value. Keep the review focused on this one holding.";
-  const generated=await generatePortfolioAdvice(question,scopedReport,env.GEMINI_API_KEY,fetch,{
-   primaryModel:env.GEMINI_MODEL,fallbackModels:env.GEMINI_MODEL_FALLBACKS,
+  const generated=await generateRoutedPortfolioAdvice(question,scopedReport,env,env.DB,fetch,{
    newsContext,newsDecision,positionScenarios,
   });
   if(!generated.ok||!generated.text){
    const retry=generated.retryAfterMs?Math.ceil(generated.retryAfterMs/60000):null;
    return json({error:"ai_analysis_unavailable",reason:generated.reason??"unknown",retryAfterMinutes:retry,message:generated.reason==="quota_exhausted"?"The free AI quota is currently unavailable. Your saved analyses and source headlines are unchanged.":"AI analysis could not be generated right now. Your saved results are unchanged."},503);
   }
-  const id=crypto.randomUUID(),createdAt=new Date().toISOString(),model=generated.model??env.GEMINI_MODEL??"gemini-3.8-flash";
+  const id=crypto.randomUUID(),createdAt=new Date().toISOString(),provider=generated.provider??"gemini",model=generated.model??(provider==="ilmu"?"ilmu-v3.1":env.GEMINI_MODEL??"gemini-3.8-flash");
   const snapshot={provider:newsContext.provider,retrievedAt:newsContext.retrievedAt,coverage:newsContext.coverage,positions:newsContext.positions,limitations:newsContext.limitations};
   const decision=newsDecision.positions.find(item=>item.ticker===normalized)??null;
-  await env.DB.prepare("INSERT INTO holding_ai_analyses(id,ticker,created_at,model,report_generated_at,news_retrieved_at,news_snapshot_json,decision_json,analysis_text,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)")
-   .bind(id,normalized,createdAt,model,report.generatedAt,newsContext.retrievedAt,JSON.stringify(snapshot),JSON.stringify(decision),generated.text,user.subject).run();
-  return json({analysis:{id,ticker:normalized,createdAt,model,reportGeneratedAt:report.generatedAt,newsRetrievedAt:newsContext.retrievedAt,newsSnapshot:snapshot,decision,text:generated.text}},201);
+  await env.DB.prepare("INSERT INTO holding_ai_analyses(id,ticker,created_at,provider,model,report_generated_at,news_retrieved_at,news_snapshot_json,decision_json,analysis_text,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+   .bind(id,normalized,createdAt,provider,model,report.generatedAt,newsContext.retrievedAt,JSON.stringify(snapshot),JSON.stringify(decision),generated.text,user.subject).run();
+  return json({analysis:{id,ticker:normalized,createdAt,provider,model,reportGeneratedAt:report.generatedAt,newsRetrievedAt:newsContext.retrievedAt,newsSnapshot:snapshot,decision,text:generated.text}},201);
  }catch(error){
   console.error("Holding AI analysis failed",{ticker:normalized,reason:error instanceof Error?error.message:"unknown"});
   return json({error:"holding_analysis_failed",message:"The holding analysis could not be completed or saved. Existing saved results are unchanged."},502);
