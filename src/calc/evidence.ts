@@ -98,8 +98,8 @@ export function assessPositionEvidence(input: PositionEvidenceInput): PositionEv
   const exitPoints = exitLevel === "missing" ? 0 : exitLevel === "limited" ? 10 : 20;
   add({ key: "exit_structure", label: "Exit structure", level: exitLevel, points: exitPoints, maxPoints: 20,
     detail: exitLevel === "missing" ? "A valid stop below price and coherent TP1/TP2 ladder are required."
-      : exitLevel === "limited" ? "Stop and targets exist, but the bracket is flagged for weak reward versus risk."
-      : "A positive stop reference and coherent TP1/TP2 ladder are available." });
+      : exitLevel === "limited" ? "TP1 provides " + (rr1 === null ? "an unquantified reward" : rr1.toFixed(2) + "R") + " against the effective stop, below the 1.0R minimum. " + (input.bracketNote || "The target does not provide enough reward for the current stop distance.")
+      : "A positive stop reference and coherent TP1/TP2 ladder are available; TP1 provides " + rr1!.toFixed(2) + "R against the effective stop." });
   if (exitLevel === "missing") nextEvidence.push("Wait for a validated stop below the latest close and a coherent TP1/TP2 ladder.");
 
   const risk = levelsValid && price !== null && input.stopLoss !== null ? price - input.stopLoss : null;
