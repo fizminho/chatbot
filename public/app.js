@@ -705,7 +705,24 @@ function renderEvidenceImprovement(data){
   list.append(row);
  }
  root.append(list);
- const trendRules=data.indicators?.adaptive?.trend?.rules||data.indicators?.signal?.rules;
+ const trend=data.indicators?.adaptive?.trend;
+ const trendRules=trend?.rules||data.indicators?.signal?.rules;
+ if(trend){
+  const diagnostics=el("div","evidence-next-steps");
+  diagnostics.append(el("strong","","Trend direction and rule agreement"));
+  diagnostics.append(el("p","evidence-dimension-detail",(trend.label||"Pending")+" · "+String(trend.ruleAgreement||"unavailable").toUpperCase()+" rule agreement"));
+  if(trend.agreementDetail)diagnostics.append(el("p","evidence-dimension-detail",trend.agreementDetail));
+  const recovery=trend.recovery;
+  if(recovery){
+   diagnostics.append(el("strong","","Recovery evidence"));
+   const label=recovery.status==="improving"?"Early recovery evidence":recovery.status==="not_improving"?"No recovery confirmation":"Insufficient recovery data";
+   diagnostics.append(el("p","evidence-dimension-detail",label+" · "+recovery.improvingCount+"/"+recovery.availableCount+" available checks improving"));
+   for(const [name,value] of [["RSI improving",recovery.rsiImproving],["Price above anchored VWAP",recovery.vwapReclaimed],["Higher swing low",recovery.higherSwingLow]]){
+    const row=el("div","evidence-dimension-top");row.append(el("span","",name),chip(value===null?"unavailable":value?"positive":"negative"));diagnostics.append(row);
+   }
+  }
+  root.append(diagnostics);
+ }
  if(Array.isArray(trendRules)&&trendRules.length){
   const rules=el("div","evidence-next-steps");rules.append(el("strong","","Trend rule breakdown"));
   for(const rule of trendRules){const row=el("div","evidence-dimension-top");row.append(el("span","",rule.label+" · "+rule.observation),chip(rule.direction));rules.append(row,el("p","evidence-dimension-detail","Rule: "+rule.threshold))}
