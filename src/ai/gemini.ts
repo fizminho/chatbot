@@ -182,13 +182,11 @@ function transientStatus(status: number): boolean {
   return status === 408 || status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
 }
 
-function generationConfigForModel(model: string): Record<string, number | string> {
-  // Gemini 2.5 and earlier use thinking_budget, not thinking_level.
-  // Flash-Lite requires a minimum thinking budget of 512 tokens.
-  if (model.startsWith("gemini-2.5-")) {
-    return { temperature: 0.2, thinking_budget: 512, max_output_tokens: 3200 };
-  }
-  return { temperature: 0.2, thinking_level: "low", max_output_tokens: 3200 };
+function generationConfigForModel(): Record<string, number> {
+  // The Interactions API rejects the generateContent thinking controls
+  // (thinking_budget / thinking_level) inside generation_config.
+  // Leave thinking at the model default for cross-version compatibility.
+  return { temperature: 0.2, max_output_tokens: 3200 };
 }
 
 function wait(ms: number): Promise<void> {
@@ -227,7 +225,7 @@ export async function generatePortfolioAdvice(
             store: false,
             system_instruction: SYSTEM_INSTRUCTION,
             input: payload,
-            generation_config: generationConfigForModel(model),
+            generation_config: generationConfigForModel(),
           }),
           signal: AbortSignal.timeout(options.timeoutMs ?? 12_000),
         });
