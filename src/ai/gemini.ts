@@ -57,6 +57,9 @@ export interface GeminiAdviceResult {
   retryAfterMs?: number | null;
   providerStatus?: number;
   providerMessage?: string;
+  promptTokens?: number;
+  completionTokens?: number;
+  cachedTokens?: number;
 }
 
 export function getGeminiModelCandidates(primary?: string, configuredFallbacks?: string): string[] {
@@ -296,7 +299,15 @@ export async function generatePortfolioAdvice(
         console.warn("[gemini] rejected unsupported numeric claims", { model, numbers: unsupported });
         break;
       }
-      return { ok: true, text, model };
+      const usage = root.usage && typeof root.usage === "object" ? root.usage as Record<string, unknown> : {};
+      const promptTokens = Number(usage.total_input_tokens ?? usage.prompt_token_count ?? 0) || 0;
+      const completionTokens = Number(usage.total_output_tokens ?? usage.candidates_token_count ?? 0) || 0;
+      const cachedTokens = Number(usage.total_cached_tokens ?? usage.cached_content_token_count ?? 0) || 0;
+      console.info("[ai] request completed", {
+        provider: "gemini", model, task: "portfolio_analysis",
+        promptTokens, completionTokens, cachedTokens, estimatedCostRm: 0,
+      });
+      return { ok: true, text, model, promptTokens, completionTokens, cachedTokens };
     }
   }
 
