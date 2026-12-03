@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-const generateIlmuPortfolioAdvice = vi.fn();
-const generatePortfolioAdvice = vi.fn();
-vi.mock("../src/ai/ilmu", () => ({ generateIlmuPortfolioAdvice: (...args: unknown[]) => generateIlmuPortfolioAdvice(...args) }));
-vi.mock("../src/ai/gemini", () => ({ generatePortfolioAdvice: (...args: unknown[]) => generatePortfolioAdvice(...args) }));
+const mocks = vi.hoisted(() => ({
+  generateIlmuPortfolioAdvice: vi.fn(),
+  generatePortfolioAdvice: vi.fn(),
+}));
+vi.mock("../src/ai/ilmu", () => ({ generateIlmuPortfolioAdvice: (...args: unknown[]) => mocks.generateIlmuPortfolioAdvice(...args) }));
+vi.mock("../src/ai/gemini", () => ({ generatePortfolioAdvice: (...args: unknown[]) => mocks.generatePortfolioAdvice(...args) }));
 
 import { generateRoutedPortfolioAdvice } from "../src/ai/router";
 import type { ComputedReport } from "../src/calc/report";
@@ -15,7 +17,7 @@ const env = { ILMU_API_KEY: "ilmu-key", GEMINI_API_KEY: "gemini-key" } as Env;
 
 describe("AI provider routing after validation failure", () => {
   it("does not call Gemini when an HTTP 200 ILMU response fails numeric evidence validation", async () => {
-    generateIlmuPortfolioAdvice.mockResolvedValue({
+    mocks.generateIlmuPortfolioAdvice.mockResolvedValue({
       ok: false,
       text: null,
       reason: "invalid_response",
@@ -25,7 +27,7 @@ describe("AI provider routing after validation failure", () => {
     });
     const result = await generateRoutedPortfolioAdvice("Review", report, env, db);
     expect(result).toMatchObject({ ok: false, reason: "invalid_response", provider: "ilmu" });
-    expect(generateIlmuPortfolioAdvice).toHaveBeenCalledTimes(1);
-    expect(generatePortfolioAdvice).not.toHaveBeenCalled();
+    expect(mocks.generateIlmuPortfolioAdvice).toHaveBeenCalledTimes(1);
+    expect(mocks.generatePortfolioAdvice).not.toHaveBeenCalled();
   });
 });
