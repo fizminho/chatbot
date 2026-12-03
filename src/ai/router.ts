@@ -12,7 +12,15 @@ type ContextOptions = {
   positionScenarios?: ReportPositionScenarioContext[];
   conversationHistory?: Array<{ role: "user" | "assistant"; content: string }>;
 };
-export type RoutedAdviceResult = {\n  ok: boolean;\n  text: string | null;\n  model?: string;\n  reason?: string;\n  attemptedModels?: string[];\n  retryAfterMs?: number | null;\n  providerStatus?: number;\n  providerMessage?: string;
+export type RoutedAdviceResult = {
+  ok: boolean;
+  text: string | null;
+  model?: string;
+  reason?: string;
+  attemptedModels?: string[];
+  retryAfterMs?: number | null;
+  providerStatus?: number;
+  providerMessage?: string;
   provider?: "ilmu" | "gemini";
   fallbackReason?: string;
   estimatedCostRm?: number;
