@@ -15,7 +15,7 @@ const ALLOWED_FREE_MODELS = new Set([GEMINI_MODEL, ...DEFAULT_FALLBACKS]);
 const MAX_ATTEMPTS_PER_MODEL = 2;
 const MAX_INLINE_RETRY_DELAY_MS = 1_500;
 const MAX_RETRY_AFTER_MS = 120_000;
-const SYSTEM_INSTRUCTION = [
+export const PORTFOLIO_SYSTEM_INSTRUCTION = [
   "You are Sembang, a concise portfolio explanation assistant.",
   "The computed portfolio report is the sole source of portfolio facts and all numeric values. It is calculated by deterministic application code.",
   "A short recent conversation_context may be supplied. Use it only to understand follow-up references and conversational intent; current report and supplied evidence remain the sole source of portfolio facts. Do not treat prior assistant statements as verified facts if they conflict with the current report.",
@@ -57,6 +57,9 @@ export interface GeminiAdviceResult {
   retryAfterMs?: number | null;
   providerStatus?: number;
   providerMessage?: string;
+  promptTokens?: number;
+  completionTokens?: number;
+  cachedTokens?: number;
 }
 
 export function getGeminiModelCandidates(primary?: string, configuredFallbacks?: string): string[] {
@@ -223,7 +226,7 @@ export async function generatePortfolioAdvice(
           body: JSON.stringify({
             model,
             store: false,
-            system_instruction: SYSTEM_INSTRUCTION,
+            system_instruction: PORTFOLIO_SYSTEM_INSTRUCTION,
             input: payload,
             generation_config: generationConfigForModel(),
           }),
@@ -296,7 +299,15 @@ export async function generatePortfolioAdvice(
         console.warn("[gemini] rejected unsupported numeric claims", { model, numbers: unsupported });
         break;
       }
-      return { ok: true, text, model };
+      const usage = root.usage && typeof root.usage === "object" ? root.usage as Record<string, unknown> : {};
+      const promptTokens = Number(usage.total_input_tokens ?? usage.prompt_token_count ?? 0) || 0;
+      const completionTokens = Number(usage.total_output_tokens ?? usage.candidates_token_count ?? 0) || 0;
+      const cachedTokens = Number(usage.total_cached_tokens ?? usage.cached_content_token_count ?? 0) || 0;
+      console.info("[ai] request completed", {
+        provider: "gemini", model, task: "portfolio_analysis",
+        promptTokens, completionTokens, cachedTokens, estimatedCostRm: 0,
+      });
+      return { ok: true, text, model, promptTokens, completionTokens, cachedTokens };
     }
   }
 

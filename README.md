@@ -107,3 +107,18 @@ Cloudflare Cron Triggers run at `30 0 * * mon-fri` UTC (08:30 Malaysia time, Mon
 When both USD and MYR portfolio totals are fully priced, `/report` fetches Yahoo Finance `MYR=X` (USD/MYR, MYR per USD) and displays an indicative combined MYR estimate. The FX quote uses the latest available daily close and a dedicated one-hour KV cache key, separate from the 15-minute stock-data cache. The cache key includes the requested TTL so an earlier 15-minute cache entry cannot silently shorten the FX cache lifetime. Quotes older than three calendar days or dated in the future are rejected. The report shows the rate, quote date, converted USD component and whether the quote came from Yahoo or KV cache. Freshness is assessed in Yahoo's exchange timezone. If either native-currency total is incomplete or the FX quote is missing, invalid or stale, the combined estimate is withheld and the separate USD and MYR totals remain visible.
 
 This is presentation-only: USD/MYR conversion does not alter holdings, quantities, average costs, native-currency P/L, brackets, stop levels, concentration or stop-risk scenarios. It is not a live executable exchange rate and excludes spreads, fees and conversion costs. The Python standard-library reference and TypeScript tests cover the arithmetic and incomplete-data safeguards.
+
+
+## AI provider routing (ILMU + Gemini)
+
+Portfolio chat commentary and saved per-holding AI reviews use the same provider router. When `ILMU_API_KEY` is configured, the Worker first selects `ilmu-v3.1` for portfolio reasoning. The cheaper `ilmu-mini-v3.3` is reserved in the task map for summaries and classification, while `ilmu-glm-5.3-flash` is the coding-task choice.
+
+Paid ILMU calls are reserved against a cumulative **RM20** application budget before dispatch, with a default **RM0.35 per-request estimated-cost ceiling**. The reservation uses a conservative input-token estimate and a 2,400-token output cap. Successful response usage settles the reservation using ILMU's prompt, cached and completion token counts; failed calls release it. The ledger is stored in D1 (`ai_provider_usage`) and logs provider/model/task/token counts/estimated RM cost without prompts or portfolio content.
+
+On ILMU insufficient PAYG credit (`402` / `billing.no_allocation`) or exhausted plan quota (`429` / `billing.token_quota_exhausted`), the router immediately tries ILMU's plan-only free models in this order: `nemo-super`, then `ilmu-nemo-nano`. These require access to an ILMU Claw Free/paid plan; they are not public PAYG models. If the account cannot access them, or they fail, the router falls back to the existing Gemini free-model chain. Gemini remains available as the final provider and the deterministic report remains the final fallback.
+
+Configure `ILMU_API_KEY` as a Cloudflare Worker secret. Optional Worker variables:
+- `ILMU_BUDGET_RM` (default `20`)
+- `ILMU_MAX_REQUEST_COST_RM` (default `0.35`)
+
+Do not put the real API key in GitHub or `wrangler.toml`. Production D1 migrations `0009_ai_provider_usage.sql` and `0010_holding_ai_provider.sql` are applied by the existing Wrangler deploy workflow before the provider is enabled. Saved holding-review history now records both provider and model.
