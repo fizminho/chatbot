@@ -1123,4 +1123,4 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - `REDUCE_25` scenarios now expose gross proceeds, estimated sell fees, net proceeds and net cash after fees separately. US net proceeds are withheld if the USD/MYR quote needed for Malaysian stamp duty is missing.
 - Added focused fee tests and `docs/MOOMOO_FEES.md`. The calculation remains read-only; no broker integration, execution, or holdings mutation.
 - Official sources: https://www.moomoo.com/my/support/topic9_136, https://www.moomoo.com/my/support/topic9_137, https://www.moomoo.com/my/support/topic9_193.
-- Validation and production deployment status: pending GitHub Actions. PR #66 is open; Cloudflare deployment has not been attempted.
+- Validation: PR #66 merged to `main` at `46bf2f3988bbe0f315921209e744ddf895e955a0`. GitHub Actions Validate run `47138578749` and CI run `47138579260` passed; CI included TypeScript build, Vitest and Cloudflare deployment dry run. Cloudflare Workers Builds production deployment is triggered from `main` and remains unverified here; no production deployment claim is made.
