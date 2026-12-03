@@ -54,11 +54,10 @@ export function calculateAutomaticExitPolicy(input:{
   if(input.riskReward1===null||input.riskReward2===null||!Number.isFinite(input.riskReward1)||!Number.isFinite(input.riskReward2)||input.riskReward1<=0||input.riskReward2<=0)return null;
   const ticker=input.ticker.toUpperCase();
   if(ticker==="18003765.FD")return null;
-  const isMoomooSpus=ticker==="SPUS"&&input.assetType==="etf"&&input.currency==="USD";
-  if(input.assetType!=="equity"&&!isMoomooSpus)return null;
-  if(!isMoomooSpus&&!Number.isInteger(input.quantity))return null;
-  if(isMoomooSpus&&Math.abs(input.quantity*10000-Math.round(input.quantity*10000))>1e-7)return null;
-  const lotSize=isMoomooSpus?0.0001:input.currency==="MYR"?100:input.currency==="USD"?1:null;
+  // Fractional ETF exit increments are broker- and symbol-specific. Until
+  // verified for this holding, keep ETF partial-exit sizing unavailable.
+  if(input.assetType!=="equity"||!Number.isInteger(input.quantity))return null;
+  const lotSize=input.currency==="MYR"?100:input.currency==="USD"?1:null;
   if(lotSize===null)return null;
   let fraction=0.30;
   fraction += input.confidence==="moderate"?0.05:input.confidence==="low"?0.10:input.confidence==="very_low"?0.15:0;
@@ -67,7 +66,7 @@ export function calculateAutomaticExitPolicy(input:{
   if(input.riskReward1!==null&&input.riskReward1<1)fraction+=0.10;
   if(input.riskReward2!==null&&input.riskReward2<2)fraction+=0.05;
   fraction=Math.min(0.65,Math.max(0.30,fraction));
-  return {tp1Fraction:Number(fraction.toFixed(2)),lotSize,tp1Filled:input.tp1Filled===true,...(input.currency==="USD"&&!isMoomooSpus?{minimumTp1Quantity:1}:{}),...(isMoomooSpus?{minimumTp1OrderValue:0.01}:{})};
+  return {tp1Fraction:Number(fraction.toFixed(2)),lotSize,tp1Filled:input.tp1Filled===true,...(input.currency==="USD"?{minimumTp1Quantity:1}:{})};
 }
 
 function floorToLot(quantity:number,lotSize:number):number {
@@ -106,9 +105,7 @@ export function calculateExitPlan(input:{
   const tp2QuantityAfterTp1=tp1Remaining;
   const notes:string[]=[];
   if(input.policySource==="automatic")notes.push("TP1 allocation is calculated automatically from technical confidence, price-history maturity, volatility and reward/risk. No manual percentage override is used.");
-  if(input.policy.minimumTp1OrderValue!==undefined)notes.push("Moomoo MY fractional sizing uses 0.0001-share increments. Fractional availability is symbol-specific and can change; confirm SPUS still shows the Fractional Shares indicator in Moomoo before placing any order. This app does not submit orders.");
   if(tp1AlreadyFilled)notes.push("A sell transaction has been recorded since the latest buy. TP1 is treated as completed; TP2 now applies to the current remaining quantity.");
-  else if(tp1BelowMinimumOrderValue)notes.push("The calculated fractional TP1 sell value is below Moomoo MY’s US$0.01 minimum sell amount. Skip the partial TP1 order; TP2 or the full-position stop remains available.");
   else if(tp1Quantity===0)notes.push("TP1 partial quantity rounds down to zero at the configured lot size. Skip the TP1 partial trim; TP2 applies to the full current quantity if reached.");
   else if(minimumTp1Quantity!==undefined&&tp1Quantity===minimumTp1Quantity&&floorToLot(quantity*input.policy.tp1Fraction,input.policy.lotSize)===0)notes.push("The calculated TP1 quantity rounded to zero, so the minimum whole-share quantity is used while retaining at least one share.");
   if(tp1Quantity>0&&tp1Remaining>0)notes.push("TP2 quantity assumes TP1 has already filled. If price reaches TP2 before TP1, TP2 applies to the full then-remaining quantity.");

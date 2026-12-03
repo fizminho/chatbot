@@ -21,21 +21,14 @@ describe("automatic position risk sizing", () => {
     expect(result.cashRequired).toBe(5000);
   });
 
-  it("rounds SPUS additional sizing down to Moomoo four-decimal shares and enforces the US$5 buy minimum", () => {
+  it("does not assume an unverified fractional ETF buy increment", () => {
     const spus = { ...base, ticker: "SPUS", assetType: "etf" as const, quantity: 15.0997 };
-    const [result] = calculatePositionSizing([spus], totals, {
-      lotSize: position => position.ticker === "SPUS" ? 0.0001 : 1,
-      minimumOrderValue: position => position.ticker === "SPUS" ? 5 : 0,
-    });
+    const [result] = calculatePositionSizing([spus], totals);
+    expect(result.status).toBe("ready");
     expect(result.maximumQuantityByRisk).toBe(100);
-    expect(result.maximumAdditionalQuantity).toBeCloseTo(84.9003, 8);
+    expect(result.maximumAdditionalQuantity).toBe(84);
     expect(result.recommendedAdditionalQuantity).toBe(50);
-    expect(Number.isInteger(result.recommendedAdditionalQuantity! * 10000)).toBe(true);
-    const belowMinimum = calculatePositionSizing([spus], [{ currency: "USD", totalValue: 100000, availableCash: 4.99 }], {
-      lotSize: () => 0.0001, minimumOrderValue: () => 5,
-    })[0];
-    expect(belowMinimum.recommendedAdditionalQuantity).toBe(0);
-    expect(belowMinimum.reason).toContain("below the broker minimum");
+    expect(Number.isInteger(result.recommendedAdditionalQuantity!)).toBe(true);
   });
 
   it("reduces remaining risk budget by the other holdings' current stop exposure", () => {

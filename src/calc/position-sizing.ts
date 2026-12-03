@@ -121,7 +121,8 @@ export function calculatePositionSizing(
       const maximumQuantityByRisk = roundDown(riskBudget / perShareRisk, lot);
       const maximumQuantityByAllocation = roundDown((nav * maxPositionWeightPct / 100) / price, lot);
       const maximumAllowedQuantity = Math.min(maximumQuantityByRisk, maximumQuantityByAllocation);
-      const maximumAdditionalByPosition = Math.max(0, maximumAllowedQuantity - p.quantity);
+      // Additional quantity must also respect the supported instrument lot.
+      const maximumAdditionalByPosition = roundDown(Math.max(0, maximumAllowedQuantity - p.quantity), lot);
       // Divide remaining portfolio risk equally across currently open positions.
       // This prevents each holding from independently consuming the same budget.
       const portfolioAddBudget = portfolioBudgetRemaining / members.length;
