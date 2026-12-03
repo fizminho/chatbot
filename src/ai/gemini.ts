@@ -139,9 +139,7 @@ function numericTokens(value: string): Set<string> {
     const number = Number(token);
     if (!Number.isFinite(number)) continue;
     out.add(String(number));
-    out.add(String(Number(number.toFixed(2))));
-    out.add(String(Number(number.toFixed(3))));
-    out.add(String(Number(number.toFixed(4))));
+    for (const decimals of [0, 1, 2, 3, 4]) out.add(String(Number(number.toFixed(decimals))));
   }
   return out;
 }
