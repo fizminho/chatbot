@@ -129,6 +129,20 @@ describe("ILMU portfolio provider", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("moves from an unavailable Claw model to the next free model after confirmed quota exhaustion", async () => {
+    const calls: string[] = [];
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const model = JSON.parse(String(init?.body)).model;
+      calls.push(model);
+      if (model === "ilmu-v3.1") return new Response(JSON.stringify({ error: { code: "insufficient_quota" } }), { status: 402 });
+      if (model === "nemo-super") return new Response("model unavailable", { status: 403 });
+      return success();
+    });
+    const result = await generateIlmuPortfolioAdvice("Review AAPL", report, "test-secret", mockDb(), fetcher);
+    expect(calls).toEqual(["ilmu-v3.1", "nemo-super", "ilmu-nemo-nano"]);
+    expect(result).toMatchObject({ ok: true, model: "ilmu-nemo-nano" });
+  });
+
   it("does not call the next Claw model when the first free response fails evidence validation", async () => {
     const calls: string[] = [];
     const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
