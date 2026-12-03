@@ -1078,3 +1078,14 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - [ ] Verify the evidence panel in the deployed dashboard and mobile Safari separately.
 
 **Guardrails:** The score measures evidence quality/completeness only. It is not a success probability, return forecast or recommendation to buy/hold/sell. New data can improve completeness but cannot override adverse signals. Confidence does not move stops/targets, resize positions or execute orders.
+
+
+## Evidence confidence history — 3 December 2026
+
+- [x] Persist each dated position evidence assessment alongside its existing daily monitoring snapshot, keyed by ticker and market date.
+- [x] Display the latest five dated reviews in the position detail view with score and High / Moderate / Low label.
+- [x] Keep confidence history informational only; it cannot change stops, targets, sizing or execution.
+- [x] Include evidence fields in portfolio backup and restore, while accepting older schema-version-1 backups that predate these optional fields.
+- [ ] Run CI and Validate, then verify the D1 migration and deployed position detail view separately.
+
+**Guardrails:** Reviews are one-per-market-candle, not one-per-page-refresh. The score is evidence quality, never a probability of profit. Historical records before this migration remain unscored and are labelled as such rather than backfilled with fabricated assessments.

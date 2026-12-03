@@ -685,9 +685,11 @@ function renderIndicators(data){
  for(const [label,value] of items){const cell=el("div","indicator-cell");cell.append(el("span","",label),el("strong","",value===null||value===undefined?"N/A":typeof value==="number"?number(value,2):String(value)));root.append(cell)}
 }
 function renderPositionHistory(data){
- const root=$("#position-history");root.replaceChildren();const history=(data.history||[]).slice(-12).reverse();
+ const root=$("#position-history");root.replaceChildren();const history=(data.history||[]).slice(-5).reverse();
  if(!history.length){root.append(el("p","empty-note","No dated monitoring snapshots have been recorded for this position yet."));return}
- for(const item of history){const row=el("div","history-row");row.append(el("strong","",item.as_of_date),chip(item.status));const details=el("span","", "Close "+(item.close_price===null?"N/A":money(item.close_price,data.currency))+" · Stop "+(item.stop_loss===null?"N/A":money(item.stop_loss,data.currency))+" · TP1 "+(item.take_profit1===null?"N/A":money(item.take_profit1,data.currency))+" · TP2 "+(item.take_profit2===null?"N/A":money(item.take_profit2,data.currency)));row.append(details);root.append(row)}
+ root.append(el("p","muted","Last five dated reviews · evidence score measures data quality, not probability of profit."));
+ for(const item of history){const row=el("div","history-row"),top=el("div","history-row-top");top.append(el("strong","",item.as_of_date),chip(item.status));if(item.evidence_confidence){const confidence=el("span","evidence-history-confidence",String(item.evidence_score??"N/A")+"/100 · "+item.evidence_confidence.toUpperCase());confidence.setAttribute("aria-label","Evidence confidence "+item.evidence_confidence+", score "+(item.evidence_score??"not available")+" out of 100, not a probability of profit");top.append(confidence)}else top.append(el("span","muted","Evidence not recorded"));
+  const details=el("span","", "Close "+(item.close_price===null?"N/A":money(item.close_price,data.currency))+" · Stop "+(item.stop_loss===null?"N/A":money(item.stop_loss,data.currency))+" · TP1 "+(item.take_profit1===null?"N/A":money(item.take_profit1,data.currency))+" · TP2 "+(item.take_profit2===null?"N/A":money(item.take_profit2,data.currency)));row.append(top,details);root.append(row)}
 }
 
 /* ---------- News (headline discovery, never changes calculated levels) ---------- */

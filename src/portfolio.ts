@@ -239,6 +239,10 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   ],
   trades:transactions.results??[],
  });
+ // Persist the deterministic evidence assessment beside the dated monitoring snapshot.
+ // The daily uniqueness key keeps repeated reviews of one candle idempotent.
+ if(snapshotRows.length) await db.batch(computedReport.positions.filter(position=>marketData.has(position.portfolio.ticker)).map(position=>db.prepare("UPDATE position_monitoring_history SET evidence_score=?,evidence_confidence=?,evidence_json=? WHERE ticker=? AND as_of_date=?")
+  .bind(position.evidence.score,position.evidence.confidence,JSON.stringify(position.evidence),position.portfolio.ticker,position.asOf)));
  const report={positions:computedReport.positions.map(position=>position.portfolio),currencies:computedReport.currencies};
  const risk={currencies:computedReport.risk};
  for(const position of computedReport.positions) managementByTicker.set(position.portfolio.ticker,position.management);
