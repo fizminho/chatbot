@@ -6,7 +6,7 @@ export interface Candle {
 }
 
 export interface TrendRuleEvidence { key: string; label: string; observation: string; threshold: string; direction: "bullish" | "bearish" | "neutral" | "unavailable"; }
-export interface AdaptiveTrendAssessment { status: "standard" | "provisional" | "pending"; label: "Positive" | "Neutral" | "Negative" | null; bullishCount: number; bearishCount: number; rules: TrendRuleEvidence[]; }
+export interface AdaptiveTrendAssessment { status: "standard" | "provisional" | "pending"; label: "Positive" | "Neutral" | "Negative" | null; bullishCount: number; bearishCount: number; rules: TrendRuleEvidence[]; strength: "weak" | "moderate" | "strong" | "unavailable"; strengthDetail: string; recovery: "not_showing" | "early" | "improving" | "confirmed" | "unavailable"; recoverySignals: string[]; }
 
 export interface AdaptiveIndicatorSnapshot {
   mode: "standard" | "limited_history" | "ipo_early_stage";
@@ -178,11 +178,37 @@ export function calculateIndicators(candles: Candle[]): IndicatorSnapshot {
   const provisionalBullish = availableRules.filter(rule => rule.direction === "bullish").length;
   const provisionalBearish = availableRules.filter(rule => rule.direction === "bearish").length;
   const provisionalLabel = availableRules.length < 2 ? null : provisionalBullish > provisionalBearish ? "Positive" : provisionalBearish > provisionalBullish ? "Negative" : "Neutral";
-  const trend: AdaptiveTrendAssessment = label !== null
-    ? { status: "standard", label, bullishCount, bearishCount, rules: standardRules }
-    : bars >= 10 && provisionalLabel !== null
-      ? { status: "provisional", label: provisionalLabel, bullishCount: provisionalBullish, bearishCount: provisionalBearish, rules: provisionalRules }
-      : { status: "pending", label: null, bullishCount: provisionalBullish, bearishCount: provisionalBearish, rules: provisionalRules };
+  const trendStatus: AdaptiveTrendAssessment["status"] = label !== null ? "standard" : bars >= 10 && provisionalLabel !== null ? "provisional" : "pending";
+  const trendLabel = label !== null ? label : trendStatus === "provisional" ? provisionalLabel : null;
+  const qualityRules = trendStatus === "standard" ? standardRules.filter(rule => rule.direction !== "unavailable") : availableRules;
+  const alignedCount = trendLabel === "Positive" ? qualityRules.filter(rule => rule.direction === "bullish").length
+    : trendLabel === "Negative" ? qualityRules.filter(rule => rule.direction === "bearish").length : 0;
+  const momentumExtreme = adaptiveRsi !== null && (adaptiveRsi <= 35 || adaptiveRsi >= 65);
+  const strength: AdaptiveTrendAssessment["strength"] = trendStatus === "pending" ? "unavailable"
+    : alignedCount >= 3 && momentumExtreme ? "strong" : alignedCount >= 2 ? "moderate" : "weak";
+  const strengthDetail = trendStatus === "pending" ? "Not enough valid rules to assess trend strength."
+    : alignedCount + " of " + qualityRules.length + " available rules align with the " + String(trendLabel).toLowerCase() + " direction; " +
+      (momentumExtreme ? "momentum is also at an extreme." : "momentum has not reached an extreme threshold.") +
+      " Rule alignment is descriptive, not a probability or proof that the rules are independent.";
+  const previousAdaptiveRsi = rsiPeriod === null ? null : rsiWilder(closes.slice(0, -1), rsiPeriod);
+  const recoverySignals: string[] = [];
+  if (adaptiveRsi !== null && previousAdaptiveRsi !== null && adaptiveRsi > previousAdaptiveRsi + 0.5) recoverySignals.push("RSI improving");
+  if (anchoredVwap !== null && last !== null && last > anchoredVwap) recoverySignals.push("Price above anchored VWAP");
+  if (higherSwingLow === true) recoverySignals.push("Higher swing low formed");
+  const recovery: AdaptiveTrendAssessment["recovery"] = trendStatus === "pending" ? "unavailable"
+    : recoverySignals.length >= 3 ? "confirmed" : recoverySignals.length >= 2 ? "improving"
+      : recoverySignals.length === 1 ? "early" : "not_showing";
+  const trend: AdaptiveTrendAssessment = {
+    status: trendStatus,
+    label: trendLabel,
+    bullishCount: trendStatus === "standard" ? bullishCount : provisionalBullish,
+    bearishCount: trendStatus === "standard" ? bearishCount : provisionalBearish,
+    rules: trendStatus === "standard" ? standardRules : provisionalRules,
+    strength,
+    strengthDetail,
+    recovery,
+    recoverySignals,
+  };
   const adaptive: AdaptiveIndicatorSnapshot = {
     mode: adaptiveMode,
     maturityStage: bars >= 60 ? "mature" : bars >= 20 ? "developing" : bars >= 10 ? "early_technical" : "ipo_discovery",
