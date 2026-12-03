@@ -3,7 +3,7 @@ import {executeCommand} from "./portfolio";
 import type {ComputedReport} from "./calc/report";
 import {enrichPortfolioValueHistory} from "./calc/portfolio-history";
 import {getUsdMyrRate} from "./data/fx";
-import {calculateCombinedMyrDisplay} from "./calc/fx";
+import {calculateCombinedMyrDisplay,calculateCombinedBuyingPower} from "./calc/fx";
 import {getYahooDailyData,yahooCandleDate} from "./data/yahoo";
 import {calculateIndicators} from "./calc/indicators";
 import {calculateBracket} from "./calc/brackets";
@@ -667,8 +667,9 @@ async function estimateTradeFees(request:Request,env:Env):Promise<Response>{
    :estimateMoomooMySellFees({market:holding.currency==="USD"?"US":"MY",instrument:holding.asset_type==="etf"?"etf":"equity",quantity,price,usdMyr:fx?.rate??null});
   const rows=await env.DB.prepare("SELECT currency,COALESCE(SUM(amount),0) AS balance FROM cash_movements GROUP BY currency").all<{currency:"USD"|"MYR";balance:number}>();
   const wallets:{USD:number;MYR:number}={USD:0,MYR:0};for(const row of rows.results??[])wallets[row.currency]=Number(row.balance)||0;
-  const combinedMyr=fx?wallets.MYR+wallets.USD*fx.rate:null;
-  const buyingPower=fx?(holding.currency==="MYR"?combinedMyr:combinedMyr/fx.rate):null;
+  const combinedPower=calculateCombinedBuyingPower(wallets,fx?.rate??null,holding.currency);
+  const combinedMyr=combinedPower?.combinedMyr??null;
+  const buyingPower=combinedPower?.available??null;
   return json({ticker,side,currency:holding.currency,estimate,wallets,combinedMyr,buyingPower,usdMyrRate:fx?.rate??null,fxAsOf:fx?.asOf??null,buyingPowerCurrency:holding.currency});
  }catch{return json({error:"fee_estimate_unavailable",message:"Fee or wallet estimate could not be calculated. Enter the actual broker fee manually."},502)}
 }
@@ -721,9 +722,10 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
   }));
   const nativeCash=cashByCurrency[currency];
   const fx=await getUsdMyrRate(env.CACHE).catch(()=>null);
-  const cashComplete=fx!==null;
-  const combinedMyr=fx?cashByCurrency.MYR+cashByCurrency.USD*fx.rate:null;
-  const cash=fx?(currency==="MYR"?combinedMyr:combinedMyr/fx.rate):nativeCash;
+  const combinedPower=calculateCombinedBuyingPower(cashByCurrency,fx?.rate??null,currency);
+  const cashComplete=combinedPower!==null;
+  const combinedMyr=combinedPower?.combinedMyr??null;
+  const cash=combinedPower?.available??nativeCash;
   const portfolioValue=valuationComplete?currencyMarketValue+nativeCash:null;
   let scenarioQuantity=quantity??(spend!==null?spend/latest.close:null);
   const automaticExitPolicy=scenarioQuantity!==null?calculateAutomaticExitPolicy({ticker,assetType,currency,quantity:scenarioQuantity,volatilityClass,confidence:indicators.adaptive.confidence,maturityStage:indicators.adaptive.maturityStage,riskReward1:bracket.riskReward1,riskReward2:bracket.riskReward2}):null;
