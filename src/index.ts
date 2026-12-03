@@ -106,7 +106,14 @@ async function createPosition(request:Request,env:Env):Promise<Response>{
  const assetType=input.assetType,currency=input.currency;
  if(!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)||!name||name.length>120||!["equity","etf","mmf"].includes(String(assetType))||!["USD","MYR"].includes(String(currency)))return json({error:"invalid_request",message:"Enter a valid ticker, name, asset type and currency."},400);
  let yahooSymbol:string|null=null;
- if(assetType!=="mmf"){const raw=typeof input.yahooSymbol==="string"&&input.yahooSymbol.trim()?input.yahooSymbol.trim().toUpperCase():ticker;if(!/^[A-Z0-9.^=_-]{1,32}$/.test(raw))return json({error:"invalid_yahoo_symbol"},400);yahooSymbol=raw.replace(/\.BMS$/,".KL")}
+ if(assetType!=="mmf"){
+  const supplied=typeof input.yahooSymbol==="string"&&input.yahooSymbol.trim()?input.yahooSymbol.trim().toUpperCase():null;
+  if(supplied){if(!/^[A-Z0-9.^=_-]{1,32}$/.test(supplied))return json({error:"invalid_yahoo_symbol"},400);yahooSymbol=supplied.replace(/\.BMS$/,".KL")}
+  else if(currency==="MYR"){
+   try{yahooSymbol=await resolveBursaYahooSymbol(ticker,name,env.CACHE)}catch(error){console.error("Bursa Yahoo symbol lookup failed",{ticker,reason:error instanceof Error?error.message:"unknown"})}
+   if(!yahooSymbol)return json({error:"yahoo_symbol_unresolved",message:"Yahoo Finance could not confidently match this Bursa ticker to a company. Check the instrument name and try again."},422);
+  }else yahooSymbol=ticker;
+ }
  return auditedMutation(request,env,user.subject,"position.create",ticker,input,async()=>{try{const message=await executeCommand(env.DB!,{kind:"newpos",ticker,yahooSymbol,assetType:assetType as "equity"|"etf"|"mmf",currency:currency as "USD"|"MYR",name},env.CACHE);return json({message,ticker},201)}catch(error){return json({error:"position_create_failed",message:error instanceof CommandInputError?error.message:"The position could not be created."},400)}})
 }
 async function tradePosition(request:Request,env:Env,ticker:string):Promise<Response>{
@@ -191,12 +198,31 @@ function parseImportPositions(value:unknown):{rows:ImportPosition[];errors:strin
  });
  return{rows,errors};
 }
+async function resolveImportedYahooSymbols(rows:ImportPosition[],cache:Env["CACHE"]):Promise<{rows:ImportPosition[];errors:string[]}>{
+ const resolvedRows=[...rows],errors:string[]=[];
+ const pending=rows.map((row,index)=>({row,index})).filter(({row})=>row.assetType!=="mmf"&&row.currency==="MYR"&&(!row.yahooSymbol||row.yahooSymbol===row.ticker||row.yahooSymbol===row.ticker+".KL"));
+ for(let offset=0;offset<pending.length;offset+=3){
+  await Promise.all(pending.slice(offset,offset+3).map(async({row,index})=>{
+   try{
+    const symbol=await resolveBursaYahooSymbol(row.ticker,row.name,cache);
+    if(symbol)resolvedRows[index]={...row,yahooSymbol:symbol};
+    else errors.push("Ticker "+row.ticker+": Yahoo Finance could not confidently match the Bursa company name.");
+   }catch(error){errors.push("Ticker "+row.ticker+": "+(error instanceof Error?error.message:"Yahoo Finance lookup failed."))}
+  }));
+ }
+ for(let i=0;i<resolvedRows.length;i++){
+  const row=resolvedRows[i];
+  if(row.assetType!=="mmf"&&row.currency!=="MYR"&&!row.yahooSymbol)resolvedRows[i]={...row,yahooSymbol:row.ticker};
+ }
+ return{rows:resolvedRows,errors};
+}
 async function previewImport(request:Request,env:Env):Promise<Response>{
  if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
  if(!env.DB)return json({error:"database_not_configured"},503);
  let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}
  const parsed=parseImportPositions(body&&typeof body==="object"&&!Array.isArray(body)?(body as Record<string,unknown>).positions:undefined);
+  if(!parsed.errors.length){const resolved=await resolveImportedYahooSymbols(parsed.rows,env.CACHE);parsed.rows=resolved.rows;parsed.errors.push(...resolved.errors);}
  if(parsed.errors.length)return json({valid:false,errors:parsed.errors,rows:parsed.rows},400);
  const placeholders=parsed.rows.map(()=>"?").join(",");
  const existing=await env.DB.prepare("SELECT ticker FROM holdings WHERE ticker IN ("+placeholders+")").bind(...parsed.rows.map(row=>row.ticker)).all<{ticker:string}>();
@@ -209,6 +235,7 @@ async function confirmImport(request:Request,env:Env):Promise<Response>{
  if(!env.DB)return json({error:"database_not_configured"},503);
  let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}
  const parsed=parseImportPositions(body&&typeof body==="object"&&!Array.isArray(body)?(body as Record<string,unknown>).positions:undefined);
+  if(!parsed.errors.length){const resolved=await resolveImportedYahooSymbols(parsed.rows,env.CACHE);parsed.rows=resolved.rows;parsed.errors.push(...resolved.errors);}
  if(parsed.errors.length)return json({error:"invalid_import",errors:parsed.errors},400);
  const placeholders=parsed.rows.map(()=>"?").join(",");
  const existing=await env.DB.prepare("SELECT ticker FROM holdings WHERE ticker IN ("+placeholders+")").bind(...parsed.rows.map(row=>row.ticker)).all<{ticker:string}>();
@@ -577,12 +604,19 @@ async function positionChart(request:Request,env:Env,ticker:string):Promise<Resp
   const holding=await env.DB.prepare("SELECT ticker,name,yahoo_symbol,asset_type,currency,qty,avg_cost,vol_class FROM holdings WHERE ticker=?").bind(normalized).first<{ticker:string;name:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR";qty:number;avg_cost:number;vol_class:"low"|"normal"|"high"}>();
   if(!holding)return json({error:"position_not_found"},404);
   if(holding.asset_type==="mmf")return json({error:"chart_not_applicable",message:"Money-market funds use NAV history and do not have an equity price chart."},422);
-  if(!holding.yahoo_symbol)return json({error:"market_symbol_unavailable"},422);
+  let yahooSymbol=holding.yahoo_symbol??"";
+  if(holding.currency==="MYR"&&(!yahooSymbol||yahooSymbol===normalized||yahooSymbol===normalized+".KL")){
+   const resolved=await resolveBursaYahooSymbol(normalized,holding.name,env.CACHE);
+   if(!resolved)return json({error:"market_symbol_unavailable",message:"Yahoo Finance could not confidently match this Bursa holding. No chart data was loaded."},422);
+   yahooSymbol=resolved;
+   await env.DB.prepare("UPDATE holdings SET yahoo_symbol=?,updated_at=? WHERE ticker=?").bind(resolved,new Date().toISOString(),normalized).run();
+  }
+  if(!yahooSymbol)return json({error:"market_symbol_unavailable"},422);
   const reportResult:{report:ComputedReport|null}={report:null};
   await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{reportResult.report=report;return "";});
   const position=reportResult.report?.positions.find(item=>item.portfolio.ticker===normalized);
   if(!position)return json({error:"position_report_unavailable"},502);
-  const market=await getYahooDailyData(holding.yahoo_symbol,env.CACHE);
+  const market=await getYahooDailyData(yahooSymbol,env.CACHE);
   const candles=market.candles.map(candle=>({
    date:yahooCandleDate(candle.timestamp,market.exchangeTimezone),
    timestamp:candle.timestamp,
@@ -604,7 +638,7 @@ async function positionChart(request:Request,env:Env,ticker:string):Promise<Resp
   return json({
    ticker:holding.ticker,
    name:holding.name,
-   yahooSymbol:holding.yahoo_symbol,
+   yahooSymbol,
    volatilityClass:holding.vol_class,
    assetType:holding.asset_type,
    currency:holding.currency,
@@ -715,17 +749,29 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
  if(!body||typeof body!=="object"||JSON.stringify(body).length>10000)return json({error:"invalid_request"},400);
  const p=body as Record<string,unknown>;
  const ticker=typeof p.ticker==="string"?p.ticker.trim().toUpperCase():"";
- const yahooSymbol=typeof p.yahooSymbol==="string"?p.yahooSymbol.trim().toUpperCase():"";
+ let yahooSymbol=typeof p.yahooSymbol==="string"?p.yahooSymbol.trim().toUpperCase():"";
+ const suppliedName=typeof p.name==="string"?p.name.trim():"";
  const assetType=p.assetType as "equity"|"etf",currency=p.currency as "USD"|"MYR",volatilityClass=p.volatilityClass as "low"|"normal"|"high";
  const quantity=p.quantity===null||p.quantity===undefined||p.quantity===""?null:Number(p.quantity);
  const spend=p.spend===null||p.spend===undefined||p.spend===""?null:Number(p.spend);
  const manualFee=p.fee===undefined||p.fee===""?null:Number(p.fee);
  if(Number(request.headers.get("content-length")??"0")>10000)return json({error:"request_too_large"},413);
- if(!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)||!/^[A-Z0-9.^=_-]{1,32}$/.test(yahooSymbol))return json({error:"invalid_ticker_or_symbol"},400);
+ if(!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)||(yahooSymbol!==""&&!/^[A-Z0-9.^=_-]{1,32}$/.test(yahooSymbol)))return json({error:"invalid_ticker_or_symbol"},400);
  if(!["equity","etf"].includes(String(assetType))||!["USD","MYR"].includes(String(currency))||!["low","normal","high"].includes(String(volatilityClass)))return json({error:"invalid_instrument_settings"},400);
  if((quantity===null)===(spend===null)||[quantity,spend,manualFee].some(v=>v!==null&&(!Number.isFinite(v)||v<0))||(quantity!==null&&quantity<=0)||(spend!==null&&spend<=0))return json({error:"provide_positive_quantity_or_spend_and_valid_fee"},400);
  try{
-  const market=await getYahooDailyData(yahooSymbol,env.CACHE);
+  const holdingsResult=await env.DB.prepare("SELECT ticker,name,yahoo_symbol,asset_type,currency,qty,avg_cost,manual_price,vol_class FROM holdings ORDER BY ticker").all<{ticker:string;name:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR";qty:number;avg_cost:number;manual_price:number|null;vol_class:"low"|"normal"|"high"}>();
+   const holdings=holdingsResult.results??[];
+   const existing=holdings.find(h=>h.ticker===ticker)??null;
+   const guessedBursaSymbol=!yahooSymbol||yahooSymbol===ticker||yahooSymbol===ticker+".KL";
+   if(currency==="MYR"&&guessedBursaSymbol){
+    const companyName=suppliedName||existing?.name||ticker;
+    const resolved=await resolveBursaYahooSymbol(ticker,companyName,env.CACHE);
+    if(!resolved)return json({error:"yahoo_symbol_unresolved",message:"Yahoo Finance could not confidently match "+ticker+" ("+companyName+") to a Bursa-listed instrument. No market analysis was run."},422);
+    yahooSymbol=resolved;
+    if(existing&&existing.yahoo_symbol!==resolved)await env.DB.prepare("UPDATE holdings SET yahoo_symbol=?,updated_at=? WHERE ticker=?").bind(resolved,new Date().toISOString(),ticker).run();
+   }else if(!yahooSymbol)yahooSymbol=ticker;
+   const market=await getYahooDailyData(yahooSymbol,env.CACHE);
   const latest=market.candles[market.candles.length-1];if(!latest)return json({error:"market_data_unavailable"},502);
   if(market.currency&&market.currency!==currency)return json({error:"currency_mismatch",message:"Yahoo Finance reports "+market.currency+" for this symbol; selected currency is "+currency+"."},422);
   const asOf=yahooCandleDate(latest.timestamp,market.exchangeTimezone);
@@ -736,10 +782,7 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
   const config=new Map((settings.results??[]).map(row=>[row.key,Number(row.value)]));
   const maxLossPct=config.get("max_loss_pct"),minimumRewardRisk=config.get("rr_min");
   const bracket=calculateBracket({assetType,currency,last:latest.close,averageCost:latest.close,volatilityClass,atr14:indicators.atr14,swingLow20:indicators.swing20.low,bollingerUpper20:indicators.bollinger20.upper,sma30:indicators.sma[30],high52Week,maxLossPct:maxLossPct!==undefined&&Number.isFinite(maxLossPct)?maxLossPct:20,minimumRewardRisk:minimumRewardRisk!==undefined&&Number.isFinite(minimumRewardRisk)?minimumRewardRisk:1.5,adaptive:{...indicators.adaptive,barsAvailable:indicators.barsAvailable}});
-  const holdingsResult=await env.DB.prepare("SELECT ticker,name,yahoo_symbol,asset_type,currency,qty,avg_cost,manual_price,vol_class FROM holdings ORDER BY ticker").all<{ticker:string;name:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR";qty:number;avg_cost:number;manual_price:number|null;vol_class:"low"|"normal"|"high"}>();
-  const holdings=holdingsResult.results??[];
-  const existing=holdings.find(h=>h.ticker===ticker)??null;
-  if(existing&&(existing.currency!==currency||existing.asset_type!==assetType))return json({error:"existing_position_mismatch",message:"This ticker already exists with a different currency or asset type. Review Holdings first."},422);
+    if(existing&&(existing.currency!==currency||existing.asset_type!==assetType))return json({error:"existing_position_mismatch",message:"This ticker already exists with a different currency or asset type. Review Holdings first."},422);
   const cashRows=await env.DB.prepare("SELECT currency,SUM(amount) AS amount FROM cash_movements GROUP BY currency").all<{currency:"USD"|"MYR";amount:number}>();
   const cashByCurrency:Record<"USD"|"MYR",number>={USD:0,MYR:0};for(const row of cashRows.results??[])cashByCurrency[row.currency]=Number(row.amount)||0;
   const currencyHoldings=holdings.filter(h=>h.currency===currency&&h.qty>0);
@@ -791,7 +834,7 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
   const accumulation=existing&&existingBracket&&existingManagement?adviseAccumulation({freshness:freshness.status==="fresh"?"fresh":freshness.status==="stale"?"stale":"unknown",assetType:existing.asset_type as "equity"|"etf"|"mmf",currentPrice:latest.close,stopLoss:existingEffectiveStop,takeProfit1:existingBracket.takeProfit1,rewardRisk1:existingBracket.riskReward1,signal:indicators.signal.label,rsi14:indicators.adaptive.rsi??indicators.rsi14,managementStatus:existingManagement.status,cashAfter:analysis.cashAfter,projectedWeightPct:analysis.projectedWeightPct,projectedQuantity:analysis.projectedQuantity,projectedAverageCost:analysis.projectedAverageCost,fee}):null;
   const decisionScenarios=existing?comparePositionScenarios({currentQuantity:existing.qty,averageCost:existing.avg_cost,currentPrice:latest.close,stopLoss:existingEffectiveStop,proposedAddQuantity:analysis.estimatedQuantity,purchaseFee:fee,cashAvailable:cash,cashAfterProposedAdd:analysis.cashAfter,currencyPortfolioValue:portfolioValue}):null;
   return json({ticker,name:existing?.name??ticker,assetType,currency,yahooSymbol,volatilityClass,source:market.source,asOf,exchangeTimezone:market.exchangeTimezone,freshness,latestClose:latest.close,indicators,bracket,analysis,feeEstimate,proposedExitPlan,existingBracket,existingEffectiveStop,existingManagement,accumulation,decisionScenarios,cash:{currency,available:cash,portfolioValue,valuationComplete},existingPosition:existing?{ticker:existing.ticker,name:existing.name,quantity:existing.qty,averageCost:existing.avg_cost,marketValue:existing.qty*latest.close}:null,candles:candles.slice(-120).map(c=>({date:yahooCandleDate(c.timestamp,market.exchangeTimezone),high:c.high,low:c.low,close:c.close})),generatedAt:new Date().toISOString()});
- }catch(error){console.error("Opportunity analysis failed",{ticker,reason:error instanceof Error?error.message:"unknown"});return json({error:"opportunity_analysis_unavailable",message:"Market data or portfolio cash could not be loaded. Please verify the ticker and try again."},502);}
+ }catch(error){console.error("Opportunity analysis failed",{ticker,yahooSymbol,reason:error instanceof Error?error.message:"unknown"});return json({error:"opportunity_analysis_unavailable",message:error instanceof Error?error.message:"Market data or portfolio cash could not be loaded."},502);}
 }
 
 const REQUIRED_SCHEMA:{table:string;columns:string[]}[]=[

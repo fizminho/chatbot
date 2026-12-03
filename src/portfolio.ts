@@ -11,6 +11,7 @@ import {calculateAnchoredTargets} from "./calc/exit-plan";
 import type {ComputedReport} from "./calc/report";
 
 import {getYahooDailyData, yahooCandleDate} from "./data/yahoo";
+import {resolveBursaYahooSymbol} from "./data/yahoo-symbol";
 import {getUsdMyrRate} from "./data/fx";
 import {calculateCombinedMyrDisplay} from "./calc/fx";
 import type {KVNamespace} from "./types";
@@ -33,16 +34,22 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const managementByTicker=new Map<string,ManagementAdvice>();
  const priceByTicker=new Map<string,number|null>();
  const failures:string[]=[];
- const yahooEligible=rows.filter(h=>h.asset_type!=="mmf"&&h.yahoo_symbol);
+ const yahooEligible=rows.filter(h=>h.asset_type!=="mmf");
  const refreshSymbols=new Set(yahooEligible.slice(0,12).map(h=>h.ticker));
  await Promise.all(rows.map(async h=>{
   let price=h.manual_price;
-  if(h.asset_type!=="mmf"&&h.yahoo_symbol&&!refreshSymbols.has(h.ticker)){
+  if(h.asset_type!=="mmf"&&!refreshSymbols.has(h.ticker)){
    failures.push(h.ticker+": skipped to stay within the free Worker request budget");
   }
-  if(h.asset_type!=="mmf"&&h.yahoo_symbol&&refreshSymbols.has(h.ticker)){
+  if(h.asset_type!=="mmf"&&refreshSymbols.has(h.ticker)){
    try{
-    const data=await getYahooDailyData(h.yahoo_symbol,cache);
+    let yahooSymbol=h.yahoo_symbol;
+    if(h.currency==="MYR"&&(!yahooSymbol||yahooSymbol===h.ticker||yahooSymbol===h.ticker+".KL")){
+     yahooSymbol=await resolveBursaYahooSymbol(h.ticker,h.name,cache);
+     if(yahooSymbol)await db.prepare("UPDATE holdings SET yahoo_symbol=?,updated_at=? WHERE ticker=?").bind(yahooSymbol,stamp(),h.ticker).run();
+    }else if(!yahooSymbol)yahooSymbol=h.ticker;
+    if(!yahooSymbol)throw new Error("Yahoo Finance symbol could not be resolved for this Bursa holding.");
+    const data=await getYahooDailyData(yahooSymbol,cache);
     const latest=data.candles[data.candles.length-1];
     if(latest){
      price=latest.close;

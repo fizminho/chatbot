@@ -285,10 +285,8 @@ function openAction(mode,ticker){
  const titles={create:"Add position",trade:"Record transaction",nav:"Update MMF NAV",edit:"Edit position details",cash:"Record cash movement"};
  $("#action-title").textContent=titles[mode]||"Portfolio action";
  if(mode==="create"){
-  fields.append(field("Ticker","ticker"),field("Instrument name","name"),field("Asset type","assetType","select",[{value:"equity",label:"Equity"},{value:"etf",label:"ETF"},{value:"mmf",label:"Money market fund"}]),field("Currency","currency","select",[{value:"USD",label:"USD"},{value:"MYR",label:"MYR"}]),field("Yahoo Finance symbol (optional)","yahooSymbol","optional"));
-  const type=fields.querySelector('[name="assetType"]'),symbol=fields.querySelector('[name="yahooSymbol"]');
-  type.addEventListener("change",()=>{symbol.closest("label").hidden=type.value==="mmf"});
-  symbol.closest("label").hidden=false;
+  fields.append(field("Ticker","ticker"),field("Instrument name","name"),field("Asset type","assetType","select",[{value:"equity",label:"Equity"},{value:"etf",label:"ETF"},{value:"mmf",label:"Money market fund"}]),field("Currency","currency","select",[{value:"USD",label:"USD"},{value:"MYR",label:"MYR"}]));
+  fields.append(el("p","form-context","Yahoo Finance symbols are detected automatically for Bursa Malaysia instruments."));
  }else if(mode==="trade"){
   fields.append(el("p","form-context",ticker+" · "+(dashboardData?.report.positions.find(p=>p.portfolio.ticker===ticker)?.portfolio.currency||"")));
   fields.append(field("Action","side","select",[{value:"buy",label:"Buy"},{value:"sell",label:"Sell"}]),field("Quantity","quantity","number"),field("Price per unit","price","number"),field("Actual fee (leave blank to estimate)","fee","number"));
@@ -296,7 +294,7 @@ function openAction(mode,ticker){
  }else if(mode==="nav"){
   fields.append(el("p","form-context",ticker+" · Manual NAV"),field("NAV per unit","price","number"));
  }else if(mode==="edit"){
-  fields.append(el("p","form-context",ticker+" · Metadata only. Quantity and average cost are never edited here."),field("New instrument name (optional)","name","optional"),field("New Yahoo symbol (optional)","yahooSymbol","optional"),field("Volatility class","volClass","select",[{value:"unchanged",label:"Keep current"},{value:"low",label:"Low"},{value:"normal",label:"Normal"},{value:"high",label:"High"}]));
+  fields.append(el("p","form-context",ticker+" · Metadata only. Quantity and average cost are never edited here."),field("New instrument name (optional)","name","optional"),field("Volatility class","volClass","select",[{value:"unchanged",label:"Keep current"},{value:"low",label:"Low"},{value:"normal",label:"Normal"},{value:"high",label:"High"}]));
  }else if(mode==="cash"){
   fields.append(field("Currency","currency","select",[{value:"USD",label:"USD"},{value:"MYR",label:"MYR"}]),field("Movement type","type","select",[{value:"deposit",label:"Deposit"},{value:"withdrawal",label:"Withdrawal"},{value:"dividend",label:"Dividend"},{value:"interest",label:"Interest"},{value:"fee",label:"Fee"},{value:"adjustment",label:"Balance adjustment"}]),field("Amount","amount","number"),field("Description","description"));
   const type=fields.querySelector('[name="type"]'),amount=fields.querySelector('[name="amount"]');
@@ -312,10 +310,10 @@ function closeAction(){
 }
 function readActionPayload(){
  const formData=new FormData($("#action-form"));
- if(actionMode==="create")return{ticker:String(formData.get("ticker")||"").trim().toUpperCase(),name:String(formData.get("name")||"").trim(),assetType:formData.get("assetType"),currency:formData.get("currency"),yahooSymbol:String(formData.get("yahooSymbol")||"").trim()||null};
+ if(actionMode==="create")return{ticker:String(formData.get("ticker")||"").trim().toUpperCase(),name:String(formData.get("name")||"").trim(),assetType:formData.get("assetType"),currency:formData.get("currency")};
  if(actionMode==="trade")return{side:formData.get("side"),quantity:Number(formData.get("quantity")),price:Number(formData.get("price")),fee:formData.get("fee")===""?null:Number(formData.get("fee"))};
  if(actionMode==="nav")return{price:Number(formData.get("price"))};
- if(actionMode==="edit"){const value={};const name=String(formData.get("name")||"").trim(),yahooSymbol=String(formData.get("yahooSymbol")||"").trim(),volClass=formData.get("volClass");if(name)value.name=name;if(yahooSymbol)value.yahooSymbol=yahooSymbol;if(volClass&&volClass!=="unchanged")value.volClass=volClass;return value}
+ if(actionMode==="edit"){const value={};const name=String(formData.get("name")||"").trim(),volClass=formData.get("volClass");if(name)value.name=name;if(volClass&&volClass!=="unchanged")value.volClass=volClass;return value}
  if(actionMode==="cash")return{currency:formData.get("currency"),type:formData.get("type"),amount:Number(formData.get("amount")),description:String(formData.get("description")||"").trim()};
  return null;
 }

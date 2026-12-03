@@ -1,5 +1,7 @@
 import {describe,it,expect,vi} from "vitest";
 import worker from "../src/index";
+import {getYahooDailyData} from "../src/data/yahoo";
+import {resolveBursaYahooSymbol} from "../src/data/yahoo-symbol";
 import type {D1Database,D1PreparedStatement,Env} from "../src/types";
 
 const candles=Array.from({length:45},(_,index)=>{
@@ -11,9 +13,10 @@ vi.mock("../src/data/fx",()=>({
  getUsdMyrRate:vi.fn(async()=>({symbol:"MYR=X",rate:4.4,asOf:new Date().toISOString().slice(0,10),source:"cache",fetchedAt:new Date().toISOString()})),
 }));
 vi.mock("../src/data/yahoo",()=>({
- getYahooDailyData:vi.fn(async()=>({symbol:"TEST",currency:"USD",exchangeTimezone:"America/New_York",regularMarketPrice:null,regularMarketTime:null,candles,source:"cache",fetchedAt:new Date().toISOString(),splits:[]})),
+ getYahooDailyData:vi.fn(async(symbol:string)=>({symbol,currency:symbol.endsWith(".KL")?"MYR":"USD",exchangeTimezone:"Asia/Kuala_Lumpur",regularMarketPrice:null,regularMarketTime:null,candles,source:"cache",fetchedAt:new Date().toISOString(),splits:[]})),
  yahooCandleDate:(timestamp:number,zone:string|null)=>new Intl.DateTimeFormat("en-CA",{timeZone:zone||"UTC",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(timestamp*1000)),
 }));
+vi.mock("../src/data/yahoo-symbol",()=>({resolveBursaYahooSymbol:vi.fn(async()=> "5183.KL")}));
 function database(){
  let writes=0;
  const db={prepare(sql:string){
@@ -43,6 +46,15 @@ describe("POST /api/opportunities/analyse",()=>{
   expect(body.analysis.cashAfter).toBeLessThan(1000);
   expect(body.bracket.stopLoss).not.toBeNull();
   expect(body.freshness.status).toBe("fresh");
+  expect(state.writes()).toBe(0);
+ });
+ it("automatically replaces the guessed PCHEM.KL symbol with the resolved Bursa code",async()=>{
+  const state=database();
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/analyse",{method:"POST",headers:{"Origin":"https://sembang.example","Content-Type":"application/json"},body:JSON.stringify({ticker:"PCHEM",yahooSymbol:"PCHEM.KL",name:"PCHEM",assetType:"equity",currency:"MYR",volatilityClass:"normal",quantity:2,spend:null,fee:1})}),{DB:state.db,ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud"} as Env);
+  expect(response.status).toBe(200);
+  expect(resolveBursaYahooSymbol).toHaveBeenCalledWith("PCHEM","PCHEM",undefined);
+  expect(getYahooDailyData).toHaveBeenCalledWith("5183.KL",undefined);
+  expect(await response.json()).toMatchObject({ticker:"PCHEM",yahooSymbol:"5183.KL"});
   expect(state.writes()).toBe(0);
  });
  it("rejects a request without exactly one sizing method",async()=>{
