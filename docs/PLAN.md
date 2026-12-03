@@ -22,7 +22,7 @@
 > - Exchange-aware market-data freshness flags, per-ticker source/as_of metadata and educational disclaimer.
 > - Persistent high-watermark ATR chandelier trailing stops, including D1 state, split adjustment, position lifecycle resets and monotonic stop ratchets.
 > - Optional Gemini 3.8 Flash prose-only portfolio commentary using one Interactions API call after deterministic report calculation, with numeric-claim logging and deterministic fallback.
-> - ILMU-first AI provider routing for portfolio reasoning (`ilmu-v3.1`), task-specific low-cost model registry, RM20 D1-backed PAYG reservation/usage ledger, immediate Claw Free-plan model fallback on insufficient credit/quota, and Gemini fallback when ILMU free-plan models are unavailable. Source and tests are on the feature branch; CI and production deployment remain pending.
+> - ILMU-first AI routing for portfolio chat and saved per-holding reviews (`ilmu-v3.1`), task-specific model registry, RM20 D1-backed PAYG reservation/usage ledger, immediate Claw Free-plan model fallback on insufficient credit/quota, and Gemini fallback when ILMU free-plan models are unavailable. Validation passed on commit `8e9545979043d43f11c3574e056f66a701098a5a` (TypeScript build, Vitest, Python tests, npm audit and Wrangler dry-run); production deployment and live API-key verification remain pending.
 > - Python reference implementations and unit tests for indicators, brackets, portfolio calculations, portfolio risk, management advice and monitoring history. TypeScript/Vitest tests are also included.
 > - README and this plan document the current architecture and deployment workflow.
 > - Weekday Cloudflare Cron Trigger configured at 00:30 UTC (08:30 Malaysia time), reusing the deterministic report pipeline for idempotent monitoring snapshots; no chat/Gemini/order side effects.
@@ -106,7 +106,7 @@ A web chatbot, served entirely by a Cloudflare Worker (chat UI + API in one proj
 - No paid infrastructure or paid AI usage beyond the explicitly approved ILMU RM20 budget; ILMU must stop paid calls at the configured cap.
 
 ### Core design rule
-**All numbers are computed in code (TypeScript). Gemini only calls tools, interprets computed results and writes prose.** Gemini must never do arithmetic or invent prices, levels, or indicators. If a number is not in a tool result, it must not appear in the report.
+**All numbers are computed in code (TypeScript). The configured AI provider (ILMU first, Gemini fallback) only interprets the computed results and writes prose.** AI providers must never do arithmetic or invent prices, levels, or indicators. If a number is not in the deterministic report or supplied evidence, it must not appear in the report.
 
 ---
 
@@ -263,7 +263,7 @@ RR_TP2     = (TP2 − last) / risk
 ## 6. Gemini integration
 
 - Endpoint: `https://generativelanguage.googleapis.com/v1beta/interactions`, key sent via `x-goog-api-key` header; model `gemini-3.8-flash`. This is a prose-only Interactions API request, not a tool/function-calling loop.
-- Primary v1 flow: calculate compute_report in code first, then send the user question, system prompt and complete computed report JSON in one Gemini request. Gemini writes prose only and does not call tools or calculate numbers. Keep function calling out of this primary flow; it may be introduced later for narrow questions.
+- Primary v1 flow: calculate compute_report in code first, then send the user question, system prompt and complete computed report JSON in one provider request (ILMU first, Gemini fallback). The model writes prose only and does not call tools or calculate numbers. Keep function calling out of this primary flow; it may be introduced later for narrow questions.
 - Temperature low (≈0.2). 
 - On Gemini error/429: reply with the computed numbers as a plain template (see §7 fallback) so the user still gets value.
 
