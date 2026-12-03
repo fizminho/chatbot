@@ -113,6 +113,14 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
             stopPctFromAverageCost: source.avgCost > 0 ? ((effectiveStop / source.avgCost) - 1) * 100 : null,
             riskReward1: risk !== null && risk > 0 && baseBracket.takeProfit1 !== null ? (baseBracket.takeProfit1 - source.marketPrice!) / risk : baseBracket.riskReward1,
             riskReward2: risk !== null && risk > 0 && baseBracket.takeProfit2 !== null ? (baseBracket.takeProfit2 - source.marketPrice!) / risk : baseBracket.riskReward2,
+            ...(risk !== null && risk > 0 && baseBracket.takeProfit1 !== null && baseBracket.takeProfit1 > source.marketPrice!
+              ? {
+                  status: ((baseBracket.takeProfit1 - source.marketPrice!) / risk) < 1 ? "weak_reward_risk" as const : "ready" as const,
+                  note: ((baseBracket.takeProfit1 - source.marketPrice!) / risk) < 1
+                    ? "TP1 remains below the 1.0R minimum against the final effective stop. " + baseBracket.note
+                    : "The final effective stop provides at least 1.0R to TP1; reward/risk and bracket status are aligned.",
+                }
+              : {}),
           } : baseBracket;
     const freshness = source.assetType === "mmf"
       ? { status: "not_applicable" as const, ageCalendarDays: null, missedTradingSessions: null, exchangeTimezone: source.exchangeTimezone }
@@ -130,6 +138,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       rsi: indicators?.adaptive.rsi ?? indicators?.rsi14 ?? null,
       freshness: freshness.status,
       bracketStatus: bracket.status,
+      bracketNote: bracket.note,
       assessedAt: generatedAt,
     });
     const management = advisePosition({
