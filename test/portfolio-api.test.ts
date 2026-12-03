@@ -317,7 +317,7 @@ describe("portfolio management APIs", () => {
       transactions: ["id","ticker","side","qty","price","fee","ts","currency"],
       settings: ["key","value"],
       chat_messages: ["session_id","role","content","ts"],
-      position_monitoring_history: ["ticker","as_of_date","recorded_at","close_price","status"],
+      position_monitoring_history: ["ticker","as_of_date","recorded_at","close_price","status","evidence_score","evidence_confidence","evidence_json"],
       position_trailing_state: ["ticker","quantity","average_cost","highest_close","high_watermark_date","trailing_stop","updated_at"],
       portfolio_mutations: ["actor","idempotency_key","request_hash","operation","request_json","status","created_at"],
       cash_movements: ["id","currency","movement_type","amount","description","ts","actor"],

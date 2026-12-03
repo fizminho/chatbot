@@ -227,7 +227,7 @@ async function exportBackup(request:Request,env:Env):Promise<Response>{
    env.DB.prepare("SELECT id,ticker,side,qty,price,fee,ts,currency FROM transactions ORDER BY id").all(),
    env.DB.prepare("SELECT id,currency,movement_type,amount,description,reference_ticker,ts,actor FROM cash_movements ORDER BY id").all(),
    env.DB.prepare("SELECT key,value FROM settings WHERE key IN ('base_currency','max_loss_pct','rr_min') ORDER BY key").all(),
-   env.DB.prepare("SELECT ticker,as_of_date,recorded_at,close_price,status,stop_loss,take_profit1,take_profit2,gain_lock_floor,atr14,rsi14,signal,stop_distance_atr FROM position_monitoring_history ORDER BY ticker,as_of_date").all(),
+   env.DB.prepare("SELECT ticker,as_of_date,recorded_at,close_price,status,stop_loss,take_profit1,take_profit2,gain_lock_floor,atr14,rsi14,signal,stop_distance_atr,evidence_score,evidence_confidence,evidence_json FROM position_monitoring_history ORDER BY ticker,as_of_date").all(),
    env.DB.prepare("SELECT ticker,quantity,average_cost,highest_close,high_watermark_date,trailing_stop,last_close,last_candle_date,atr_multiplier,updated_at FROM position_trailing_state ORDER BY ticker").all(),
    env.DB.prepare("SELECT currency,snapshot_date,recorded_at,total_value,invested_value,cash_balance,net_external_flow,position_count,priced_positions,unpriced_positions,completeness FROM portfolio_value_history ORDER BY currency,snapshot_date").all(),
   ]);
@@ -255,7 +255,7 @@ function parseBackup(value:unknown):{backup:BackupData|null;errors:string[];coun
   if(!Array.isArray(rows)){errors.push(key+" must be an array.");counts[key]=0;continue}
   if(rows.length>750){errors.push(key+" exceeds the 750-record restore limit.");counts[key]=rows.length;continue}
   if(rows.some(row=>!isRecord(row))){errors.push(key+" contains an invalid record.");counts[key]=rows.length;continue}
-  parsed[key]=rows as BackupRecord[];counts[key]=rows.length;
+  parsed[key]=(key==="monitoringHistory"?rows.map(row=>({...row,evidence_score:row.evidence_score??null,evidence_confidence:row.evidence_confidence??null,evidence_json:row.evidence_json??null})):rows) as BackupRecord[];counts[key]=rows.length;
  }
  if(errors.length)return{backup:null,errors,counts};
  const tickers=new Set<string>();
@@ -288,7 +288,7 @@ function parseBackup(value:unknown):{backup:BackupData|null;errors:string[];coun
  }
  for(const key of ["base_currency","max_loss_pct","rr_min"])if(!settingKeys.has(key))errors.push("Backup is missing the "+key+" setting.");
  for(const [i,row] of parsed.monitoringHistory.entries()){
-  if(typeof row.ticker!=="string"||!tickers.has(row.ticker)||typeof row.as_of_date!=="string"||typeof row.recorded_at!=="string"||typeof row.status!=="string"||!finite(row.close_price,true)||!finite(row.stop_loss,true)||!finite(row.take_profit1,true)||!finite(row.take_profit2,true)||!finite(row.gain_lock_floor,true)||!finite(row.atr14,true)||!finite(row.rsi14,true)||!(row.signal===null||typeof row.signal==="string")||!finite(row.stop_distance_atr,true))errors.push("Monitoring history row "+(i+1)+" is invalid or references a missing holding.");
+  if(typeof row.ticker!=="string"||!tickers.has(row.ticker)||typeof row.as_of_date!=="string"||typeof row.recorded_at!=="string"||typeof row.status!=="string"||!finite(row.close_price,true)||!finite(row.stop_loss,true)||!finite(row.take_profit1,true)||!finite(row.take_profit2,true)||!finite(row.gain_lock_floor,true)||!finite(row.atr14,true)||!finite(row.rsi14,true)||!(row.signal===null||typeof row.signal==="string")||!finite(row.stop_distance_atr,true)||!(row.evidence_score===undefined||finite(row.evidence_score,true))||!(row.evidence_confidence===undefined||row.evidence_confidence===null||["high","moderate","low"].includes(String(row.evidence_confidence)))||!(row.evidence_json===undefined||row.evidence_json===null||typeof row.evidence_json==="string"))errors.push("Monitoring history row "+(i+1)+" is invalid or references a missing holding.");
  }
  const trailingTickers=new Set<string>();
  for(const [i,row] of parsed.trailingState.entries()){
@@ -354,7 +354,7 @@ async function restoreConfirm(request:Request,env:Env):Promise<Response>{
    statements.push(...multiInsert(env.DB!,"transactions",["id","ticker","side","qty","price","fee","ts","currency"],backup.transactions));
    statements.push(...multiInsert(env.DB!,"cash_movements",["id","currency","movement_type","amount","description","reference_ticker","ts","actor"],backup.cashMovements));
    statements.push(...multiInsert(env.DB!,"settings",["key","value"],backup.settings));
-   statements.push(...multiInsert(env.DB!,"position_monitoring_history",["ticker","as_of_date","recorded_at","close_price","status","stop_loss","take_profit1","take_profit2","gain_lock_floor","atr14","rsi14","signal","stop_distance_atr"],backup.monitoringHistory));
+   statements.push(...multiInsert(env.DB!,"position_monitoring_history",["ticker","as_of_date","recorded_at","close_price","status","stop_loss","take_profit1","take_profit2","gain_lock_floor","atr14","rsi14","signal","stop_distance_atr","evidence_score","evidence_confidence","evidence_json"],backup.monitoringHistory));
    statements.push(...multiInsert(env.DB!,"position_trailing_state",["ticker","quantity","average_cost","highest_close","high_watermark_date","trailing_stop","last_close","last_candle_date","atr_multiplier","updated_at"],backup.trailingState));
    statements.push(...multiInsert(env.DB!,"portfolio_value_history",["currency","snapshot_date","recorded_at","total_value","invested_value","cash_balance","net_external_flow","position_count","priced_positions","unpriced_positions","completeness"],backup.portfolioValueHistory));
    if(statements.length>1000)throw new Error("Restore exceeds the atomic statement limit.");
@@ -595,7 +595,7 @@ async function positionChart(request:Request,env:Env,ticker:string):Promise<Resp
   const effectiveStop=ipoDiscoveryWithoutBracket?null:calculated.stopLoss===null?trailingState?.trailing_stop??null:
    trailingState?.trailing_stop===null||trailingState?.trailing_stop===undefined?calculated.stopLoss:
    Math.max(calculated.stopLoss,trailingState.trailing_stop);
-  const history=await env.DB.prepare("SELECT as_of_date,close_price,status,stop_loss,take_profit1,take_profit2,gain_lock_floor FROM position_monitoring_history WHERE ticker=? ORDER BY as_of_date DESC LIMIT 60").bind(normalized).all<{as_of_date:string;close_price:number|null;status:string;stop_loss:number|null;take_profit1:number|null;take_profit2:number|null;gain_lock_floor:number|null}>();
+  const history=await env.DB.prepare("SELECT as_of_date,close_price,status,stop_loss,take_profit1,take_profit2,gain_lock_floor,evidence_score,evidence_confidence,evidence_json FROM position_monitoring_history WHERE ticker=? ORDER BY as_of_date DESC LIMIT 60").bind(normalized).all<{as_of_date:string;close_price:number|null;status:string;stop_loss:number|null;take_profit1:number|null;take_profit2:number|null;gain_lock_floor:number|null;evidence_score:number|null;evidence_confidence:"high"|"moderate"|"low"|null;evidence_json:string|null}>();
   return json({
    ticker:holding.ticker,
    name:holding.name,
@@ -721,7 +721,7 @@ const REQUIRED_SCHEMA:{table:string;columns:string[]}[]=[
  {table:"transactions",columns:["id","ticker","side","qty","price","fee","ts","currency"]},
  {table:"settings",columns:["key","value"]},
  {table:"chat_messages",columns:["session_id","role","content","ts"]},
- {table:"position_monitoring_history",columns:["ticker","as_of_date","recorded_at","close_price","status"]},
+ {table:"position_monitoring_history",columns:["ticker","as_of_date","recorded_at","close_price","status","evidence_score","evidence_confidence","evidence_json"]},
  {table:"position_trailing_state",columns:["ticker","quantity","average_cost","highest_close","high_watermark_date","trailing_stop","updated_at"]},
  {table:"portfolio_mutations",columns:["actor","idempotency_key","request_hash","operation","request_json","status","created_at"]},
  {table:"cash_movements",columns:["id","currency","movement_type","amount","description","ts","actor"]},
