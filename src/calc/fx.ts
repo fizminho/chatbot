@@ -44,3 +44,29 @@ export function isFxRateFresh(asOf: string, now = new Date(), maxAgeCalendarDays
   const ageDays = Math.floor((today - quoteDay) / 86400000);
   return ageDays >= 0 && ageDays <= maxAgeCalendarDays;
 }
+
+
+export interface CombinedBuyingPower {
+  usdWallet: number;
+  myrWallet: number;
+  combinedMyr: number;
+  available: number;
+  currency: "USD" | "MYR";
+  usdMyrRate: number;
+}
+
+/** Indicative cross-wallet buying power. Does not mutate or convert either wallet. */
+export function calculateCombinedBuyingPower(
+  wallets: { USD: number; MYR: number },
+  usdMyrRate: number | null,
+  currency: "USD" | "MYR",
+): CombinedBuyingPower | null {
+  if (![wallets.USD, wallets.MYR].every(Number.isFinite) ||
+      usdMyrRate === null || !Number.isFinite(usdMyrRate) ||
+      usdMyrRate <= 0 || usdMyrRate > 100) return null;
+  const combinedMyr = Math.round((wallets.MYR + wallets.USD * usdMyrRate + Number.EPSILON) * 100) / 100;
+  const available = currency === "MYR"
+    ? combinedMyr
+    : Math.round((combinedMyr / usdMyrRate + Number.EPSILON) * 100) / 100;
+  return { usdWallet: wallets.USD, myrWallet: wallets.MYR, combinedMyr, available, currency, usdMyrRate };
+}
