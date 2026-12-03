@@ -1124,3 +1124,18 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - Added focused fee tests and `docs/MOOMOO_FEES.md`. The calculation remains read-only; no broker integration, execution, or holdings mutation.
 - Official sources: https://www.moomoo.com/my/support/topic9_136, https://www.moomoo.com/my/support/topic9_137, https://www.moomoo.com/my/support/topic9_193.
 - Validation: PR #66 merged to `main` at `46bf2f3988bbe0f315921209e744ddf895e955a0`. GitHub Actions Validate run `47138578749` and CI run `47138579260` passed; CI included TypeScript build, Vitest and Cloudflare deployment dry run. Cloudflare Workers Builds production deployment is triggered from `main` and remains unverified here; no production deployment claim is made.
+
+
+## Moomoo buy-fee and combined-wallet buying power follow-up
+
+- [x] Extend the versioned Moomoo MY fee engine with buy-side estimates; SEC and Trading Activity Fees remain sell-only.
+- [x] Apply automatic estimated buy fees to Potential Buy analysis and use the estimated total purchase cost in the affordability calculation.
+- [x] Calculate buying power from both USD and MYR wallet balances, converted to the target ticker currency using a fresh USD/MYR quote. Preserve native wallet balances and native-currency portfolio/concentration calculations.
+- [x] Withhold combined buying power and cash-after-buy conclusions when a fresh FX quote is unavailable; show native wallet balances rather than assuming a 1:1 rate or silently ignoring the foreign wallet.
+- [x] Add an authenticated fee-estimate endpoint for Buy/Sell transaction review. A blank fee field is populated from the estimate; users can enter the actual broker fee instead.
+- [x] Display both wallet balances and the combined MYR equivalent. No automatic FX transfer, broker integration, order or wallet mutation is performed.
+- [x] Add regression tests for buy-side fee components and combined USD/MYR wallet conversion.
+- [ ] Run GitHub Actions Validate and CI; inspect build, Vitest and Wrangler dry-run results before merge.
+- [ ] Verify Cloudflare Workers Builds deployment and iPhone UI separately. Production deployment is not claimed until independently confirmed.
+
+**Accounting boundary:** Combined buying power is an indicative cross-currency affordability estimate, not a ledger conversion. Recorded trades continue to post against the holding's native currency wallet. If the real broker debits the other wallet or performs an FX conversion, record the actual currency transfer/debit in the cash ledger before relying on per-wallet balances. FX spread and conversion charges are not estimated.
