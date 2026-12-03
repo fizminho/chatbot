@@ -23,6 +23,7 @@ $("#holding-search").addEventListener("input",renderHoldings);
 $("#opportunity-sizing").addEventListener("change",toggleOpportunitySizing);
 $("#opportunity-form").addEventListener("submit",event=>{event.preventDefault();void submitOpportunity()});
 $("#opportunity-cash-refresh").addEventListener("click",()=>void loadOpportunityCash());
+$("#losers-refresh").addEventListener("click",()=>void refreshLosers());
 $("#opportunity-add-cash").addEventListener("click",()=>openAction("cash"));
 $("#currency-filter").addEventListener("change",renderHoldings);
 $("#holding-status").addEventListener("change",renderHoldings);
@@ -1079,6 +1080,49 @@ $("#confirm-import").addEventListener("click",async()=>{
 });
 
 
+async function refreshLosers(){
+ const button=$("#losers-refresh"),status=$("#losers-status"),root=$("#losers-results");
+ const usBudget=Number($("#losers-us-budget").value),myBudget=Number($("#losers-my-budget").value);
+ if(!Number.isFinite(usBudget)||usBudget<=0||!Number.isFinite(myBudget)||myBudget<=0){status.textContent="Enter a positive USD and MYR budget before refreshing.";return}
+ button.disabled=true;button.textContent="Loading…";root.replaceChildren();status.textContent="Fetching provider shortlists…";
+ try{
+  const response=await fetch("/api/opportunities/losers",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
+  if(!response.ok)throw new Error(data.message||data.error||"Shortlists could not be loaded.");
+  const markets=Array.isArray(data.markets)?data.markets:[];
+  for(const market of markets){
+   const section=el("section","loser-market");const heading=el("div","loser-market-heading");heading.append(el("h3","",market.market==="US"?"United States · USD":"Bursa Malaysia · MYR"),el("span","muted",market.source));section.append(heading);
+   if(market.error){section.append(el("p","form-warning",market.error));root.append(section);continue}
+   const meta=el("p","muted","Fetched "+new Date(market.fetchedAt).toLocaleString("en-MY")+(market.asOf?" · Provider timestamp "+market.asOf:""));section.append(meta);
+   const table=el("div","loser-table");
+   const header=el("div","loser-row loser-row-head");for(const label of ["Ticker","Change","Close","Potential Buy"])header.append(el("strong","",label));table.append(header);
+   for(const candidate of market.candidates){
+    const row=el("div","loser-row");row.append(el("strong","",candidate.ticker),el("span","loser-change",number(candidate.changePercent,2)+"%"),el("span","",money(candidate.price,market.market==="US"?"USD":"MYR",market.market==="MY"?3:2)),el("span","loser-analysis","Queued"));table.append(row);
+    candidate._row=row;
+   }
+   section.append(table);root.append(section);
+  }
+  const tasks=markets.flatMap(market=>(market.candidates||[]).map(candidate=>({market,candidate})));
+  if(!tasks.length){status.textContent="No eligible losers were returned by the configured providers.";return}
+  let done=0,failed=0;status.textContent="Running Potential Buy analysis for "+tasks.length+" tickers…";
+  for(let offset=0;offset<tasks.length;offset+=2){
+   await Promise.all(tasks.slice(offset,offset+2).map(async task=>{
+    const {market,candidate}=task,ccy=market.market==="US"?"USD":"MYR";
+    const payload={ticker:candidate.ticker,yahooSymbol:candidate.yahooSymbol,assetType:"equity",currency:ccy,volatilityClass:"normal",quantity:null,spend:market.market==="US"?usBudget:myBudget};
+    try{
+     const r=await fetch("/api/opportunities/analyse",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(payload),cache:"no-store"}),analysis=await r.json();
+     if(!r.ok)throw new Error(analysis.message||analysis.error||"Analysis unavailable");
+     const a=analysis.analysis,b=analysis.bracket,cell=task.candidate._row.querySelector(".loser-analysis");cell.replaceChildren();
+     const verdict=el("span","status-chip "+(a.verdict==="potential_setup"?"positive":a.verdict==="wait_for_better_entry"?"warning":"neutral"),a.verdict.replaceAll("_"," "));
+     const detail=el("small","loser-detail","Qty "+number(a.estimatedQuantity,4)+" · SL "+(b.stopLoss===null?"N/A":number(b.stopLoss,market.market==="MY"?3:2))+" · TP1 "+(b.takeProfit1===null?"N/A":number(b.takeProfit1,market.market==="MY"?3:2))+" · Fee "+(analysis.feeEstimate?money(analysis.feeEstimate.totalKnownFees,ccy):"N/A"));
+     cell.append(verdict,detail);cell.title=a.reasons.join(" ");
+    }catch(error){const cell=task.candidate._row.querySelector(".loser-analysis");cell.textContent="Unavailable";cell.title=error.message||"Analysis failed";failed++}
+    done++;status.textContent="Potential Buy analysis "+done+"/"+tasks.length+" completed · "+failed+" unavailable.";
+   }));
+  }
+  status.textContent="Completed "+done+" analyses · "+failed+" unavailable · "+new Date().toLocaleString("en-MY")+".";
+ }catch(error){status.textContent=error.message||"Shortlist refresh failed."}
+ finally{button.disabled=false;button.textContent="Refresh & analyse"}
+}
 function toggleOpportunitySizing(){const budget=$("#opportunity-sizing").value==="spend";$("#opportunity-quantity-field").hidden=budget;$("#opportunity-spend-field").hidden=!budget;$("#opportunity-form [name=quantity]").required=!budget;$("#opportunity-form [name=spend]").required=budget}
 async function loadOpportunityCash(){
  const root=$("#opportunity-cash");root.replaceChildren(el("p","empty-note","Loading cash ledger…"));
