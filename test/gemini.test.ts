@@ -252,6 +252,12 @@ describe("Gemini portfolio prose", () => {
     expect(unsupportedNumericClaims("AAPL is 123.45.", report)).toEqual([]);
   });
 
+  it("accepts ordinary rounding of a figure already present in the evidence", () => {
+    const roundingReport = { positions: [{ portfolio: { marketValue: 19.05 } }] } as unknown as ComputedReport;
+    expect(unsupportedNumericClaims("The stop distance is about 19%.", roundingReport)).toEqual([]);
+    expect(unsupportedNumericClaims("The stop distance is 48.28%.", roundingReport)).toContain("48.28%");
+  });
+
   it("allows only the exact trim quantity derived from deterministic scenario rows", () => {
     const evidence = { positionScenarios: [{ scenarios: [
       { action: "HOLD", quantity: 2900 },
