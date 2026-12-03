@@ -5,6 +5,9 @@ export interface Candle {
   volume?: number;
 }
 
+export interface TrendRuleEvidence { key: string; label: string; observation: string; threshold: string; direction: "bullish" | "bearish" | "neutral" | "unavailable"; }
+export interface AdaptiveTrendAssessment { status: "standard" | "provisional" | "pending"; label: "Positive" | "Neutral" | "Negative" | null; bullishCount: number; bearishCount: number; rules: TrendRuleEvidence[]; }
+
 export interface AdaptiveIndicatorSnapshot {
   mode: "standard" | "limited_history" | "ipo_early_stage";
   maturityStage: "ipo_discovery" | "early_technical" | "developing" | "mature";
@@ -21,6 +24,7 @@ export interface AdaptiveIndicatorSnapshot {
   swingLow: number | null;
   swingHigh: number | null;
   swingPeriod: number | null;
+  trend?: AdaptiveTrendAssessment;
 }
 
 export interface IndicatorSnapshot {
@@ -33,7 +37,7 @@ export interface IndicatorSnapshot {
   atr14: number | null;
   atrPct: number | null;
   swing20: { low: number | null; high: number | null };
-  signal: { bullishCount: number; bearishCount: number; label: "Positive" | "Neutral" | "Negative" | null };
+  signal: { bullishCount: number; bearishCount: number; label: "Positive" | "Neutral" | "Negative" | null; rules?: TrendRuleEvidence[] };
   barsAvailable: number;
 }
 
@@ -136,9 +140,13 @@ export function calculateIndicators(candles: Candle[]): IndicatorSnapshot {
     if (bands.lower !== null && last < bands.lower) bullishCount++;
     if (bands.upper !== null && last > bands.upper) bearishCount++;
   }
-  const hasSignalInputs = last !== null &&
-    rsiWilder(closes) !== null && smaValues[20] !== null &&
-    smaValues[60] !== null && bands.lower !== null;
+  const standardRules: TrendRuleEvidence[] = [
+    { key: "rsi14", label: "RSI(14)", observation: rsiWilder(closes) === null ? "Unavailable" : rsiWilder(closes)!.toFixed(1), threshold: "<30 bullish · >70 bearish", direction: rsiWilder(closes) === null ? "unavailable" : rsiWilder(closes)! < 30 ? "bullish" : rsiWilder(closes)! > 70 ? "bearish" : "neutral" },
+    { key: "sma20", label: "Close vs SMA20", observation: smaValues[20] === null ? "Unavailable" : "Close " + last!.toFixed(2) + " · SMA20 " + smaValues[20]!.toFixed(2), threshold: "Above bullish · below bearish", direction: smaValues[20] === null ? "unavailable" : last! > smaValues[20]! ? "bullish" : last! < smaValues[20]! ? "bearish" : "neutral" },
+    { key: "sma60", label: "Close vs SMA60", observation: smaValues[60] === null ? "Unavailable" : "Close " + last!.toFixed(2) + " · SMA60 " + smaValues[60]!.toFixed(2), threshold: "Above bullish · below bearish", direction: smaValues[60] === null ? "unavailable" : last! > smaValues[60]! ? "bullish" : last! < smaValues[60]! ? "bearish" : "neutral" },
+    { key: "bollinger20", label: "Bollinger(20)", observation: bands.lower === null ? "Unavailable" : "Close " + last!.toFixed(2) + " · range " + bands.lower!.toFixed(2) + " to " + bands.upper!.toFixed(2), threshold: "Below lower bullish · above upper bearish", direction: bands.lower === null ? "unavailable" : last! < bands.lower! ? "bullish" : last! > bands.upper! ? "bearish" : "neutral" },
+  ];
+  const hasSignalInputs = last !== null && rsiWilder(closes) !== null && smaValues[20] !== null && smaValues[60] !== null && bands.lower !== null;
   const label = !hasSignalInputs ? null : bullishCount > bearishCount ? "Positive" : bearishCount > bullishCount ? "Negative" : "Neutral";
 
   const bars = candles.length;
@@ -160,6 +168,21 @@ export function calculateIndicators(candles: Candle[]): IndicatorSnapshot {
     ? Math.min(...candles.slice(-5).map(candle => candle.low)) >
       Math.min(...candles.slice(-10, -5).map(candle => candle.low))
     : null;
+  const adaptiveRsi = rsiPeriod === null ? null : rsiWilder(closes, rsiPeriod);
+  const provisionalRules: TrendRuleEvidence[] = [
+    { key: "adaptive_rsi", label: "RSI(" + (rsiPeriod ?? "N/A") + ")", observation: adaptiveRsi === null ? "Unavailable" : adaptiveRsi.toFixed(1), threshold: "<45 bearish · >55 bullish", direction: adaptiveRsi === null ? "unavailable" : adaptiveRsi > 55 ? "bullish" : adaptiveRsi < 45 ? "bearish" : "neutral" },
+    { key: "anchored_vwap", label: "Close vs anchored VWAP", observation: anchoredVwap === null || last === null ? "Unavailable" : "Close " + last.toFixed(2) + " · VWAP " + anchoredVwap.toFixed(2), threshold: "Above bullish · below bearish", direction: anchoredVwap === null || last === null ? "unavailable" : last > anchoredVwap ? "bullish" : last < anchoredVwap ? "bearish" : "neutral" },
+    { key: "higher_swing_low", label: "Higher swing low", observation: higherSwingLow === null ? "Unavailable" : higherSwingLow ? "Yes" : "No", threshold: "Yes bullish · no bearish", direction: higherSwingLow === null ? "unavailable" : higherSwingLow ? "bullish" : "bearish" },
+  ];
+  const availableRules = provisionalRules.filter(rule => rule.direction !== "unavailable");
+  const provisionalBullish = availableRules.filter(rule => rule.direction === "bullish").length;
+  const provisionalBearish = availableRules.filter(rule => rule.direction === "bearish").length;
+  const provisionalLabel = availableRules.length < 2 ? null : provisionalBullish > provisionalBearish ? "Positive" : provisionalBearish > provisionalBullish ? "Negative" : "Neutral";
+  const trend: AdaptiveTrendAssessment = label !== null
+    ? { status: "standard", label, bullishCount, bearishCount, rules: standardRules }
+    : bars >= 10 && provisionalLabel !== null
+      ? { status: "provisional", label: provisionalLabel, bullishCount: provisionalBullish, bearishCount: provisionalBearish, rules: provisionalRules }
+      : { status: "pending", label: null, bullishCount: provisionalBullish, bearishCount: provisionalBearish, rules: provisionalRules };
   const adaptive: AdaptiveIndicatorSnapshot = {
     mode: adaptiveMode,
     maturityStage: bars >= 60 ? "mature" : bars >= 20 ? "developing" : bars >= 10 ? "early_technical" : "ipo_discovery",
@@ -176,6 +199,7 @@ export function calculateIndicators(candles: Candle[]): IndicatorSnapshot {
     swingLow: adaptiveSwing.length ? Math.min(...adaptiveSwing.map(c => c.low)) : null,
     swingHigh: adaptiveSwing.length ? Math.max(...adaptiveSwing.map(c => c.high)) : null,
     swingPeriod,
+    trend,
   };
 
   return {
@@ -188,7 +212,7 @@ export function calculateIndicators(candles: Candle[]): IndicatorSnapshot {
     atr14: atr,
     atrPct: atr === null || last === null || last === 0 ? null : (atr / last) * 100,
     swing20: { low: swingLow, high: swingHigh },
-    signal: { bullishCount, bearishCount, label },
+    signal: { bullishCount, bearishCount, label, rules: standardRules },
     barsAvailable: candles.length,
   };
 }
