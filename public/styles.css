@@ -73,11 +73,16 @@
 .opportunity-result-heading h2{margin:0;font-size:18px;overflow-wrap:anywhere}
 .opportunity-result-heading .muted{margin:6px 0 0;font-size:10px;overflow-wrap:anywhere}
 .opportunity-price{margin:14px 0;font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
-.opportunity-level-chart{position:relative;display:flex;justify-content:space-between;gap:8px;min-height:105px;margin:18px 4px 14px;padding-top:44px}
-.opportunity-track{position:absolute;left:0;right:0;top:25px;height:5px;border-radius:8px;background:linear-gradient(90deg,#ff8585,#9aabc0,#83d2a9)}
-.opportunity-mark{position:absolute;top:0;display:flex;flex-direction:column;gap:5px;align-items:center;transform:translateX(-50%);font-size:9px;white-space:nowrap}
+.opportunity-level-chart{position:relative;display:block;min-height:126px;margin:18px 4px 14px;padding-top:78px;overflow:visible}
+.opportunity-track{position:absolute;left:0;right:0;top:58px;height:5px;border-radius:8px;background:linear-gradient(90deg,#ff8585,#9aabc0,#83d2a9)}
+.opportunity-mark{position:absolute;display:flex;flex-direction:column;gap:3px;align-items:center;transform:translateX(-50%);font-size:9px;white-space:nowrap;z-index:1}
+.opportunity-mark.edge-start{transform:none;align-items:flex-start}
+.opportunity-mark.edge-end{transform:translateX(-100%);align-items:flex-end}
 .opportunity-mark span{font-weight:800;color:#b9cadd}
-.opportunity-mark strong{font-size:10px;color:#edf3fa}
+.opportunity-mark strong{font-size:10px;color:#edf3fa;font-variant-numeric:tabular-nums}
+.opportunity-mark::after{content:"";position:absolute;top:55px;left:50%;width:9px;height:9px;transform:translateX(-50%);border:2px solid #dce8f4;border-radius:50%;background:#23364c;box-shadow:0 0 0 2px #101d2c}
+.opportunity-mark.edge-start::after{left:4px}
+.opportunity-mark.edge-end::after{left:auto;right:4px}
 .opportunity-impact{display:grid;gap:0}
 .opportunity-reasons{margin:12px 0 0;padding-left:18px;color:#d5e0ec;font-size:11px;line-height:1.65}
 .opportunity-reasons li::marker{color:var(--amber)}
