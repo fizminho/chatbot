@@ -69,10 +69,24 @@ describe("deterministic position evidence assessment", () => {
     expect(result.confidence).toBe("low");
   });
 
-  it("explains the measured TP1 shortfall and carries the bracket's limiting reason", () => {
+  it("does not call TP1 below 1R when the effective-stop calculation is above the threshold", () => {
     const result = assessPositionEvidence({ ...base, bracketStatus: "weak_reward_risk", bracketNote: "Nearby resistance caps TP1." });
     const structure = result.dimensions.find(item => item.key === "exit_structure");
+    expect(structure?.level).toBe("adequate");
+    expect(structure?.points).toBe(20);
     expect(structure?.detail).toContain("1.20R");
+    expect(structure?.detail).toContain("meeting the 1.0R minimum");
+    expect(structure?.detail).toContain("inconsistent with the effective-stop calculation");
+    expect(structure?.detail).not.toContain("below the 1.0R minimum");
+  });
+
+  it("marks exit structure limited only when effective-stop TP1 reward is below 1R", () => {
+    const result = assessPositionEvidence({ ...base, takeProfit1: 109, bracketStatus: "weak_reward_risk", bracketNote: "Nearby resistance caps TP1." });
+    const structure = result.dimensions.find(item => item.key === "exit_structure");
+    expect(structure?.level).toBe("limited");
+    expect(structure?.points).toBe(10);
+    expect(structure?.detail).toContain("0.90R");
+    expect(structure?.detail).toContain("below the 1.0R minimum");
     expect(structure?.detail).toContain("Nearby resistance caps TP1.");
   });
 
