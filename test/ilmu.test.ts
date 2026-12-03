@@ -108,15 +108,21 @@ describe("ILMU portfolio provider", () => {
     expect(result).toMatchObject({ ok: false, reason: "model_unavailable" });
   });
 
-  it("rejects unsupported numeric claims without fanning out to free models", async () => {
+  it("rejects unsupported numeric claims without fanning out and still charges actual paid usage", async () => {
     const calls: string[] = [];
+    const db = mockDb();
     const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       calls.push(JSON.parse(String(init?.body)).model);
       return success("AAPL will reach 999.99.");
     });
-    const result = await generateIlmuPortfolioAdvice("Review AAPL", report, "test-secret", mockDb(), fetcher);
+    const result = await generateIlmuPortfolioAdvice("Review AAPL", report, "test-secret", db, fetcher);
     expect(calls).toEqual(["ilmu-v3.1"]);
     expect(result).toMatchObject({ ok: false, reason: "invalid_response" });
+    const statements = (db as unknown as { __statements: Array<{ sql: string; values: unknown[] }> }).__statements;
+    const settlement = statements.find(statement => statement.sql.startsWith("UPDATE ai_provider_usage"));
+    expect(settlement?.values[0]).toBe("failed");
+    expect(Number(settlement?.values[4])).toBeGreaterThan(0);
+    expect(statements.find(statement => statement.sql.includes("INSERT INTO ai_provider_usage") && statement.sql.includes("SELECT ?, 'ilmu'"))?.sql).toContain("'failed'");
   });
 
   it("accepts the exact trim quantity derived from deterministic HOLD and REDUCE_25 rows", async () => {
