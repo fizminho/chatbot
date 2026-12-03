@@ -138,6 +138,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       rsi: indicators?.adaptive.rsi ?? indicators?.rsi14 ?? null,
       freshness: freshness.status,
       bracketStatus: bracket.status,
+      bracketNote: bracket.note,
       assessedAt: generatedAt,
     });
     const management = advisePosition({
