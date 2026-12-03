@@ -513,7 +513,7 @@ async function loadPosition(ticker){
   }else{
    $("#chart-title").textContent=ticker+" price and TP/SL levels";$("#chart-asof").textContent="Daily close · "+(data.asOf||"undated");
    $("#position-advice-title").textContent=data.management?.title||"Management view";$("#position-advice").textContent=data.management?.action||"No management note available.";
-   renderPositionLevels(data,p);renderIndicators(data);renderPositionHistory(data);renderPriceChart();
+   renderPositionLevels(data,p);renderIndicators(data);renderEvidenceImprovement(data);renderPositionHistory(data);renderPriceChart();
   }
   await loadPositionTransactions(ticker);
   $("#position-loading").hidden=true;$("#position-content").hidden=false;
@@ -684,6 +684,37 @@ function renderIndicators(data){
  const items=[["RSI 14",i.rsi14],["ATR 14",i.atr14],["ATR %",i.atrPct],["Signal",i.signal?.label||"Insufficient data"]];
  for(const [label,value] of items){const cell=el("div","indicator-cell");cell.append(el("span","",label),el("strong","",value===null||value===undefined?"N/A":typeof value==="number"?number(value,2):String(value)));root.append(cell)}
 }
+
+function renderEvidenceImprovement(data){
+ const root=$("#evidence-improvement");if(!root)return;root.replaceChildren();
+ const evidence=data.evidence;
+ if(!evidence||!Array.isArray(evidence.dimensions)){root.append(el("p","empty-note","Evidence breakdown is unavailable for this review."));return}
+ const head=el("div","evidence-plan-summary"),score=el("strong","evidence-plan-score",String(evidence.score)+"/100"),confidence=el("span","status-chip "+(evidence.confidence==="high"?"positive":evidence.confidence==="moderate"?"warning":"danger"),String(evidence.confidence||"low").toUpperCase());
+ head.append(score,confidence,el("span","muted","Evidence quality, not probability of profit"));root.append(head);
+ const list=el("div","evidence-dimension-list");
+ for(const item of evidence.dimensions){
+  const row=el("article","evidence-dimension"),top=el("div","evidence-dimension-top");
+  top.append(el("strong","",item.label),el("span","evidence-points",item.points+"/"+item.maxPoints));
+  const track=el("div","evidence-meter"),fill=el("span","evidence-meter-fill");
+  fill.style.width=Math.max(0,Math.min(100,item.maxPoints>0?item.points/item.maxPoints*100:0))+"%";
+  track.append(fill);
+  row.append(top,track,el("p","evidence-dimension-detail",item.detail));
+  list.append(row);
+ }
+ root.append(list);
+ const actions=Array.isArray(evidence.nextEvidence)?evidence.nextEvidence:[];
+ const actionBox=el("div","evidence-next-steps");
+ actionBox.append(el("strong","","What would improve the evidence"));
+ if(actions.length){const ul=el("ul","");for(const action of actions)ul.append(el("li","",action));actionBox.append(ul)}
+ else actionBox.append(el("p","muted","No additional evidence gaps are currently identified by the scoring rules."));
+ root.append(actionBox);
+ if(Array.isArray(evidence.limitations)&&evidence.limitations.length){
+  const limits=el("div","evidence-limitations");limits.append(el("strong","","Current limitations"));
+  const ul=el("ul","");for(const item of evidence.limitations)ul.append(el("li","",item));limits.append(ul);root.append(limits);
+ }
+ root.append(el("p","muted evidence-guardrail","A higher score must come from better or more complete evidence. Adverse trend or high volatility remain genuine risks and cannot be edited away."));
+}
+
 function renderPositionHistory(data){
  const root=$("#position-history");root.replaceChildren();const history=(data.history||[]).slice(-5).reverse();
  if(!history.length){root.append(el("p","empty-note","No dated monitoring snapshots have been recorded for this position yet."));return}
