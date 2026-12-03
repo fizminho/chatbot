@@ -135,9 +135,12 @@ export async function generateIlmuPortfolioAdvice(
       });
     } catch (error) {
       const timeout = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
-      await settleUsage(db, reservationId, { status: "failed", fallbackReason: timeout ? "timeout" : "network_error" });
+      if (reservationId) await settleUsage(db, reservationId, { status: "failed", fallbackReason: timeout ? "timeout" : "network_error" });
       lastFailure = { ok: false, text: null, reason: timeout ? "timeout" : "provider_error", providerMessage: timeout ? "ILMU request timed out." : "ILMU network request failed." };
-      return { ...lastFailure, attemptedModels, fallbackReason: "ILMU paid model transport failed; Gemini fallback required." };
+      if (model === paidModel) {
+        return { ...lastFailure, attemptedModels, fallbackReason: "ILMU paid model transport failed; Gemini fallback required." };
+      }
+      continue;
     }
 
     if (!response.ok) {
