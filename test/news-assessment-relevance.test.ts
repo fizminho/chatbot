@@ -10,7 +10,7 @@ const report = {
     assetType: "equity",
     name: "Example Berhad",
     portfolio: { ticker: "0480", quantity: 2900, currency: "MYR", marketValue: 1218, weightPct: 30.45 },
-    management: { status: "normal", actionLabel: "Hold" },
+    management: { status: "monitor", actionLabel: "Hold" },
     freshness: { status: "fresh" },
     indicators: { signal: { label: "Neutral" } },
     bracket: { stopLoss: 0.34, takeProfit1: 0.527, takeProfit2: 0.638, analysisMode: "standard", confidence: "standard", barsAvailable: 17, status: "valid" },
