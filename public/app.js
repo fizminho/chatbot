@@ -1106,7 +1106,7 @@ function renderSavedLoserResult(cell,result,market){
  if(!result){cell.textContent="Not analysed";return}
  if(result.status==="success"){
   const verdict=el("span","status-chip "+(result.verdict==="potential_setup"?"positive":result.verdict==="wait_for_better_entry"?"warning":"neutral"),String(result.verdict||"unknown").replaceAll("_"," "));
-  const detail=el("small","loser-detail","Qty "+number(result.quantity,4)+" · SL "+(result.stopLoss===null?"N/A":number(result.stopLoss,market.market==="MY"?3:2))+" · TP1 "+(result.takeProfit1===null?"N/A":number(result.takeProfit1,market.market==="MY"?3:2))+" · Fee "+(result.fee===null?"N/A":money(result.fee,loserCurrency(market)));
+  const detail=el("small","loser-detail","Qty "+number(result.quantity,4)+" · SL "+(result.stopLoss===null?"N/A":number(result.stopLoss,market.market==="MY"?3:2))+" · TP1 "+(result.takeProfit1===null?"N/A":number(result.takeProfit1,market.market==="MY"?3:2))+" · Fee "+(result.fee===null?"N/A":money(result.fee,loserCurrency(market))));
   cell.replaceChildren(verdict,detail);cell.title=(result.reasons||[]).join(" ");return;
  }
  showLoserFailure(cell,result.label||"Unavailable",result.message||"Analysis unavailable");
