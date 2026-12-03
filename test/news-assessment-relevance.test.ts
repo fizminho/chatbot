@@ -49,8 +49,8 @@ describe("news directional relevance", () => {
     expect(result.positions[0]).toMatchObject({
       newsSignal: "unclear",
       technicalAlignment: "no_clear_alignment",
-      newsImpact: "no_change",
-      decision: "hold",
+      newsImpact: "insufficient_evidence",
+      decision: "wait",
     });
   });
 
