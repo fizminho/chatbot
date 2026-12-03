@@ -161,12 +161,12 @@ export async function generateIlmuPortfolioAdvice(
 
     let data: unknown;
     try { data = await response.json(); } catch {
-      await settleUsage(db, reservationId, { status: "failed", fallbackReason: "invalid_json" });
+      if (reservationId) await settleUsage(db, reservationId, { status: "failed", fallbackReason: "invalid_json" });
       return { ok: false, text: null, reason: "invalid_response", attemptedModels, providerStatus: response.status, providerMessage: "ILMU returned a non-JSON response.", fallbackReason: "ILMU returned invalid JSON; deterministic report fallback required." };
     }
     const text = responseText(data);
     if (!text || text.length > 12_000) {
-      await settleUsage(db, reservationId, { status: "failed", fallbackReason: "invalid_output" });
+      if (reservationId) await settleUsage(db, reservationId, { status: "failed", fallbackReason: "invalid_output" });
       return { ok: false, text: null, reason: "invalid_response", attemptedModels, providerStatus: response.status, providerMessage: "ILMU returned an empty or oversized response.", fallbackReason: "ILMU returned empty or oversized output; deterministic report fallback required." };
     }
     const unsupported = unsupportedNumericClaims(text, report, {
