@@ -104,7 +104,7 @@ async function createPosition(request:Request,env:Env):Promise<Response>{
  const ticker=typeof input.ticker==="string"?input.ticker.trim().toUpperCase():"";
  const name=typeof input.name==="string"?input.name.trim():"";
  const assetType=input.assetType,currency=input.currency;
- if(!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)||(yahooSymbol!==""&&!/^[A-Z0-9.^=_-]{1,32}$/.test(yahooSymbol)))return json({error:"invalid_ticker_or_symbol"},400);
+ if(!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)||!name||name.length>120||!["equity","etf","mmf"].includes(String(assetType))||!["USD","MYR"].includes(String(currency)))return json({error:"invalid_request",message:"Enter a valid ticker, name, asset type and currency."},400);
  let yahooSymbol:string|null=null;
  if(assetType!=="mmf"){
   const supplied=typeof input.yahooSymbol==="string"&&input.yahooSymbol.trim()?input.yahooSymbol.trim().toUpperCase():null;
@@ -729,7 +729,7 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
  const spend=p.spend===null||p.spend===undefined||p.spend===""?null:Number(p.spend);
  const manualFee=p.fee===undefined||p.fee===""?null:Number(p.fee);
  if(Number(request.headers.get("content-length")??"0")>10000)return json({error:"request_too_large"},413);
- if(!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)||!/^[A-Z0-9.^=_-]{1,32}$/.test(yahooSymbol))return json({error:"invalid_ticker_or_symbol"},400);
+ if(!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)||(yahooSymbol!==""&&!/^[A-Z0-9.^=_-]{1,32}$/.test(yahooSymbol)))return json({error:"invalid_ticker_or_symbol"},400);
  if(!["equity","etf"].includes(String(assetType))||!["USD","MYR"].includes(String(currency))||!["low","normal","high"].includes(String(volatilityClass)))return json({error:"invalid_instrument_settings"},400);
  if((quantity===null)===(spend===null)||[quantity,spend,manualFee].some(v=>v!==null&&(!Number.isFinite(v)||v<0))||(quantity!==null&&quantity<=0)||(spend!==null&&spend<=0))return json({error:"provide_positive_quantity_or_spend_and_valid_fee"},400);
  try{
