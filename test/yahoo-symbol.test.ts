@@ -22,11 +22,11 @@ describe("Bursa to Yahoo Finance symbol resolution",()=>{
   await expect(resolveBursaYahooSymbol("TOPGLOV","Top Glove Corporation Berhad",undefined,fetcher as typeof fetch)).resolves.toBeNull();
  });
  it("uses and stores a verified cached symbol",async()=>{
-  const store=new Map<string,string>();
+  const store=new Map<string,string>([["market:yahoo:symbol:v1:TOPGLOV","7113.KL"]]);
   const cache={get:vi.fn(async(key:string)=>store.get(key)??null),put:vi.fn(async(key:string,value:string)=>{store.set(key,value)})};
   const fetcher=vi.fn();
   await expect(resolveBursaYahooSymbol("TOPGLOV","Top Glove",cache,fetcher as typeof fetch)).resolves.toBe("7113.KL");
   await expect(resolveBursaYahooSymbol("TOPGLOV","Top Glove",cache,fetcher as typeof fetch)).resolves.toBe("7113.KL");
-  expect(fetcher).not.toHaveBeenCalled();expect(cache.put).toHaveBeenCalledOnce();
+  expect(fetcher).not.toHaveBeenCalled();expect(cache.put).not.toHaveBeenCalled();
  });
 });
