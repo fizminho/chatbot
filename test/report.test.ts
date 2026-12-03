@@ -130,14 +130,15 @@ describe("computeReport deterministic orchestration", () => {
     expect(plan.tp1AlreadyFilled).toBe(true);
   });
 
-  it("withholds SPUS fractional exit sizing until its broker sell increment is verified", () => {
+  it("enables SPUS fractional exit sizing for the verified Moomoo sell increment", () => {
     const spus = { ...base.positions[0], ticker: "SPUS", assetType: "etf" as const, qty: 15.0997 };
     const position = computeReport({ ...base, positions: [spus] }).positions[0];
-    expect(position.exitPlan?.configured).toBe(false);
-    expect(position.exitPlan?.tp1Quantity).toBeNull();
-    expect(position.exitPlan?.tp2QuantityAfterTp1).toBeNull();
+    expect(position.exitPlan?.configured).toBe(true);
+    expect(position.exitPlan?.lotSize).toBe(0.0001);
+    expect(position.exitPlan?.tp1Quantity).toBeGreaterThan(0);
+    expect(position.exitPlan?.tp2QuantityAfterTp1).toBeGreaterThan(0);
     expect(position.exitPlan?.slQuantity).toBe(15.0997);
-    expect(position.exitPlan?.decision.status).toBe("unavailable");
+    expect(position.exitPlan?.decision.status).not.toBe("unavailable");
     expect(position.sizing?.maximumQuantityByRisk).not.toBeNull();
     expect(Number.isInteger(position.sizing?.recommendedAdditionalQuantity)).toBe(true);
   });
