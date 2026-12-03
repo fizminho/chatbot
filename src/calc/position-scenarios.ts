@@ -1,3 +1,5 @@
+import { estimateMoomooMySellFees, type FeeEstimate } from "./fees";
+
 export interface PositionScenarioInput {
   currentQuantity: number;
   averageCost: number;
@@ -14,6 +16,8 @@ export interface PositionScenarioInput {
   currentGrossLossAtStop?: number | null;
   currentGainAtStop?: number | null;
   currentNetPnlAtStop?: number | null;
+  assetType?: "equity" | "etf";
+  usdMyr?: number | null;
 }
 export interface PositionScenario {
   action: "HOLD" | "BUY_MORE" | "REDUCE_25" | "WAIT";
@@ -112,7 +116,7 @@ export function comparePositionScenarios(input: PositionScenarioInput): Position
       grossLossAtStop: net === null ? null : Math.max(0, -net),
       gainAtStop: net === null ? null : Math.max(0, net),
       netPnlAtStop: net,
-      grossTrimProceeds: 0, note: "Hypothetical purchase at the latest daily close; existing stop is not widened.",
+      grossTrimProceeds: 0, estimatedSellFees: null, netTrimProceeds: null, cashAfterNetOfFees: null, note: "Hypothetical purchase at the latest daily close; existing stop is not widened.",
     };
   }
   const wait: PositionScenario = {
@@ -136,7 +140,7 @@ export interface ReportPositionScenarioContext {
 }
 
 /** Builds read-only scenarios from report values and reconciled cost-basis stop risk. */
-export function buildReportPositionScenarioContext(report: ComputedReport): ReportPositionScenarioContext[] {
+export function buildReportPositionScenarioContext(report: ComputedReport, usdMyr?: number | null): ReportPositionScenarioContext[] {
   return report.positions
     .filter(position => position.portfolio.quantity > 0)
     .map(position => {
@@ -178,13 +182,13 @@ export function buildReportPositionScenarioContext(report: ComputedReport): Repo
         quantityIncrement,
         currentGrossLossAtStop: risk?.grossLoss ?? null,
         currentGainAtStop: risk?.gainAtStop ?? null,
-        currentNetPnlAtStop: risk?.pnlAtStop ?? null,
+        currentNetPnlAtStop: risk?.pnlAtStop ?? null,\n        assetType: position.assetType === "etf" ? "etf" : "equity",\n        usdMyr,
       });
       const limitations: string[] = [
         "BUY_MORE is not assessed until a purchase quantity or budget is supplied.",
       ];
       if (quantityIncrement === null) limitations.push("REDUCE_25 is withheld because the broker/security quantity increment is unknown.");
-      else limitations.push("REDUCE_25 uses the known " + quantityIncrement + "-unit increment and rounds the trim down; fees and execution are excluded.");
+      else limitations.push("REDUCE_25 uses the known " + quantityIncrement + "-unit increment and rounds the trim down; Moomoo MY estimated sell fees are deducted when complete. US stamp duty requires a valid USD/MYR quote.");
       if (risk?.provisional) limitations.push("Stop-risk figures are provisional because the underlying technical levels are provisional.");
       if (risk && risk.grossLoss === null) limitations.push("Cost-basis stop-risk values are unavailable because the report risk calculation is incomplete.");
       return {
