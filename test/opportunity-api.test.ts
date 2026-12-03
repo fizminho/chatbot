@@ -50,7 +50,7 @@ describe("POST /api/opportunities/analyse",()=>{
  });
  it("automatically replaces the guessed PCHEM.KL symbol with the resolved Bursa code",async()=>{
   const state=database();
-  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/analyse",{method:"POST",headers:{"Origin":"https://sembang.example","Content-Type":"application/json"},body:JSON.stringify({ticker:"PCHEM",yahooSymbol:"PCHEM.KL",name:"PCHEM",assetType:"equity",currency:"MYR",volatilityClass:"normal",quantity:2,spend:null,fee:1})}),{DB:state.db,ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud"} as Env);
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/analyse",{method:"POST",headers:{"Origin":"https://sembang.example","Content-Type":"application/json"},body:JSON.stringify({ticker:"PCHEM",assetType:"equity",currency:"MYR",volatilityClass:"normal",quantity:2,spend:null,fee:1})}),{DB:state.db,ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud"} as Env);
   expect(response.status).toBe(200);
   expect(resolveBursaYahooSymbol).toHaveBeenCalledWith("PCHEM","PCHEM",undefined);
   expect(getYahooDailyData).toHaveBeenCalledWith("5183.KL",undefined);
