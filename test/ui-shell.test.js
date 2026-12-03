@@ -8,7 +8,7 @@ describe("mobile navigation shell", () => {
   it("keeps all seven primary destinations in one bottom-navigation row", () => {
     const nav = html.match(/<nav class="bottom-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
     expect([...nav.matchAll(/class="nav-item(?: active)?"/g)]).toHaveLength(7);
-    expect(css).toMatch(/\.bottom-nav\{[^}]*grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/);
+    expect(css).toMatch(/\.bottom-nav\{[^}]*grid-template-columns:repeat\(7,minmax\(0,1fr\)\)/);
   });
 
   it("keeps the primary navigation aligned with the six main views", () => {
