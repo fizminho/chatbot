@@ -1083,6 +1083,33 @@ $("#confirm-import").addEventListener("click",async()=>{
 let loserMarkets=[];
 function loserCurrency(market){return market.market==="US"?"USD":"MYR"}
 function loserBudget(market){return Number($(market.market==="US"?"#losers-us-budget":"#losers-my-budget").value)}
+const LOSER_SNAPSHOT_KEY="sembang-losers-snapshot-v1";
+function persistLoserSnapshot(){
+ try{
+  const snapshot={version:1,savedAt:new Date().toISOString(),markets:loserMarkets.map(market=>({...market,candidates:(market.candidates||[]).map(({_row,...candidate})=>candidate)}))};
+  localStorage.setItem(LOSER_SNAPSHOT_KEY,JSON.stringify(snapshot));
+ }catch(error){console.warn("Could not persist daily losers snapshot",error)}
+}
+function restoreLoserSnapshot(){
+ try{
+  const raw=localStorage.getItem(LOSER_SNAPSHOT_KEY);if(!raw)return false;
+  const saved=JSON.parse(raw);if(saved.version!==1||!Array.isArray(saved.markets)||!saved.markets.length)return false;
+  loserMarkets=saved.markets;
+  renderLoserMarkets(loserMarkets);
+  const savedAt=saved.savedAt?new Date(saved.savedAt).toLocaleString("en-MY"):"previous session";
+  $("#losers-status").textContent="Showing saved US and Bursa lists and analysis from "+savedAt+". Nothing was fetched or recalculated. Use a market's Refresh analysis or Fetch latest lists when you want an update.";
+  return true;
+ }catch(error){console.warn("Could not restore daily losers snapshot",error);return false}
+}
+function renderSavedLoserResult(cell,result,market){
+ if(!result){cell.textContent="Not analysed";return}
+ if(result.status==="success"){
+  const verdict=el("span","status-chip "+(result.verdict==="potential_setup"?"positive":result.verdict==="wait_for_better_entry"?"warning":"neutral"),String(result.verdict||"unknown").replaceAll("_"," "));
+  const detail=el("small","loser-detail","Qty "+number(result.quantity,4)+" · SL "+(result.stopLoss===null?"N/A":number(result.stopLoss,market.market==="MY"?3:2))+" · TP1 "+(result.takeProfit1===null?"N/A":number(result.takeProfit1,market.market==="MY"?3:2))+" · Fee "+(result.fee===null?"N/A":money(result.fee,loserCurrency(market)));
+  cell.replaceChildren(verdict,detail);cell.title=(result.reasons||[]).join(" ");return;
+ }
+ showLoserFailure(cell,result.label||"Unavailable",result.message||"Analysis unavailable");
+}
 function renderLoserMarkets(markets){
  const root=$("#losers-results");root.replaceChildren();
  for(const market of markets){
@@ -1096,15 +1123,16 @@ function renderLoserMarkets(markets){
   actions.append(refresh);heading.append(title,actions);section.append(heading);
   if(market.error){section.append(el("p","form-warning",market.error));root.append(section);continue}
   const selection=market.selection||{};
-  const meta=el("p","muted","Fetched "+new Date(market.fetchedAt).toLocaleString("en-MY")+(market.asOf?" · Provider timestamp "+market.asOf:"")+" · Pool "+(selection.poolSize??market.candidates.length)+" · Ranked by "+(selection.provider?selection.provider+" AI":"traded value fallback"));
+  const meta=el("p","muted","Fetched "+new Date(market.fetchedAt).toLocaleString("en-MY")+(market.asOf?" · Provider timestamp "+market.asOf:"")+" · Pool "+(selection.poolSize??market.candidates.length)+" · Ranked by "+(selection.provider?selection.provider+" AI":"traded value fallback")+(market.analysisBudget?" · Last analysis budget "+money(market.analysisBudget,loserCurrency(market)):""));
   section.append(meta);
-  const status=el("p","muted","Analysis not run yet.");status.className="loser-market-status";section.append(status);
+  const status=el("p","muted",market.analysisAt?"Saved analysis · "+new Date(market.analysisAt).toLocaleString("en-MY"):"Analysis not run yet.");status.className="loser-market-status";section.append(status);
   const table=el("div","loser-table");
   const header=el("div","loser-row loser-row-head");for(const label of ["Ticker","Change","Traded value","Potential Buy"])header.append(el("strong","",label));table.append(header);
   for(const candidate of market.candidates||[]){
    const row=el("div","loser-row"),tickerCell=el("strong","","");
    tickerCell.textContent=candidate.ticker;tickerCell.title=candidate.name||candidate.ticker;
-   row.append(tickerCell,el("span","loser-change",number(candidate.changePercent,2)+"%"),el("span","",candidate.tradedValue===null?"N/A":money(candidate.tradedValue,loserCurrency(market),0)),el("span","loser-analysis","Not analysed"));
+   const resultCell=el("span","loser-analysis");renderSavedLoserResult(resultCell,candidate.analysisResult,market);
+   row.append(tickerCell,el("span","loser-change",number(candidate.changePercent,2)+"%"),el("span","",candidate.tradedValue===null?"N/A":money(candidate.tradedValue,loserCurrency(market),0)),resultCell);
    table.append(row);candidate._row=row;
   }
   section.append(table);root.append(section);
@@ -1115,6 +1143,7 @@ async function analyseLoserMarket(market,button=null){
  const status=$("#losers-status"),marketStatus=$("#losers-results .loser-market[data-market='"+market.market+"'] .loser-market-status");
  const candidates=market.candidates||[],budget=loserBudget(market),ccy=loserCurrency(market);
  if(!Number.isFinite(budget)||budget<=0){status.textContent="Enter a positive "+ccy+" budget before refreshing this market.";return}
+ market.analysisBudget=budget;
  if(button){button.disabled=true;button.textContent="Analysing…"}
  if(marketStatus)marketStatus.textContent="Refreshing Potential Buy results for the existing "+candidates.length+" tickers…";
  let done=0,failed=0;
@@ -1122,23 +1151,24 @@ async function analyseLoserMarket(market,button=null){
   await Promise.all(candidates.slice(offset,offset+2).map(async candidate=>{
    const cell=candidate._row?.querySelector(".loser-analysis");if(!cell)return;
    if(candidate.symbolResolutionError||!candidate.yahooSymbol){
-    showLoserFailure(cell,"Symbol unavailable",candidate.symbolResolutionError||"No verified Yahoo Finance symbol was resolved.");failed++;done++;return;
+    candidate.analysisResult={status:"failure",label:"Symbol unavailable",message:candidate.symbolResolutionError||"No verified Yahoo Finance symbol was resolved."};
+    renderSavedLoserResult(cell,candidate.analysisResult,market);failed++;done++;persistLoserSnapshot();return;
    }
    cell.textContent="Analysing…";
    const payload={ticker:candidate.ticker,yahooSymbol:candidate.yahooSymbol,assetType:"equity",currency:ccy,volatilityClass:"normal",quantity:null,spend:budget};
    try{
     const response=await fetch("/api/opportunities/analyse",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(payload),cache:"no-store"});
     const analysis=await response.json();if(!response.ok)throw new Error(analysis.message||analysis.error||"Analysis unavailable");
-    const a=analysis.analysis,b=analysis.bracket;cell.replaceChildren();
-    const verdict=el("span","status-chip "+(a.verdict==="potential_setup"?"positive":a.verdict==="wait_for_better_entry"?"warning":"neutral"),a.verdict.replaceAll("_"," "));
-    const detail=el("small","loser-detail","Qty "+number(a.estimatedQuantity,4)+" · SL "+(b.stopLoss===null?"N/A":number(b.stopLoss,market.market==="MY"?3:2))+" · TP1 "+(b.takeProfit1===null?"N/A":number(b.takeProfit1,market.market==="MY"?3:2))+" · Fee "+(analysis.feeEstimate?money(analysis.feeEstimate.totalKnownFees,ccy):"N/A"));
-    cell.append(verdict,detail);cell.title=a.reasons.join(" ");
-   }catch(error){showLoserFailure(cell,"Unavailable",error.message||"Analysis failed");failed++}
+    const a=analysis.analysis,b=analysis.bracket;
+    candidate.analysisResult={status:"success",verdict:a.verdict,quantity:a.estimatedQuantity,stopLoss:b.stopLoss,takeProfit1:b.takeProfit1,fee:analysis.feeEstimate?analysis.feeEstimate.totalKnownFees:null,reasons:a.reasons||[],analysedAt:new Date().toISOString()};
+    renderSavedLoserResult(cell,candidate.analysisResult,market);persistLoserSnapshot();
+   }catch(error){candidate.analysisResult={status:"failure",label:"Unavailable",message:error.message||"Analysis failed",analysedAt:new Date().toISOString()};renderSavedLoserResult(cell,candidate.analysisResult,market);failed++;persistLoserSnapshot()}
    done++;
   }));
   if(marketStatus)marketStatus.textContent="Potential Buy analysis "+done+"/"+candidates.length+" completed · "+failed+" unavailable.";
  }
- if(marketStatus)marketStatus.textContent="Completed "+done+" analyses · "+failed+" unavailable · "+new Date().toLocaleString("en-MY")+".";
+ market.analysisAt=new Date().toISOString();persistLoserSnapshot();
+ if(marketStatus)marketStatus.textContent="Completed "+done+" analyses · "+failed+" unavailable · "+new Date().toLocaleString("en-MY")+". Saved on this device until you refresh."
  status.textContent=market.market+" analysis refreshed for the same "+candidates.length+" tickers. No new shortlist or AI selection was requested.";
  if(button){button.disabled=false;button.textContent="Refresh analysis"}
 }
@@ -1148,10 +1178,10 @@ async function refreshLosers(){
  if(!Number.isFinite(usBudget)||usBudget<=0||!Number.isFinite(myBudget)||myBudget<=0){status.textContent="Enter positive USD and MYR budgets before fetching the latest lists.";return}
  button.disabled=true;button.textContent="Fetching…";root.replaceChildren();status.textContent="Fetching the latest US and Bursa provider shortlists…";
  try{
-  const response=await fetch("/api/opportunities/losers",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
+  const response=await fetch("/api/opportunities/losers?refresh=1",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
   if(!response.ok)throw new Error(data.message||data.error||"Shortlists could not be loaded.");
   loserMarkets=Array.isArray(data.markets)?data.markets:[];
-  renderLoserMarkets(loserMarkets);
+  persistLoserSnapshot();renderLoserMarkets(loserMarkets);
   const available=loserMarkets.filter(market=>!market.error&&market.candidates?.length);
   if(!available.length){status.textContent="No eligible losers were returned by the configured providers.";return}
   status.textContent="Shortlists loaded. Running Potential Buy analysis…";
@@ -1202,6 +1232,7 @@ function renderOpportunity(data){
 }
 
 /* ---------- Boot-time routing and freshness ---------- */
+restoreLoserSnapshot();
 if(location.hash&&location.hash!=="#overview")routeFromLocation();
 document.addEventListener("visibilitychange",()=>{
  // Re-check data when the tab/app returns to the foreground after 10+ minutes.
