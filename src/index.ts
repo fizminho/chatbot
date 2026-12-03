@@ -634,6 +634,7 @@ async function positionChart(request:Request,env:Env,ticker:string):Promise<Resp
     listingDayLow:calculated.listingDayLow,
    },
    indicators:position.indicators??indicators,
+   evidence:position.evidence,
    management:position.management,
    exitPlan:position.exitPlan??null,
    trailing:position.trailing??null,
