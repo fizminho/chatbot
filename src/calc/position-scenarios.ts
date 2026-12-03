@@ -1,6 +1,7 @@
 import { estimateMoomooMySellFees, type FeeEstimate } from "./fees";
 
 export interface PositionScenarioInput {
+  currency: "USD" | "MYR";
   currentQuantity: number;
   averageCost: number;
   currentPrice: number;
@@ -147,7 +148,7 @@ export interface ReportPositionScenarioContext {
   quantityIncrement: number | null;
   scenarios: PositionScenario[];
   limitation?: string;
-  feeProfile: string;
+  feeProfile?: string;
 }
 
 /** Builds read-only scenarios from report values and reconciled cost-basis stop risk. */
@@ -181,6 +182,7 @@ export function buildReportPositionScenarioContext(report: ComputedReport, usdMy
       const risk = report.risk.find(item => item.currency === currency)?.positions.find(item => item.ticker === ticker);
       const quantityIncrement = position.exitPlan?.configured ? position.exitPlan.lotSize : null;
       const comparison = comparePositionScenarios({
+        currency,
         currentQuantity: current.quantity,
         averageCost: current.averageCost,
         currentPrice: current.marketPrice,
