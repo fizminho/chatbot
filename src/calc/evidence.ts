@@ -8,6 +8,7 @@ export interface EvidenceDimension {
   points: number;
   maxPoints: number;
   detail: string;
+  status?: "assessed" | "provisional" | "pending" | "adverse";
 }
 
 export interface PositionEvidenceAssessment {
@@ -28,6 +29,8 @@ export interface PositionEvidenceInput {
   takeProfit1: number | null;
   takeProfit2: number | null;
   signal: "Positive" | "Neutral" | "Negative" | null;
+  trendSignal?: "Positive" | "Neutral" | "Negative" | null;
+  trendBasis?: "standard" | "provisional" | "pending";
   rsi: number | null;
   freshness: "fresh" | "stale" | "unknown" | "not_applicable";
   bracketStatus: "ready" | "weak_reward_risk" | "no_valid_bracket" | "cash_equivalent" | "insufficient_data";
@@ -67,14 +70,21 @@ export function assessPositionEvidence(input: PositionEvidenceInput): PositionEv
   if (!atrValid || atrPct === null) nextEvidence.push("Obtain a valid ATR from dated daily OHLC candles.");
   else if (atrPct >= 10) nextEvidence.push("Continue monitoring volatility; high ATR is a genuine risk characteristic, not a data defect.");
 
-  const trendValid = input.signal !== null && input.rsi !== null && Number.isFinite(input.rsi);
-  const trendLevel: EvidenceLevel = !trendValid ? "missing" : input.signal === "Negative" ? "limited" : "adequate";
-  const trendPoints = !trendValid ? 0 : input.signal === "Negative" ? 10 : 20;
-  add({ key: "trend", label: "Trend", level: trendLevel, points: trendPoints, maxPoints: 20,
-    detail: !trendValid ? "A valid technical signal and RSI reading are both required to assess trend."
-      : input.signal === "Negative" ? "Trend inputs are available, but the rule-count signal is Negative; this is adverse evidence, not a missing-data problem."
-      : input.signal + " signal and RSI " + input.rsi!.toFixed(1) + " are available." });
-  if (!trendValid) nextEvidence.push("Accumulate enough valid candles to calculate both the technical signal and RSI.");
+  const trendSignal = input.trendSignal !== undefined ? input.trendSignal : input.signal;
+  const trendBasis = input.trendBasis ?? (trendSignal !== null && input.rsi !== null ? "standard" : "pending");
+  const trendValid = trendBasis !== "pending" && trendSignal !== null && input.rsi !== null && Number.isFinite(input.rsi);
+  const trendPending = !trendValid;
+  const trendProvisional = trendValid && trendBasis === "provisional";
+  const trendLevel: EvidenceLevel = trendPending ? "missing" : trendSignal === "Negative" || trendProvisional ? "limited" : "adequate";
+  const trendPoints = trendPending ? 0 : trendSignal === "Negative" ? (trendProvisional ? 5 : 10) : trendProvisional ? 10 : 20;
+  const trendStatus = trendPending ? "pending" as const : trendSignal === "Negative" ? "adverse" as const : trendProvisional ? "provisional" as const : "assessed" as const;
+  add({ key: "trend", label: "Trend", level: trendLevel, points: trendPoints, maxPoints: 20, status: trendStatus,
+    detail: trendPending ? "Pending data: not enough independent technical inputs to assess trend. This is unassessed, not bearish."
+      : trendProvisional ? "Provisional " + trendSignal + " trend from limited-history rules; not a mature 60-session signal. RSI " + input.rsi!.toFixed(1) + "."
+      : trendSignal === "Negative" ? "Trend inputs are available, but the rule-count signal is Negative; this is adverse evidence, not a missing-data problem."
+      : trendSignal + " signal and RSI " + input.rsi!.toFixed(1) + " are available." });
+  if (trendPending) nextEvidence.push("Accumulate valid daily candles until two independent provisional inputs or the full 60-session signal are available.");
+  else if (trendProvisional) nextEvidence.push("Continue accumulating valid daily candles; the provisional trend will be replaced by the full 60-session rule set when available.");
 
   const price = input.currentPrice;
   const levelsValid = price !== null && Number.isFinite(price) && price > 0 &&
@@ -113,8 +123,8 @@ export function assessPositionEvidence(input: PositionEvidenceInput): PositionEv
 
   const score = dimensions.reduce((sum, dimension) => sum + dimension.points, 0);
   const criticalGates = bars >= 60 && input.freshness === "fresh" && atrValid && atrPct !== null && atrPct < 10 &&
-    trendValid && input.signal !== "Negative" && levelsValid && rrValid && input.bracketStatus === "ready";
-  const confidence: EvidenceConfidence = criticalGates && score >= 85 ? "high" : score >= 55 && input.freshness !== "stale" && levelsValid ? "moderate" : "low";
+    trendBasis === "standard" && trendValid && trendSignal !== "Negative" && levelsValid && rrValid && input.bracketStatus === "ready";
+  const confidence: EvidenceConfidence = criticalGates && score >= 85 ? "high" : score >= 55 && trendBasis !== "pending" && input.freshness !== "stale" && levelsValid ? "moderate" : "low";
   return {
     score,
     confidence,
