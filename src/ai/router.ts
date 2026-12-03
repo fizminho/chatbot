@@ -62,7 +62,14 @@ export async function generateRoutedPortfolioAdvice(
     });
     if (result.ok && result.text) {
       const reason = ilmuFailure?.fallbackReason ?? (ilmuFailure ? "ILMU did not return usable output." : "ILMU_API_KEY is not configured.");
-      console.info("[ai] provider fallback", { from: "ilmu", to: "gemini", reason, model: result.model });
+      const usage = { promptTokens: result.promptTokens ?? 0, completionTokens: result.completionTokens ?? 0, cachedTokens: result.cachedTokens ?? 0 };
+      try {
+        await db.prepare("INSERT INTO ai_provider_usage (id,provider,model,task_type,prompt_tokens,completion_tokens,cached_tokens,estimated_cost_rm,status,fallback_reason,created_at) VALUES (?,'gemini',?,'portfolio_analysis',?,?,?,0,'success',?,?)")
+          .bind(crypto.randomUUID(), result.model ?? env.GEMINI_MODEL ?? "gemini-3.8-flash", usage.promptTokens, usage.completionTokens, usage.cachedTokens, reason, new Date().toISOString()).run();
+      } catch (error) {
+        console.warn("[ai] Gemini usage ledger write failed", { reason: error instanceof Error ? error.message.slice(0, 120) : "unknown" });
+      }
+      console.info("[ai] provider fallback", { from: "ilmu", to: "gemini", reason, model: result.model, ...usage, estimatedCostRm: 0 });
       return { ...result, provider: "gemini", fallbackReason: reason, estimatedCostRm: 0 };
     }
     return { ...result, provider: "gemini", fallbackReason: ilmuFailure?.fallbackReason };
