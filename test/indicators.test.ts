@@ -43,6 +43,24 @@ describe("technical indicators", () => {
     expect(result.adaptive.trend?.rules.filter(rule => rule.direction === "unavailable")).toHaveLength(1);
   });
 
+  it("separates trend direction strength from recovery evidence", () => {
+    const rising = calculateIndicators(risingBars(17));
+    expect(rising.adaptive.trend?.strength).toBe("moderate");
+    expect(rising.adaptive.trend?.recovery).toBe("early");
+    expect(rising.adaptive.trend?.recoverySignals).toContain("Higher swing low formed");
+
+    const fallingBars = Array.from({ length: 17 }, (_, i) => {
+      const close = 20 - i * 0.4;
+      return { high: close + 0.2, low: close - 0.2, close, volume: 100 };
+    });
+    const falling = calculateIndicators(fallingBars);
+    expect(falling.adaptive.trend?.label).toBe("Negative");
+    expect(falling.adaptive.trend?.strength).toBe("strong");
+    expect(falling.adaptive.trend?.recovery).toBe("not_showing");
+    expect(falling.adaptive.trend?.recoverySignals).toHaveLength(0);
+    expect(falling.adaptive.trend?.strengthDetail).toContain("not a probability");
+  });
+
   it("keeps trend pending when fewer than two provisional rules are available", () => {
     const result = calculateIndicators(risingBars(9));
     expect(result.adaptive.trend?.status).toBe("pending");
