@@ -170,6 +170,7 @@ export async function generateIlmuPortfolioAdvice(
         reservationId = null;
       }
       lastFailure = { ok: false, text: null, reason: timeout ? "timeout" : "provider_error", providerMessage: timeout ? "ILMU request timed out." : "ILMU network request failed." };
+      if (model === paidModel) fallbackReason = timeout ? "Paid ILMU request timed out; switched to free-plan models." : "Paid ILMU network failure; switched to free-plan models.";
       switchToFree = true;
       continue;
     }
@@ -197,6 +198,7 @@ export async function generateIlmuPortfolioAdvice(
     try { data = await response.json(); } catch {
       if (model === paidModel && reservationId) { await settleUsage(db, reservationId, { status: "failed", fallbackReason: "invalid_json" }); reservationId = null; }
       lastFailure = { ok: false, text: null, reason: "invalid_response", providerStatus: response.status, providerMessage: "ILMU returned a non-JSON response." };
+      if (model === paidModel) fallbackReason = "Paid ILMU response was invalid; switched to free-plan models.";
       switchToFree = true;
       continue;
     }
@@ -204,6 +206,7 @@ export async function generateIlmuPortfolioAdvice(
     if (!text || text.length > 12_000) {
       if (model === paidModel && reservationId) { await settleUsage(db, reservationId, { status: "failed", fallbackReason: "invalid_output" }); reservationId = null; }
       lastFailure = { ok: false, text: null, reason: "invalid_response", providerStatus: response.status, providerMessage: "ILMU returned an empty or oversized response." };
+      if (model === paidModel) fallbackReason = "Paid ILMU output was invalid; switched to free-plan models.";
       switchToFree = true;
       continue;
     }
@@ -211,6 +214,7 @@ export async function generateIlmuPortfolioAdvice(
     if (unsupported.length) {
       if (model === paidModel && reservationId) { await settleUsage(db, reservationId, { status: "failed", fallbackReason: "unsupported_numeric_claims" }); reservationId = null; }
       lastFailure = { ok: false, text: null, reason: "invalid_response", providerStatus: response.status, providerMessage: "ILMU response contained unsupported numeric claims: " + unsupported.join(", ") };
+      if (model === paidModel) fallbackReason = "Paid ILMU output failed numeric evidence validation; switched to free-plan models.";
       switchToFree = true;
       continue;
     }
