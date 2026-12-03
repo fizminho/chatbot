@@ -713,9 +713,9 @@ function renderEvidenceImprovement(data){
  const marketLabel=trend?.label||"Unassessed";
  const marketTone=/positive|bullish/i.test(marketLabel)?"positive":/negative|bearish/i.test(marketLabel)?"danger":"warning";
  const marketDetail=trend?.agreementDetail||"Directional agreement is not available for this review.";
- const recovery=trend?.recovery;
- const recoveryText=recovery
-  ? (recovery.status==="improving"?"Early recovery evidence":recovery.status==="not_improving"?"No recovery confirmation":"Insufficient recovery data")+" · "+recovery.improvingCount+"/"+recovery.availableCount+" checks improving"
+ const recoverySnapshot=trend?.recovery;
+ const recoveryText=recoverySnapshot
+  ? (recoverySnapshot.status==="improving"?"Early recovery evidence":recoverySnapshot.status==="not_improving"?"No recovery confirmation":"Insufficient recovery data")+" · "+recoverySnapshot.improvingCount+"/"+recoverySnapshot.availableCount+" checks improving"
   : "Recovery checks are unavailable.";
  const exitStates={
   stop_breached:["Stop reference reached or breached","danger"],
