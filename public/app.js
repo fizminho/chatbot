@@ -279,7 +279,7 @@ function field(label,name,type="text",options){
 }
 function openAction(mode,ticker){
  actionMode=mode;actionTicker=ticker||null;actionReviewed=false;actionPayload=null;actionIdempotencyKey=null;
- const fields=$("#action-fields");fields.replaceChildren();$("#action-review").hidden=true;$("#action-review").replaceChildren();$("#action-error").hidden=true;
+ const fields=$("#action-fields");fields.hidden=false;fields.replaceChildren();$("#action-review").hidden=true;$("#action-review").replaceChildren();$("#action-error").hidden=true;
  const titles={create:"Add position",trade:"Record transaction",nav:"Update MMF NAV",edit:"Edit position details",cash:"Record cash movement"};
  $("#action-title").textContent=titles[mode]||"Portfolio action";
  if(mode==="create"){

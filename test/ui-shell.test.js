@@ -42,3 +42,13 @@ describe("v2 UX additions", () => {
     expect(appJs).toContain("routeFromLocation");
   });
 });
+
+
+describe("transaction action modal", () => {
+  it("restores the form fields whenever a new action is opened", () => {
+    const openAction = appJs.slice(appJs.indexOf("function openAction("), appJs.indexOf("\nfunction closeAction("));
+    expect(openAction).toContain('fields.hidden=false;');
+    expect(openAction).toMatch(/fields\.hidden=false;fields\.replaceChildren\(\)/);
+    for (const mode of ['"trade"', '"edit"']) expect(openAction).toContain(mode);
+  });
+});
