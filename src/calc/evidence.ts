@@ -1,0 +1,127 @@
+export type EvidenceLevel = "strong" | "adequate" | "limited" | "missing" | "stale";
+export type EvidenceConfidence = "high" | "moderate" | "low";
+
+export interface EvidenceDimension {
+  key: "price_history" | "volatility" | "trend" | "exit_structure" | "risk_reward" | "data_freshness";
+  label: string;
+  level: EvidenceLevel;
+  points: number;
+  maxPoints: number;
+  detail: string;
+}
+
+export interface PositionEvidenceAssessment {
+  score: number;
+  confidence: EvidenceConfidence;
+  isProbability: false;
+  dimensions: EvidenceDimension[];
+  limitations: string[];
+  nextEvidence: string[];
+  assessedAt: string;
+}
+
+export interface PositionEvidenceInput {
+  barsAvailable: number;
+  atr: number | null;
+  currentPrice: number | null;
+  stopLoss: number | null;
+  takeProfit1: number | null;
+  takeProfit2: number | null;
+  signal: "Positive" | "Neutral" | "Negative" | null;
+  rsi: number | null;
+  freshness: "fresh" | "stale" | "unknown" | "not_applicable";
+  bracketStatus: "ready" | "weak_reward_risk" | "no_valid_bracket" | "cash_equivalent" | "insufficient_data";
+  assessedAt?: string;
+}
+
+/** Evidence score is a completeness/quality index, never a probability of profit. */
+export function assessPositionEvidence(input: PositionEvidenceInput): PositionEvidenceAssessment {
+  const dimensions: EvidenceDimension[] = [];
+  const limitations: string[] = [];
+  const nextEvidence: string[] = [];
+  const add = (dimension: EvidenceDimension) => {
+    dimensions.push(dimension);
+    if (dimension.level === "limited" || dimension.level === "missing" || dimension.level === "stale") {
+      limitations.push(dimension.detail);
+    }
+  };
+
+  const bars = Number.isFinite(input.barsAvailable) ? Math.max(0, input.barsAvailable) : 0;
+  const historyLevel: EvidenceLevel = bars >= 60 ? "strong" : bars >= 20 ? "adequate" : bars >= 5 ? "limited" : "missing";
+  const historyPoints = bars >= 60 ? 20 : bars >= 20 ? 15 : bars >= 15 ? 10 : bars >= 5 ? 6 : 0;
+  add({ key: "price_history", label: "Price history", level: historyLevel, points: historyPoints, maxPoints: 20,
+    detail: bars >= 60 ? bars + " valid daily bars support the mature-history classification."
+      : bars >= 20 ? bars + " valid daily bars support the standard technical lookback; mature-history evidence is still building."
+      : bars >= 5 ? "Only " + bars + " valid daily bars are available; support, resistance and volatility estimates remain provisional."
+      : "Fewer than five valid daily bars are available; a technical bracket cannot be validated." });
+  if (bars < 60) nextEvidence.push("Accumulate more valid daily candles; 60 sessions are required for mature-history classification.");
+
+  const atrValid = input.atr !== null && Number.isFinite(input.atr) && input.atr > 0;
+  const atrPct = atrValid && input.currentPrice !== null && input.currentPrice > 0 ? input.atr! / input.currentPrice * 100 : null;
+  const volatilityLevel: EvidenceLevel = !atrValid || atrPct === null ? "missing" : atrPct >= 10 ? "limited" : "adequate";
+  const volatilityPoints = !atrValid || atrPct === null ? 0 : atrPct >= 10 ? 7 : 15;
+  add({ key: "volatility", label: "Volatility", level: volatilityLevel, points: volatilityPoints, maxPoints: 15,
+    detail: !atrValid || atrPct === null ? "A valid ATR and current price are required to measure volatility."
+      : atrPct >= 10 ? "ATR is " + atrPct.toFixed(1) + "% of price; ordinary daily movement is large relative to the share price."
+      : "ATR is available at " + atrPct.toFixed(1) + "% of price; volatility can be measured." });
+  if (!atrValid || atrPct === null) nextEvidence.push("Obtain a valid ATR from dated daily OHLC candles.");
+  else if (atrPct >= 10) nextEvidence.push("Continue monitoring volatility; high ATR is a genuine risk characteristic, not a data defect.");
+
+  const trendValid = input.signal !== null && input.rsi !== null && Number.isFinite(input.rsi);
+  const trendLevel: EvidenceLevel = !trendValid ? "missing" : input.signal === "Negative" ? "limited" : "adequate";
+  const trendPoints = !trendValid ? 0 : input.signal === "Negative" ? 10 : 20;
+  add({ key: "trend", label: "Trend", level: trendLevel, points: trendPoints, maxPoints: 20,
+    detail: !trendValid ? "A valid technical signal and RSI reading are both required to assess trend."
+      : input.signal === "Negative" ? "Trend inputs are available, but the rule-count signal is Negative; this is adverse evidence, not a missing-data problem."
+      : input.signal + " signal and RSI " + input.rsi!.toFixed(1) + " are available." });
+  if (!trendValid) nextEvidence.push("Accumulate enough valid candles to calculate both the technical signal and RSI.");
+
+  const price = input.currentPrice;
+  const levelsValid = price !== null && Number.isFinite(price) && price > 0 &&
+    input.stopLoss !== null && Number.isFinite(input.stopLoss) && input.stopLoss > 0 &&
+    input.takeProfit1 !== null && Number.isFinite(input.takeProfit1) && input.takeProfit1 > 0 &&
+    input.takeProfit2 !== null && Number.isFinite(input.takeProfit2) && input.takeProfit2 > input.takeProfit1 &&
+    input.stopLoss < price;
+  const exitLevel: EvidenceLevel = !levelsValid || input.bracketStatus === "no_valid_bracket" || input.bracketStatus === "insufficient_data"
+    ? "missing" : input.bracketStatus === "weak_reward_risk" ? "limited" : "adequate";
+  const exitPoints = exitLevel === "missing" ? 0 : exitLevel === "limited" ? 10 : 20;
+  add({ key: "exit_structure", label: "Exit structure", level: exitLevel, points: exitPoints, maxPoints: 20,
+    detail: exitLevel === "missing" ? "A valid stop below price and coherent TP1/TP2 ladder are required."
+      : exitLevel === "limited" ? "Stop and targets exist, but the bracket is flagged for weak reward versus risk."
+      : "A positive stop reference and coherent TP1/TP2 ladder are available." });
+  if (exitLevel === "missing") nextEvidence.push("Wait for a validated stop below the latest close and a coherent TP1/TP2 ladder.");
+
+  const risk = levelsValid && price !== null && input.stopLoss !== null ? price - input.stopLoss : null;
+  const rr1 = risk !== null && risk > 0 && input.takeProfit1 !== null && input.takeProfit1 > price! ? (input.takeProfit1 - price!) / risk : null;
+  const rr2 = risk !== null && risk > 0 && input.takeProfit2 !== null && input.takeProfit2 > price! ? (input.takeProfit2 - price!) / risk : null;
+  const rrValid = rr1 !== null && rr2 !== null && rr1 >= 1 && rr2 >= 1.5;
+  const rrLevel: EvidenceLevel = !levelsValid || rr1 === null || rr2 === null ? "missing" : rrValid ? "adequate" : "limited";
+  const rrPoints = rrLevel === "missing" ? 0 : rrValid ? 15 : 6;
+  add({ key: "risk_reward", label: "Risk / reward", level: rrLevel, points: rrPoints, maxPoints: 15,
+    detail: rrLevel === "missing" ? "Risk/reward cannot be quantified because price, stop or untriggered target inputs are incomplete."
+      : "Current reward/risk is " + rr1!.toFixed(2) + "R to TP1 and " + rr2!.toFixed(2) + "R to TP2." + (rrValid ? " Both meet the evidence thresholds." : " One or both objectives are below the 1.0R / 1.5R evidence thresholds.") });
+  if (rrLevel === "missing") nextEvidence.push("Reassess risk/reward when a valid current close, stop and untriggered targets are available.");
+
+  const freshnessLevel: EvidenceLevel = input.freshness === "fresh" ? "strong" : input.freshness === "stale" ? "stale" : input.freshness === "not_applicable" ? "adequate" : "missing";
+  const freshnessPoints = input.freshness === "fresh" ? 10 : input.freshness === "not_applicable" ? 10 : 0;
+  add({ key: "data_freshness", label: "Data freshness", level: freshnessLevel, points: freshnessPoints, maxPoints: 10,
+    detail: input.freshness === "fresh" ? "The market observation is dated and currently within the freshness threshold."
+      : input.freshness === "stale" ? "The latest dated market observation is stale; refresh before relying on this assessment."
+      : input.freshness === "not_applicable" ? "Market freshness is not applicable to this asset."
+      : "A dated, fresh market observation cannot be confirmed." });
+  if (input.freshness !== "fresh" && input.freshness !== "not_applicable") nextEvidence.push("Refresh the market-data feed and confirm a current dated exchange daily close.");
+
+  const score = dimensions.reduce((sum, dimension) => sum + dimension.points, 0);
+  const criticalGates = bars >= 60 && input.freshness === "fresh" && atrValid && atrPct !== null && atrPct < 10 &&
+    trendValid && input.signal !== "Negative" && levelsValid && rrValid && input.bracketStatus === "ready";
+  const confidence: EvidenceConfidence = criticalGates && score >= 85 ? "high" : score >= 55 && input.freshness !== "stale" && levelsValid ? "moderate" : "low";
+  return {
+    score,
+    confidence,
+    isProbability: false,
+    dimensions,
+    limitations,
+    nextEvidence: [...new Set(nextEvidence)],
+    assessedAt: input.assessedAt ?? new Date().toISOString(),
+  };
+}

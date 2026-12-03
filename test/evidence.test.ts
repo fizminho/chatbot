@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { assessPositionEvidence, type PositionEvidenceInput } from "../src/calc/evidence";
+
+const base: PositionEvidenceInput = {
+  barsAvailable: 80,
+  atr: 2,
+  currentPrice: 100,
+  stopLoss: 90,
+  takeProfit1: 112,
+  takeProfit2: 125,
+  signal: "Positive",
+  rsi: 58,
+  freshness: "fresh",
+  bracketStatus: "ready",
+  assessedAt: "2026-12-03T00:00:00.000Z",
+};
+
+describe("deterministic position evidence assessment", () => {
+  it("awards high confidence only when every hard evidence gate is met", () => {
+    const result = assessPositionEvidence(base);
+    expect(result.score).toBe(100);
+    expect(result.confidence).toBe("high");
+    expect(result.isProbability).toBe(false);
+    expect(result.dimensions).toHaveLength(6);
+  });
+
+  it("keeps limited-history positions below high confidence even with positive indicators", () => {
+    const result = assessPositionEvidence({ ...base, barsAvailable: 18 });
+    expect(result.confidence).toBe("moderate");
+    expect(result.dimensions.find(item => item.key === "price_history")?.level).toBe("limited");
+    expect(result.nextEvidence.some(item => item.includes("60 sessions"))).toBe(true);
+  });
+
+  it("treats stale market data as a hard confidence restriction", () => {
+    const result = assessPositionEvidence({ ...base, freshness: "stale" });
+    expect(result.confidence).toBe("low");
+    expect(result.dimensions.find(item => item.key === "data_freshness")?.level).toBe("stale");
+    expect(result.nextEvidence.some(item => item.includes("Refresh the market-data feed"))).toBe(true);
+  });
+
+  it("reduces evidence quality for high volatility without calling it missing data", () => {
+    const result = assessPositionEvidence({ ...base, atr: 12 });
+    expect(result.dimensions.find(item => item.key === "volatility")?.level).toBe("limited");
+    expect(result.limitations.some(item => item.includes("12.0%"))).toBe(true);
+    expect(result.confidence).not.toBe("high");
+  });
+
+  it("withholds exit-structure and risk/reward evidence when stop or targets are invalid", () => {
+    const result = assessPositionEvidence({ ...base, stopLoss: null, takeProfit2: null });
+    expect(result.dimensions.find(item => item.key === "exit_structure")?.level).toBe("missing");
+    expect(result.dimensions.find(item => item.key === "risk_reward")?.level).toBe("missing");
+    expect(result.confidence).toBe("low");
+  });
+
+  it("does not award a high confidence label to a negative trend", () => {
+    const result = assessPositionEvidence({ ...base, signal: "Negative" });
+    expect(result.dimensions.find(item => item.key === "trend")?.level).toBe("limited");
+    expect(result.confidence).toBe("moderate");
+  });
+});
