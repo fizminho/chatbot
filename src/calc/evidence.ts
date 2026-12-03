@@ -34,6 +34,7 @@ export interface PositionEvidenceInput {
   rsi: number | null;
   freshness: "fresh" | "stale" | "unknown" | "not_applicable";
   bracketStatus: "ready" | "weak_reward_risk" | "no_valid_bracket" | "cash_equivalent" | "insufficient_data";
+  bracketNote?: string;
   assessedAt?: string;
 }
 
