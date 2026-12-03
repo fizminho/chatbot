@@ -681,10 +681,12 @@ async function estimateTradeFees(request:Request,env:Env):Promise<Response>{
 
 async function opportunityLosers(request:Request,env:Env):Promise<Response>{
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
- const cacheKey="market:traded-value-shortlist:v3";
- const forceRefresh=new URL(request.url).searchParams.get("refresh")==="1";
- if(!forceRefresh&&env.CACHE){const cached=await env.CACHE.get(cacheKey);if(cached){try{const parsed=JSON.parse(cached) as {fetchedAt:string};if(Date.now()-Date.parse(parsed.fetchedAt)<30*60*1000)return json(parsed);}catch{/* refresh malformed cache */}}}
- const results=await Promise.all((["US","MY"] as const).map(async market=>{
+ const params=new URL(request.url).searchParams,requestedMarket=params.get("market"),forceRefresh=params.get("refresh")==="1";
+ if(requestedMarket!==null&&requestedMarket!=="US"&&requestedMarket!=="MY")return json({error:"invalid_market"},400);
+ const markets=requestedMarket?([requestedMarket] as const):(["US","MY"] as const);
+ const results=await Promise.all(markets.map(async market=>{
+  const cacheKey="market:traded-value-shortlist:v3:"+market;
+  if(!forceRefresh&&env.CACHE){const cached=await env.CACHE.get(cacheKey);if(cached){try{const parsed=JSON.parse(cached) as {fetchedAt:string};if(Date.now()-Date.parse(parsed.fetchedAt)<30*60*1000)return JSON.parse(cached) as any;}catch{/* refresh malformed cache */}}}
   try{
    const source=await getDailyLosers(market,env.OANOR_API_KEY);
    const selection=await selectTradedValueShortlist(source.candidates,market,{geminiApiKey:env.GEMINI_API_KEY,geminiModel:env.GEMINI_MODEL,geminiFallbacks:env.GEMINI_MODEL_FALLBACKS,ilmuApiKey:env.ILMU_API_KEY});
@@ -702,7 +704,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
   }catch(error){return {market,source:market==="US"?"Yahoo Finance Day Losers":"Oanor Bursa Malaysia Screener",fetchedAt:new Date().toISOString(),asOf:null,candidates:[],error:error instanceof Error?error.message:"Provider unavailable"};}
  }));
  const payload={fetchedAt:new Date().toISOString(),selectionBasis:"Highest traded value among declining ordinary shares (close × volume); AI can rank only supplied verified candidates.",markets:results};
- if(env.CACHE&&!results.some(result=>result.error))await env.CACHE.put(cacheKey,JSON.stringify(payload),{expirationTtl:1800});return json(payload);
+ if(env.CACHE)for(const result of results)if(!result.error)await env.CACHE.put("market:traded-value-shortlist:v3:"+result.market,JSON.stringify(result),{expirationTtl:1800});return json(payload);
 }
 
 async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{

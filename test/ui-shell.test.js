@@ -55,15 +55,16 @@ describe("transaction action modal", () => {
 
 describe("daily losers shortlist",()=>{
  it("provides separate market budgets and provider-ranked analysis output",()=>{
-  for(const id of ["losers-refresh","losers-us-budget","losers-my-budget","losers-status","losers-results"])expect(html).toContain(`id="${id}"`);
-  expect(html).toContain("Fetch latest lists");
+  for(const id of ["losers-us-refresh","losers-my-refresh","losers-us-budget","losers-my-budget","losers-status","losers-results"])expect(html).toContain(`id="${id}"`);
+  expect(html).toContain("Refresh US list");
+  expect(html).toContain("Refresh Bursa list");
   expect(appJs).toContain("/api/opportunities/losers");
   expect(appJs).toContain("candidate.yahooSymbol");
   expect(appJs).toContain("symbolResolutionError");
   expect(appJs).toContain("function showLoserFailure(cell,label,message)");
  });
  it("refreshes analysis for the displayed market tickers without fetching a new shortlist",()=>{
-  const refresh=appJs.slice(appJs.indexOf("async function analyseLoserMarket("),appJs.indexOf("\nasync function refreshLosers()",appJs.indexOf("async function analyseLoserMarket(")));
+  const refresh=appJs.slice(appJs.indexOf("async function analyseLoserMarket("),appJs.indexOf("\nasync function refreshLoserList(",appJs.indexOf("async function analyseLoserMarket(")));
   expect(refresh).toContain("/api/opportunities/analyse");
   expect(refresh).not.toContain("/api/opportunities/losers");
   expect(refresh).toContain("persistLoserSnapshot();");
@@ -72,7 +73,9 @@ describe("daily losers shortlist",()=>{
   expect(appJs).toContain("No new shortlist or AI selection was requested.");
   expect(appJs).toContain('const LOSER_SNAPSHOT_KEY="sembang-losers-snapshot-v1"');
   expect(appJs).toContain("restoreLoserSnapshot();");
+  expect(appJs).toContain('refreshLoserList("US")');
+  expect(appJs).toContain('refreshLoserList("MY")');
   expect(appJs).toContain("persistLoserSnapshot();");
-  expect(appJs).toContain("/api/opportunities/losers?refresh=1");
+  expect(appJs).toContain('"/api/opportunities/losers?market="+market+"&refresh=1"');
  });
 });

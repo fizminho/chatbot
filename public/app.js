@@ -23,7 +23,8 @@ $("#holding-search").addEventListener("input",renderHoldings);
 $("#opportunity-sizing").addEventListener("change",toggleOpportunitySizing);
 $("#opportunity-form").addEventListener("submit",event=>{event.preventDefault();void submitOpportunity()});
 $("#opportunity-cash-refresh").addEventListener("click",()=>void loadOpportunityCash());
-$("#losers-refresh").addEventListener("click",()=>void refreshLosers());
+$("#losers-us-refresh").addEventListener("click",()=>void refreshLoserList("US"));
+$("#losers-my-refresh").addEventListener("click",()=>void refreshLoserList("MY"));
 $("#opportunity-add-cash").addEventListener("click",()=>openAction("cash"));
 $("#currency-filter").addEventListener("change",renderHoldings);
 $("#holding-status").addEventListener("change",renderHoldings);
@@ -1173,23 +1174,25 @@ async function analyseLoserMarket(market,button=null){
  status.textContent=market.market+" analysis refreshed for the same "+candidates.length+" tickers. No new shortlist or AI selection was requested.";
  if(button){button.disabled=false;button.textContent="Refresh analysis"}
 }
-async function refreshLosers(){
- const button=$("#losers-refresh"),status=$("#losers-status"),root=$("#losers-results");
- const usBudget=Number($("#losers-us-budget").value),myBudget=Number($("#losers-my-budget").value);
- if(!Number.isFinite(usBudget)||usBudget<=0||!Number.isFinite(myBudget)||myBudget<=0){status.textContent="Enter positive USD and MYR budgets before fetching the latest lists.";return}
- button.disabled=true;button.textContent="Fetching…";root.replaceChildren();status.textContent="Fetching the latest US and Bursa provider shortlists…";
+async function refreshLoserList(market){
+ const button=$(market==="US"?"#losers-us-refresh":"#losers-my-refresh"),status=$("#losers-status");
+ const budget=Number($(market==="US"?"#losers-us-budget":"#losers-my-budget").value);
+ if(!Number.isFinite(budget)||budget<=0){status.textContent="Enter a positive "+(market==="US"?"USD":"MYR")+" budget before refreshing.";return}
+ button.disabled=true;button.textContent=market==="US"?"Refreshing US…":"Refreshing Bursa…";
+ status.textContent="Fetching the latest "+(market==="US"?"US":"Bursa")+" list only…";
  try{
-  const response=await fetch("/api/opportunities/losers?refresh=1",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
-  if(!response.ok)throw new Error(data.message||data.error||"Shortlists could not be loaded.");
-  loserMarkets=Array.isArray(data.markets)?data.markets:[];
+  const response=await fetch("/api/opportunities/losers?market="+market+"&refresh=1",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
+  if(!response.ok)throw new Error(data.message||data.error||"List refresh failed.");
+  const updated=(data.markets||[]).find(item=>item.market===market);
+  if(!updated)throw new Error("No "+market+" result returned.");
+  loserMarkets=[...loserMarkets.filter(item=>item.market!==market),updated].sort((x,y)=>x.market==="US"?-1:1);
   persistLoserSnapshot();renderLoserMarkets(loserMarkets);
-  const available=loserMarkets.filter(market=>!market.error&&market.candidates?.length);
-  if(!available.length){status.textContent="No eligible losers were returned by the configured providers.";return}
-  status.textContent="Shortlists loaded. Running Potential Buy analysis…";
-  await Promise.all(available.map(market=>analyseLoserMarket(market)));
-  status.textContent="Latest lists loaded and analysed. Use each market's Refresh analysis button to rerun only its existing tickers.";
- }catch(error){status.textContent=error.message||"Shortlist refresh failed."}
- finally{button.disabled=false;button.textContent="Fetch latest lists"}
+  if(updated.error||!updated.candidates?.length){status.textContent=updated.error||"No eligible "+market+" decliners returned.";return}
+  status.textContent=market+" list loaded. Running Potential Buy analysis…";
+  await analyseLoserMarket(updated);
+  status.textContent=market+" list refreshed. The other market list was not changed.";
+ }catch(error){status.textContent=error.message||"List refresh failed."}
+ finally{button.disabled=false;button.textContent=market==="US"?"Refresh US list":"Refresh Bursa list"}
 }
 function toggleOpportunitySizing(){const budget=$("#opportunity-sizing").value==="spend";$("#opportunity-quantity-field").hidden=budget;$("#opportunity-spend-field").hidden=!budget;$("#opportunity-form [name=quantity]").required=!budget;$("#opportunity-form [name=spend]").required=budget}
 async function loadOpportunityCash(){
