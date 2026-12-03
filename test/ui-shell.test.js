@@ -52,3 +52,12 @@ describe("transaction action modal", () => {
     for (const mode of ['"trade"', '"edit"']) expect(openAction).toContain(mode);
   });
 });
+
+describe("daily losers shortlist",()=>{
+ it("provides separate market budgets and provider-ranked analysis output",()=>{
+  for(const id of ["losers-refresh","losers-us-budget","losers-my-budget","losers-status","losers-results"])expect(html).toContain(`id="${id}"`);
+  expect(appJs).toContain("/api/opportunities/losers");
+  expect(appJs).toContain("spend:market.market==="US"?usBudget:myBudget");
+  expect(appJs).toContain("candidate.yahooSymbol");
+ });
+});
