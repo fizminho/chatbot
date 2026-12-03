@@ -270,7 +270,7 @@ $("#action-close").addEventListener("click",closeAction);
 $("#action-cancel").addEventListener("click",()=>{if(actionReviewed){actionReviewed=false;actionPayload=null;$("#action-fields").hidden=false;$("#action-review").hidden=true;$("#action-review").replaceChildren();$("#action-error").hidden=true;$("#action-submit").textContent="Review";$("#action-cancel").textContent="Cancel"}else closeAction()});
 $("#action-modal").addEventListener("click",event=>{if(event.target===$("#action-modal"))closeAction()});
 document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!$("#action-modal").hidden)closeAction()});
-$("#action-form").addEventListener("submit",event=>{event.preventDefault();if(!actionReviewed){if(reviewAction())return;return}void confirmAction()});
+$("#action-form").addEventListener("submit",async event=>{event.preventDefault();if(!actionReviewed){await reviewAction();return}void confirmAction()});
 function field(label,name,type="text",options){
  const wrap=el("label","form-field"),caption=el("span","",label);let control;
  if(type==="select"){control=el("select","");for(const option of options){const item=el("option","",option.label);item.value=option.value;control.append(item)}}
@@ -289,8 +289,8 @@ function openAction(mode,ticker){
   symbol.closest("label").hidden=false;
  }else if(mode==="trade"){
   fields.append(el("p","form-context",ticker+" · "+(dashboardData?.report.positions.find(p=>p.portfolio.ticker===ticker)?.portfolio.currency||"")));
-  fields.append(field("Action","side","select",[{value:"buy",label:"Buy"},{value:"sell",label:"Sell"}]),field("Quantity","quantity","number"),field("Price per unit","price","number"),field("Fee","fee","number"));
-  fields.querySelector('[name="fee"]').value="0";
+  fields.append(field("Action","side","select",[{value:"buy",label:"Buy"},{value:"sell",label:"Sell"}]),field("Quantity","quantity","number"),field("Price per unit","price","number"),field("Actual fee (leave blank to estimate)","fee","number"));
+  fields.querySelector('[name="fee"]').value="";fields.querySelector('[name="fee"]').placeholder="Auto-estimated on review";
  }else if(mode==="nav"){
   fields.append(el("p","form-context",ticker+" · Manual NAV"),field("NAV per unit","price","number"));
  }else if(mode==="edit"){
@@ -311,24 +311,38 @@ function closeAction(){
 function readActionPayload(){
  const formData=new FormData($("#action-form"));
  if(actionMode==="create")return{ticker:String(formData.get("ticker")||"").trim().toUpperCase(),name:String(formData.get("name")||"").trim(),assetType:formData.get("assetType"),currency:formData.get("currency"),yahooSymbol:String(formData.get("yahooSymbol")||"").trim()||null};
- if(actionMode==="trade")return{side:formData.get("side"),quantity:Number(formData.get("quantity")),price:Number(formData.get("price")),fee:Number(formData.get("fee")||0)};
+ if(actionMode==="trade")return{side:formData.get("side"),quantity:Number(formData.get("quantity")),price:Number(formData.get("price")),fee:formData.get("fee")===""?null:Number(formData.get("fee"))};
  if(actionMode==="nav")return{price:Number(formData.get("price"))};
  if(actionMode==="edit"){const value={};const name=String(formData.get("name")||"").trim(),yahooSymbol=String(formData.get("yahooSymbol")||"").trim(),volClass=formData.get("volClass");if(name)value.name=name;if(yahooSymbol)value.yahooSymbol=yahooSymbol;if(volClass&&volClass!=="unchanged")value.volClass=volClass;return value}
  if(actionMode==="cash")return{currency:formData.get("currency"),type:formData.get("type"),amount:Number(formData.get("amount")),description:String(formData.get("description")||"").trim()};
  return null;
 }
-function reviewAction(){
+async function fieldsFeeValue(value){const input=$("#action-fields [name='fee']");if(input)input.value=String(value)}
+async function reviewAction(){
  const payload=readActionPayload();
  if(!payload){showActionError("Please complete the form.");return false}
  if(actionMode==="create"&&(!payload.ticker||!payload.name)){showActionError("Ticker and instrument name are required.");return false}
- if(actionMode==="trade"&&(!Number.isFinite(payload.quantity)||payload.quantity<=0||!Number.isFinite(payload.price)||payload.price<=0||!Number.isFinite(payload.fee)||payload.fee<0)){showActionError("Enter a positive quantity and price, and a non-negative fee.");return false}
+ let feeContext=null;
+ if(actionMode==="trade"){
+  if(!Number.isFinite(payload.quantity)||payload.quantity<=0||!Number.isFinite(payload.price)||payload.price<=0||(payload.fee!==null&&(!Number.isFinite(payload.fee)||payload.fee<0))){showActionError("Enter a positive quantity and price, and a non-negative fee.");return false}
+  try{
+   const response=await fetch("/api/fees/estimate",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({ticker:actionTicker,side:payload.side,quantity:payload.quantity,price:payload.price}),cache:"no-store"});
+   const estimateData=await response.json();if(!response.ok)throw new Error(estimateData.message||estimateData.error||"Fee estimate unavailable");
+   feeContext=estimateData;
+   if(payload.fee===null){
+    if(estimateData.estimate.completeness!=="complete"){showActionError("The fee estimate is partial because the USD/MYR rate is unavailable. Enter the actual broker fee manually before continuing.");return false}
+    payload.fee=estimateData.estimate.totalKnownFees;
+    fieldsFeeValue(payload.fee);
+   }
+  }catch(error){if(payload.fee===null){showActionError(error instanceof Error?error.message:"Fee estimate unavailable. Enter the actual broker fee manually.");return false}}
+ }
  if(actionMode==="nav"&&(!Number.isFinite(payload.price)||payload.price<=0)){showActionError("Enter a valid NAV greater than zero.");return false}
  if(actionMode==="edit"&&!Object.keys(payload).length){showActionError("Enter at least one metadata change.");return false}
  if(actionMode==="cash"&&(!Number.isFinite(payload.amount)||payload.amount===0||(payload.type!=="adjustment"&&payload.amount<0)||!payload.description||payload.description.length>120)){showActionError("Enter a valid non-zero amount and a description up to 120 characters. Use a positive amount for normal movements; adjustments may be negative.");return false}
  actionPayload=payload;actionReviewed=true;actionIdempotencyKey=crypto.randomUUID();
  const summary=$("#action-review");summary.replaceChildren();summary.hidden=false;summary.append(el("strong","","Please confirm this action"));
  const details=actionMode==="create"?[["Ticker",payload.ticker],["Name",payload.name],["Type",payload.assetType],["Currency",payload.currency],["Yahoo symbol",payload.yahooSymbol||"Use ticker"]]:
-  actionMode==="trade"?[["Ticker",actionTicker],["Action",payload.side],["Quantity",number(payload.quantity,4)],["Price",number(payload.price,4)],["Fee",number(payload.fee,2)]]:
+  actionMode==="trade"?[["Ticker",actionTicker],["Action",payload.side],["Quantity",number(payload.quantity,4)],["Price",number(payload.price,4)],["Fee",number(payload.fee,2)],["Combined wallet buying power",feeContext?.buyingPower===null?"FX unavailable":feeContext?money(feeContext.buyingPower,feeContext.buyingPowerCurrency):"Not verified"]]:
   actionMode==="nav"?[["Ticker",actionTicker],["New NAV",number(payload.price,4)]]:
   actionMode==="cash"?[["Currency",payload.currency],["Type",payload.type],["Amount",number(payload.amount,2)],["Description",payload.description]]:
   [["Ticker",actionTicker],...Object.entries(payload).map(([key,value])=>[key,value])];
