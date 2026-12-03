@@ -70,7 +70,7 @@ describe("ILMU portfolio provider", () => {
     });
     const result = await generateIlmuPortfolioAdvice("Review AAPL", report, "test-secret", mockDb(), fetcher);
     expect(calls).toEqual(["ilmu-v3.1", "nemo-super"]);
-    expect(result).toMatchObject({ ok: true, model: "ilmu-nemo-nano" });
+    expect(result).toMatchObject({ ok: true, model: "nemo-super" });
     expect(result.fallbackReason).toContain("Insufficient ILMU credit");
     expect(result.estimatedCostRm).toBe(0);
   });
