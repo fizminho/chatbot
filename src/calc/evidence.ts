@@ -124,7 +124,7 @@ export function assessPositionEvidence(input: PositionEvidenceInput): PositionEv
   const score = dimensions.reduce((sum, dimension) => sum + dimension.points, 0);
   const criticalGates = bars >= 60 && input.freshness === "fresh" && atrValid && atrPct !== null && atrPct < 10 &&
     trendBasis === "standard" && trendValid && trendSignal !== "Negative" && levelsValid && rrValid && input.bracketStatus === "ready";
-  const confidence: EvidenceConfidence = criticalGates && score >= 85 ? "high" : score >= 55 && input.freshness !== "stale" && levelsValid ? "moderate" : "low";
+  const confidence: EvidenceConfidence = criticalGates && score >= 85 ? "high" : score >= 55 && trendBasis !== "pending" && input.freshness !== "stale" && levelsValid ? "moderate" : "low";
   return {
     score,
     confidence,
