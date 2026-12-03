@@ -47,10 +47,10 @@ describe("news directional relevance", () => {
   it("does not convert unrelated general commentary into positive company news", () => {
     const result = buildNewsAwarePortfolioDecision(report, news());
     expect(result.positions[0]).toMatchObject({
-      newsSignal: "unclear",
+      newsSignal: "no_recent_articles",
       technicalAlignment: "no_clear_alignment",
-      newsImpact: "insufficient_evidence",
-      decision: "wait",
+      newsImpact: "no_change",
+      decision: "hold",
     });
   });
 
