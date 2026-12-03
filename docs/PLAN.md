@@ -1135,7 +1135,9 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - [x] Add an authenticated fee-estimate endpoint for Buy/Sell transaction review. A blank fee field is populated from the estimate; users can enter the actual broker fee instead.
 - [x] Display both wallet balances and the combined MYR equivalent. No automatic FX transfer, broker integration, order or wallet mutation is performed.
 - [x] Add regression tests for buy-side fee components and combined USD/MYR wallet conversion.
-- [ ] Run GitHub Actions Validate and CI; inspect build, Vitest and Wrangler dry-run results before merge.
-- [ ] Verify Cloudflare Workers Builds deployment and iPhone UI separately. Production deployment is not claimed until independently confirmed.
+- [x] GitHub Actions CI run [#460](https://github.com/fizminho/chatbot/actions/runs/47144069461) passed TypeScript build, Vitest and Wrangler deployment dry run.
+- [x] GitHub Actions Validate run [#860](https://github.com/fizminho/chatbot/actions/runs/47144069451) passed npm audit, TypeScript build, browser JavaScript syntax check, Vitest, Python unit tests and Wrangler deployment dry run.
+- [x] PR [#67](https://github.com/fizminho/chatbot/pull/67) squash-merged to main as `349132d7cc4a42267d641038e698d7fcc78a0ebf`.
+- [ ] Verify Cloudflare Workers Builds production deployment and iPhone UI separately. Production deployment is not claimed until independently confirmed.
 
 **Accounting boundary:** Combined buying power is an indicative cross-currency affordability estimate, not a ledger conversion. Recorded trades continue to post against the holding's native currency wallet. If the real broker debits the other wallet or performs an FX conversion, record the actual currency transfer/debit in the cash ledger before relying on per-wallet balances. FX spread and conversion charges are not estimated.
