@@ -6,3 +6,6 @@ APP_ENV=development
 ILMU_API_KEY=your-ilmu-api-key
 ILMU_BUDGET_RM=20
 ILMU_MAX_REQUEST_COST_RM=0.35
+
+# Optional free Oanor Bursa screener API key (Cloudflare Worker secret in production)
+OANOR_API_KEY=your-oanor-api-key

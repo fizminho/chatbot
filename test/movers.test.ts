@@ -1,0 +1,34 @@
+import { describe, expect, it, vi } from "vitest";
+import { getDailyLosers } from "../src/data/movers";
+
+describe("daily losers providers",()=>{
+ it("normalises the provider-ranked top ten US ordinary shares",async()=>{
+  const quotes:Record<string,unknown>[]=Array.from({length:12},(_,i)=>({symbol:"STK"+String.fromCharCode(65+i),quoteType:"EQUITY",regularMarketPrice:20+i,regularMarketChangePercent:-1-i,regularMarketVolume:1000+i,shortName:"Company "+i}));
+  quotes.splice(1,0,{symbol:"ABC-WS",quoteType:"EQUITY",regularMarketPrice:1,regularMarketChangePercent:-20});
+  const fetcher=vi.fn(async(_input:RequestInfo|URL)=>new Response(JSON.stringify({finance:{result:[{quotes}]}}),{status:200,headers:{"Content-Type":"application/json"}}));
+  const result=await getDailyLosers("US",undefined,fetcher as typeof fetch);
+  expect(result.candidates).toHaveLength(10);
+  expect(result.candidates[0]).toMatchObject({ticker:"STKA",yahooSymbol:"STKA",market:"US",changePercent:-1});
+  expect(result.candidates.some(item=>item.ticker.includes("."))).toBe(false);
+  expect(fetcher).toHaveBeenCalledOnce();
+ });
+ it("loads only negative Bursa ordinary shares from Oanor ranked losers",async()=>{
+  const fetcher=vi.fn(async(_input:RequestInfo|URL)=>new Response(JSON.stringify({success:true,data:{results:[
+   {ticker:"0480",company:"Example Berhad",price:0.5,change_percent:-3.2,volume:10000},
+   {ticker:"MAYBANK",company:"Maybank",price:10,change_percent:-1.2,volume:5000},
+   {ticker:"BAD-WARRANT",company:"Invalid symbol",price:0.1,change_percent:-8,volume:1000},
+   {ticker:"TENAGA",company:"Tenaga",price:14,change_percent:1.1,volume:9000}
+  ]},meta:{timestamp:"2026-12-03T08:00:00Z"}}),{status:200,headers:{"Content-Type":"application/json"}}));
+  const result=await getDailyLosers("MY","secret",fetcher as typeof fetch);
+  expect(result.candidates.map(item=>item.ticker)).toEqual(["0480","MAYBANK"]);
+  expect(result.candidates[0].yahooSymbol).toBe("0480.KL");
+  expect(result.asOf).toBe("2026-12-03T08:00:00Z");
+  expect(String(fetcher.mock.calls[0][0])).toContain("by=losers&limit=100");
+ });
+ it("fails clearly when the Bursa provider key is not configured",async()=>{
+  await expect(getDailyLosers("MY",undefined,vi.fn() as typeof fetch)).rejects.toThrow(/OANOR_API_KEY/);
+ });
+ it("rejects provider HTTP failures",async()=>{
+  await expect(getDailyLosers("US",undefined,vi.fn(async()=>new Response("",{status:503})) as typeof fetch)).rejects.toThrow(/HTTP 503/);
+ });
+});
