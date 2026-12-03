@@ -56,8 +56,18 @@ describe("transaction action modal", () => {
 describe("daily losers shortlist",()=>{
  it("provides separate market budgets and provider-ranked analysis output",()=>{
   for(const id of ["losers-refresh","losers-us-budget","losers-my-budget","losers-status","losers-results"])expect(html).toContain(`id="${id}"`);
+  expect(html).toContain("Fetch latest lists");
   expect(appJs).toContain("/api/opportunities/losers");
-  expect(appJs).toContain('spend:market.market==="US"?usBudget:myBudget');
   expect(appJs).toContain("candidate.yahooSymbol");
+  expect(appJs).toContain("symbolResolutionError");
+  expect(appJs).toContain("function showLoserFailure(cell,label,message)");
+ });
+ it("refreshes analysis for the displayed market tickers without fetching a new shortlist",()=>{
+  const refresh=appJs.slice(appJs.indexOf("async function analyseLoserMarket("),appJs.indexOf("\nasync function refreshLosers()",appJs.indexOf("async function analyseLoserMarket(")));
+  expect(refresh).toContain("/api/opportunities/analyse");
+  expect(refresh).not.toContain("/api/opportunities/losers");
+  expect(refresh).toContain("existing ");
+  expect(appJs).toContain('el("button","secondary-button","Refresh analysis")');
+  expect(appJs).toContain("No new shortlist or AI selection was requested.");
  });
 });
