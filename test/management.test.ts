@@ -12,7 +12,26 @@ describe("read-only position management advisor", () => {
     const result = advisePosition(base);
     expect(result.status).toBe("protect_gains");
     expect(result.stopDistanceAtr).toBeCloseTo((356.119 - 323.34) / 7.94);
-    expect(result.flags.some(flag => flag.includes("less than 1R"))).toBe(true);
+    expect(result.flags.some(flag => flag.includes("below the 1.0R minimum"))).toBe(true);
+  });
+
+  it("does not retain a weak reward/risk warning when the effective stop makes TP1 exceed 1R", () => {
+    const result = advisePosition({
+      ...base, stopLoss: 352.90, stopAboveCost: true, bracketStatus: "weak_reward_risk",
+    });
+    expect(result.status).toBe("stop_watch");
+    expect(result.action).toContain("within half an ATR");
+    expect(result.flags.some(flag => flag.includes("below the 1.0R minimum"))).toBe(false);
+    expect(result.flags.some(flag => flag.includes("1.46R against the effective stop"))).toBe(true);
+  });
+
+  it("keeps the review-risk warning when TP1 is genuinely below 1R against the effective stop", () => {
+    const result = advisePosition({
+      ...base, stopLoss: 323.34, stopAboveCost: false, bracketStatus: "weak_reward_risk",
+    });
+    expect(result.status).toBe("review_risk");
+    expect(result.action).toContain("0.14R");
+    expect(result.flags.some(flag => flag.includes("below the 1.0R minimum"))).toBe(true);
   });
 
   it("suggests considering partial profit when TP1 is reached", () => {
