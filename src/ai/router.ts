@@ -30,13 +30,20 @@ export async function generateRoutedPortfolioAdvice(
 ): Promise<RoutedAdviceResult> {
   let ilmuFailure: Awaited<ReturnType<typeof generateIlmuPortfolioAdvice>> | null = null;
   if (env.ILMU_API_KEY) {
-    ilmuFailure = await generateIlmuPortfolioAdvice(question, report, env.ILMU_API_KEY, db, fetcher, {
-      task: "portfolio_analysis",
-      budgetRm: Number(env.ILMU_BUDGET_RM ?? "20"),
-      maxRequestCostRm: Number(env.ILMU_MAX_REQUEST_COST_RM ?? "0.35"),
-      ...options,
-    });
-    if (ilmuFailure.ok && ilmuFailure.text) return { ...ilmuFailure, provider: "ilmu" };
+    try {
+      ilmuFailure = await generateIlmuPortfolioAdvice(question, report, env.ILMU_API_KEY, db, fetcher, {
+        task: "portfolio_analysis",
+        budgetRm: Number(env.ILMU_BUDGET_RM ?? "20"),
+        maxRequestCostRm: Number(env.ILMU_MAX_REQUEST_COST_RM ?? "0.35"),
+        ...options,
+      });
+      if (ilmuFailure.ok && ilmuFailure.text) return { ...ilmuFailure, provider: "ilmu" };
+    } catch (error) {
+      console.warn("[ai] ILMU provider setup/usage ledger failed; trying Gemini", {
+        reason: error instanceof Error ? error.message.slice(0, 160) : "unknown",
+      });
+      ilmuFailure = { ok: false, text: null, reason: "provider_error", fallbackReason: "ILMU usage ledger or provider setup failed; Gemini fallback used." };
+    }
   }
 
   if (env.GEMINI_API_KEY) {
