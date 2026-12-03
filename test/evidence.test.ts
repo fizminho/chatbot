@@ -69,6 +69,13 @@ describe("deterministic position evidence assessment", () => {
     expect(result.confidence).toBe("low");
   });
 
+  it("explains the measured TP1 shortfall and carries the bracket's limiting reason", () => {
+    const result = assessPositionEvidence({ ...base, bracketStatus: "weak_reward_risk", bracketNote: "Nearby resistance caps TP1." });
+    const structure = result.dimensions.find(item => item.key === "exit_structure");
+    expect(structure?.detail).toContain("1.20R");
+    expect(structure?.detail).toContain("Nearby resistance caps TP1.");
+  });
+
   it("does not award a high confidence label to a negative trend", () => {
     const result = assessPositionEvidence({ ...base, signal: "Negative" });
     expect(result.dimensions.find(item => item.key === "trend")?.level).toBe("limited");
