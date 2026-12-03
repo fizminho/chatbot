@@ -41,6 +41,10 @@ describe("technical indicators", () => {
     expect(result.adaptive.trend?.label).toBe("Positive");
     expect(result.adaptive.trend?.rules.length).toBe(3);
     expect(result.adaptive.trend?.rules.filter(rule => rule.direction === "unavailable")).toHaveLength(1);
+    expect(result.adaptive.trend?.ruleAgreement).toBe("strong");
+    expect(result.adaptive.trend?.agreementDetail).toContain("indicators may be correlated");
+    expect(result.adaptive.trend?.recovery.status).toBe("not_improving");
+    expect(result.adaptive.trend?.recovery.availableCount).toBe(2);
   });
 
   it("keeps trend pending when fewer than two provisional rules are available", () => {
