@@ -1054,3 +1054,12 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - [ ] Verify production report output for SKACAP, MYDCD, NVDA and SPUS after merge/deployment.
 
 **Guardrails:** This is an automatic sizing reference, not a trade instruction. It uses current-price-to-stop exposure, not cost-basis P/L, and cannot guarantee realised loss. The 1%/5%/25% limits are model defaults, not a personal risk assessment. No broker orders, quantities, cash, holdings, exit policy or trailing-stop state are changed.
+
+
+## Analyst UI refresh — 3 December 2026
+
+- [x] Introduce a consistent dark analyst visual system with restrained teal/blue accents, clearer typography, standardised surfaces, spacing and mobile navigation.
+- [x] Improve the portfolio performance chart with a flow-adjusted change mode, value mode, clearer axis labels, shaded area, interactive point inspection and keyboard navigation.
+- [x] Improve position chart readability with daily high/low range markers and a subtle price-area fill while retaining existing selectable TP/SL overlays and data.
+- [x] Refresh static asset cache keys so mobile browsers request the updated UI.
+- [ ] Validate with GitHub Actions and review the resulting build/test output. Production deployment and iPhone Safari visual QA remain separate verification steps.

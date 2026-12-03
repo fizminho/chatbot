@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#0b1220">
   <meta name="description" content="Private portfolio management and analysis workspace.">
   <title>Sembang · Portfolio</title>
-  <link rel="stylesheet" href="/styles.css?v=20261202-auto-exit-allocation">
-  <script src="/app.js?v=20261202-auto-exit-allocation" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261203-analyst-ui-v1">
+  <script src="/app.js?v=20261203-analyst-ui-v1" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -118,7 +118,7 @@
 
         <section id="view-performance" class="view" aria-labelledby="performance-title">
           <div class="page-heading"><div><p class="eyebrow">PORTFOLIO TIMELINE</p><h1 id="performance-title">Performance</h1><p class="muted">Daily portfolio value with external cash flows shown separately.</p></div></div>
-          <div class="performance-controls"><div class="chart-ranges history-currency-switch" role="group" aria-label="Portfolio currency"><button type="button" data-history-currency="USD" class="active">USD</button><button type="button" data-history-currency="MYR">MYR</button></div><div class="chart-ranges history-range-switch" role="group" aria-label="History range"><button type="button" data-history-range="30">30</button><button type="button" data-history-range="90" class="active">90</button><button type="button" data-history-range="180">180</button></div></div>
+          <div class="performance-controls"><div class="chart-ranges history-currency-switch" role="group" aria-label="Portfolio currency"><button type="button" data-history-currency="USD" class="active">USD</button><button type="button" data-history-currency="MYR">MYR</button></div><div class="chart-ranges history-metric-switch" role="group" aria-label="Chart metric"><button type="button" data-history-metric="value" class="active">Portfolio value</button><button type="button" data-history-metric="change">Change</button></div><div class="chart-ranges history-range-switch" role="group" aria-label="History range"><button type="button" data-history-range="30">30</button><button type="button" data-history-range="90" class="active">90</button><button type="button" data-history-range="180">180</button></div></div>
           <div id="performance-summary" class="performance-summary"></div>
           <section class="panel"><div class="panel-heading"><div><p class="eyebrow">DAILY SNAPSHOTS</p><h2 id="performance-chart-title">USD portfolio value</h2></div><span id="performance-asof" class="muted"></span></div><div id="portfolio-history-chart" class="price-chart"></div><div id="portfolio-history-status" class="history-status"></div><div id="performance-snapshot-table" class="snapshot-table"></div></section>
           <p class="disclaimer">History begins when the cash ledger is activated. One snapshot is recorded on scheduled weekdays after the market sessions. The adjusted change subtracts net deposits, withdrawals and balance adjustments since the first complete snapshot. It is an absolute currency amount, not a percentage, time-weighted or annualised return. Incomplete valuations are shown as gaps; manual MMF NAV snapshots are labelled.</p>

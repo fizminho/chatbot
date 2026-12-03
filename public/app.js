@@ -368,48 +368,33 @@ async function loadCashMovements(){
  finally{cashMovementsLoading=false}
 }
 
-let historyRange=90,portfolioHistoryData=null;
+let historyRange=90,historyMetric="value",portfolioHistoryData=null;
 function renderPortfolioHistory(data){
- portfolioHistoryData=data;
- const summary=$("#performance-summary"),root=$("#portfolio-history-chart"),status=$("#portfolio-history-status"),table=$("#performance-snapshot-table");
- summary.replaceChildren();root.replaceChildren();status.replaceChildren();table.replaceChildren();
+ portfolioHistoryData=data;const summary=$("#performance-summary"),root=$("#portfolio-history-chart"),status=$("#portfolio-history-status"),table=$("#performance-snapshot-table");summary.replaceChildren();root.replaceChildren();status.replaceChildren();table.replaceChildren();
  const s=data.summary,allPoints=data.points||[],points=allPoints.slice(-historyRange);
  if(!allPoints.length){root.append(el("p","empty-note","No portfolio snapshots yet. The first snapshot is recorded by the next scheduled weekday run after deployment."));$("#performance-asof").textContent="No snapshots";return}
- const cards=[
-  ["Latest value",s?.latestValue===null||s?.latestValue===undefined?"Incomplete":money(s.latestValue,data.currency)],
-  ["Net external flows · since baseline",s?.netExternalFlowSinceBaseline===null||s?.netExternalFlowSinceBaseline===undefined?"N/A":signedMoney(s.netExternalFlowSinceBaseline,data.currency)],
-  ["Change excluding flows · since baseline",s?.changeExcludingExternalFlows===null||s?.changeExcludingExternalFlows===undefined?"N/A":signedMoney(s.changeExcludingExternalFlows,data.currency)]
- ];
+ const cards=[["Latest value",s?.latestValue==null?"Incomplete":money(s.latestValue,data.currency)],["Net external flows · since baseline",s?.netExternalFlowSinceBaseline==null?"N/A":signedMoney(s.netExternalFlowSinceBaseline,data.currency)],["Change excluding flows · since baseline",s?.changeExcludingExternalFlows==null?"N/A":signedMoney(s.changeExcludingExternalFlows,data.currency)]];
  for(const [label,value] of cards){const card=el("article","performance-metric");card.append(el("span","",label),el("strong","",value));summary.append(card)}
- $("#performance-chart-title").textContent=data.currency+" portfolio value";
- $("#performance-asof").textContent="Latest snapshot · "+(s?.latestDate||"N/A");
- const valid=points.filter(point=>point.totalValue!==null&&Number.isFinite(Number(point.totalValue)));
- if(!valid.length)root.append(el("p","empty-note","Portfolio value is incomplete for every snapshot in this period. Review Holdings and the Data Quality Centre."));
+ const metricLabel=historyMetric==="value"?"portfolio value":"change excluding external flows";$("#performance-chart-title").textContent=data.currency+" "+metricLabel;$("#performance-asof").textContent="Latest snapshot · "+(s?.latestDate||"N/A");
+ const metric=point=>historyMetric==="value"?point.totalValue:point.changeExcludingExternalFlows,valid=points.map((point,index)=>({point,index,value:metric(point)})).filter(item=>item.value!==null&&Number.isFinite(Number(item.value)));
+ if(!valid.length)root.append(el("p","empty-note",historyMetric==="value"?"Portfolio value is incomplete for every snapshot in this period.":"Flow-adjusted change is unavailable until a complete baseline and comparable snapshots exist."));
  else{
-  const left=58,right=858,top=22,bottom=220,values=valid.map(p=>Number(p.totalValue)),min=Math.min(...values),max=Math.max(...values),range=max-min||Math.max(1,Math.abs(max)*.05),low=min-range*.12,high=max+range*.12;
-  const x=index=>left+(points.length<=1?0:index/(points.length-1))*(right-left),y=value=>bottom-((value-low)/(high-low))*(bottom-top);
-  const svg=svgNode("svg",{viewBox:"0 0 900 280",class:"chart-svg portfolio-history-svg",role:"img","aria-label":data.currency+" portfolio daily value for last "+historyRange+" snapshots"});
-  for(let i=0;i<=4;i++){const value=low+(high-low)*i/4,yy=y(value);svg.append(svgNode("line",{x1:left,y1:yy,x2:right,y2:yy,class:"chart-gridline"}));svg.append(svgNode("text",{x:left-8,y:yy-5,class:"chart-axis-label","text-anchor":"end"},number(value,2)))}
-  let segment=[];
-  const flush=()=>{if(segment.length>1)svg.append(svgNode("path",{d:segment.map((point,index)=>(index?"L":"M")+x(point.index).toFixed(2)+" "+y(Number(point.item.totalValue)).toFixed(2)).join(" "),class:"chart-price-line"}));segment=[]};
-  points.forEach((item,index)=>{if(item.totalValue===null||!Number.isFinite(Number(item.totalValue))){flush();return}segment.push({item,index})});flush();
-  points.forEach((item,index)=>{if(item.totalValue===null||!Number.isFinite(Number(item.totalValue)))return;svg.append(svgNode("circle",{cx:x(index),cy:y(Number(item.totalValue)),r:3.5,class:"chart-selected-dot"}))});
-  svg.append(svgNode("text",{x:left,y:255,class:"chart-axis-label"},points[0].snapshotDate));
-  svg.append(svgNode("text",{x:right,y:255,class:"chart-axis-label","text-anchor":"end"},points[points.length-1].snapshotDate));root.append(svg);
+  const left=82,right=866,top=22,bottom=230,values=valid.map(item=>Number(item.value));let min=Math.min(...values),max=Math.max(...values);if(historyMetric==="change"){min=Math.min(0,min);max=Math.max(0,max)}if(min===max){const pad=Math.max(1,Math.abs(max)*.04);min-=pad;max+=pad}const pad=(max-min)*.1;min-=pad;max+=pad;
+  const x=i=>left+(points.length<=1?0:i/(points.length-1))*(right-left),y=v=>bottom-((v-min)/(max-min))*(bottom-top),fmt=v=>historyMetric==="value"?new Intl.NumberFormat("en-US",{notation:"compact",maximumFractionDigits:2}).format(v):((v>0?"+":"")+new Intl.NumberFormat("en-US",{notation:"compact",maximumFractionDigits:2}).format(v));
+  const svg=svgNode("svg",{viewBox:"0 0 900 286",class:"chart-svg portfolio-history-svg",role:"slider",tabindex:"0","aria-label":data.currency+" "+metricLabel+" for last "+historyRange+" snapshots","aria-valuemin":"0","aria-valuemax":String(Math.max(0,points.length-1)),"aria-valuenow":String(Math.max(0,points.length-1))});
+  const defs=svgNode("defs"),gradient=svgNode("linearGradient",{id:"portfolio-area-gradient",x1:"0",x2:"0",y1:"0",y2:"1"});gradient.append(svgNode("stop",{offset:"0%","stop-color":"#66d7cf","stop-opacity":".28"}),svgNode("stop",{offset:"100%","stop-color":"#66d7cf","stop-opacity":"0"}));defs.append(gradient);svg.append(defs);
+  for(let i=0;i<=4;i++){const v=min+(max-min)*i/4,yy=y(v);svg.append(svgNode("line",{x1:left,y1:yy,x2:right,y2:yy,class:"chart-gridline"}),svgNode("text",{x:left-12,y:yy+4,class:"chart-axis-label","text-anchor":"end"},fmt(v)))}
+  if(historyMetric==="change"&&min<0&&max>0)svg.append(svgNode("line",{x1:left,y1:y(0),x2:right,y2:y(0),class:"chart-zero-line"}));
+  let segment=[];const flush=()=>{if(segment.length>1){const line=segment.map((item,i)=>(i?"L":"M")+x(item.index).toFixed(2)+" "+y(Number(item.value)).toFixed(2)).join(" "),area=line+" L"+x(segment.at(-1).index).toFixed(2)+" "+bottom+" L"+x(segment[0].index).toFixed(2)+" "+bottom+" Z";svg.append(svgNode("path",{d:area,class:"portfolio-area-fill"}),svgNode("path",{d:line,class:"portfolio-line"}))}segment=[]};
+  points.forEach((point,index)=>{const value=metric(point);if(value===null||!Number.isFinite(Number(value))){flush();return}segment.push({index,value})});flush();
+  const last=valid[valid.length-1],selected=svgNode("circle",{cx:x(last.index),cy:y(Number(last.value)),r:5,class:"chart-selected-dot"}),cross=svgNode("line",{x1:x(last.index),x2:x(last.index),y1:top,y2:bottom,class:"chart-crosshair"});svg.append(cross,selected,svgNode("text",{x:left,y:265,class:"chart-axis-label"},points[0].snapshotDate),svgNode("text",{x:right,y:265,class:"chart-axis-label","text-anchor":"end"},points[points.length-1].snapshotDate));
+  const detail=el("div","portfolio-chart-detail");const showPoint=index=>{const point=points[index];if(!point)return;const value=metric(point);svg.setAttribute("aria-valuenow",String(index));svg.setAttribute("aria-valuetext",point.snapshotDate+" "+(value==null?"incomplete":money(value,data.currency)));cross.setAttribute("x1",x(index));cross.setAttribute("x2",x(index));if(value==null){selected.setAttribute("visibility","hidden");detail.replaceChildren(el("strong","",point.snapshotDate),el("span","muted","Valuation incomplete for this snapshot."));return}selected.setAttribute("visibility","visible");selected.setAttribute("cx",x(index));selected.setAttribute("cy",y(Number(value)));detail.replaceChildren(el("strong","",point.snapshotDate),el("span","",historyMetric==="value"?"Portfolio value "+money(value,data.currency):"Change excluding flows "+signedMoney(value,data.currency)),el("span","muted","External flow "+signedMoney(point.netExternalFlow,data.currency)))};
+  svg.addEventListener("pointerdown",event=>{const rect=svg.getBoundingClientRect(),plotLeft=rect.left+rect.width*left/900,plotWidth=rect.width*(right-left)/900;showPoint(Math.max(0,Math.min(points.length-1,Math.round((event.clientX-plotLeft)/plotWidth*(points.length-1)))))});svg.addEventListener("keydown",event=>{if(!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;event.preventDefault();const current=Number(svg.getAttribute("aria-valuenow")||0);showPoint(event.key==="Home"?0:event.key==="End"?points.length-1:Math.max(0,Math.min(points.length-1,current+(event.key==="ArrowLeft"?-1:1))))});root.append(svg,detail);showPoint(last.index);
  }
- const flagged=points.filter(point=>point.completeness!=="complete");
- status.append(el("p","history-status-note","Baseline: "+(data.baselineDate||"not established")+" · "+allPoints.length+" total snapshots · showing "+points.length+" of "+allPoints.length+"."));
- if(flagged.length)status.append(el("p","history-status-note","Incomplete/manual snapshots in this range: "+flagged.length+". Gaps are not interpolated."));
- const flows=points.filter(point=>Math.abs(point.netExternalFlow)>1e-8);
- if(flows.length){const list=el("div","history-flow-list");list.append(el("strong","","External cash flows"));for(const point of flows.slice(-12).reverse())list.append(el("div","history-flow-row",point.snapshotDate+" · "+signedMoney(point.netExternalFlow,data.currency)));status.append(list)}
- const heading=el("div","snapshot-table-heading");heading.append(el("strong","","Snapshot details"),el("span","muted","Latest 10"));table.append(heading);
- for(const point of points.slice(-10).reverse()){
-  const row=el("div","snapshot-table-row");
-  row.append(el("span","snapshot-date",point.snapshotDate),el("span","",point.totalValue===null?"Incomplete":money(point.totalValue,data.currency)),el("span","snapshot-detail", "Invested "+money(point.investedValue,data.currency)+" · Cash "+money(point.cashBalance,data.currency)+" · Priced "+point.pricedPositions+"/"+point.positionCount),el("span","status-chip "+(point.completeness==="complete"?"positive":"warning"),String(point.completeness||"incomplete").replaceAll("_"," ")));
-  table.append(row);
- }
+ const flagged=points.filter(point=>point.completeness!=="complete");status.append(el("p","history-status-note","Baseline: "+(data.baselineDate||"not established")+" · "+allPoints.length+" total snapshots · showing "+points.length+" of "+allPoints.length+"."));if(flagged.length)status.append(el("p","history-status-note","Incomplete/manual snapshots in this range: "+flagged.length+". Gaps are not interpolated."));
+ const flows=points.filter(point=>Math.abs(point.netExternalFlow)>1e-8);if(flows.length){const list=el("div","history-flow-list");list.append(el("strong","","External cash flows"));for(const point of flows.slice(-12).reverse())list.append(el("div","history-flow-row",point.snapshotDate+" · "+signedMoney(point.netExternalFlow,data.currency)));status.append(list)}
+ const heading=el("div","snapshot-table-heading");heading.append(el("strong","","Snapshot details"),el("span","muted","Latest 10"));table.append(heading);for(const point of points.slice(-10).reverse()){const row=el("div","snapshot-table-row");row.append(el("span","snapshot-date",point.snapshotDate),el("span","",point.totalValue===null?"Incomplete":money(point.totalValue,data.currency)),el("span","snapshot-detail","Invested "+money(point.investedValue,data.currency)+" · Cash "+money(point.cashBalance,data.currency)+" · Priced "+point.pricedPositions+"/"+point.positionCount),el("span","status-chip "+(point.completeness==="complete"?"positive":"warning"),String(point.completeness||"incomplete").replaceAll("_"," ")));table.append(row)}
 }
-
 
 async function loadPortfolioHistory(){
  const root=$("#portfolio-history-chart");root.replaceChildren(el("p","empty-note","Loading portfolio history…"));
@@ -420,7 +405,8 @@ async function loadPortfolioHistory(){
  }catch(error){root.replaceChildren(el("p","form-error",error instanceof Error?error.message:"Portfolio history could not be loaded."))}
 }
 $$("[data-history-currency]").forEach(button=>button.addEventListener("click",()=>{historyCurrency=button.dataset.historyCurrency;$$("[data-history-currency]").forEach(item=>item.classList.toggle("active",item===button));void loadPortfolioHistory()}));
-$$("[data-history-range]").forEach(button=>button.addEventListener("click",()=>{historyRange=Number(button.dataset.historyRange);$$("[data-history-range]").forEach(item=>item.classList.toggle("active",item===button));if(portfolioHistoryData)renderPortfolioHistory(portfolioHistoryData)}));
+$("[data-history-range]").forEach(button=>button.addEventListener("click",()=>{historyRange=Number(button.dataset.historyRange);$("[data-history-range]").forEach(item=>item.classList.toggle("active",item===button));if(portfolioHistoryData)renderPortfolioHistory(portfolioHistoryData)}));
+$("[data-history-metric]").forEach(button=>button.addEventListener("click",()=>{historyMetric=button.dataset.historyMetric;$("[data-history-metric]").forEach(item=>item.classList.toggle("active",item===button));if(portfolioHistoryData)renderPortfolioHistory(portfolioHistoryData)}));
 
 let activityState={trades:[],cash:[],tradeCursor:null,cashCursor:null,tradeMore:true,cashMore:true,loaded:false};
 function activityMatches(item){
@@ -570,7 +556,7 @@ function renderPriceChart(){
  const svg=svgNode("svg",{viewBox:"0 0 900 330",class:"chart-svg",role:"slider",tabindex:"0","aria-label":data.ticker+" daily closing price history. Use left and right arrow keys to inspect dates.","aria-valuemin":"0","aria-valuemax":String(candles.length-1),"aria-valuenow":String(candles.length-1),"aria-valuetext":candles[candles.length-1].date+" close "+number(candles[candles.length-1].close,2)});
  for(let i=0;i<=4;i++){const val=min+(max-min)*i/4,yy=y(val);svg.append(svgNode("line",{x1:left,y1:yy,x2:right,y2:yy,class:"chart-gridline"}));svg.append(svgNode("text",{x:left,y:yy-5,class:"chart-axis-label"},number(val,data.currency==="MYR"&&max<1?3:2)))}
  const path=candles.map((c,i)=>(i?"L":"M")+x(i).toFixed(2)+" "+y(c.close).toFixed(2)).join(" ");
- svg.append(svgNode("path",{d:path,class:"chart-price-line"}));
+ const defs=svgNode("defs"),gradient=svgNode("linearGradient",{id:"position-area-gradient",x1:"0",x2:"0",y1:"0",y2:"1"});gradient.append(svgNode("stop",{offset:"0%","stop-color":"#69d8d0","stop-opacity":".24"}),svgNode("stop",{offset:"100%","stop-color":"#69d8d0","stop-opacity":"0"}));defs.append(gradient);svg.append(defs);candles.forEach((c,i)=>svg.append(svgNode("line",{x1:x(i),x2:x(i),y1:y(c.high),y2:y(c.low),class:"chart-session-range"})));const areaPath=path+" L"+x(candles.length-1)+" "+bottom+" L"+x(0)+" "+bottom+" Z";svg.append(svgNode("path",{d:areaPath,class:"chart-area-fill"}),svgNode("path",{d:path,class:"chart-price-line"}));
  for(const [key,label,className] of visible){
   const yy=y(levels[key]);svg.append(svgNode("line",{x1:left,y1:yy,x2:right,y2:yy,class:"chart-level "+className}));
   svg.append(svgNode("text",{x:right+9,y:yy+4,class:"chart-level-label "+className},label+" "+number(levels[key],data.currency==="MYR"&&levels[key]<1?3:2)));
