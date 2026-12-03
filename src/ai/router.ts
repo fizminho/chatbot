@@ -4,7 +4,7 @@ import type { NewsAwarePortfolioDecision } from "../calc/news-assessment";
 import type { ReportPositionScenarioContext } from "../calc/position-scenarios";
 import type { Env } from "../types";
 import { generateIlmuPortfolioAdvice } from "./ilmu";
-import { generatePortfolioAdvice, type GeminiAdviceResult } from "./gemini";
+import { generatePortfolioAdvice } from "./gemini";
 
 type ContextOptions = {
   newsContext?: PortfolioNewsContext;
@@ -12,7 +12,7 @@ type ContextOptions = {
   positionScenarios?: ReportPositionScenarioContext[];
   conversationHistory?: Array<{ role: "user" | "assistant"; content: string }>;
 };
-export type RoutedAdviceResult = GeminiAdviceResult & {
+export type RoutedAdviceResult = {\n  ok: boolean;\n  text: string | null;\n  model?: string;\n  reason?: string;\n  attemptedModels?: string[];\n  retryAfterMs?: number | null;\n  providerStatus?: number;\n  providerMessage?: string;
   provider?: "ilmu" | "gemini";
   fallbackReason?: string;
   estimatedCostRm?: number;
