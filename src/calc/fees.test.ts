@@ -36,4 +36,27 @@ describe("Moomoo MY fee estimates", () => {
     const result = estimateMoomooMySellFees({ market: "MY", instrument: "etf", quantity: 1000, price: 1 });
     expect(result.lines.find(line => line.code === "stamp_duty")).toBeUndefined();
   });
+  it("estimates US buy fees without sell-only SEC and TAF charges", async () => {
+    const { estimateMoomooMyBuyFees } = await import("./fees");
+    const result = estimateMoomooMyBuyFees({ market: "US", instrument: "equity", quantity: 2, price: 100, usdMyr: 4.4 });
+    expect(result.completeness).toBe("complete");
+    expect(result.lines.find(line => line.code === "platform")?.amount).toBe(0.99);
+    expect(result.lines.find(line => line.code === "sec")).toBeUndefined();
+    expect(result.lines.find(line => line.code === "taf")).toBeUndefined();
+    expect(result.lines.find(line => line.code === "stamp_duty")).toBeDefined();
+  });
+
+  it("marks US buy fee estimates partial when stamp duty FX is unavailable", async () => {
+    const { estimateMoomooMyBuyFees } = await import("./fees");
+    const result = estimateMoomooMyBuyFees({ market: "US", instrument: "equity", quantity: 2, price: 100 });
+    expect(result.completeness).toBe("partial");
+    expect(result.netProceeds).toBeNull();
+  });
+
+  it("estimates Bursa buy fees using the MYR fee schedule", async () => {
+    const { estimateMoomooMyBuyFees } = await import("./fees");
+    const result = estimateMoomooMyBuyFees({ market: "MY", instrument: "equity", quantity: 1000, price: 1 });
+    expect(result.totalKnownFees).toBe(4.6);
+  });
+
 });
