@@ -112,7 +112,8 @@ const validPositive = (value: number) => Number.isFinite(value) && value > 0;
  * stamp duty. If unavailable, the result is explicitly partial and net proceeds
  * are withheld rather than pretending the omitted tax is zero.
  */
-export function estimateMoomooMySellFees(input: {
+function estimateMoomooMyFees(input: {
+  side: FeeSide;
   market: FeeMarket;
   instrument: FeeInstrument;
   quantity: number;
@@ -142,9 +143,9 @@ export function estimateMoomooMySellFees(input: {
       ? Math.min(f.fractionalPlatformCap, ceilTo(gross * f.fractionalPlatformRate, 0.01))
       : f.platformPerOrder;
     const settlement = fractionalOnly ? 0 : Math.min(input.quantity * f.settlementPerShare, gross * f.settlementCapRate);
-    const sec = fractionalOnly ? 0 : Math.max(f.secSellMinimum, gross * f.secSellRate);
+    const sec = fractionalOnly || input.side === "buy" ? 0 : Math.max(f.secSellMinimum, gross * f.secSellRate);
     const cat = fractionalOnly ? 0 : input.quantity * (input.otc ? f.catOtcPerShare : f.catNmsPerShare);
-    const taf = fractionalOnly ? 0 : input.quantity * f.tafPerShare;
+    const taf = fractionalOnly || input.side === "buy" ? 0 : input.quantity * f.tafPerShare;
     add("commission", "Commission", commission, "USD", "broker");
     add("platform", "Platform fee", platform, "USD", "broker");
     add("settlement", "Settlement fee", settlement, "USD", "clearing");
@@ -164,6 +165,7 @@ export function estimateMoomooMySellFees(input: {
       assumptions.push("Malaysian stamp duty is excluded because a valid USD/MYR rate was unavailable; net proceeds are withheld.");
     }
     if (fractionalOnly) assumptions.push("Below one share: commission and US settlement/regulatory fees waived; fractional platform fee applies.");
+    if (input.side === "buy") assumptions.push("Buy-side estimate excludes sell-only SEC and Trading Activity Fees.");
     else assumptions.push("One share or more: standard US commission/platform and applicable sell-side regulatory fees apply.");
     assumptions.push("ADR custody charges are excluded because they are issuer-specific and not predictable from this holding alone.");
     return {
@@ -199,4 +201,31 @@ export function estimateMoomooMySellFees(input: {
     lines, completeness: "complete", assumptions,
     profileId: profile.id, effectiveFrom: profile.effectiveFrom,
   };
+}
+
+
+/** Estimate one buy order using the same versioned Moomoo MY fee profile. */
+export function estimateMoomooMyBuyFees(input: {
+  market: FeeMarket;
+  instrument: FeeInstrument;
+  quantity: number;
+  price: number;
+  usdMyr?: number | null;
+  otc?: boolean;
+  profile?: MoomooFeeProfile;
+}): FeeEstimate {
+  return estimateMoomooMyFees({ ...input, side: "buy" });
+}
+
+/** Backward-compatible sell estimator. */
+export function estimateMoomooMySellFees(input: {
+  market: FeeMarket;
+  instrument: FeeInstrument;
+  quantity: number;
+  price: number;
+  usdMyr?: number | null;
+  otc?: boolean;
+  profile?: MoomooFeeProfile;
+}): FeeEstimate {
+  return estimateMoomooMyFees({ ...input, side: "sell" });
 }
