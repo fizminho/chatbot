@@ -195,7 +195,7 @@ export function buildReportPositionScenarioContext(report: ComputedReport, usdMy
         currentGainAtStop: risk?.gainAtStop ?? null,
         currentNetPnlAtStop: risk?.pnlAtStop ?? null,
         assetType: position.assetType === "etf" ? "etf" : "equity",
-        usdMyr,\n        assetType: position.assetType === "etf" ? "etf" : "equity",\n        usdMyr,
+        usdMyr,
       });
       const limitations: string[] = [
         "BUY_MORE is not assessed until a purchase quantity or budget is supplied.",
