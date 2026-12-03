@@ -13,22 +13,42 @@ type ContextOptions = {
   conversationHistory?: Array<{ role: "user" | "assistant"; content: string }>;
 };
 export type RoutedAdviceResult = {
-  ok: boolean; text: string | null; model?: string; reason?: string; attemptedModels?: string[];
-  retryAfterMs?: number | null; providerStatus?: number; providerMessage?: string;
-  provider?: "ilmu" | "gemini"; fallbackReason?: string; estimatedCostRm?: number;
-  promptTokens?: number; completionTokens?: number; cachedTokens?: number;
+  ok: boolean;
+  text: string | null;
+  model?: string;
+  reason?: string;
+  attemptedModels?: string[];
+  retryAfterMs?: number | null;
+  providerStatus?: number;
+  providerMessage?: string;
+  provider?: "ilmu" | "gemini";
+  fallbackReason?: string;
+  estimatedCostRm?: number;
+  promptTokens?: number;
+  completionTokens?: number;
+  cachedTokens?: number;
 };
 export async function generateRoutedPortfolioAdvice(
-  question: string, report: ComputedReport, env: Env, db: NonNullable<Env["DB"]>,
-  fetcher: typeof fetch = fetch, options: ContextOptions = {},
+  question: string,
+  report: ComputedReport,
+  env: Env,
+  db: NonNullable<Env["DB"]>,
+  fetcher: typeof fetch = fetch,
+  options: ContextOptions = {},
 ): Promise<RoutedAdviceResult> {
   let ilmuFailure: Awaited<ReturnType<typeof generateIlmuPortfolioAdvice>> | null = null;
   if (env.ILMU_API_KEY) {
     try {
       ilmuFailure = await generateIlmuPortfolioAdvice(question, report, env.ILMU_API_KEY, db, fetcher, {
         task: "portfolio_analysis",
-        budgetRm: (() => { const configured = Number(env.ILMU_BUDGET_RM ?? "20"); return Number.isFinite(configured) ? Math.min(20, Math.max(0, configured)) : 20; })(),
-        maxRequestCostRm: (() => { const configured = Number(env.ILMU_MAX_REQUEST_COST_RM ?? "0.35"); return Number.isFinite(configured) ? Math.max(0, configured) : 0.35; })(),
+        budgetRm: (() => {
+          const configured = Number(env.ILMU_BUDGET_RM ?? "20");
+          return Number.isFinite(configured) ? Math.min(20, Math.max(0, configured)) : 20;
+        })(),
+        maxRequestCostRm: (() => {
+          const configured = Number(env.ILMU_MAX_REQUEST_COST_RM ?? "0.35");
+          return Number.isFinite(configured) ? Math.max(0, configured) : 0.35;
+        })(),
         ...options,
       });
       if (ilmuFailure.ok && ilmuFailure.text) return { ...ilmuFailure, provider: "ilmu" };
@@ -40,14 +60,15 @@ export async function generateRoutedPortfolioAdvice(
     }
   }
 
-  // A 200 response rejected by our evidence validator is not a provider outage.
-  // Do not spend more tokens asking another model to repeat unsupported claims.
-  // The chat handler will show the deterministic report for this case.
+  // A 200 response rejected by numeric evidence validation is not a provider outage.
+  // Stop here so the chat handler can show the deterministic report without model fan-out.
   if (ilmuFailure?.reason === "invalid_response") return { ...ilmuFailure, provider: "ilmu" };
 
   if (env.GEMINI_API_KEY) {
     const result = await generatePortfolioAdvice(question, report, env.GEMINI_API_KEY, fetcher, {
-      primaryModel: env.GEMINI_MODEL, fallbackModels: env.GEMINI_MODEL_FALLBACKS, ...options,
+      primaryModel: env.GEMINI_MODEL,
+      fallbackModels: env.GEMINI_MODEL_FALLBACKS,
+      ...options,
     });
     if (result.ok && result.text) {
       const reason = ilmuFailure?.fallbackReason ?? (ilmuFailure ? "ILMU did not return usable output." : "ILMU_API_KEY is not configured.");
@@ -55,14 +76,19 @@ export async function generateRoutedPortfolioAdvice(
       try {
         await db.prepare("INSERT INTO ai_provider_usage (id,provider,model,task_type,prompt_tokens,completion_tokens,cached_tokens,estimated_cost_rm,status,fallback_reason,created_at) VALUES (?,'gemini',?,'portfolio_analysis',?,?,?,0,'success',?,?)")
           .bind(crypto.randomUUID(), result.model ?? env.GEMINI_MODEL ?? "gemini-3.8-flash", usage.promptTokens, usage.completionTokens, usage.cachedTokens, reason, new Date().toISOString()).run();
-      } catch (error) { console.warn("[ai] Gemini usage ledger write failed", { reason: error instanceof Error ? error.message.slice(0, 120) : "unknown" }); }
+      } catch (error) {
+        console.warn("[ai] Gemini usage ledger write failed", { reason: error instanceof Error ? error.message.slice(0, 120) : "unknown" });
+      }
       console.info("[ai] provider fallback", { from: "ilmu", to: "gemini", reason, model: result.model, ...usage, estimatedCostRm: 0 });
       return { ...result, provider: "gemini", fallbackReason: reason, estimatedCostRm: 0 };
     }
     return { ...result, provider: "gemini", fallbackReason: ilmuFailure?.fallbackReason };
   }
   return {
-    ok: false, text: null, reason: "unconfigured", attemptedModels: ilmuFailure?.attemptedModels,
+    ok: false,
+    text: null,
+    reason: "unconfigured",
+    attemptedModels: ilmuFailure?.attemptedModels,
     providerStatus: ilmuFailure?.providerStatus,
     providerMessage: ilmuFailure?.providerMessage ?? "Configure ILMU_API_KEY or GEMINI_API_KEY as a Cloudflare Worker secret.",
     fallbackReason: ilmuFailure?.fallbackReason ?? "Neither AI provider is configured.",
