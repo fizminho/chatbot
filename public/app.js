@@ -1095,6 +1095,7 @@ function restoreLoserSnapshot(){
   const raw=localStorage.getItem(LOSER_SNAPSHOT_KEY);if(!raw)return false;
   const saved=JSON.parse(raw);if(saved.version!==1||!Array.isArray(saved.markets)||!saved.markets.length)return false;
   loserMarkets=saved.markets;
+  for(const market of loserMarkets){if(Number.isFinite(Number(market.analysisBudget))&&Number(market.analysisBudget)>0)$(market.market==="US"?"#losers-us-budget":"#losers-my-budget").value=String(market.analysisBudget)}
   renderLoserMarkets(loserMarkets);
   const savedAt=saved.savedAt?new Date(saved.savedAt).toLocaleString("en-MY"):"previous session";
   $("#losers-status").textContent="Showing saved US and Bursa lists and analysis from "+savedAt+". Nothing was fetched or recalculated. Use a market's Refresh analysis or Fetch latest lists when you want an update.";
