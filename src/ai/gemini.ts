@@ -150,6 +150,19 @@ function numericTokens(value: string): Set<string> {
 /** Returns numeric claims in model prose that cannot be found in the computed report JSON. */
 export function unsupportedNumericClaims(text: string, report: ComputedReport, additionalEvidence: unknown = null): string[] {
   const allowed = numericTokens(JSON.stringify({ report, additionalEvidence }));
+  // Allow only the exact integer trim derived from deterministic HOLD and REDUCE_25 rows.
+  if (additionalEvidence && typeof additionalEvidence === "object") {
+    const evidence = additionalEvidence as { positionScenarios?: Array<{ scenarios?: Array<{ action?: string; quantity?: number }> }> };
+    for (const position of evidence.positionScenarios ?? []) {
+      const hold = position.scenarios?.find(scenario => scenario.action === "HOLD")?.quantity;
+      const reduced = position.scenarios?.find(scenario => scenario.action === "REDUCE_25")?.quantity;
+      if (typeof hold === "number" && Number.isFinite(hold) &&
+          typeof reduced === "number" && Number.isFinite(reduced) && hold > reduced) {
+        const trimmed = hold - reduced;
+        if (Number.isSafeInteger(trimmed)) allowed.add(String(trimmed));
+      }
+    }
+  }
   return [...new Set([...text.matchAll(/(?<![A-Za-z])[-+]?\d[\d,]*(?:\.\d+)?%?/g)]
     .filter(match => {
       // Markdown ordered-list markers are formatting, not financial claims.
