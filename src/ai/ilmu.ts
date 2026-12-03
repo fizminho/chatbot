@@ -147,14 +147,16 @@ export async function generateIlmuPortfolioAdvice(
       const insufficient = isInsufficientCredit(response.status, headerCode, error.code, error.message);
       const reason: IlmuFailureReason = insufficient ? "insufficient_credit" : response.status === 403 || response.status === 404 ? "model_unavailable" : response.status === 429 ? "rate_limited" : "provider_error";
       lastFailure = { ok: false, text: null, reason, providerStatus: response.status, providerCode: headerCode || error.code, providerMessage: error.message };
-      await settleUsage(db, reservationId, { status: "failed", fallbackReason: insufficient ? "insufficient_credit" : "provider_error" });
-      if (insufficient) {
-        fallbackReason = "Insufficient ILMU credit/quota; switched directly to ILMU free-plan models.";
-        modelQueue.push(...FREE_PLAN_MODELS);
-        // The paid reservation is settled before entering the zero-cost fallback queue.
-        reservationId = null;
-      } else {
-        return { ...lastFailure, attemptedModels, fallbackReason: "ILMU paid model failed without confirmed credit/quota exhaustion; Gemini fallback required." };
+      if (model === paidModel) {
+        await settleUsage(db, reservationId, { status: "failed", fallbackReason: insufficient ? "insufficient_credit" : "provider_error" });
+        if (insufficient) {
+          fallbackReason = "Insufficient ILMU credit/quota; switched directly to ILMU free-plan models.";
+          modelQueue.push(...FREE_PLAN_MODELS);
+          // The paid reservation is settled before entering the zero-cost fallback queue.
+          reservationId = null;
+        } else {
+          return { ...lastFailure, attemptedModels, fallbackReason: "ILMU paid model failed without confirmed credit/quota exhaustion; Gemini fallback required." };
+        }
       }
       continue;
     }
