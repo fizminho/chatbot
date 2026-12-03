@@ -1063,3 +1063,18 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - [x] Improve position chart readability with daily high/low range markers and a subtle price-area fill while retaining existing selectable TP/SL overlays and data.
 - [x] Refresh static asset cache keys so mobile browsers request the updated UI.
 - [ ] Validate with GitHub Actions and review the resulting build/test output. Production deployment and iPhone Safari visual QA remain separate verification steps.
+
+
+## Deterministic evidence confidence framework — 3 December 2026
+
+- [x] Add a pure evidence assessment for price-history maturity, volatility, trend, exit structure, risk/reward and market-data freshness.
+- [x] Publish a 0–100 evidence-completeness score with High / Moderate / Low labels; explicitly state that this is not a probability of profit.
+- [x] Require at least 60 valid daily bars, fresh dated data, complete technical and bracket inputs, valid risk/reward and a ready bracket before High confidence is possible.
+- [x] Treat adverse trend and high volatility as real limiting evidence, not as missing data or reasons to hide risk.
+- [x] Explain each limitation and the specific evidence needed to improve the assessment.
+- [x] Surface the assessment in the deterministic portfolio report and structured report response.
+- [x] Add regression tests for high-confidence gates, limited history, stale data, high volatility, invalid brackets and negative trend.
+- [ ] Run GitHub CI and Validate workflows; review all results before merge.
+- [ ] Verify the evidence panel in the deployed dashboard and mobile Safari separately.
+
+**Guardrails:** The score measures evidence quality/completeness only. It is not a success probability, return forecast or recommendation to buy/hold/sell. New data can improve completeness but cannot override adverse signals. Confidence does not move stops/targets, resize positions or execute orders.
