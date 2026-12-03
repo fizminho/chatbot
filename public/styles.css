@@ -73,16 +73,14 @@
 .opportunity-result-heading h2{margin:0;font-size:18px;overflow-wrap:anywhere}
 .opportunity-result-heading .muted{margin:6px 0 0;font-size:10px;overflow-wrap:anywhere}
 .opportunity-price{margin:14px 0;font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
-.opportunity-level-chart{position:relative;display:block;min-height:126px;margin:18px 4px 14px;padding-top:78px;overflow:visible}
-.opportunity-track{position:absolute;left:0;right:0;top:58px;height:5px;border-radius:8px;background:linear-gradient(90deg,#ff8585,#9aabc0,#83d2a9)}
-.opportunity-mark{position:absolute;display:flex;flex-direction:column;gap:3px;align-items:center;transform:translateX(-50%);font-size:9px;white-space:nowrap;z-index:1}
-.opportunity-mark.edge-start{transform:none;align-items:flex-start}
-.opportunity-mark.edge-end{transform:translateX(-100%);align-items:flex-end}
-.opportunity-mark span{font-weight:800;color:#b9cadd}
-.opportunity-mark strong{font-size:10px;color:#edf3fa;font-variant-numeric:tabular-nums}
-.opportunity-mark::after{content:"";position:absolute;top:55px;left:50%;width:9px;height:9px;transform:translateX(-50%);border:2px solid #dce8f4;border-radius:50%;background:#23364c;box-shadow:0 0 0 2px #101d2c}
-.opportunity-mark.edge-start::after{left:4px}
-.opportunity-mark.edge-end::after{left:auto;right:4px}
+.opportunity-level-chart{position:relative;display:block;margin:18px 4px 14px;padding-top:42px;overflow:visible}
+.opportunity-track{position:absolute;left:0;right:0;top:22px;height:5px;border-radius:8px;background:linear-gradient(90deg,#ff8585,#9aabc0,#83d2a9)}
+.opportunity-dot{position:absolute;top:17px;width:15px;height:15px;transform:translateX(-50%);border:3px solid #dce8f4;border-radius:50%;background:#23364c;box-shadow:0 0 0 2px #101d2c;z-index:1}
+.opportunity-key-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin-top:12px}
+.opportunity-key{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0;padding:9px 10px;border:1px solid #26384c;border-radius:10px;background:#142235}
+.opportunity-key span{min-width:0;color:#9aabc0;font-size:11px;line-height:1.3}
+.opportunity-key strong{flex-shrink:0;color:#edf3fa;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:380px){.opportunity-key-grid{grid-template-columns:1fr}}
 .opportunity-impact{display:grid;gap:0}
 .opportunity-reasons{margin:12px 0 0;padding-left:18px;color:#d5e0ec;font-size:11px;line-height:1.65}
 .opportunity-reasons li::marker{color:var(--amber)}
