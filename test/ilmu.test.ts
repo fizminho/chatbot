@@ -96,7 +96,7 @@ describe("ILMU portfolio provider", () => {
       return success();
     });
     const result = await generateIlmuPortfolioAdvice("Review AAPL", report, "test-secret", mockDb(), fetcher, { budgetRm: 0 });
-    expect(calls).toEqual(["ilmu-nemo-nano"]);
+    expect(calls).toEqual(["nemo-super"]);
     expect(result.ok).toBe(true);
     expect(result.fallbackReason).toContain("budget cap reached");
   });
