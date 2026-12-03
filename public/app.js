@@ -330,6 +330,7 @@ async function reviewAction(){
    const estimateData=await response.json();if(!response.ok)throw new Error(estimateData.message||estimateData.error||"Fee estimate unavailable");
    feeContext=estimateData;
    if(payload.fee===null){
+    if(!estimateData.estimate){showActionError("No equity fee profile is available for this asset. Enter the actual broker fee, or enter 0 if no fee was charged.");return false}
     if(estimateData.estimate.completeness!=="complete"){showActionError("The fee estimate is partial because the USD/MYR rate is unavailable. Enter the actual broker fee manually before continuing.");return false}
     payload.fee=estimateData.estimate.totalKnownFees;
     fieldsFeeValue(payload.fee);
