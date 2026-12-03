@@ -7,9 +7,10 @@ describe("daily losers providers",()=>{
   quotes.splice(1,0,{symbol:"ABC-WS",quoteType:"EQUITY",regularMarketPrice:1,regularMarketChangePercent:-20});
   const fetcher=vi.fn(async(_input:RequestInfo|URL)=>new Response(JSON.stringify({finance:{result:[{quotes}]}}),{status:200,headers:{"Content-Type":"application/json"}}));
   const result=await getDailyLosers("US",undefined,fetcher as typeof fetch);
-  expect(result.candidates).toHaveLength(10);
+  expect(result.candidates).toHaveLength(12);
   expect(result.candidates[0]).toMatchObject({ticker:"STKA",yahooSymbol:"STKA",market:"US",changePercent:-1});
   expect(result.candidates.some(item=>item.ticker.includes("."))).toBe(false);
+  expect(result.candidates[0].tradedValue).toBe(20000);
   expect(fetcher).toHaveBeenCalledOnce();
  });
  it("loads only negative Bursa ordinary shares from Oanor ranked losers",async()=>{
