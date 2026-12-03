@@ -14,24 +14,17 @@ describe("automatic exit quantity planning",()=>{
   expect(plan.tp1Quantity).toBe(1800);
   expect(plan.tp1Remaining).toBe(1100);
  });
- it("enables Moomoo fractional exit sizing for SPUS only",()=>{
+ it("keeps SPUS fractional ETF exit sizing unavailable until its broker sell increment is verified",()=>{
   const policy=calculateAutomaticExitPolicy({ticker:"SPUS",assetType:"etf",currency:"USD",quantity:15.0997,volatilityClass:"normal",confidence:"standard",maturityStage:"mature",riskReward1:1.5,riskReward2:2.5});
-  expect(policy).toMatchObject({lotSize:0.0001,minimumTp1OrderValue:0.01});
-  const plan=calculateExitPlan({quantity:15.0997,policy,policySource:"automatic",tp1Price:45,tp2Price:50,stopPrice:38,currentPrice:46,priceIsFresh:true,sellable:true});
-  expect(plan.configured).toBe(true);
-  expect(plan.tp1Quantity).toBe(5.2848);
-  expect(plan.tp1Remaining).toBe(9.8149);
-  expect(plan.decision).toMatchObject({status:"sell_tp1_partial",quantity:5.2848});
+  expect(policy).toBeNull();
+  const plan=calculateExitPlan({quantity:15.0997,policy,policySource:"automatic",tp1Price:57,tp2Price:60,stopPrice:52,currentPrice:55.4,priceIsFresh:true,sellable:true});
+  expect(plan.configured).toBe(false);
+  expect(plan.tp1Quantity).toBeNull();
+  expect(plan.tp2QuantityAfterTp1).toBeNull();
+  expect(plan.slQuantity).toBe(15.0997);
+  expect(plan.decision.status).toBe("unavailable");
+  expect(plan.notes.join(" ")).toContain("instrument trading increment");
   expect(calculateAutomaticExitPolicy({ticker:"SPY",assetType:"etf",currency:"USD",quantity:15,volatilityClass:"normal",confidence:"standard",maturityStage:"mature",riskReward1:1.5,riskReward2:2.5})).toBeNull();
-  expect(calculateAutomaticExitPolicy({ticker:"AAPL",assetType:"equity",currency:"USD",quantity:3.5,volatilityClass:"low",confidence:"standard",maturityStage:"mature",riskReward1:1.5,riskReward2:2.5})).toBeNull();
-  expect(calculateAutomaticExitPolicy({ticker:"18003765.FD",assetType:"mmf",currency:"MYR",quantity:2500,volatilityClass:"low",confidence:"standard",maturityStage:"mature",riskReward1:null,riskReward2:null})).toBeNull();
- });
- it("skips a SPUS fractional TP1 sell below Moomoo MY minimum notional",()=>{
-  const policy=calculateAutomaticExitPolicy({ticker:"SPUS",assetType:"etf",currency:"USD",quantity:0.0004,volatilityClass:"low",confidence:"standard",maturityStage:"mature",riskReward1:1.5,riskReward2:2.5});
-  const plan=calculateExitPlan({quantity:0.0004,policy,policySource:"automatic",tp1Price:10,tp2Price:12,stopPrice:8,currentPrice:10.5,priceIsFresh:true,sellable:true});
-  expect(plan.tp1Quantity).toBe(0);
-  expect(plan.notes.join(" ")).toContain("US$0.01 minimum sell amount");
-  expect(plan.decision.status).toBe("hold");
  });
  it("uses recorded sell stage and does not repeat TP1",()=>{
   const policy={...standard("AAPL","USD",70)!,tp1Filled:true};
