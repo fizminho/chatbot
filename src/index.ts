@@ -6,6 +6,7 @@ import {getUsdMyrRate} from "./data/fx";
 import {calculateCombinedMyrDisplay,calculateCombinedBuyingPower} from "./calc/fx";
 import {getYahooDailyData,yahooCandleDate} from "./data/yahoo";
 import {getDailyLosers} from "./data/movers";
+import {selectTradedValueShortlist} from "./ai/shortlist";
 import {calculateIndicators} from "./calc/indicators";
 import {calculateBracket} from "./calc/brackets";
 import {advisePosition} from "./calc/management";
@@ -679,10 +680,18 @@ async function estimateTradeFees(request:Request,env:Env):Promise<Response>{
 
 async function opportunityLosers(request:Request,env:Env):Promise<Response>{
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
- const cacheKey="market:daily-losers:v1";
+ const cacheKey="market:traded-value-shortlist:v2";
  if(env.CACHE){const cached=await env.CACHE.get(cacheKey);if(cached){try{const parsed=JSON.parse(cached) as {fetchedAt:string};if(Date.now()-Date.parse(parsed.fetchedAt)<30*60*1000)return json(parsed);}catch{/* refresh malformed cache */}}}
- const results=await Promise.all((["US","MY"] as const).map(async market=>{try{return await getDailyLosers(market,env.OANOR_API_KEY);}catch(error){return {market,source:market==="US"?"Yahoo Finance Day Losers":"Oanor Bursa Malaysia Screener",fetchedAt:new Date().toISOString(),asOf:null,candidates:[],error:error instanceof Error?error.message:"Provider unavailable"};}}));
- const payload={fetchedAt:new Date().toISOString(),markets:results};if(env.CACHE&&!results.some(result=>result.error))await env.CACHE.put(cacheKey,JSON.stringify(payload),{expirationTtl:1800});return json(payload);
+ const results=await Promise.all((["US","MY"] as const).map(async market=>{
+  try{
+   const source=await getDailyLosers(market,env.OANOR_API_KEY);
+   const selection=await selectTradedValueShortlist(source.candidates,market,{geminiApiKey:env.GEMINI_API_KEY,geminiModel:env.GEMINI_MODEL,geminiFallbacks:env.GEMINI_MODEL_FALLBACKS,ilmuApiKey:env.ILMU_API_KEY});
+   const selected=selection.tickers.map(ticker=>source.candidates.find(candidate=>candidate.ticker===ticker)).filter((candidate):candidate is NonNullable<typeof candidate>=>!!candidate);
+   return {...source,candidates:selected,selection:{method:selection.provider??"deterministic_traded_value",provider:selection.provider??null,model:selection.model??null,reason:selection.reason??"Ranked by verified traded value (close × volume).",poolSize:source.candidates.length}};
+  }catch(error){return {market,source:market==="US"?"Yahoo Finance Day Losers":"Oanor Bursa Malaysia Screener",fetchedAt:new Date().toISOString(),asOf:null,candidates:[],error:error instanceof Error?error.message:"Provider unavailable"};}
+ }));
+ const payload={fetchedAt:new Date().toISOString(),selectionBasis:"Highest traded value among declining ordinary shares (close × volume); AI can rank only supplied verified candidates.",markets:results};
+ if(env.CACHE&&!results.some(result=>result.error))await env.CACHE.put(cacheKey,JSON.stringify(payload),{expirationTtl:1800});return json(payload);
 }
 
 async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
