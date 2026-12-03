@@ -27,6 +27,7 @@
         <button class="nav-item active" type="button" data-view="overview"><span aria-hidden="true">▦</span>Overview</button>
         <button class="nav-item" type="button" data-view="holdings"><span aria-hidden="true">◫</span>Holdings</button>
         <button class="nav-item" type="button" data-view="analysis"><span aria-hidden="true">⌁</span>Analysis</button>
+        <button class="nav-item" type="button" data-view="movers"><span aria-hidden="true">↘</span>Losers</button>
         <button class="nav-item" type="button" data-view="performance"><span aria-hidden="true">⌁</span>Performance</button>
         <button class="nav-item" type="button" data-view="activity"><span aria-hidden="true">↗</span>Activity</button>
         <button class="nav-item" type="button" data-view="assistant"><span aria-hidden="true">✳</span>Assistant</button>
@@ -87,13 +88,6 @@
 
         <section id="view-opportunities" class="view" aria-labelledby="opportunities-title">
           <div class="page-heading"><div><p class="eyebrow">POTENTIAL STOCKS</p><h1 id="opportunities-title">Opportunities</h1><p class="muted">Test a hypothetical buy against your current portfolio and cash.</p></div></div>
-          <section class="panel losers-panel">
-            <div class="panel-heading"><div><p class="eyebrow">DAILY MARKET SHORTLIST</p><h2>Top 10 daily losers</h2><p class="muted">Provider-ranked decliners, analysed with the existing Potential Buy engine.</p></div><button id="losers-refresh" class="secondary-button" type="button">Refresh & analyse</button></div>
-            <div class="losers-budgets"><label class="form-field">US budget (USD)<input id="losers-us-budget" type="number" min="1" step="0.01" inputmode="decimal" value="500"></label><label class="form-field">Bursa budget (MYR)<input id="losers-my-budget" type="number" min="1" step="0.01" inputmode="decimal" value="500"></label></div>
-            <p class="form-warning">Each ticker is simulated independently using the full market budget entered. These are provider-ranked daily percentage losers, not a measurement of net selling or traded-value ranking. Refresh after each market closes for a closing-day shortlist; intraday refreshes may reflect live session moves. No trade is placed.</p>
-            <div id="losers-status" class="muted">Refresh to load the latest provider lists and run Potential Buy analysis.</div>
-            <div id="losers-results" class="losers-results"></div>
-          </section>
           <section class="panel opportunity-form-panel">
             <div class="panel-heading"><div><p class="eyebrow">NEW IDEA</p><h2>Analyse a stock</h2></div></div>
             <form id="opportunity-form">
@@ -120,6 +114,17 @@
             <p id="opportunity-disclaimer" class="disclaimer">Hypothetical, read-only analysis. No holding, trade, cash movement or order is created.</p>
           </section>
           <div id="opportunity-error" class="state-card error-state" hidden role="alert"></div>
+        </section>
+
+        <section id="view-movers" class="view" aria-labelledby="movers-title">
+          <div class="page-heading"><div><p class="eyebrow">DAILY MARKET SHORTLIST</p><h1 id="movers-title">Top 10 Losers</h1><p class="muted">Provider-ranked decliners, analysed with the existing Potential Buy engine.</p></div></div>
+          <section class="panel losers-panel">
+            <div class="panel-heading"><div><p class="eyebrow">DAILY MARKET SHORTLIST</p><h2>Top 10 daily losers</h2><p class="muted">Provider-ranked decliners, analysed with the existing Potential Buy engine.</p></div><button id="losers-refresh" class="secondary-button" type="button">Refresh & analyse</button></div>
+            <div class="losers-budgets"><label class="form-field">US budget (USD)<input id="losers-us-budget" type="number" min="1" step="0.01" inputmode="decimal" value="500"></label><label class="form-field">Bursa budget (MYR)<input id="losers-my-budget" type="number" min="1" step="0.01" inputmode="decimal" value="500"></label></div>
+            <p class="form-warning">Each ticker is simulated independently using the full market budget entered. These are provider-ranked daily percentage losers, not a measurement of net selling or traded-value ranking. Refresh after each market closes for a closing-day shortlist; intraday refreshes may reflect live session moves. No trade is placed.</p>
+            <div id="losers-status" class="muted">Refresh to load the latest provider lists and run Potential Buy analysis.</div>
+            <div id="losers-results" class="losers-results"></div>
+          </section>
         </section>
 
         <section id="view-performance" class="view" aria-labelledby="performance-title">
@@ -207,6 +212,7 @@
       <button class="nav-item" type="button" data-view="analysis"><span aria-hidden="true">⌁</span><small>Analysis</small></button>
       <button class="nav-item" type="button" data-view="performance"><span aria-hidden="true">⌁</span><small>Performance</small></button>
       <button class="nav-item" type="button" data-view="activity"><span aria-hidden="true">↗</span><small>Activity</small></button>
+      <button class="nav-item" type="button" data-view="movers"><span aria-hidden="true">↘</span><small>Losers</small></button>
       <button class="nav-item" type="button" data-view="assistant"><span aria-hidden="true">✳</span><small>Assistant</small></button>
     </nav>
     <div id="action-modal" class="modal-backdrop" hidden>
