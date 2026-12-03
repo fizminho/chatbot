@@ -20,6 +20,9 @@ function mockDb(): D1Database {
         async all<T>() { return { results: [] as T[] }; },
         async run() {
           statements.push({ sql, values });
+          if (sql.includes("INSERT INTO ai_provider_usage") && sql.includes("SELECT ?, 'ilmu'") && Number(values[5]) > Number(values[6])) {
+            return { success: true, meta: { changes: 0 } };
+          }
           return { success: true, meta: { changes: 1 } };
         },
       };
