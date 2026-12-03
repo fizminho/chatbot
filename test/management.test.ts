@@ -12,7 +12,7 @@ describe("read-only position management advisor", () => {
     const result = advisePosition(base);
     expect(result.status).toBe("protect_gains");
     expect(result.stopDistanceAtr).toBeCloseTo((356.119 - 323.34) / 7.94);
-    expect(result.flags.some(flag => flag.includes("less than 1R"))).toBe(true);
+    expect(result.flags.some(flag => flag.includes("below the 1.0R minimum"))).toBe(true);
   });
 
   it("does not retain a weak reward/risk warning when the effective stop makes TP1 exceed 1R", () => {
