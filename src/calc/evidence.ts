@@ -93,6 +93,10 @@ export function assessPositionEvidence(input: PositionEvidenceInput): PositionEv
     input.takeProfit1 !== null && Number.isFinite(input.takeProfit1) && input.takeProfit1 > 0 &&
     input.takeProfit2 !== null && Number.isFinite(input.takeProfit2) && input.takeProfit2 > input.takeProfit1 &&
     input.stopLoss < price;
+  const risk = levelsValid && price !== null && input.stopLoss !== null ? price - input.stopLoss : null;
+  const rr1 = risk !== null && risk > 0 && input.takeProfit1 !== null && input.takeProfit1 > price! ? (input.takeProfit1 - price!) / risk : null;
+  const rr2 = risk !== null && risk > 0 && input.takeProfit2 !== null && input.takeProfit2 > price! ? (input.takeProfit2 - price!) / risk : null;
+
   const exitLevel: EvidenceLevel = !levelsValid || input.bracketStatus === "no_valid_bracket" || input.bracketStatus === "insufficient_data"
     ? "missing" : input.bracketStatus === "weak_reward_risk" ? "limited" : "adequate";
   const exitPoints = exitLevel === "missing" ? 0 : exitLevel === "limited" ? 10 : 20;
@@ -102,9 +106,6 @@ export function assessPositionEvidence(input: PositionEvidenceInput): PositionEv
       : "A positive stop reference and coherent TP1/TP2 ladder are available; TP1 provides " + rr1!.toFixed(2) + "R against the effective stop." });
   if (exitLevel === "missing") nextEvidence.push("Wait for a validated stop below the latest close and a coherent TP1/TP2 ladder.");
 
-  const risk = levelsValid && price !== null && input.stopLoss !== null ? price - input.stopLoss : null;
-  const rr1 = risk !== null && risk > 0 && input.takeProfit1 !== null && input.takeProfit1 > price! ? (input.takeProfit1 - price!) / risk : null;
-  const rr2 = risk !== null && risk > 0 && input.takeProfit2 !== null && input.takeProfit2 > price! ? (input.takeProfit2 - price!) / risk : null;
   const rrValid = rr1 !== null && rr2 !== null && rr1 >= 1 && rr2 >= 1.5;
   const rrLevel: EvidenceLevel = !levelsValid || rr1 === null || rr2 === null ? "missing" : rrValid ? "adequate" : "limited";
   const rrPoints = rrLevel === "missing" ? 0 : rrValid ? 15 : 6;
