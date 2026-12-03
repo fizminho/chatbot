@@ -290,7 +290,7 @@ function openAction(mode,ticker){
  }else if(mode==="trade"){
   fields.append(el("p","form-context",ticker+" · "+(dashboardData?.report.positions.find(p=>p.portfolio.ticker===ticker)?.portfolio.currency||"")));
   fields.append(field("Action","side","select",[{value:"buy",label:"Buy"},{value:"sell",label:"Sell"}]),field("Quantity","quantity","number"),field("Price per unit","price","number"),field("Actual fee (leave blank to estimate)","fee","number"));
-  fields.querySelector('[name="fee"]').value="";fields.querySelector('[name="fee"]').placeholder="Auto-estimated on review";
+  fields.querySelector('[name="fee"]').value="";fields.querySelector('[name="fee"]').placeholder="Auto-estimated on review";fields.querySelector('[name="fee"]').required=false;
  }else if(mode==="nav"){
   fields.append(el("p","form-context",ticker+" · Manual NAV"),field("NAV per unit","price","number"));
  }else if(mode==="edit"){
@@ -317,7 +317,7 @@ function readActionPayload(){
  if(actionMode==="cash")return{currency:formData.get("currency"),type:formData.get("type"),amount:Number(formData.get("amount")),description:String(formData.get("description")||"").trim()};
  return null;
 }
-async function fieldsFeeValue(value){const input=$("#action-fields [name='fee']");if(input)input.value=String(value)}
+function fieldsFeeValue(value){const input=$("#action-fields [name='fee']");if(input)input.value=String(value)}
 async function reviewAction(){
  const payload=readActionPayload();
  if(!payload){showActionError("Please complete the form.");return false}
@@ -347,7 +347,7 @@ async function reviewAction(){
   actionMode==="cash"?[["Currency",payload.currency],["Type",payload.type],["Amount",number(payload.amount,2)],["Description",payload.description]]:
   [["Ticker",actionTicker],...Object.entries(payload).map(([key,value])=>[key,value])];
  for(const [label,value] of details){const row=el("div","review-row");row.append(el("span","",label),el("strong","",String(value)));summary.append(row)}
- summary.append(el("p","form-warning","This updates your portfolio records. Check the details before confirming. A completed action cannot be undone from this form. If the connection fails during submission, check Holdings and Activity before trying again."));
+ summary.append(el("p","form-warning",actionMode==="trade"?"Fee is estimated from the Moomoo MY profile unless you entered the actual broker fee. Combined buying power is an indicative USD/MYR conversion only; this record does not transfer cash between wallets. Verify the actual wallet debit before saving. This updates portfolio records and cannot be undone from this form.":"This updates your portfolio records. Check the details before confirming. A completed action cannot be undone from this form. If the connection fails during submission, check Holdings and Activity before trying again."));
  $("#action-fields").hidden=true;$("#action-submit").textContent="Confirm and save";$("#action-cancel").textContent="Back";
  return true;
 }
