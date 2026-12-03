@@ -131,7 +131,7 @@ function estimateMoomooMyFees(input: {
   const add = (code: string, label: string, amount: number, currency: "USD" | "MYR", chargedBy: FeeLine["chargedBy"]) => {
     if (amount > 0) lines.push({ code, label, amount: roundMoney(amount, currency === "USD" ? 4 : 2), currency, chargedBy });
   };
-  const assumptions: string[] = ["One sell order; multiple fills are aggregated where Moomoo's order-level pricing applies."];
+  const assumptions: string[] = ["One order; multiple fills are aggregated where Moomoo's order-level pricing applies."];
   let known = 0;
   let complete = true;
 
