@@ -44,7 +44,7 @@ const TASK_MODELS: Record<IlmuTask, string> = {
   classification: "ilmu-mini-v3.3",
   coding: "ilmu-glm-5.3-flash",
 };
-const FREE_PLAN_MODELS = ["ilmu-nemo-nano", "nemo-super"];
+const FREE_PLAN_MODELS = ["nemo-super", "ilmu-nemo-nano"];
 const MAX_OUTPUT_TOKENS = 2400;
 const API_URL = "https://api.ilmu.ai/v1/chat/completions";
 
