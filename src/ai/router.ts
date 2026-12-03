@@ -1,0 +1,64 @@
+import type { ComputedReport } from "../calc/report";
+import type { PortfolioNewsContext } from "../news/context";
+import type { NewsAwarePortfolioDecision } from "../calc/news-assessment";
+import type { ReportPositionScenarioContext } from "../calc/position-scenarios";
+import type { Env } from "../types";
+import { generateIlmuPortfolioAdvice } from "./ilmu";
+import { generatePortfolioAdvice, type GeminiAdviceResult } from "./gemini";
+
+type ContextOptions = {
+  newsContext?: PortfolioNewsContext;
+  newsDecision?: NewsAwarePortfolioDecision;
+  positionScenarios?: ReportPositionScenarioContext[];
+  conversationHistory?: Array<{ role: "user" | "assistant"; content: string }>;
+};
+export type RoutedAdviceResult = GeminiAdviceResult & {
+  provider?: "ilmu" | "gemini";
+  fallbackReason?: string;
+  estimatedCostRm?: number;
+  promptTokens?: number;
+  completionTokens?: number;
+  cachedTokens?: number;
+};
+export async function generateRoutedPortfolioAdvice(
+  question: string,
+  report: ComputedReport,
+  env: Env,
+  db: NonNullable<Env["DB"]>,
+  fetcher: typeof fetch = fetch,
+  options: ContextOptions = {},
+): Promise<RoutedAdviceResult> {
+  let ilmuFailure: Awaited<ReturnType<typeof generateIlmuPortfolioAdvice>> | null = null;
+  if (env.ILMU_API_KEY) {
+    ilmuFailure = await generateIlmuPortfolioAdvice(question, report, env.ILMU_API_KEY, db, fetcher, {
+      task: "portfolio_analysis",
+      budgetRm: Number(env.ILMU_BUDGET_RM ?? "20"),
+      maxRequestCostRm: Number(env.ILMU_MAX_REQUEST_COST_RM ?? "0.35"),
+      ...options,
+    });
+    if (ilmuFailure.ok && ilmuFailure.text) return { ...ilmuFailure, provider: "ilmu" };
+  }
+
+  if (env.GEMINI_API_KEY) {
+    const result = await generatePortfolioAdvice(question, report, env.GEMINI_API_KEY, fetcher, {
+      primaryModel: env.GEMINI_MODEL,
+      fallbackModels: env.GEMINI_MODEL_FALLBACKS,
+      ...options,
+    });
+    if (result.ok && result.text) {
+      const reason = ilmuFailure?.fallbackReason ?? (ilmuFailure ? "ILMU did not return usable output." : "ILMU_API_KEY is not configured.");
+      console.info("[ai] provider fallback", { from: "ilmu", to: "gemini", reason, model: result.model });
+      return { ...result, provider: "gemini", fallbackReason: reason, estimatedCostRm: 0 };
+    }
+    return { ...result, provider: "gemini", fallbackReason: ilmuFailure?.fallbackReason };
+  }
+  return {
+    ok: false,
+    text: null,
+    reason: "unconfigured",
+    attemptedModels: ilmuFailure?.attemptedModels,
+    providerStatus: ilmuFailure?.providerStatus,
+    providerMessage: ilmuFailure?.providerMessage ?? "Configure ILMU_API_KEY or GEMINI_API_KEY as a Cloudflare Worker secret.",
+    fallbackReason: ilmuFailure?.fallbackReason ?? "Neither AI provider is configured.",
+  };
+}
