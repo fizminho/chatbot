@@ -3,7 +3,7 @@ import {executeCommand} from "./portfolio";
 import type {ComputedReport} from "./calc/report";
 import {enrichPortfolioValueHistory} from "./calc/portfolio-history";
 import {getUsdMyrRate} from "./data/fx";
-import {calculateCombinedMyrDisplay} from "./calc/fx";
+import {calculateCombinedMyrDisplay,calculateCombinedBuyingPower} from "./calc/fx";
 import {getYahooDailyData,yahooCandleDate} from "./data/yahoo";
 import {calculateIndicators} from "./calc/indicators";
 import {calculateBracket} from "./calc/brackets";
@@ -15,6 +15,7 @@ import {generateRoutedPortfolioAdvice} from "./ai/router";
 import {loadPortfolioNews} from "./news/context";
 import {buildNewsAwarePortfolioDecision} from "./calc/news-assessment";
 import {adviseAccumulation} from "./calc/accumulation";
+import {estimateMoomooMyBuyFees,estimateMoomooMySellFees} from "./calc/fees";
 import {calculateExitPlan, calculateAutomaticExitPolicy} from "./calc/exit-plan";
 import {CommandInputError,parseCommand} from "./commands";
 import {readChatContext,writeChatContext} from "./chat-cache";
@@ -386,8 +387,10 @@ async function cashMovements(request:Request,env:Env):Promise<Response>{
    ?await env.DB.prepare("SELECT id,currency,movement_type,amount,description,reference_ticker,ts FROM cash_movements ORDER BY id DESC LIMIT ?").bind(limit).all()
    :await env.DB.prepare("SELECT id,currency,movement_type,amount,description,reference_ticker,ts FROM cash_movements WHERE id<? ORDER BY id DESC LIMIT ?").bind(before,limit).all();
   const rows=result.results??[];
-  const balances=await env.DB.prepare("SELECT currency,COALESCE(SUM(amount),0) AS balance FROM cash_movements GROUP BY currency").all();
-  return json({movements:rows,balances:balances.results??[],nextCursor:rows.length===limit?Number((rows[rows.length-1] as {id:number}).id):null});
+  const balances=await env.DB.prepare("SELECT currency,COALESCE(SUM(amount),0) AS balance FROM cash_movements GROUP BY currency").all<{currency:"USD"|"MYR";balance:number}>();
+  const wallets:{USD:number;MYR:number}={USD:0,MYR:0};for(const row of balances.results??[])wallets[row.currency]=Number(row.balance)||0;
+  const fx=await getUsdMyrRate(env.CACHE).catch(()=>null),combinedPower=calculateCombinedBuyingPower(wallets,fx?.rate??null,"MYR");
+  return json({movements:rows,balances:balances.results??[],wallets,combinedMyr:combinedPower?.combinedMyr??null,usdMyrRate:fx?.rate??null,fxAsOf:fx?.asOf??null,nextCursor:rows.length===limit?Number((rows[rows.length-1] as {id:number}).id):null});
  }catch{return json({error:"cash_ledger_unavailable"},500)}
 }
 async function createCashMovement(request:Request,env:Env):Promise<Response>{
@@ -648,6 +651,31 @@ async function positionChart(request:Request,env:Env,ticker:string):Promise<Resp
 
 
 interface OpportunityRequest {ticker:string;yahooSymbol:string;assetType:"equity"|"etf";currency:"USD"|"MYR";volatilityClass:"low"|"normal"|"high";quantity:number|null;spend:number|null;fee:number}
+async function estimateTradeFees(request:Request,env:Env):Promise<Response>{
+ const user=await requireAccess(request,env);if(user instanceof Response)return user;
+ if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
+ if(!env.DB)return json({error:"database_not_configured"},503);
+ let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}
+ if(!body||typeof body!=="object"||Array.isArray(body))return json({error:"invalid_request"},400);
+ const p=body as Record<string,unknown>,ticker=typeof p.ticker==="string"?p.ticker.trim().toUpperCase():"";
+ const side=p.side,quantity=Number(p.quantity),price=Number(p.price);
+ if(!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)||!["buy","sell"].includes(String(side))||!Number.isFinite(quantity)||quantity<=0||!Number.isFinite(price)||price<=0)return json({error:"invalid_fee_request"},400);
+ try{
+  const holding=await env.DB.prepare("SELECT currency,asset_type FROM holdings WHERE ticker=?").bind(ticker).first<{currency:"USD"|"MYR";asset_type:string}>();
+  if(!holding)return json({error:"holding_not_found",message:"Add this ticker to Holdings before recording a transaction."},404);
+  const fx=await getUsdMyrRate(env.CACHE).catch(()=>null);
+  const estimate=holding.asset_type==="mmf"?null:side==="buy"
+   ?estimateMoomooMyBuyFees({market:holding.currency==="USD"?"US":"MY",instrument:holding.asset_type==="etf"?"etf":"equity",quantity,price,usdMyr:fx?.rate??null})
+   :estimateMoomooMySellFees({market:holding.currency==="USD"?"US":"MY",instrument:holding.asset_type==="etf"?"etf":"equity",quantity,price,usdMyr:fx?.rate??null});
+  const rows=await env.DB.prepare("SELECT currency,COALESCE(SUM(amount),0) AS balance FROM cash_movements GROUP BY currency").all<{currency:"USD"|"MYR";balance:number}>();
+  const wallets:{USD:number;MYR:number}={USD:0,MYR:0};for(const row of rows.results??[])wallets[row.currency]=Number(row.balance)||0;
+  const combinedPower=calculateCombinedBuyingPower(wallets,fx?.rate??null,holding.currency);
+  const combinedMyr=combinedPower?.combinedMyr??null;
+  const buyingPower=combinedPower?.available??null;
+  return json({ticker,side,currency:holding.currency,estimate,wallets,combinedMyr,buyingPower,usdMyrRate:fx?.rate??null,fxAsOf:fx?.asOf??null,buyingPowerCurrency:holding.currency});
+ }catch{return json({error:"fee_estimate_unavailable",message:"Fee or wallet estimate could not be calculated. Enter the actual broker fee manually."},502)}
+}
+
 async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
  if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
@@ -660,11 +688,11 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
  const assetType=p.assetType as "equity"|"etf",currency=p.currency as "USD"|"MYR",volatilityClass=p.volatilityClass as "low"|"normal"|"high";
  const quantity=p.quantity===null||p.quantity===undefined||p.quantity===""?null:Number(p.quantity);
  const spend=p.spend===null||p.spend===undefined||p.spend===""?null:Number(p.spend);
- const fee=p.fee===undefined||p.fee===""?0:Number(p.fee);
+ const manualFee=p.fee===undefined||p.fee===""?null:Number(p.fee);
  if(Number(request.headers.get("content-length")??"0")>10000)return json({error:"request_too_large"},413);
  if(!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)||!/^[A-Z0-9.^=_-]{1,32}$/.test(yahooSymbol))return json({error:"invalid_ticker_or_symbol"},400);
  if(!["equity","etf"].includes(String(assetType))||!["USD","MYR"].includes(String(currency))||!["low","normal","high"].includes(String(volatilityClass)))return json({error:"invalid_instrument_settings"},400);
- if((quantity===null)===(spend===null)||[quantity,spend,fee].some(v=>v!==null&&(!Number.isFinite(v)||v<0))||(quantity!==null&&quantity<=0)||(spend!==null&&spend<=0))return json({error:"provide_positive_quantity_or_spend_and_valid_fee"},400);
+ if((quantity===null)===(spend===null)||[quantity,spend,manualFee].some(v=>v!==null&&(!Number.isFinite(v)||v<0))||(quantity!==null&&quantity<=0)||(spend!==null&&spend<=0))return json({error:"provide_positive_quantity_or_spend_and_valid_fee"},400);
  try{
   const market=await getYahooDailyData(yahooSymbol,env.CACHE);
   const latest=market.candles[market.candles.length-1];if(!latest)return json({error:"market_data_unavailable"},502);
@@ -694,10 +722,29 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
    if(price===null||!Number.isFinite(price)){valuationComplete=false;return;}
    currencyMarketValue+=h.qty*price;
   }));
-  const cash=cashByCurrency[currency],portfolioValue=valuationComplete?currencyMarketValue+cash:null;
-  const scenarioQuantity=quantity??(spend!==null?Math.floor((spend-fee)/latest.close):null);
+  const nativeCash=cashByCurrency[currency];
+  const fx=await getUsdMyrRate(env.CACHE).catch(()=>null);
+  const combinedPower=calculateCombinedBuyingPower(cashByCurrency,fx?.rate??null,currency);
+  const cashComplete=combinedPower!==null;
+  const combinedMyr=combinedPower?.combinedMyr??null;
+  const cash=combinedPower?.available??nativeCash;
+  const portfolioValue=valuationComplete?currencyMarketValue+nativeCash:null;
+  let scenarioQuantity=quantity??(spend!==null?spend/latest.close:null);
   const automaticExitPolicy=scenarioQuantity!==null?calculateAutomaticExitPolicy({ticker,assetType,currency,quantity:scenarioQuantity,volatilityClass,confidence:indicators.adaptive.confidence,maturityStage:indicators.adaptive.maturityStage,riskReward1:bracket.riskReward1,riskReward2:bracket.riskReward2}):null;
-  const input={currency,entry:latest.close,quantity,spend,fee,lotSize:automaticExitPolicy?.lotSize??null,cash,existingQuantity:existing?.qty??0,existingAverageCost:existing?.avg_cost??0,existingMarketValue:existing?existing.qty*latest.close:0,currencyPortfolioValue:portfolioValue,bracket,freshnessStatus:(freshness.status==="fresh"?"fresh":freshness.status==="stale"?"stale":"unknown") as "fresh"|"stale"|"unknown"};
+  let feeEstimate=scenarioQuantity!==null?estimateMoomooMyBuyFees({market:currency==="USD"?"US":"MY",instrument:assetType==="etf"?"etf":"equity",quantity:scenarioQuantity,price:latest.close,usdMyr:fx?.rate??null}):null;
+  let fee=manualFee??feeEstimate?.totalKnownFees??0;
+  if(quantity===null&&spend!==null){
+   for(let iteration=0;iteration<4;iteration++){
+    scenarioQuantity=Math.max(0,(spend-fee)/latest.close);
+    if(automaticExitPolicy?.lotSize&&automaticExitPolicy.lotSize>0)scenarioQuantity=Math.floor((scenarioQuantity+1e-10)/automaticExitPolicy.lotSize)*automaticExitPolicy.lotSize;
+    if(scenarioQuantity<=0){feeEstimate=null;break;}
+    feeEstimate=estimateMoomooMyBuyFees({market:currency==="USD"?"US":"MY",instrument:assetType==="etf"?"etf":"equity",quantity:scenarioQuantity,price:latest.close,usdMyr:fx?.rate??null});
+    const nextFee=manualFee??feeEstimate.totalKnownFees;
+    if(Math.abs(nextFee-fee)<1e-8){fee=nextFee;break;}
+    fee=nextFee;
+   }
+  }
+  const input={currency,entry:latest.close,quantity,spend,fee,lotSize:automaticExitPolicy?.lotSize??null,cash,cashComplete,existingQuantity:existing?.qty??0,existingAverageCost:existing?.avg_cost??0,existingMarketValue:existing?existing.qty*latest.close:0,currencyPortfolioValue:portfolioValue,bracket,freshnessStatus:(freshness.status==="fresh"?"fresh":freshness.status==="stale"?"stale":"unknown") as "fresh"|"stale"|"unknown"};
   const analysis=analyseOpportunity(input);
   const finalScenarioQuantity=analysis.projectedQuantity??analysis.estimatedQuantity;
   const finalExitPolicy=finalScenarioQuantity!==null?calculateAutomaticExitPolicy({ticker,assetType,currency,quantity:finalScenarioQuantity,volatilityClass,confidence:indicators.adaptive.confidence,maturityStage:indicators.adaptive.maturityStage,riskReward1:bracket.riskReward1,riskReward2:bracket.riskReward2}):null;
@@ -749,4 +796,4 @@ async function releaseReadiness(request:Request,env:Env):Promise<Response>{
 }
 
 async function history(request:Request,env:Env):Promise<Response>{const user=await requireAccess(request,env);if(user instanceof Response)return user;const id=new URL(request.url).searchParams.get("session_id");if(!id||!isValidSessionId(id))return json({error:"invalid_session_id"},400);return json({messages:await readChatContext(env.CACHE,user.subject,id)})}
-export default{async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="GET"&&u.pathname==="/health")return json({status:"ok",version:env.APP_VERSION??"unversioned"});if(request.method==="GET"&&u.pathname==="/api/diagnostics")return releaseReadiness(request,env);if(request.method==="POST"&&u.pathname==="/api/chat")return chat(request,env);if(request.method==="GET"&&u.pathname==="/api/history")return history(request,env);if(request.method==="GET"&&u.pathname==="/api/dashboard")return dashboard(request,env);if(request.method==="GET"&&u.pathname==="/api/news")return newsEndpoint(request,env);const holdingAnalysisMatch=u.pathname.match(/^\/api\/positions\/([^/]+)\/(analyses|analyse)$/);if(holdingAnalysisMatch){let ticker:string;try{ticker=decodeURIComponent(holdingAnalysisMatch[1])}catch{return json({error:"invalid_ticker"},400)}if(request.method==="GET"&&holdingAnalysisMatch[2]==="analyses")return holdingAnalyses(request,env,ticker);if(request.method==="POST"&&holdingAnalysisMatch[2]==="analyse")return createHoldingAnalysis(request,env,ticker);return json({error:"method_not_allowed"},405)}if(request.method==="POST"&&u.pathname==="/api/opportunities/analyse")return opportunityAnalysis(request,env);if(request.method==="GET"&&u.pathname==="/api/export")return exportBackup(request,env);if(request.method==="POST"&&u.pathname==="/api/restore/preview")return restorePreview(request,env);if(request.method==="POST"&&u.pathname==="/api/restore/confirm")return restoreConfirm(request,env);if(request.method==="POST"&&u.pathname==="/api/import/preview")return previewImport(request,env);if(request.method==="POST"&&u.pathname==="/api/import/confirm")return confirmImport(request,env);if(request.method==="GET"&&u.pathname==="/api/activity")return activity(request,env);if(request.method==="GET"&&u.pathname==="/api/cash-movements")return cashMovements(request,env);if(request.method==="POST"&&u.pathname==="/api/cash-movements")return createCashMovement(request,env);if(request.method==="GET"&&u.pathname==="/api/portfolio-history")return portfolioHistory(request,env);if(request.method==="POST"&&u.pathname==="/api/positions")return createPosition(request,env);const tradeMatch=request.method==="POST"?u.pathname.match(/^\/api\/positions\/([^/]+)\/trades$/):null;if(tradeMatch){let ticker:string;try{ticker=decodeURIComponent(tradeMatch[1])}catch{return json({error:"invalid_ticker"},400)}return tradePosition(request,env,ticker)}const navMatch=request.method==="PUT"?u.pathname.match(/^\/api\/positions\/([^/]+)\/nav$/):null;if(navMatch){let ticker:string;try{ticker=decodeURIComponent(navMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionNav(request,env,ticker)}const deleteMatch=request.method==="DELETE"?u.pathname.match(/^\/api\/positions\/([^/]+)$/):null;if(deleteMatch){let ticker:string;try{ticker=decodeURIComponent(deleteMatch[1])}catch{return json({error:"invalid_ticker"},400)}return deletePosition(request,env,ticker)}const metadataMatch=request.method==="PATCH"?u.pathname.match(/^\/api\/positions\/([^/]+)$/):null;if(metadataMatch){let ticker:string;try{ticker=decodeURIComponent(metadataMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionMetadata(request,env,ticker)}const chartMatch=request.method==="GET"?u.pathname.match(/^\/api\/positions\/([^/]+)\/chart$/):null;if(chartMatch){let ticker:string;try{ticker=decodeURIComponent(chartMatch[1])}catch{return json({error:"invalid_ticker"},400)}return positionChart(request,env,ticker);}if(u.pathname.startsWith("/api/"))return json({error:"not_found"},404);if(request.method==="GET"||request.method==="HEAD")return secureAsset(await env.ASSETS.fetch(request));return json({error:"method_not_allowed"},405)},scheduled(controller:ScheduledControllerLike,env:Env,ctx:ExecutionContextLike):void{ctx.waitUntil(runDailyPortfolioSnapshot(env,controller.scheduledTime));}};
+export default{async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="GET"&&u.pathname==="/health")return json({status:"ok",version:env.APP_VERSION??"unversioned"});if(request.method==="GET"&&u.pathname==="/api/diagnostics")return releaseReadiness(request,env);if(request.method==="POST"&&u.pathname==="/api/chat")return chat(request,env);if(request.method==="GET"&&u.pathname==="/api/history")return history(request,env);if(request.method==="GET"&&u.pathname==="/api/dashboard")return dashboard(request,env);if(request.method==="GET"&&u.pathname==="/api/news")return newsEndpoint(request,env);const holdingAnalysisMatch=u.pathname.match(/^\/api\/positions\/([^/]+)\/(analyses|analyse)$/);if(holdingAnalysisMatch){let ticker:string;try{ticker=decodeURIComponent(holdingAnalysisMatch[1])}catch{return json({error:"invalid_ticker"},400)}if(request.method==="GET"&&holdingAnalysisMatch[2]==="analyses")return holdingAnalyses(request,env,ticker);if(request.method==="POST"&&holdingAnalysisMatch[2]==="analyse")return createHoldingAnalysis(request,env,ticker);return json({error:"method_not_allowed"},405)}if(request.method==="POST"&&u.pathname==="/api/opportunities/analyse")return opportunityAnalysis(request,env);if(request.method==="POST"&&u.pathname==="/api/fees/estimate")return estimateTradeFees(request,env);if(request.method==="GET"&&u.pathname==="/api/export")return exportBackup(request,env);if(request.method==="POST"&&u.pathname==="/api/restore/preview")return restorePreview(request,env);if(request.method==="POST"&&u.pathname==="/api/restore/confirm")return restoreConfirm(request,env);if(request.method==="POST"&&u.pathname==="/api/import/preview")return previewImport(request,env);if(request.method==="POST"&&u.pathname==="/api/import/confirm")return confirmImport(request,env);if(request.method==="GET"&&u.pathname==="/api/activity")return activity(request,env);if(request.method==="GET"&&u.pathname==="/api/cash-movements")return cashMovements(request,env);if(request.method==="POST"&&u.pathname==="/api/cash-movements")return createCashMovement(request,env);if(request.method==="GET"&&u.pathname==="/api/portfolio-history")return portfolioHistory(request,env);if(request.method==="POST"&&u.pathname==="/api/positions")return createPosition(request,env);const tradeMatch=request.method==="POST"?u.pathname.match(/^\/api\/positions\/([^/]+)\/trades$/):null;if(tradeMatch){let ticker:string;try{ticker=decodeURIComponent(tradeMatch[1])}catch{return json({error:"invalid_ticker"},400)}return tradePosition(request,env,ticker)}const navMatch=request.method==="PUT"?u.pathname.match(/^\/api\/positions\/([^/]+)\/nav$/):null;if(navMatch){let ticker:string;try{ticker=decodeURIComponent(navMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionNav(request,env,ticker)}const deleteMatch=request.method==="DELETE"?u.pathname.match(/^\/api\/positions\/([^/]+)$/):null;if(deleteMatch){let ticker:string;try{ticker=decodeURIComponent(deleteMatch[1])}catch{return json({error:"invalid_ticker"},400)}return deletePosition(request,env,ticker)}const metadataMatch=request.method==="PATCH"?u.pathname.match(/^\/api\/positions\/([^/]+)$/):null;if(metadataMatch){let ticker:string;try{ticker=decodeURIComponent(metadataMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionMetadata(request,env,ticker)}const chartMatch=request.method==="GET"?u.pathname.match(/^\/api\/positions\/([^/]+)\/chart$/):null;if(chartMatch){let ticker:string;try{ticker=decodeURIComponent(chartMatch[1])}catch{return json({error:"invalid_ticker"},400)}return positionChart(request,env,ticker);}if(u.pathname.startsWith("/api/"))return json({error:"not_found"},404);if(request.method==="GET"||request.method==="HEAD")return secureAsset(await env.ASSETS.fetch(request));return json({error:"method_not_allowed"},405)},scheduled(controller:ScheduledControllerLike,env:Env,ctx:ExecutionContextLike):void{ctx.waitUntil(runDailyPortfolioSnapshot(env,controller.scheduledTime));}};

@@ -11,16 +11,16 @@ US-listed holdings in this portfolio are held through the user's Moomoo Malaysia
 
 ## US stocks and ETFs
 
-- Commission: 0.03% of transaction value, rounded up to US$0.01 per order.
+- Commission: 0.03% of transaction value, rounded up to US$0.01 per order for both buys and sells.
 - Platform fee: US$0.99 per order.
 - Orders below one share: commission waived; platform fee 0.99% of transaction value, capped at US$0.99 and rounded up to US$0.01. Settlement, SEC and TAF charges are waived for these fractional orders.
-- Orders of one share or more: settlement US$0.003/share, capped at 1% of trade value; SEC sell fee at the published rate with US$0.01 minimum; CAT fee for NMS/OTC shares; TAF uses the currently published Moomoo MY value.
+- Orders of one share or more: settlement US$0.003/share, capped at 1% of trade value; CAT fee for NMS/OTC shares; SEC and TAF are sell-side charges only.
 - Malaysian stamp duty applies to US securities and is converted from MYR into USD. The estimator requires a valid USD/MYR rate; without it, the result is partial and net proceeds are withheld.
 - ADR custody fees are issuer-specific and excluded.
 
 ## Bursa Malaysia
 
-- Commission: 0.03% of transaction value, rounded up to RM0.01 per order.
+- Commission: 0.03% of transaction value, rounded up to RM0.01 per order for both buys and sells.
 - Platform fee: RM3 per order.
 - Clearing fee: 0.03% of transaction value, capped at RM1,000 per trade amalgamation.
 - Stamp duty: RM1 per RM1,000 or part thereof. Ordinary shares have a RM1,000 cap; REITs and company/structured warrants have a RM200 cap.
@@ -29,9 +29,10 @@ US-listed holdings in this portfolio are held through the user's Moomoo Malaysia
 
 ## Calculation boundaries
 
-- Estimates assume one sell order. Order-level commission/platform fees are charged once, even if the order fills in multiple trades. Trade-amalgamation across separate orders is not inferred because order IDs and fill dates are not available in scenario inputs.
-- The fee engine reports line items and native currency. USD and MYR are never added together.
-- The sell scenario reports gross proceeds, estimated fees, net proceeds and net cash-after-fees separately.
+- Estimates assume one order. Order-level commission/platform fees are charged once, even if the order fills in multiple trades. Trade-amalgamation across separate orders is not inferred because order IDs and fill dates are not available in scenario inputs.
+- Buy estimates are now shown in Potential Buy analysis and the Buy/Sell transaction review. The fee field remains editable so the actual contract-note fee can replace the estimate.
+- Fee estimates are reported in the trade currency. Wallet buying power is separately converted to the trade currency using a fresh Yahoo USD/MYR daily close, and the combined MYR equivalent is displayed. This is an indicative affordability calculation only; neither wallet is actually converted or mutated.
+- Sell scenarios report gross proceeds, estimated fees, net proceeds and net cash-after-fees separately. Buy scenarios report gross purchase value, estimated fees and total purchase cost.
 - If a required input (notably USD/MYR for US stamp duty) is missing, net proceeds and net cash-after-fees are null, not fabricated.
 - ADR custody, account-specific promotions, fee waivers, FX spread, exchange-rate execution spread and any future tariff changes are not estimated.
 - Actual contract notes take precedence. This is an estimate, not a guaranteed broker quote.

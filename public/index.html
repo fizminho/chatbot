@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#0b1220">
   <meta name="description" content="Private portfolio management and analysis workspace.">
   <title>Sembang · Portfolio</title>
-  <link rel="stylesheet" href="/styles.css?v=20261203-evidence-history-v1">
-  <script src="/app.js?v=20261203-evidence-history-v1" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261203-moomoo-wallet-fees-v1">
+  <script src="/app.js?v=20261203-moomoo-wallet-fees-v1" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -99,13 +99,12 @@
                 <label class="form-field">Sizing method<select id="opportunity-sizing"><option value="quantity">By quantity</option><option value="spend">By budget</option></select></label>
                 <label class="form-field" id="opportunity-quantity-field">Planned quantity<input name="quantity" type="number" min="0.000001" step="any" inputmode="decimal" value="1"></label>
                 <label class="form-field" id="opportunity-spend-field" hidden>Planned budget<input name="spend" type="number" min="0.01" step="any" inputmode="decimal" placeholder="e.g. 500"></label>
-                <label class="form-field">Estimated broker fee<input name="fee" type="number" min="0" step="any" inputmode="decimal" value="0"></label>
               </div>
-              <p class="form-warning">Uses the latest available Yahoo daily close, not a live quote. Estimated quantity does not apply broker lot-size rules.</p>
+              <p class="form-warning">Uses the latest available Yahoo daily close, not a live quote. Moomoo Malaysia buy fees are estimated automatically. USD and MYR wallets are combined using a fresh USD/MYR rate for buying-power checks; this is an estimate, not an actual currency conversion.</p>
               <button id="opportunity-submit" class="primary-button opportunity-submit" type="submit">Analyse opportunity</button>
             </form>
           </section>
-          <section class="panel opportunity-cash-panel"><div class="panel-heading"><div><p class="eyebrow">AVAILABLE BUYING POWER</p><h2>Cash by currency</h2></div><div class="opportunity-cash-actions"><button id="opportunity-cash-refresh" class="secondary-button" type="button">Refresh</button><button id="opportunity-add-cash" class="primary-button" type="button">+ Add cash</button></div></div><div id="opportunity-cash" class="cash-balance-grid"><p class="empty-note">Cash balances appear after analysis.</p></div><p class="disclaimer">USD and MYR remain separate. Indicative FX conversion is never used to decide whether a purchase is affordable.</p></section>
+          <section class="panel opportunity-cash-panel"><div class="panel-heading"><div><p class="eyebrow">AVAILABLE BUYING POWER</p><h2>Cash by currency</h2></div><div class="opportunity-cash-actions"><button id="opportunity-cash-refresh" class="secondary-button" type="button">Refresh</button><button id="opportunity-add-cash" class="primary-button" type="button">+ Add cash</button></div></div><div id="opportunity-cash" class="cash-balance-grid"><p class="empty-note">Cash balances appear after analysis.</p></div><p class="disclaimer">Both wallets contribute to indicative buying power after FX conversion. Wallet balances remain separately recorded; no currency conversion or transfer is created by analysis.</p></section>
           <section id="opportunity-result" class="opportunity-result" hidden aria-live="polite">
             <section class="panel"><div class="opportunity-result-heading"><div><p class="eyebrow">REFERENCE SETUP</p><h2 id="opportunity-name">Candidate</h2><p id="opportunity-meta" class="muted"></p></div><span id="opportunity-verdict" class="status-chip warning">Waiting</span></div><div id="opportunity-price" class="opportunity-price"></div><div id="opportunity-level-chart" class="opportunity-level-chart"></div><div id="opportunity-levels" class="opportunity-levels"></div></section>
             <section class="panel"><div class="panel-heading"><div><p class="eyebrow">SETUP QUALITY</p><h2>Technical assessment</h2></div><span id="opportunity-setup" class="status-chip warning"></span></div><div id="opportunity-indicators" class="indicator-strip"></div><p id="opportunity-setup-note" class="advice-copy"></p></section>

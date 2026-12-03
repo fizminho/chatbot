@@ -9,6 +9,7 @@ export interface OpportunityInput {
  fee:number;
  lotSize?:number|null;
  cash:number;
+ cashComplete?:boolean;
  existingQuantity:number;
  existingAverageCost:number;
  existingMarketValue:number|null;
@@ -44,7 +45,7 @@ export function analyseOpportunity(input:OpportunityInput):OpportunityResult{
  const q=rawQuantity===null?null:input.quantity===null&&lotSize!==null?Math.floor((rawQuantity+1e-10)/lotSize)*lotSize:rawQuantity;
  const lotSizeValid=q===null||lotSize===null?null:q>0&&Math.abs(q/lotSize-Math.round(q/lotSize))<1e-8;
  const spend=q===null?null:q*input.entry+input.fee;
- const cashAfter=spend===null?null:input.cash-spend;
+ const cashAfter=spend===null||input.cashComplete===false?null:input.cash-spend;
  const cashSufficient=cashAfter===null?null:cashAfter>=-1e-8;
  const bracket=input.bracket;
  const setupStatus=input.freshnessStatus!=="fresh"||bracket.stopLoss===null||bracket.takeProfit1===null||bracket.takeProfit2===null
@@ -54,7 +55,8 @@ export function analyseOpportunity(input:OpportunityInput):OpportunityResult{
  if(setupStatus==="wait_for_better_entry"&&bracket.analysisMode!=="standard")reasons.push("The chart has only "+bracket.barsAvailable+" daily bars ("+bracket.confidence+" confidence). Provisional IPO/limited-history levels are for monitoring; wait for more sessions before treating this as a buy setup.");
  else if(setupStatus==="wait_for_better_entry")reasons.push("TP1 offers less than 1R of reward relative to the proposed stop.");
  if(bracket.status==="ready")reasons.push("The reference bracket has at least 1R to TP1; this is not a prediction or a buy signal.");
- if(cashSufficient===false)reasons.push("The proposed purchase exceeds available cash in this currency.");
+ if(cashSufficient===false)reasons.push("The proposed purchase exceeds combined USD and MYR wallet buying power after indicative FX conversion.");
+ if(input.cashComplete===false)reasons.push("Combined buying power cannot be confirmed because a fresh USD/MYR exchange rate is unavailable; only the native-currency wallet is known.");
  if(lotSize!==null&&lotSizeValid===false)reasons.push("The entered quantity is not a multiple of the configured lot size ("+lotSize+"). Adjust the quantity before treating this as a valid scenario.");
  if(lotSize===null)reasons.push("Instrument lot size is not configured; quantity is an estimate and trading-unit validity is unknown.");
  if(input.quantity===null&&input.spend!==null&&lotSize!==null&&q!==null&&q*input.entry+input.fee<input.spend-1e-8)reasons.push("Quantity was rounded down to the configured lot size; unused budget remains in cash.");

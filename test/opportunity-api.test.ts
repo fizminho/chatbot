@@ -7,6 +7,9 @@ const candles=Array.from({length:45},(_,index)=>{
  return {timestamp:Math.floor(Date.now()/1000)-(44-index)*86400,high:close+2,low:close-2,close};
 });
 vi.mock("../src/auth",()=>({isAccessConfigured:()=>true,authenticateAccess:vi.fn(async()=>({subject:"owner"}))}));
+vi.mock("../src/data/fx",()=>({
+ getUsdMyrRate:vi.fn(async()=>({symbol:"MYR=X",rate:4.4,asOf:new Date().toISOString().slice(0,10),source:"cache",fetchedAt:new Date().toISOString()})),
+}));
 vi.mock("../src/data/yahoo",()=>({
  getYahooDailyData:vi.fn(async()=>({symbol:"TEST",currency:"USD",exchangeTimezone:"America/New_York",regularMarketPrice:null,regularMarketTime:null,candles,source:"cache",fetchedAt:new Date().toISOString(),splits:[]})),
  yahooCandleDate:(timestamp:number,zone:string|null)=>new Intl.DateTimeFormat("en-CA",{timeZone:zone||"UTC",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(timestamp*1000)),
@@ -33,7 +36,7 @@ describe("POST /api/opportunities/analyse",()=>{
   const state=database();
   const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/analyse",{method:"POST",headers:{"Origin":"https://sembang.example","Content-Type":"application/json"},body:JSON.stringify({ticker:"TEST",yahooSymbol:"TEST",assetType:"equity",currency:"USD",volatilityClass:"normal",quantity:2,spend:null,fee:1})}),{DB:state.db,ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud"} as Env);
   expect(response.status).toBe(200);
-  const body=await response.json() as {latestClose:number;cash:{available:number};analysis:{estimatedSpend:number;cashAfter:number};bracket:{stopLoss:number|null};freshness:{status:string}};
+  const body=await response.json() as {latestClose:number;cash:{available:number};analysis:{estimatedSpend:number;cashAfter:number|null};bracket:{stopLoss:number|null};freshness:{status:string}};
   expect(body.latestClose).toBeGreaterThan(0);
   expect(body.cash.available).toBe(1000);
   expect(body.analysis.estimatedSpend).toBeGreaterThan(0);
