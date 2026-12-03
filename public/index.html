@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#0b1220">
   <meta name="description" content="Private portfolio management and analysis workspace.">
   <title>Sembang · Portfolio</title>
-  <link rel="stylesheet" href="/styles.css?v=20261203-moomoo-wallet-fees-v1">
-  <script src="/app.js?v=20261203-moomoo-wallet-fees-v1" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261204-top-losers-v1">
+  <script src="/app.js?v=20261204-top-losers-v1" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -87,6 +87,13 @@
 
         <section id="view-opportunities" class="view" aria-labelledby="opportunities-title">
           <div class="page-heading"><div><p class="eyebrow">POTENTIAL STOCKS</p><h1 id="opportunities-title">Opportunities</h1><p class="muted">Test a hypothetical buy against your current portfolio and cash.</p></div></div>
+          <section class="panel losers-panel">
+            <div class="panel-heading"><div><p class="eyebrow">DAILY MARKET SHORTLIST</p><h2>Top 10 daily losers</h2><p class="muted">Provider-ranked decliners, analysed with the existing Potential Buy engine.</p></div><button id="losers-refresh" class="secondary-button" type="button">Refresh & analyse</button></div>
+            <div class="losers-budgets"><label class="form-field">US budget (USD)<input id="losers-us-budget" type="number" min="1" step="0.01" inputmode="decimal" value="500"></label><label class="form-field">Bursa budget (MYR)<input id="losers-my-budget" type="number" min="1" step="0.01" inputmode="decimal" value="500"></label></div>
+            <p class="form-warning">Each ticker is simulated independently using the full market budget entered. These are provider-ranked daily percentage losers, not a measurement of net selling or traded-value ranking. No trade is placed.</p>
+            <div id="losers-status" class="muted">Refresh to load the latest provider lists and run Potential Buy analysis.</div>
+            <div id="losers-results" class="losers-results"></div>
+          </section>
           <section class="panel opportunity-form-panel">
             <div class="panel-heading"><div><p class="eyebrow">NEW IDEA</p><h2>Analyse a stock</h2></div></div>
             <form id="opportunity-form">
