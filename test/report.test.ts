@@ -148,6 +148,24 @@ describe("computeReport deterministic orchestration", () => {
     expect(report.risk[0].coveredPositions).toBe(1);
   });
 
+  it("reassesses weak bracket status after a valid trailing stop tightens risk", () => {
+    const weakBracket = { ...bracket, status: "weak_reward_risk" as const, riskReward1: 0.8,
+      note: "TP1 is less than 1R above the latest close because nearby resistance limits the reward." };
+    const tightenedStop = 115.8 - (weakBracket.takeProfit1! - 115.8) / 1.4;
+    const report = computeReport({
+      ...base,
+      positions: [{ ...base.positions[0], bracket: weakBracket, trailing: {
+        highestClose: 125, highWatermarkDate: "2026-11-30", chandelierCandidate: tightenedStop,
+        effectiveStop: tightenedStop, atrMultiplier: 2.5, resetReason: null,
+      } }],
+    });
+    const position = report.positions[0];
+    expect(position.bracket.stopLoss).toBeCloseTo(tightenedStop);
+    expect(position.bracket.riskReward1).toBeCloseTo(1.4);
+    expect(position.bracket.status).toBe("ready");
+    expect(position.evidence.dimensions.find(item => item.key === "exit_structure")?.points).toBe(20);
+  });
+
   it("withholds an IPO-discovery trailing stop from the bracket and stop-risk coverage", () => {
     const ipoIndicators = calculateIndicators([{ high: 21.5, low: 19, close: 20.5 }]);
     const ipoBracket = calculateBracket({
