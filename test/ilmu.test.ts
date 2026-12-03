@@ -89,34 +89,56 @@ describe("ILMU portfolio provider", () => {
     expect(result.ok).toBe(true);
   });
 
-  it("uses only free-plan models when the RM20 budget cannot reserve the paid request", async () => {
-    const calls: string[] = [];
-    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      calls.push(JSON.parse(String(init?.body)).model);
-      return success();
-    });
+  it("does not use Claw Free quota when the paid RM budget cap blocks a reservation", async () => {
+    const fetcher = vi.fn(async () => success());
     const result = await generateIlmuPortfolioAdvice("Review AAPL", report, "test-secret", mockDb(), fetcher, { budgetRm: 0 });
-    expect(calls).toEqual(["nemo-super"]);
-    expect(result.ok).toBe(true);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ ok: false, reason: "budget_limit" });
     expect(result.fallbackReason).toContain("budget cap reached");
   });
 
-  it("falls through unavailable Claw-plan models instead of treating them as PAYG-free", async () => {
+  it("does not consume Claw Free quota when the paid model is unavailable rather than out of credit", async () => {
     const calls: string[] = [];
     const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       calls.push(JSON.parse(String(init?.body)).model);
-      if (calls.length <= 2) return new Response(JSON.stringify({ error: { code: "model_not_allowed", message: "Plan required" } }), { status: 403 });
-      return success();
+      return new Response(JSON.stringify({ error: { code: "model_not_allowed", message: "Plan required" } }), { status: 403 });
     });
     const result = await generateIlmuPortfolioAdvice("Review AAPL", report, "test-secret", mockDb(), fetcher);
-    expect(calls).toEqual(["ilmu-v3.1", "nemo-super", "ilmu-nemo-nano"]);
+    expect(calls).toEqual(["ilmu-v3.1"]);
+    expect(result).toMatchObject({ ok: false, reason: "model_unavailable" });
+  });
+
+  it("rejects unsupported numeric claims without fanning out to free models", async () => {
+    const calls: string[] = [];
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push(JSON.parse(String(init?.body)).model);
+      return success("AAPL will reach 999.99.");
+    });
+    const result = await generateIlmuPortfolioAdvice("Review AAPL", report, "test-secret", mockDb(), fetcher);
+    expect(calls).toEqual(["ilmu-v3.1"]);
+    expect(result).toMatchObject({ ok: false, reason: "invalid_response" });
+  });
+
+  it("accepts the exact trim quantity derived from deterministic HOLD and REDUCE_25 rows", async () => {
+    const scenarios = [{ scenarios: [
+      { action: "HOLD" as const, quantity: 2900 },
+      { action: "REDUCE_25" as const, quantity: 2200 },
+    ] }];
+    const fetcher = vi.fn(async () => success("The illustrative trim is 700 shares."));
+    const result = await generateIlmuPortfolioAdvice("Review AAPL", report, "test-secret", mockDb(), fetcher, { positionScenarios: scenarios as never });
     expect(result.ok).toBe(true);
   });
 
-  it("rejects unsupported numeric claims and records no paid charge for failed requests", async () => {
-    const fetcher = vi.fn(async () => success("AAPL will reach 999.99."));
+  it("does not call the next Claw model when the first free response fails evidence validation", async () => {
+    const calls: string[] = [];
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const model = JSON.parse(String(init?.body)).model;
+      calls.push(model);
+      if (model === "ilmu-v3.1") return new Response(JSON.stringify({ error: { code: "insufficient_quota" } }), { status: 402 });
+      return success("AAPL will reach 999.99.");
+    });
     const result = await generateIlmuPortfolioAdvice("Review AAPL", report, "test-secret", mockDb(), fetcher);
-    expect(result.ok).toBe(false);
-    expect(result.reason).toBe("invalid_response");
+    expect(calls).toEqual(["ilmu-v3.1", "nemo-super"]);
+    expect(result).toMatchObject({ ok: false, reason: "invalid_response" });
   });
 });
