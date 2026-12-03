@@ -63,7 +63,8 @@ describe("per-holding saved AI analysis",()=>{
   expect(loadPortfolioNews).toHaveBeenCalledWith(expect.objectContaining({positions:[expect.objectContaining({portfolio:expect.objectContaining({ticker:"ABC"})})]}),expect.anything(),expect.any(Function),expect.any(Date),true);
   expect(generateRoutedPortfolioAdvice).toHaveBeenCalledTimes(1);
   expect(inserted).toHaveLength(1);
-  expect(inserted[0]).toHaveLength(11);\n  expect(body.analysis).toMatchObject({provider:"gemini",model:"gemini-3.8-flash"});
+  expect(inserted[0]).toHaveLength(11);
+  expect(body.analysis).toMatchObject({provider:"gemini",model:"gemini-3.8-flash"});
  });
  it("returns an empty saved-history collection when a holding has no previous run",async()=>{
   const {db}=makeDb();
