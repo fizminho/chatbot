@@ -711,6 +711,27 @@ function renderEvidenceImprovement(data){
   for(const rule of trendRules){const row=el("div","evidence-dimension-top");row.append(el("span","",rule.label+" · "+rule.observation),chip(rule.direction));rules.append(row,el("p","evidence-dimension-detail","Rule: "+rule.threshold))}
   root.append(rules);
  }
+ const trendAssessment=data.indicators?.adaptive?.trend;
+ if(trendAssessment){
+  const quality=el("div","evidence-next-steps");
+  quality.append(el("strong","","Trend strength and recovery"));
+  const strengthRow=el("div","evidence-dimension-top");
+  strengthRow.append(el("span","","Direction strength"));
+  strengthRow.append(chip(trendAssessment.strength||"unavailable"));
+  quality.append(strengthRow,el("p","evidence-dimension-detail",trendAssessment.strengthDetail||"Trend strength is unavailable."));
+  const recoveryRow=el("div","evidence-dimension-top");
+  recoveryRow.append(el("span","","Recovery evidence"));
+  const recoveryLabels={not_showing:"Not showing",early:"Early signs",improving:"Improving",confirmed:"Confirmed",unavailable:"Unavailable"};
+  recoveryRow.append(chip(recoveryLabels[trendAssessment.recovery]||"Unavailable"));
+  quality.append(recoveryRow);
+  if(Array.isArray(trendAssessment.recoverySignals)&&trendAssessment.recoverySignals.length){
+   const signals=el("ul","");
+   for(const signal of trendAssessment.recoverySignals)signals.append(el("li","",signal));
+   quality.append(signals);
+  }else quality.append(el("p","evidence-dimension-detail","No recovery signals are currently present in the available observations."));
+  quality.append(el("p","evidence-dimension-detail","Recovery is descriptive, not an exit trigger. Direction strength measures rule alignment, not statistical confidence."));
+  root.append(quality);
+ }
  const actions=Array.isArray(evidence.nextEvidence)?evidence.nextEvidence:[];
  const actionBox=el("div","evidence-next-steps");
  actionBox.append(el("strong","","What would improve the evidence"));
