@@ -14,16 +14,15 @@ describe("automatic exit quantity planning",()=>{
   expect(plan.tp1Quantity).toBe(1800);
   expect(plan.tp1Remaining).toBe(1100);
  });
- it("keeps SPUS fractional ETF exit sizing unavailable until its broker sell increment is verified",()=>{
+ it("enables SPUS fractional ETF exit sizing for the verified Moomoo sell increment",()=>{
   const policy=calculateAutomaticExitPolicy({ticker:"SPUS",assetType:"etf",currency:"USD",quantity:15.0997,volatilityClass:"normal",confidence:"standard",maturityStage:"mature",riskReward1:1.5,riskReward2:2.5});
-  expect(policy).toBeNull();
+  expect(policy).toMatchObject({lotSize:0.0001,minimumTp1Quantity:0.0001,minimumTp1OrderValue:0.01});
   const plan=calculateExitPlan({quantity:15.0997,policy,policySource:"automatic",tp1Price:57,tp2Price:60,stopPrice:52,currentPrice:55.4,priceIsFresh:true,sellable:true});
-  expect(plan.configured).toBe(false);
-  expect(plan.tp1Quantity).toBeNull();
-  expect(plan.tp2QuantityAfterTp1).toBeNull();
+  expect(plan.configured).toBe(true);
+  expect(plan.tp1Quantity).toBeGreaterThan(0);
+  expect(plan.tp2QuantityAfterTp1).toBeGreaterThan(0);
   expect(plan.slQuantity).toBe(15.0997);
-  expect(plan.decision.status).toBe("unavailable");
-  expect(plan.notes.join(" ")).toContain("instrument trading increment");
+  expect(plan.decision.status).not.toBe("unavailable");
   expect(calculateAutomaticExitPolicy({ticker:"SPY",assetType:"etf",currency:"USD",quantity:15,volatilityClass:"normal",confidence:"standard",maturityStage:"mature",riskReward1:1.5,riskReward2:2.5})).toBeNull();
  });
  it("uses recorded sell stage and does not repeat TP1",()=>{
