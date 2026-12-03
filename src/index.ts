@@ -704,7 +704,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
   }catch(error){return {market,source:market==="US"?"Yahoo Finance Day Losers":"Oanor Bursa Malaysia Screener",fetchedAt:new Date().toISOString(),asOf:null,candidates:[],error:error instanceof Error?error.message:"Provider unavailable"};}
  }));
  const payload={fetchedAt:new Date().toISOString(),selectionBasis:"Highest traded value among declining ordinary shares (close × volume); AI can rank only supplied verified candidates.",markets:results};
- if(env.CACHE)for(const result of results)if(!result.error)await env.CACHE.put("market:traded-value-shortlist:v3:"+result.market,JSON.stringify({fetchedAt:result.fetchedAt,selectionBasis:payload.selectionBasis,markets:[result]}),{expirationTtl:1800});return json(payload);
+ if(env.CACHE)for(const result of results)if(!result.error)await env.CACHE.put("market:traded-value-shortlist:v3:"+result.market,JSON.stringify(result),{expirationTtl:1800});return json(payload);
 }
 
 async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
