@@ -1080,48 +1080,84 @@ $("#confirm-import").addEventListener("click",async()=>{
 });
 
 
+let loserMarkets=[];
+function loserCurrency(market){return market.market==="US"?"USD":"MYR"}
+function loserBudget(market){return Number($(market.market==="US"?"#losers-us-budget":"#losers-my-budget").value)}
+function renderLoserMarkets(markets){
+ const root=$("#losers-results");root.replaceChildren();
+ for(const market of markets){
+  const section=el("section","loser-market");section.dataset.market=market.market;
+  const heading=el("div","loser-market-heading");
+  const title=el("h3","",market.market==="US"?"United States · USD":"Bursa Malaysia · MYR");
+  const actions=el("div","loser-market-actions");
+  actions.append(el("span","muted",market.source));
+  const refresh=el("button","secondary-button","Refresh analysis");refresh.type="button";refresh.dataset.market=market.market;
+  refresh.addEventListener("click",()=>void analyseLoserMarket(market,refresh));
+  actions.append(refresh);heading.append(title,actions);section.append(heading);
+  if(market.error){section.append(el("p","form-warning",market.error));root.append(section);continue}
+  const selection=market.selection||{};
+  const meta=el("p","muted","Fetched "+new Date(market.fetchedAt).toLocaleString("en-MY")+(market.asOf?" · Provider timestamp "+market.asOf:"")+" · Pool "+(selection.poolSize??market.candidates.length)+" · Ranked by "+(selection.provider?selection.provider+" AI":"traded value fallback"));
+  section.append(meta);
+  const status=el("p","muted","Analysis not run yet.");status.className="loser-market-status";section.append(status);
+  const table=el("div","loser-table");
+  const header=el("div","loser-row loser-row-head");for(const label of ["Ticker","Change","Traded value","Potential Buy"])header.append(el("strong","",label));table.append(header);
+  for(const candidate of market.candidates||[]){
+   const row=el("div","loser-row"),tickerCell=el("strong","","");
+   tickerCell.textContent=candidate.ticker;tickerCell.title=candidate.name||candidate.ticker;
+   row.append(tickerCell,el("span","loser-change",number(candidate.changePercent,2)+"%"),el("span","",candidate.tradedValue===null?"N/A":money(candidate.tradedValue,loserCurrency(market),0)),el("span","loser-analysis","Not analysed"));
+   table.append(row);candidate._row=row;
+  }
+  section.append(table);root.append(section);
+ }
+}
+async function analyseLoserMarket(market,button=null){
+ const status=$("#losers-status"),marketStatus=$("#losers-results .loser-market[data-market='"+market.market+"'] .loser-market-status");
+ const candidates=market.candidates||[],budget=loserBudget(market),ccy=loserCurrency(market);
+ if(!Number.isFinite(budget)||budget<=0){status.textContent="Enter a positive "+ccy+" budget before refreshing this market.";return}
+ if(button){button.disabled=true;button.textContent="Analysing…"}
+ if(marketStatus)marketStatus.textContent="Refreshing Potential Buy results for the existing "+candidates.length+" tickers…";
+ let done=0,failed=0;
+ for(let offset=0;offset<candidates.length;offset+=2){
+  await Promise.all(candidates.slice(offset,offset+2).map(async candidate=>{
+   const cell=candidate._row?.querySelector(".loser-analysis");if(!cell)return;
+   if(candidate.symbolResolutionError||!candidate.yahooSymbol){
+    cell.textContent="Symbol unavailable";cell.title=candidate.symbolResolutionError||"No verified Yahoo Finance symbol was resolved.";failed++;done++;return;
+   }
+   cell.textContent="Analysing…";
+   const payload={ticker:candidate.ticker,yahooSymbol:candidate.yahooSymbol,assetType:"equity",currency:ccy,volatilityClass:"normal",quantity:null,spend:budget};
+   try{
+    const response=await fetch("/api/opportunities/analyse",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(payload),cache:"no-store"});
+    const analysis=await response.json();if(!response.ok)throw new Error(analysis.message||analysis.error||"Analysis unavailable");
+    const a=analysis.analysis,b=analysis.bracket;cell.replaceChildren();
+    const verdict=el("span","status-chip "+(a.verdict==="potential_setup"?"positive":a.verdict==="wait_for_better_entry"?"warning":"neutral"),a.verdict.replaceAll("_"," "));
+    const detail=el("small","loser-detail","Qty "+number(a.estimatedQuantity,4)+" · SL "+(b.stopLoss===null?"N/A":number(b.stopLoss,market.market==="MY"?3:2))+" · TP1 "+(b.takeProfit1===null?"N/A":number(b.takeProfit1,market.market==="MY"?3:2))+" · Fee "+(analysis.feeEstimate?money(analysis.feeEstimate.totalKnownFees,ccy):"N/A"));
+    cell.append(verdict,detail);cell.title=a.reasons.join(" ");
+   }catch(error){cell.textContent="Unavailable";cell.title=error.message||"Analysis failed";failed++}
+   done++;
+  }));
+  if(marketStatus)marketStatus.textContent="Potential Buy analysis "+done+"/"+candidates.length+" completed · "+failed+" unavailable.";
+ }
+ if(marketStatus)marketStatus.textContent="Completed "+done+" analyses · "+failed+" unavailable · "+new Date().toLocaleString("en-MY")+".";
+ status.textContent=market.market+" analysis refreshed for the same "+candidates.length+" tickers. No new shortlist or AI selection was requested.";
+ if(button){button.disabled=false;button.textContent="Refresh analysis"}
+}
 async function refreshLosers(){
  const button=$("#losers-refresh"),status=$("#losers-status"),root=$("#losers-results");
  const usBudget=Number($("#losers-us-budget").value),myBudget=Number($("#losers-my-budget").value);
- if(!Number.isFinite(usBudget)||usBudget<=0||!Number.isFinite(myBudget)||myBudget<=0){status.textContent="Enter a positive USD and MYR budget before refreshing.";return}
- button.disabled=true;button.textContent="Loading…";root.replaceChildren();status.textContent="Fetching provider shortlists…";
+ if(!Number.isFinite(usBudget)||usBudget<=0||!Number.isFinite(myBudget)||myBudget<=0){status.textContent="Enter positive USD and MYR budgets before fetching the latest lists.";return}
+ button.disabled=true;button.textContent="Fetching…";root.replaceChildren();status.textContent="Fetching the latest US and Bursa provider shortlists…";
  try{
   const response=await fetch("/api/opportunities/losers",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
   if(!response.ok)throw new Error(data.message||data.error||"Shortlists could not be loaded.");
-  const markets=Array.isArray(data.markets)?data.markets:[];
-  for(const market of markets){
-   const section=el("section","loser-market");const heading=el("div","loser-market-heading");heading.append(el("h3","",market.market==="US"?"United States · USD":"Bursa Malaysia · MYR"),el("span","muted",market.source));section.append(heading);
-   if(market.error){section.append(el("p","form-warning",market.error));root.append(section);continue}
-   const selection=market.selection||{};const meta=el("p","muted","Fetched "+new Date(market.fetchedAt).toLocaleString("en-MY")+(market.asOf?" · Provider timestamp "+market.asOf:"")+" · Pool "+(selection.poolSize??market.candidates.length)+" · Ranked by "+(selection.provider?selection.provider+" AI":"traded value fallback"));section.append(meta);
-   const table=el("div","loser-table");
-   const header=el("div","loser-row loser-row-head");for(const label of ["Ticker","Change","Traded value","Potential Buy"])header.append(el("strong","",label));table.append(header);
-   for(const candidate of market.candidates){
-    const row=el("div","loser-row");const tickerCell=el("strong","","");tickerCell.textContent=candidate.ticker;tickerCell.title=candidate.name||candidate.ticker;row.append(tickerCell,el("span","loser-change",number(candidate.changePercent,2)+"%"),el("span","",candidate.tradedValue===null?"N/A":money(candidate.tradedValue,market.market==="US"?"USD":"MYR",0)),el("span","loser-analysis","Queued"));table.append(row);
-    candidate._row=row;
-   }
-   section.append(table);root.append(section);
-  }
-  const tasks=markets.flatMap(market=>(market.candidates||[]).map(candidate=>({market,candidate})));
-  if(!tasks.length){status.textContent="No eligible losers were returned by the configured providers.";return}
-  let done=0,failed=0;status.textContent="Running Potential Buy analysis for "+tasks.length+" tickers…";
-  for(let offset=0;offset<tasks.length;offset+=2){
-   await Promise.all(tasks.slice(offset,offset+2).map(async task=>{
-    const {market,candidate}=task,ccy=market.market==="US"?"USD":"MYR";
-    const payload={ticker:candidate.ticker,yahooSymbol:candidate.yahooSymbol,assetType:"equity",currency:ccy,volatilityClass:"normal",quantity:null,spend:market.market==="US"?usBudget:myBudget};
-    try{
-     const r=await fetch("/api/opportunities/analyse",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(payload),cache:"no-store"}),analysis=await r.json();
-     if(!r.ok)throw new Error(analysis.message||analysis.error||"Analysis unavailable");
-     const a=analysis.analysis,b=analysis.bracket,cell=task.candidate._row.querySelector(".loser-analysis");cell.replaceChildren();
-     const verdict=el("span","status-chip "+(a.verdict==="potential_setup"?"positive":a.verdict==="wait_for_better_entry"?"warning":"neutral"),a.verdict.replaceAll("_"," "));
-     const detail=el("small","loser-detail","Qty "+number(a.estimatedQuantity,4)+" · SL "+(b.stopLoss===null?"N/A":number(b.stopLoss,market.market==="MY"?3:2))+" · TP1 "+(b.takeProfit1===null?"N/A":number(b.takeProfit1,market.market==="MY"?3:2))+" · Fee "+(analysis.feeEstimate?money(analysis.feeEstimate.totalKnownFees,ccy):"N/A"));
-     cell.append(verdict,detail);cell.title=a.reasons.join(" ");
-    }catch(error){const cell=task.candidate._row.querySelector(".loser-analysis");cell.textContent="Unavailable";cell.title=error.message||"Analysis failed";failed++}
-    done++;status.textContent="Potential Buy analysis "+done+"/"+tasks.length+" completed · "+failed+" unavailable.";
-   }));
-  }
-  status.textContent="Completed "+done+" analyses · "+failed+" unavailable · "+new Date().toLocaleString("en-MY")+".";
+  loserMarkets=Array.isArray(data.markets)?data.markets:[];
+  renderLoserMarkets(loserMarkets);
+  const available=loserMarkets.filter(market=>!market.error&&market.candidates?.length);
+  if(!available.length){status.textContent="No eligible losers were returned by the configured providers.";return}
+  status.textContent="Shortlists loaded. Running Potential Buy analysis…";
+  await Promise.all(available.map(market=>analyseLoserMarket(market)));
+  status.textContent="Latest lists loaded and analysed. Use each market's Refresh analysis button to rerun only its existing tickers.";
  }catch(error){status.textContent=error.message||"Shortlist refresh failed."}
- finally{button.disabled=false;button.textContent="Refresh & analyse"}
+ finally{button.disabled=false;button.textContent="Fetch latest lists"}
 }
 function toggleOpportunitySizing(){const budget=$("#opportunity-sizing").value==="spend";$("#opportunity-quantity-field").hidden=budget;$("#opportunity-spend-field").hidden=!budget;$("#opportunity-form [name=quantity]").required=!budget;$("#opportunity-form [name=spend]").required=budget}
 async function loadOpportunityCash(){
