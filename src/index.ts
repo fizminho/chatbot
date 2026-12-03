@@ -682,7 +682,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
  const cacheKey="market:daily-losers:v1";
  if(env.CACHE){const cached=await env.CACHE.get(cacheKey);if(cached){try{const parsed=JSON.parse(cached) as {fetchedAt:string};if(Date.now()-Date.parse(parsed.fetchedAt)<30*60*1000)return json(parsed);}catch{/* refresh malformed cache */}}}
  const results=await Promise.all((["US","MY"] as const).map(async market=>{try{return await getDailyLosers(market,env.OANOR_API_KEY);}catch(error){return {market,source:market==="US"?"Yahoo Finance Day Losers":"Oanor Bursa Malaysia Screener",fetchedAt:new Date().toISOString(),asOf:null,candidates:[],error:error instanceof Error?error.message:"Provider unavailable"};}}));
- const payload={fetchedAt:new Date().toISOString(),markets:results};if(env.CACHE)await env.CACHE.put(cacheKey,JSON.stringify(payload),{expirationTtl:1800});return json(payload);
+ const payload={fetchedAt:new Date().toISOString(),markets:results};if(env.CACHE&&!results.some(result=>result.error))await env.CACHE.put(cacheKey,JSON.stringify(payload),{expirationTtl:1800});return json(payload);
 }
 
 async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
