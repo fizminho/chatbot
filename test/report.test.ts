@@ -130,14 +130,16 @@ describe("computeReport deterministic orchestration", () => {
     expect(plan.tp1AlreadyFilled).toBe(true);
   });
 
-  it("applies Moomoo fractional quantity rules to SPUS while retaining automatic technical sizing", () => {
+  it("withholds SPUS fractional exit sizing until its broker sell increment is verified", () => {
     const spus = { ...base.positions[0], ticker: "SPUS", assetType: "etf" as const, qty: 15.0997 };
     const position = computeReport({ ...base, positions: [spus] }).positions[0];
-    expect(position.exitPlan?.configured).toBe(true);
-    expect(position.exitPlan?.lotSize).toBe(0.0001);
-    expect(position.exitPlan?.tp1Fraction).toBe(0.4);
-    expect(position.exitPlan?.tp1Quantity).toBeCloseTo(6.0398, 8);
+    expect(position.exitPlan?.configured).toBe(false);
+    expect(position.exitPlan?.tp1Quantity).toBeNull();
+    expect(position.exitPlan?.tp2QuantityAfterTp1).toBeNull();
+    expect(position.exitPlan?.slQuantity).toBe(15.0997);
+    expect(position.exitPlan?.decision.status).toBe("unavailable");
     expect(position.sizing?.maximumQuantityByRisk).not.toBeNull();
+    expect(Number.isInteger(position.sizing?.recommendedAdditionalQuantity)).toBe(true);
   });
 
   it("uses the effective ratcheted trailing stop for management and portfolio risk", () => {
