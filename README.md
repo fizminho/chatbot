@@ -111,7 +111,7 @@ This is presentation-only: USD/MYR conversion does not alter holdings, quantitie
 
 ## AI provider routing (ILMU + Gemini)
 
-Portfolio commentary uses a provider router. When `ILMU_API_KEY` is configured, the Worker first selects `ilmu-v3.1` for portfolio reasoning. The cheaper `ilmu-mini-v3.3` is reserved in the task map for summaries and classification, while `ilmu-glm-5.3-flash` is the coding-task choice.
+Portfolio chat commentary and saved per-holding AI reviews use the same provider router. When `ILMU_API_KEY` is configured, the Worker first selects `ilmu-v3.1` for portfolio reasoning. The cheaper `ilmu-mini-v3.3` is reserved in the task map for summaries and classification, while `ilmu-glm-5.3-flash` is the coding-task choice.
 
 Paid ILMU calls are reserved against a cumulative **RM20** application budget before dispatch, with a default **RM0.35 per-request estimated-cost ceiling**. The reservation uses a conservative input-token estimate and a 2,400-token output cap. Successful response usage settles the reservation using ILMU's prompt, cached and completion token counts; failed calls release it. The ledger is stored in D1 (`ai_provider_usage`) and logs provider/model/task/token counts/estimated RM cost without prompts or portfolio content.
 
@@ -121,4 +121,4 @@ Configure `ILMU_API_KEY` as a Cloudflare Worker secret. Optional Worker variable
 - `ILMU_BUDGET_RM` (default `20`)
 - `ILMU_MAX_REQUEST_COST_RM` (default `0.35`)
 
-Do not put the real API key in GitHub or `wrangler.toml`. Production D1 migration `0009_ai_provider_usage.sql` must be applied by the existing Wrangler deploy workflow before the provider is enabled.
+Do not put the real API key in GitHub or `wrangler.toml`. Production D1 migrations `0009_ai_provider_usage.sql` and `0010_holding_ai_provider.sql` are applied by the existing Wrangler deploy workflow before the provider is enabled. Saved holding-review history now records both provider and model.
