@@ -251,4 +251,31 @@ describe("Gemini portfolio prose", () => {
     expect(unsupportedNumericClaims("AAPL is 123.45 and risk is 99%.", report)).toContain("99%");
     expect(unsupportedNumericClaims("AAPL is 123.45.", report)).toEqual([]);
   });
+
+  it("accepts ordinary rounding of a figure already present in the evidence", () => {
+    const roundingReport = { positions: [{ portfolio: { marketValue: 19.05 } }] } as unknown as ComputedReport;
+    expect(unsupportedNumericClaims("The stop distance is about 19%.", roundingReport)).toEqual([]);
+    expect(unsupportedNumericClaims("The stop distance is 48.28%.", roundingReport)).toContain("48.28%");
+  });
+
+  it("allows only the exact trim quantity derived from deterministic scenario rows", () => {
+    const evidence = { positionScenarios: [{ scenarios: [
+      { action: "HOLD", quantity: 2900 },
+      { action: "REDUCE_25", quantity: 2200 },
+    ] }] };
+    expect(unsupportedNumericClaims("Trim 700 shares.", report, evidence)).toEqual([]);
+    expect(unsupportedNumericClaims("Trim 701 shares.", report, evidence)).toContain("701");
+  });
+
+  it("instructs models to keep commentary concise and ignore unrelated general headlines", () => {
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      expect(body.system_instruction).toContain("at most 250 words");
+      expect(body.system_instruction).toContain("unrelated property/sports/labour headlines");
+      return success();
+    });
+    return generatePortfolioAdvice("Review", report, "test-secret", fetcher).then(result => {
+      expect(result.ok).toBe(true);
+    });
+  });
 });

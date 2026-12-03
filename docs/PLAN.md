@@ -1100,3 +1100,16 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - [ ] Run CI and Validate, then verify the D1 migration and deployed position detail view separately.
 
 **Guardrails:** Reviews are one-per-market-candle, not one-per-page-refresh. The score is evidence quality, never a probability of profit. Historical records before this migration remain unscored and are labelled as such rather than backfilled with fabricated assessments.
+
+
+## AI commentary reliability and cost-control update
+
+- Kept deterministic application calculations, risk gates, numeric evidence validation and the RM20 ILMU cumulative budget as hard safeguards.
+- ILMU Claw Free models are now attempted only after a confirmed ILMU credit/quota response (HTTP 402, the explicit billing quota code, or a matching exhausted-credit/quota 429). A budget reservation failure, ordinary model-unavailable response, transport error or malformed HTTP 200 response does not fan out into free models.
+- When an HTTP 200 response fails numeric evidence validation, the router stops instead of cycling through Claw models and then every Gemini candidate. The chat endpoint displays its deterministic report fallback. Actual token usage (or the conservative reservation when usage is unreadable) is still charged to the ILMU ledger, and failed paid requests remain included in the cumulative RM20 cap.
+- The numeric validator accepts ordinary rounding of values already present in evidence and one narrowly defined derived quantity: the exact integer difference between the supplied deterministic HOLD and REDUCE_25 quantities. It does not whitelist arbitrary model-generated values; e.g. a 700-share trim is accepted only when the two scenario rows prove that difference, while an unsupported 48.28% remains rejected.
+- AI instructions now request a compact explanation (maximum 250 words, five short headings), prohibit recreating numeric tables and prohibit AI arithmetic. Financial figures, bracket distances, reward/risk and scenario outcomes remain owned by deterministic code.
+- General commentary and commentary-only headlines are excluded from directional news sentiment. Unrelated property/sports/labour headlines therefore cannot create a positive company-news signal. Company-specific and relevant sector/macro evidence remain eligible for cautious directional classification; headlines remain unverified until primary-source confirmation.
+- Conversation context sent to ILMU is limited to the latest four messages, each capped at 1,200 characters.
+- Regression coverage added for credit/quota-only Claw fallback, free-model validation stop, deterministic trim arithmetic, invalid-response router stop, compact prompt contract and unrelated-news sentiment.
+- Validation and production deployment status: pending GitHub Actions CI on this pull request. No production D1 data or Worker secrets are changed by this code update.

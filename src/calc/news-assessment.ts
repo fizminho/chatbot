@@ -51,11 +51,22 @@ export interface NewsAwarePortfolioDecision {
 const NEGATIVE_MATERIAL = new Set(["capital_raise", "debt_or_liquidity", "regulatory_or_legal"]);
 const POSITIVE_MATERIAL = new Set(["contract_or_order", "guidance", "dividend_or_buyback"]);
 
+function isDirectionalNews(article: ClassifiedNewsArticle): boolean {
+  return article.eventNature !== "general_commentary" &&
+    article.eventNature !== "unclear" &&
+    article.thesisRelevance !== "commentary_only" &&
+    article.thesisRelevance !== "unassessed";
+}
+
 function signalFor(status: ClassifiedNewsArticle[] | undefined, newsStatus: string | undefined): NewsDecisionSignal {
   if (newsStatus === "unavailable") return "unavailable";
   if (newsStatus === "no_recent_articles" || !status?.length) return "no_recent_articles";
-  const usable = status.filter(article => article.freshness === "fresh" || article.freshness === "recent");
-  if (!usable.length) return "unclear";
+  const usable = status.filter(article =>
+    (article.freshness === "fresh" || article.freshness === "recent") && isDirectionalNews(article));
+  if (!usable.length) {
+    const recentHeadlines = status.some(article => article.freshness === "fresh" || article.freshness === "recent");
+    return recentHeadlines ? "no_recent_articles" : "unclear";
+  }
   const positive = usable.filter(article => article.headlineTone === "potentially_positive").length;
   const negative = usable.filter(article => article.headlineTone === "potentially_negative").length;
   if (positive && negative) return "mixed";
@@ -67,7 +78,8 @@ function signalFor(status: ClassifiedNewsArticle[] | undefined, newsStatus: stri
 function positionDecision(position: ComputedReportPosition, news: PortfolioNewsContext["positions"][number] | undefined, concentration: NewsAwarePositionDecision["concentration"]): NewsAwarePositionDecision {
   const articles = news?.articles ?? [];
   const signal = signalFor(articles, news?.newsStatus);
-  const usable = articles.filter(article => article.freshness === "fresh" || article.freshness === "recent");
+  const usable = articles.filter(article =>
+    (article.freshness === "fresh" || article.freshness === "recent") && isDirectionalNews(article));
   const positive = usable.some(article => article.headlineTone === "potentially_positive");
   const negative = usable.some(article => article.headlineTone === "potentially_negative");
   const materialNegative = usable.some(article => article.headlineTone === "potentially_negative" &&
@@ -138,6 +150,7 @@ function positionDecision(position: ComputedReportPosition, news: PortfolioNewsC
   if (position.management.status === "tp2_reached") reasons.push("TP2 is reached: review the remaining position under the existing exit plan.");
   if (position.management.status === "protect_gains") reasons.push("The current stop protects gains. Do not widen it or increase risk merely because headlines look positive.");
 
+  if (signal === "no_recent_articles" && articles.length) reasons.push("Available headlines are general or commentary-only and provide no relevant directional evidence for this issuer.");
   if (news?.newsStatus === "no_recent_articles") reasons.push("No recent headlines were returned. This is not evidence that no material company news exists.");
   if (news?.newsStatus === "unavailable") reasons.push("News retrieval failed for this ticker; coverage is unavailable, not negative or positive.");
   if (!articles.length && news?.newsStatus !== "unavailable" && news?.newsStatus !== "no_recent_articles") reasons.push("No usable article evidence is available for this position.");

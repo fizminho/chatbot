@@ -60,6 +60,10 @@ export async function generateRoutedPortfolioAdvice(
     }
   }
 
+  // A 200 response rejected by numeric evidence validation is not a provider outage.
+  // Stop here so the chat handler can show the deterministic report without model fan-out.
+  if (ilmuFailure?.reason === "invalid_response") return { ...ilmuFailure, provider: "ilmu" };
+
   if (env.GEMINI_API_KEY) {
     const result = await generatePortfolioAdvice(question, report, env.GEMINI_API_KEY, fetcher, {
       primaryModel: env.GEMINI_MODEL,

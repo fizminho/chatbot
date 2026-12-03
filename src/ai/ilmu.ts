@@ -84,7 +84,7 @@ async function reserveBudget(db: D1Database, id: string, model: string, task: Il
   const result = await db.prepare(
     "INSERT INTO ai_provider_usage (id,provider,model,task_type,prompt_tokens,completion_tokens,cached_tokens,estimated_cost_rm,status,fallback_reason,created_at) " +
     "SELECT ?, 'ilmu', ?, ?, 0, 0, 0, ?, 'reserved', NULL, ? " +
-    "WHERE COALESCE((SELECT SUM(estimated_cost_rm) FROM ai_provider_usage WHERE provider='ilmu' AND status IN ('reserved','success')),0) + ? <= ?"
+    "WHERE COALESCE((SELECT SUM(estimated_cost_rm) FROM ai_provider_usage WHERE provider='ilmu' AND status IN ('reserved','success','failed')),0) + ? <= ?"
   ).bind(id, model, task, reserveRm, new Date().toISOString(), reserveRm, budgetRm).run();
   return (result.meta?.changes ?? 0) === 1;
 }
@@ -115,7 +115,7 @@ export async function generateIlmuPortfolioAdvice(
   const task = options.task ?? "portfolio_analysis";
   const payload = JSON.stringify({
     user_question: question,
-    conversation_context: options.conversationHistory ?? [],
+    conversation_context: (options.conversationHistory ?? []).slice(-4).map(item => ({ role: item.role, content: item.content.slice(0, 1200) })),
     computed_portfolio_report: report,
     news_context: options.newsContext ?? null,
     deterministic_news_decision: options.newsDecision ?? null,
@@ -141,11 +141,14 @@ export async function generateIlmuPortfolioAdvice(
     fallbackReason = "Estimated request cost exceeded the per-request safety cap.";
   }
 
-  const models = reservationId ? [paidModel] : [];
-  let lastFailure: IlmuAdviceResult = { ok: false, text: null, reason: "budget_limit", providerMessage: fallbackReason };
-  let switchToFree = !reservationId;
+  if (!reservationId) {
+    return { ok: false, text: null, reason: "budget_limit", attemptedModels, fallbackReason, providerMessage: fallbackReason };
+  }
+  const modelQueue = [paidModel];
+  let lastFailure: IlmuAdviceResult = { ok: false, text: null, reason: "provider_error" };
 
-  for (const model of [...models, ...FREE_PLAN_MODELS]) {
+  for (let index = 0; index < modelQueue.length; index++) {
+    const model = modelQueue[index];
     attemptedModels.push(model);
     let response: Response;
     try {
@@ -170,8 +173,9 @@ export async function generateIlmuPortfolioAdvice(
         reservationId = null;
       }
       lastFailure = { ok: false, text: null, reason: timeout ? "timeout" : "provider_error", providerMessage: timeout ? "ILMU request timed out." : "ILMU network request failed." };
-      if (model === paidModel) fallbackReason = timeout ? "Paid ILMU request timed out; switched to free-plan models." : "Paid ILMU network failure; switched to free-plan models.";
-      switchToFree = true;
+      if (model === paidModel) {
+        return { ...lastFailure, attemptedModels, fallbackReason: "ILMU paid model transport failed; Gemini fallback required." };
+      }
       continue;
     }
 
@@ -180,15 +184,19 @@ export async function generateIlmuPortfolioAdvice(
       const error = parseError(raw);
       const headerCode = response.headers.get("x-ilmu-error-code") ?? "";
       const insufficient = isInsufficientCredit(response.status, headerCode, error.code, error.message);
-      if (model === paidModel && reservationId) {
-        await settleUsage(db, reservationId, { status: "failed", fallbackReason: insufficient ? "insufficient_credit" : "provider_error" });
-        reservationId = null;
-      }
       const reason: IlmuFailureReason = insufficient ? "insufficient_credit" : response.status === 403 || response.status === 404 ? "model_unavailable" : response.status === 429 ? "rate_limited" : "provider_error";
       lastFailure = { ok: false, text: null, reason, providerStatus: response.status, providerCode: headerCode || error.code, providerMessage: error.message };
       if (model === paidModel) {
-        switchToFree = true;
-        fallbackReason = insufficient ? "Insufficient ILMU credit/quota; switched directly to ILMU free-plan models." : "Paid ILMU model unavailable; tried free-plan models.";
+        if (reservationId) {
+          await settleUsage(db, reservationId, { status: "failed", fallbackReason: insufficient ? "insufficient_credit" : "provider_error" });
+          reservationId = null;
+        }
+        if (insufficient) {
+          fallbackReason = "Insufficient ILMU credit/quota; switched directly to ILMU free-plan models.";
+          modelQueue.push(...FREE_PLAN_MODELS);
+        } else {
+          return { ...lastFailure, attemptedModels, fallbackReason: "ILMU paid model failed without confirmed credit/quota exhaustion; Gemini fallback required." };
+        }
       }
       console.warn("[ilmu] model request failed", { model, status: response.status, code: headerCode || error.code, insufficientCredit: insufficient });
       continue;
@@ -196,31 +204,33 @@ export async function generateIlmuPortfolioAdvice(
 
     let data: unknown;
     try { data = await response.json(); } catch {
-      if (model === paidModel && reservationId) { await settleUsage(db, reservationId, { status: "failed", fallbackReason: "invalid_json" }); reservationId = null; }
-      lastFailure = { ok: false, text: null, reason: "invalid_response", providerStatus: response.status, providerMessage: "ILMU returned a non-JSON response." };
-      if (model === paidModel) fallbackReason = "Paid ILMU response was invalid; switched to free-plan models.";
-      switchToFree = true;
-      continue;
+      if (model === paidModel && reservationId) {
+        // HTTP 200 may still have consumed tokens; retain the conservative reservation when usage is unreadable.
+        await settleUsage(db, reservationId, { status: "failed", costRm: reserveRm, fallbackReason: "invalid_json" });
+        reservationId = null;
+      }
+      return { ok: false, text: null, reason: "invalid_response", attemptedModels, providerStatus: response.status, providerMessage: "ILMU returned a non-JSON response.", fallbackReason: "ILMU returned invalid JSON; deterministic report fallback required." };
     }
+    const usage = tokenUsage(data);
+    const cost = estimateCost(model, usage.prompt, usage.completion, usage.cached);
+    const settledCost = usage.prompt + usage.completion > 0 ? cost : model === paidModel ? reserveRm : 0;
     const text = responseText(data);
     if (!text || text.length > 12_000) {
-      if (model === paidModel && reservationId) { await settleUsage(db, reservationId, { status: "failed", fallbackReason: "invalid_output" }); reservationId = null; }
-      lastFailure = { ok: false, text: null, reason: "invalid_response", providerStatus: response.status, providerMessage: "ILMU returned an empty or oversized response." };
-      if (model === paidModel) fallbackReason = "Paid ILMU output was invalid; switched to free-plan models.";
-      switchToFree = true;
-      continue;
+      if (model === paidModel && reservationId) {
+        await settleUsage(db, reservationId, { status: "failed", promptTokens: usage.prompt, completionTokens: usage.completion, cachedTokens: usage.cached, costRm: settledCost, fallbackReason: "invalid_output" });
+        reservationId = null;
+      }
+      return { ok: false, text: null, reason: "invalid_response", attemptedModels, providerStatus: response.status, providerMessage: "ILMU returned an empty or oversized response.", fallbackReason: "ILMU returned empty or oversized output; deterministic report fallback required." };
     }
     const unsupported = unsupportedNumericClaims(text, report, { newsContext: options.newsContext ?? null, newsDecision: options.newsDecision ?? null, positionScenarios: options.positionScenarios ?? null, question });
     if (unsupported.length) {
-      if (model === paidModel && reservationId) { await settleUsage(db, reservationId, { status: "failed", fallbackReason: "unsupported_numeric_claims" }); reservationId = null; }
-      lastFailure = { ok: false, text: null, reason: "invalid_response", providerStatus: response.status, providerMessage: "ILMU response contained unsupported numeric claims: " + unsupported.join(", ") };
-      if (model === paidModel) fallbackReason = "Paid ILMU output failed numeric evidence validation; switched to free-plan models.";
-      switchToFree = true;
-      continue;
+      if (model === paidModel && reservationId) {
+        await settleUsage(db, reservationId, { status: "failed", promptTokens: usage.prompt, completionTokens: usage.completion, cachedTokens: usage.cached, costRm: settledCost, fallbackReason: "unsupported_numeric_claims" });
+        reservationId = null;
+      }
+      return { ok: false, text: null, reason: "invalid_response", attemptedModels, providerStatus: response.status, providerMessage: "ILMU response contained unsupported numeric claims: " + unsupported.join(", "), fallbackReason: "ILMU output failed numeric evidence validation; deterministic report fallback required." };
     }
 
-    const usage = tokenUsage(data);
-    const cost = estimateCost(model, usage.prompt, usage.completion, usage.cached);
     if (model === paidModel && reservationId) {
       // If usage is absent, retain the conservative reservation rather than under-reporting spend.
       await settleUsage(db, reservationId, {
@@ -245,5 +255,5 @@ export async function generateIlmuPortfolioAdvice(
     };
   }
 
-  return { ...lastFailure, attemptedModels, fallbackReason: fallbackReason ?? (switchToFree ? "ILMU free-plan models were unavailable; Gemini fallback required." : undefined) };
+  return { ...lastFailure, attemptedModels, fallbackReason: fallbackReason ?? "ILMU free-plan models were unavailable; Gemini fallback required." };
 }
