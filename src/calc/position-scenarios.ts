@@ -32,6 +32,9 @@ export interface PositionScenario {
   gainAtStop: number | null;
   netPnlAtStop: number | null;
   grossTrimProceeds: number;
+  estimatedSellFees: FeeEstimate | null;
+  netTrimProceeds: number | null;
+  cashAfterNetOfFees: number | null;
   note: string;
 }
 export interface PositionScenarioComparison {
@@ -73,7 +76,7 @@ export function comparePositionScenarios(input: PositionScenarioInput): Position
     action: "HOLD", quantity: input.currentQuantity, averageCost: input.averageCost,
     positionValue: value(input.currentQuantity), positionWeightPct: weight(input.currentQuantity),
     cashAfter: input.cashAvailable, priceToStopExposure: priceToStopExposure(input.currentQuantity),
-    ...metrics, grossTrimProceeds: 0,
+    ...metrics, grossTrimProceeds: 0, estimatedSellFees: null, netTrimProceeds: null, cashAfterNetOfFees: null,
     note: "Keep the existing position, cash and current stop unchanged.",
   };
   const increment = input.quantityIncrement;
@@ -86,12 +89,19 @@ export function comparePositionScenarios(input: PositionScenarioInput): Position
     ? (() => {
       const reducedQuantity = input.currentQuantity - trimQuantity;
       const stop = stopMetrics(reducedQuantity);
+      const estimatedSellFees = estimateMoomooMySellFees({
+        market: input.currency === "USD" ? "US" : "MY",
+        instrument: input.assetType === "etf" ? "etf" : "equity",
+        quantity: trimQuantity, price: input.currentPrice, usdMyr: input.usdMyr,
+      });
+      const netTrimProceeds = estimatedSellFees.netProceeds;
       return {
         action: "REDUCE_25", quantity: reducedQuantity, averageCost: input.averageCost,
         positionValue: value(reducedQuantity), positionWeightPct: weight(reducedQuantity),
         cashAfter: input.cashAvailable + value(trimQuantity),
         priceToStopExposure: priceToStopExposure(reducedQuantity),
-        ...stop, grossTrimProceeds: value(trimQuantity),
+        ...stop, grossTrimProceeds: value(trimQuantity), estimatedSellFees,
+        netTrimProceeds, cashAfterNetOfFees: netTrimProceeds === null ? null : input.cashAvailable + netTrimProceeds,
         note: increment === undefined
           ? "Mathematical 25% trim only; broker lot-size validity is not confirmed."
           : "Trim quantity is rounded down to the known tradable increment; actual percentage may be below 25%. Illustrative only, before fees and broker checks.",
@@ -137,6 +147,7 @@ export interface ReportPositionScenarioContext {
   quantityIncrement: number | null;
   scenarios: PositionScenario[];
   limitation?: string;
+  feeProfile: string;
 }
 
 /** Builds read-only scenarios from report values and reconciled cost-basis stop risk. */
@@ -155,7 +166,7 @@ export function buildReportPositionScenarioContext(report: ComputedReport, usdMy
       if (position.assetType === "mmf" || !position.sellable) {
         return {
           ticker, currency, current, addMoreAssessment: "not_assessed_without_purchase_size" as const,
-          weightBasis: "native_currency_sleeve_including_cash" as const, quantityIncrement: null,
+          weightBasis: "native_currency_sleeve_including_cash" as const, quantityIncrement: null, feeProfile: "moomoo-my-2026-12",
           scenarios: [], limitation: "This holding is not eligible for equity-style trim or add scenarios.",
         };
       }
@@ -182,7 +193,9 @@ export function buildReportPositionScenarioContext(report: ComputedReport, usdMy
         quantityIncrement,
         currentGrossLossAtStop: risk?.grossLoss ?? null,
         currentGainAtStop: risk?.gainAtStop ?? null,
-        currentNetPnlAtStop: risk?.pnlAtStop ?? null,\n        assetType: position.assetType === "etf" ? "etf" : "equity",\n        usdMyr,
+        currentNetPnlAtStop: risk?.pnlAtStop ?? null,
+        assetType: position.assetType === "etf" ? "etf" : "equity",
+        usdMyr,\n        assetType: position.assetType === "etf" ? "etf" : "equity",\n        usdMyr,
       });
       const limitations: string[] = [
         "BUY_MORE is not assessed until a purchase quantity or budget is supplied.",
@@ -193,7 +206,7 @@ export function buildReportPositionScenarioContext(report: ComputedReport, usdMy
       if (risk && risk.grossLoss === null) limitations.push("Cost-basis stop-risk values are unavailable because the report risk calculation is incomplete.");
       return {
         ticker, currency, current, addMoreAssessment: "not_assessed_without_purchase_size" as const,
-        weightBasis: "native_currency_sleeve_including_cash" as const, quantityIncrement,
+        weightBasis: "native_currency_sleeve_including_cash" as const, quantityIncrement, feeProfile: "moomoo-my-2026-12",
         scenarios: comparison.scenarios, limitation: limitations.join(" "),
       };
     });
