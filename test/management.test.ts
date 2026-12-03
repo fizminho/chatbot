@@ -19,8 +19,9 @@ describe("read-only position management advisor", () => {
     const result = advisePosition({
       ...base, stopLoss: 352.90, stopAboveCost: true, bracketStatus: "weak_reward_risk",
     });
-    expect(result.status).toBe("protect_gains");
-    expect(result.flags.some(flag => flag.includes("less than 1R"))).toBe(false);
+    expect(result.status).toBe("stop_watch");
+    expect(result.action).toContain("within half an ATR");
+    expect(result.flags.some(flag => flag.includes("below the 1.0R minimum"))).toBe(false);
     expect(result.flags.some(flag => flag.includes("1.46R against the effective stop"))).toBe(true);
   });
 
