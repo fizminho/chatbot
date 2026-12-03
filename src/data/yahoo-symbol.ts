@@ -63,10 +63,10 @@ export async function resolveBursaYahooSymbol(
     });
     if(!response.ok)continue;
     const payload=await response.json() as YahooSearchPayload;
-    for(const quote of payload.quotes??[]){
+    const bursaQuotes=(payload.quotes??[]).filter(quote=>/^\d{4,6}\.KL$/i.test(quote.symbol??"")&&quote.quoteType==="EQUITY");
+    for(const quote of bursaQuotes){
       const symbol=(quote.symbol??"").toUpperCase();
-      if(!/^\d{4,6}\.KL$/.test(symbol)||quote.quoteType!=="EQUITY")continue;
-      const score=scoreMatch(key,searchName,quote);
+      const score=scoreMatch(key,searchName,quote)||(query===key&&bursaQuotes.length===1?70:0);
       if(!best||score>best.score)best={symbol,score};
     }
     if(best&&best.score>=100)break;
