@@ -84,7 +84,7 @@ async function reserveBudget(db: D1Database, id: string, model: string, task: Il
   const result = await db.prepare(
     "INSERT INTO ai_provider_usage (id,provider,model,task_type,prompt_tokens,completion_tokens,cached_tokens,estimated_cost_rm,status,fallback_reason,created_at) " +
     "SELECT ?, 'ilmu', ?, ?, 0, 0, 0, ?, 'reserved', NULL, ? " +
-    "WHERE COALESCE((SELECT SUM(estimated_cost_rm) FROM ai_provider_usage WHERE provider='ilmu' AND status IN ('reserved','success')),0) + ? <= ?"
+    "WHERE COALESCE((SELECT SUM(estimated_cost_rm) FROM ai_provider_usage WHERE provider='ilmu' AND status IN ('reserved','success','failed')),0) + ? <= ?"
   ).bind(id, model, task, reserveRm, new Date().toISOString(), reserveRm, budgetRm).run();
   return (result.meta?.changes ?? 0) === 1;
 }
@@ -204,22 +204,33 @@ export async function generateIlmuPortfolioAdvice(
 
     let data: unknown;
     try { data = await response.json(); } catch {
-      if (model === paidModel && reservationId) { await settleUsage(db, reservationId, { status: "failed", fallbackReason: "invalid_json" }); reservationId = null; }
+      if (model === paidModel && reservationId) {
+        // HTTP 200 may still have consumed tokens; retain the conservative reservation when usage is unreadable.
+        await settleUsage(db, reservationId, { status: "failed", costRm: reserveRm, fallbackReason: "invalid_json" });
+        reservationId = null;
+      }
       return { ok: false, text: null, reason: "invalid_response", attemptedModels, providerStatus: response.status, providerMessage: "ILMU returned a non-JSON response.", fallbackReason: "ILMU returned invalid JSON; deterministic report fallback required." };
     }
+    const usage = tokenUsage(data);
+    const cost = estimateCost(model, usage.prompt, usage.completion, usage.cached);
+    const settledCost = usage.prompt + usage.completion > 0 ? cost : model === paidModel ? reserveRm : 0;
     const text = responseText(data);
     if (!text || text.length > 12_000) {
-      if (model === paidModel && reservationId) { await settleUsage(db, reservationId, { status: "failed", fallbackReason: "invalid_output" }); reservationId = null; }
+      if (model === paidModel && reservationId) {
+        await settleUsage(db, reservationId, { status: "failed", promptTokens: usage.prompt, completionTokens: usage.completion, cachedTokens: usage.cached, costRm: settledCost, fallbackReason: "invalid_output" });
+        reservationId = null;
+      }
       return { ok: false, text: null, reason: "invalid_response", attemptedModels, providerStatus: response.status, providerMessage: "ILMU returned an empty or oversized response.", fallbackReason: "ILMU returned empty or oversized output; deterministic report fallback required." };
     }
     const unsupported = unsupportedNumericClaims(text, report, { newsContext: options.newsContext ?? null, newsDecision: options.newsDecision ?? null, positionScenarios: options.positionScenarios ?? null, question });
     if (unsupported.length) {
-      if (model === paidModel && reservationId) { await settleUsage(db, reservationId, { status: "failed", fallbackReason: "unsupported_numeric_claims" }); reservationId = null; }
+      if (model === paidModel && reservationId) {
+        await settleUsage(db, reservationId, { status: "failed", promptTokens: usage.prompt, completionTokens: usage.completion, cachedTokens: usage.cached, costRm: settledCost, fallbackReason: "unsupported_numeric_claims" });
+        reservationId = null;
+      }
       return { ok: false, text: null, reason: "invalid_response", attemptedModels, providerStatus: response.status, providerMessage: "ILMU response contained unsupported numeric claims: " + unsupported.join(", "), fallbackReason: "ILMU output failed numeric evidence validation; deterministic report fallback required." };
     }
 
-    const usage = tokenUsage(data);
-    const cost = estimateCost(model, usage.prompt, usage.completion, usage.cached);
     if (model === paidModel && reservationId) {
       // If usage is absent, retain the conservative reservation rather than under-reporting spend.
       await settleUsage(db, reservationId, {
