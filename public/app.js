@@ -705,7 +705,47 @@ function renderEvidenceImprovement(data){
   list.append(row);
  }
  root.append(list);
+
+ // Keep evidence quality, market direction and exit readiness as separate judgements.
  const trend=data.indicators?.adaptive?.trend;
+ const management=data.management||{};
+ const levels=data.levels||{};
+ const marketLabel=trend?.label||"Unassessed";
+ const marketTone=/positive|bullish/i.test(marketLabel)?"positive":/negative|bearish/i.test(marketLabel)?"danger":"warning";
+ const marketDetail=trend?.agreementDetail||"Directional agreement is not available for this review.";
+ const recoverySnapshot=trend?.recovery;
+ const recoveryText=recoverySnapshot
+  ? (recoverySnapshot.status==="improving"?"Early recovery evidence":recoverySnapshot.status==="not_improving"?"No recovery confirmation":"Insufficient recovery data")+" · "+recoverySnapshot.improvingCount+"/"+recoverySnapshot.availableCount+" checks improving"
+  : "Recovery checks are unavailable.";
+ const exitStates={
+  stop_breached:["Stop reference reached or breached","danger"],
+  stop_watch:["Near reference stop","warning"],
+  tp1_reached:["TP1 reached","positive"],
+  tp2_reached:["TP2 reached","positive"],
+  protect_gains:["Protect existing gains","positive"],
+  review_risk:["Review risk","warning"],
+  monitor:["Monitoring · no exit threshold reached","neutral"],
+  limited_history:["Provisional exit plan","warning"],
+  ipo_early_stage:["Insufficient listing history","warning"],
+  insufficient_data:["Exit assessment unavailable","danger"]
+ };
+ const [exitLabel,exitTone]=exitStates[management.status]||["Exit status unassessed","neutral"];
+ const bracketReady=[levels.stopLoss,levels.takeProfit1,levels.takeProfit2].every(value=>value!==null&&value!==undefined&&Number.isFinite(Number(value))&&Number(value)>0);
+ const lenses=el("div","assessment-lens-grid");
+ const lens=(title,label,tone,detail)=>{
+  const card=el("article","assessment-lens");
+  const top=el("div","assessment-lens-top");
+  top.append(el("strong","",title),el("span","status-chip "+tone,label));
+  card.append(top,el("p","assessment-lens-detail",detail));
+  return card;
+ };
+ lenses.append(
+  lens("1 · Evidence quality",String(evidence.score)+"/100 · "+String(evidence.confidence||"low").toUpperCase(),"neutral","Completeness, freshness and reliability of inputs. This score is not a profit probability."),
+  lens("2 · Market condition",marketLabel,marketTone,marketDetail+" "+recoveryText),
+  lens("3 · Exit readiness",exitLabel,exitTone,(management.action||"No management guidance is available.")+" "+(bracketReady?"Stop, TP1 and TP2 references are present.":"One or more stop/target references are unavailable.")+" Status uses the latest daily close.")
+ );
+ root.append(lenses);
+
  const trendRules=trend?.rules||data.indicators?.signal?.rules;
  if(trend){
   const diagnostics=el("div","evidence-next-steps");
