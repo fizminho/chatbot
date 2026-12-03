@@ -1,7 +1,7 @@
 import { estimateMoomooMySellFees, type FeeEstimate } from "./fees";
 
 export interface PositionScenarioInput {
-  currency: "USD" | "MYR";
+  currency?: "USD" | "MYR";
   currentQuantity: number;
   averageCost: number;
   currentPrice: number;
