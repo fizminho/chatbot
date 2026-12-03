@@ -15,7 +15,7 @@ import {generateRoutedPortfolioAdvice} from "./ai/router";
 import {loadPortfolioNews} from "./news/context";
 import {buildNewsAwarePortfolioDecision} from "./calc/news-assessment";
 import {adviseAccumulation} from "./calc/accumulation";
-import {estimateMoomooMyBuyFees} from "./calc/fees";
+import {estimateMoomooMyBuyFees,estimateMoomooMySellFees} from "./calc/fees";
 import {calculateExitPlan, calculateAutomaticExitPolicy} from "./calc/exit-plan";
 import {CommandInputError,parseCommand} from "./commands";
 import {readChatContext,writeChatContext} from "./chat-cache";
