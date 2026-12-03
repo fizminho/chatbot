@@ -1113,3 +1113,14 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - Conversation context sent to ILMU is limited to the latest four messages, each capped at 1,200 characters.
 - Regression coverage added for credit/quota-only Claw fallback, free-model validation stop, deterministic trim arithmetic, invalid-response router stop, compact prompt contract and unrelated-news sentiment.
 - Validation: PR #64 merged to main at `4a4339242229c6c3c08ee2819b463a92e1918917`. GitHub Actions Validate run `47111719336` passed npm audit, TypeScript build, browser JavaScript syntax check, Vitest, Python unit tests and Wrangler deploy dry-run; CI run `47111719461` also passed TypeScript build, Vitest and Wrangler deploy dry-run. Production Cloudflare deployment is tracked separately and has not been independently verified here. No D1 migration, production data write or Worker secret change was included.
+
+
+## Moomoo Malaysia fee engine (PR #66)
+
+- Added `src/calc/fees.ts` with a versioned `moomoo-my-2026-12` profile for US and Bursa sell-side estimates. US holdings use the Moomoo MY schedule, not Moomoo Financial Inc.'s US-resident tariff.
+- Added standard US order and sub-one-share fractional pricing, settlement/SEC/CAT sell-side charges, Malaysian stamp duty converted using a valid USD/MYR quote, and Bursa commission/platform/clearing/stamp-duty/SST rules.
+- Bursa listed ETF stamp-duty exemption is dated through 31 December 2028. SST is applied to the instrument classes in the published Moomoo MY scope, not ordinary shares.
+- `REDUCE_25` scenarios now expose gross proceeds, estimated sell fees, net proceeds and net cash after fees separately. US net proceeds are withheld if the USD/MYR quote needed for Malaysian stamp duty is missing.
+- Added focused fee tests and `docs/MOOMOO_FEES.md`. The calculation remains read-only; no broker integration, execution, or holdings mutation.
+- Official sources: https://www.moomoo.com/my/support/topic9_136, https://www.moomoo.com/my/support/topic9_137, https://www.moomoo.com/my/support/topic9_193.
+- Validation and production deployment status: pending GitHub Actions. PR #66 is open; Cloudflare deployment has not been attempted.
