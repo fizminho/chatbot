@@ -34,6 +34,28 @@ describe("technical indicators", () => {
     expect(result.signal.label).toBeNull();
   });
 
+  it("produces an explicitly provisional trend with limited history", () => {
+    const result = calculateIndicators(risingBars(17));
+    expect(result.signal.label).toBeNull();
+    expect(result.adaptive.trend?.status).toBe("provisional");
+    expect(result.adaptive.trend?.label).toBe("Positive");
+    expect(result.adaptive.trend?.rules.length).toBe(3);
+    expect(result.adaptive.trend?.rules.some(rule => rule.direction === "unavailable")).toBe(false);
+  });
+
+  it("keeps trend pending when fewer than two provisional rules are available", () => {
+    const result = calculateIndicators(risingBars(9));
+    expect(result.adaptive.trend?.status).toBe("pending");
+    expect(result.adaptive.trend?.label).toBeNull();
+  });
+
+  it("exposes standard rule observations and thresholds", () => {
+    const result = calculateIndicators(risingBars(80));
+    expect(result.adaptive.trend?.status).toBe("standard");
+    expect(result.signal.rules?.map(rule => rule.key)).toEqual(["rsi14", "sma20", "sma60", "bollinger20"]);
+    expect(result.signal.rules?.find(rule => rule.key === "sma60")?.observation).toContain("SMA60");
+  });
+
   it("uses Wilder smoothing for RSI and ATR and handles a flat market", () => {
     const flat = Array.from({ length: 20 }, () => ({ high: 11, low: 9, close: 10 }));
     const result = calculateIndicators(flat);
