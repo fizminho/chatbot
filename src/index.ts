@@ -15,6 +15,7 @@ import {generateRoutedPortfolioAdvice} from "./ai/router";
 import {loadPortfolioNews} from "./news/context";
 import {buildNewsAwarePortfolioDecision} from "./calc/news-assessment";
 import {adviseAccumulation} from "./calc/accumulation";
+import {estimateMoomooMyBuyFees} from "./calc/fees";
 import {calculateExitPlan, calculateAutomaticExitPolicy} from "./calc/exit-plan";
 import {CommandInputError,parseCommand} from "./commands";
 import {readChatContext,writeChatContext} from "./chat-cache";
@@ -660,11 +661,11 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
  const assetType=p.assetType as "equity"|"etf",currency=p.currency as "USD"|"MYR",volatilityClass=p.volatilityClass as "low"|"normal"|"high";
  const quantity=p.quantity===null||p.quantity===undefined||p.quantity===""?null:Number(p.quantity);
  const spend=p.spend===null||p.spend===undefined||p.spend===""?null:Number(p.spend);
- const fee=p.fee===undefined||p.fee===""?0:Number(p.fee);
+ const manualFee=p.fee===undefined||p.fee===""?null:Number(p.fee);
  if(Number(request.headers.get("content-length")??"0")>10000)return json({error:"request_too_large"},413);
  if(!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)||!/^[A-Z0-9.^=_-]{1,32}$/.test(yahooSymbol))return json({error:"invalid_ticker_or_symbol"},400);
  if(!["equity","etf"].includes(String(assetType))||!["USD","MYR"].includes(String(currency))||!["low","normal","high"].includes(String(volatilityClass)))return json({error:"invalid_instrument_settings"},400);
- if((quantity===null)===(spend===null)||[quantity,spend,fee].some(v=>v!==null&&(!Number.isFinite(v)||v<0))||(quantity!==null&&quantity<=0)||(spend!==null&&spend<=0))return json({error:"provide_positive_quantity_or_spend_and_valid_fee"},400);
+ if((quantity===null)===(spend===null)||[quantity,spend,manualFee].some(v=>v!==null&&(!Number.isFinite(v)||v<0))||(quantity!==null&&quantity<=0)||(spend!==null&&spend<=0))return json({error:"provide_positive_quantity_or_spend_and_valid_fee"},400);
  try{
   const market=await getYahooDailyData(yahooSymbol,env.CACHE);
   const latest=market.candles[market.candles.length-1];if(!latest)return json({error:"market_data_unavailable"},502);
@@ -694,10 +695,22 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
    if(price===null||!Number.isFinite(price)){valuationComplete=false;return;}
    currencyMarketValue+=h.qty*price;
   }));
-  const cash=cashByCurrency[currency],portfolioValue=valuationComplete?currencyMarketValue+cash:null;
-  const scenarioQuantity=quantity??(spend!==null?Math.floor((spend-fee)/latest.close):null);
+  const nativeCash=cashByCurrency[currency];
+  const fx=await getUsdMyrRate(env.CACHE).catch(()=>null);
+  const cashComplete=fx!==null;
+  const combinedMyr=fx?cashByCurrency.MYR+cashByCurrency.USD*fx.rate:null;
+  const cash=fx?(currency==="MYR"?combinedMyr:combinedMyr/fx.rate):nativeCash;
+  const portfolioValue=valuationComplete?currencyMarketValue+nativeCash:null;
+  let scenarioQuantity=quantity??(spend!==null?spend/latest.close:null);
   const automaticExitPolicy=scenarioQuantity!==null?calculateAutomaticExitPolicy({ticker,assetType,currency,quantity:scenarioQuantity,volatilityClass,confidence:indicators.adaptive.confidence,maturityStage:indicators.adaptive.maturityStage,riskReward1:bracket.riskReward1,riskReward2:bracket.riskReward2}):null;
-  const input={currency,entry:latest.close,quantity,spend,fee,lotSize:automaticExitPolicy?.lotSize??null,cash,existingQuantity:existing?.qty??0,existingAverageCost:existing?.avg_cost??0,existingMarketValue:existing?existing.qty*latest.close:0,currencyPortfolioValue:portfolioValue,bracket,freshnessStatus:(freshness.status==="fresh"?"fresh":freshness.status==="stale"?"stale":"unknown") as "fresh"|"stale"|"unknown"};
+  let feeEstimate=scenarioQuantity!==null?estimateMoomooMyBuyFees({market:currency==="USD"?"US":"MY",instrument:assetType==="etf"?"etf":"equity",quantity:scenarioQuantity,price:latest.close,usdMyr:fx?.rate??null}):null;
+  let fee=manualFee??feeEstimate?.totalKnownFees??0;
+  if(quantity===null&&spend!==null){
+   scenarioQuantity=Math.max(0,(spend-fee)/latest.close);
+   if(automaticExitPolicy?.lotSize&&automaticExitPolicy.lotSize>0)scenarioQuantity=Math.floor((scenarioQuantity+1e-10)/automaticExitPolicy.lotSize)*automaticExitPolicy.lotSize;
+   if(scenarioQuantity>0){feeEstimate=estimateMoomooMyBuyFees({market:currency==="USD"?"US":"MY",instrument:assetType==="etf"?"etf":"equity",quantity:scenarioQuantity,price:latest.close,usdMyr:fx?.rate??null});fee=manualFee??feeEstimate.totalKnownFees;}
+  }
+  const input={currency,entry:latest.close,quantity,spend,fee,lotSize:automaticExitPolicy?.lotSize??null,cash,cashComplete,existingQuantity:existing?.qty??0,existingAverageCost:existing?.avg_cost??0,existingMarketValue:existing?existing.qty*latest.close:0,currencyPortfolioValue:portfolioValue,bracket,freshnessStatus:(freshness.status==="fresh"?"fresh":freshness.status==="stale"?"stale":"unknown") as "fresh"|"stale"|"unknown"};
   const analysis=analyseOpportunity(input);
   const finalScenarioQuantity=analysis.projectedQuantity??analysis.estimatedQuantity;
   const finalExitPolicy=finalScenarioQuantity!==null?calculateAutomaticExitPolicy({ticker,assetType,currency,quantity:finalScenarioQuantity,volatilityClass,confidence:indicators.adaptive.confidence,maturityStage:indicators.adaptive.maturityStage,riskReward1:bracket.riskReward1,riskReward2:bracket.riskReward2}):null;
