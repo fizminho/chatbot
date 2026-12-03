@@ -1092,11 +1092,11 @@ async function refreshLosers(){
   for(const market of markets){
    const section=el("section","loser-market");const heading=el("div","loser-market-heading");heading.append(el("h3","",market.market==="US"?"United States · USD":"Bursa Malaysia · MYR"),el("span","muted",market.source));section.append(heading);
    if(market.error){section.append(el("p","form-warning",market.error));root.append(section);continue}
-   const meta=el("p","muted","Fetched "+new Date(market.fetchedAt).toLocaleString("en-MY")+(market.asOf?" · Provider timestamp "+market.asOf:""));section.append(meta);
+   const selection=market.selection||{};const meta=el("p","muted","Fetched "+new Date(market.fetchedAt).toLocaleString("en-MY")+(market.asOf?" · Provider timestamp "+market.asOf:"")+" · Pool "+(selection.poolSize??market.candidates.length)+" · Ranked by "+(selection.provider?selection.provider+" AI":"traded value fallback"));section.append(meta);
    const table=el("div","loser-table");
-   const header=el("div","loser-row loser-row-head");for(const label of ["Ticker","Change","Close","Potential Buy"])header.append(el("strong","",label));table.append(header);
+   const header=el("div","loser-row loser-row-head");for(const label of ["Ticker","Change","Traded value","Potential Buy"])header.append(el("strong","",label));table.append(header);
    for(const candidate of market.candidates){
-    const row=el("div","loser-row");row.append(el("strong","",candidate.ticker),el("span","loser-change",number(candidate.changePercent,2)+"%"),el("span","",money(candidate.price,market.market==="US"?"USD":"MYR",market.market==="MY"?3:2)),el("span","loser-analysis","Queued"));table.append(row);
+    const row=el("div","loser-row");const tickerCell=el("strong","","");tickerCell.textContent=candidate.ticker;tickerCell.title=candidate.name||candidate.ticker;row.append(tickerCell,el("span","loser-change",number(candidate.changePercent,2)+"%"),el("span","",candidate.tradedValue===null?"N/A":money(candidate.tradedValue,market.market==="US"?"USD":"MYR",0)),el("span","loser-analysis","Queued"));table.append(row);
     candidate._row=row;
    }
    section.append(table);root.append(section);
