@@ -11,7 +11,7 @@ interface YahooSearchPayload { quotes?: YahooSearchQuote[] }
 
 function normaliseName(value:string):string {
   return value.toLowerCase().replace(/&/g," and ").replace(/[^a-z0-9]+/g," ").trim()
-    .split(/\\s+/).filter(token=>token&&!["berhad","bhd","corporation","corp","holdings","holding","group","company","limited","ltd","the"].includes(token)).join(" ");
+    .split(/\s+/).filter(token=>token&&!["berhad","bhd","corporation","corp","holdings","holding","group","company","limited","ltd","the"].includes(token)).join(" ");
 }
 function scoreMatch(ticker:string,name:string,quote:YahooSearchQuote):number {
   const symbol=(quote.symbol??"").toUpperCase();
@@ -37,11 +37,11 @@ export async function resolveBursaYahooSymbol(
 ):Promise<string|null> {
   const key=ticker.trim().toUpperCase();
   if(!/^[A-Z0-9]{1,12}$/.test(key))return null;
-  if(/^\\d{4,6}$/.test(key))return key+".KL";
+  if(/^\d{4,6}$/.test(key))return key+".KL";
   const cacheKey="market:yahoo:symbol:v1:"+key;
   if(cache){
     const cached=await cache.get(cacheKey);
-    if(cached&&/^\\d{4,6}\\.KL$/.test(cached))return cached;
+    if(cached&&/^\d{4,6}\.KL$/.test(cached))return cached;
   }
   const queries=[name.trim(),key].filter((value,index,array)=>value&&array.indexOf(value)===index);
   let best:{symbol:string;score:number}|null=null;
@@ -60,7 +60,7 @@ export async function resolveBursaYahooSymbol(
     const payload=await response.json() as YahooSearchPayload;
     for(const quote of payload.quotes??[]){
       const symbol=(quote.symbol??"").toUpperCase();
-      if(!/^\\d{4,6}\\.KL$/.test(symbol)||quote.quoteType!=="EQUITY")continue;
+      if(!/^\d{4,6}\.KL$/.test(symbol)||quote.quoteType!=="EQUITY")continue;
       const score=scoreMatch(key,name,quote);
       if(!best||score>best.score)best={symbol,score};
     }
