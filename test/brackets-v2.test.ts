@@ -53,6 +53,8 @@ describe("brackets v2 shadow",()=>{
     expect(getPriceTick({currency:"MYR",price:12,assetType:"equity"}).size).toBe(0.02);
     expect(getPriceTick({currency:"MYR",price:2,assetType:"etf"}).size).toBeNull();
     expect(getPriceTick({currency:"MYR",price:2,assetType:"etf",bursaEtfClass:"equity"}).size).toBe(0.005);
+    expect(getPriceTick({currency:"MYR",price:2,assetType:"etf",bursaEtfClass:"commodity"}).size).toBe(0.005);
+    expect(getPriceTick({currency:"MYR",price:2,assetType:"etf",bursaEtfClass:"bond"}).size).toBe(0.001);
   });
   it("classifies volatility using ATR percent and percentile overrides",()=>{
     expect(calculateBracketV2({...base,atr14:0.5,last:100,atrPctPercentile:90}).volatilityClass).toBe("high");
