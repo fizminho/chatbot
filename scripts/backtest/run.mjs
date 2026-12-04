@@ -302,6 +302,12 @@ function simulate(instrument, dataset, startDate, endDate, engine, maxLossPct) {
   const endIndex = dateIndex(candles, endDate);
   const state = { cash: STARTING_CAPITAL, qty: 0, averageCost: 0, stop: null, tp1: null, tp2: null,
     initialRisk: 0, realisedPnl: 0, entryDate: null, tp1Done: false, history: [], pendingEntry: null, pendingExit: false, atr: null };
+  // Prime two prior V2 decisions so each validation window starts with genuine hysteresis context.
+  if (engine === "v2") {
+    for (let warm = Math.max(260, startIndex - 2); warm <= startIndex && warm < candles.length; warm++) {
+      signalFor(engine, instrument, candles, warm, dataset, state, maxLossPct);
+    }
+  }
   const trades = [], equity = [], actions = [], defensiveEvents = [], convictionForward = [];
   let investedBars = 0;
   for (let i = Math.max(260, startIndex + 1); i <= endIndex && i < candles.length; i++) {
