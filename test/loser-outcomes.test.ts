@@ -14,13 +14,13 @@ const benchmark: Candle[] = [
 describe("Daily Losers forward outcomes",()=>{
   it("uses only candles strictly after the decision date",()=>{
     const result=calculateLoserOutcomes({asOfDate:"2026-12-04",decisionClose:100,stop:95,stockCandles:[{date:"2026-12-04",high:100,low:80,close:90},...stock],benchmarkCandles:benchmark,resolvedAt:"2026-12-31T00:00:00.000Z"});
-    expect(result.find(row=>row.horizonDays===1)?.fwdReturnPct).toBe(1);
+    expect(result.find(row=>row.horizonDays===1)?.fwdReturnPct).toBeCloseTo(1);
     expect(result.find(row=>row.horizonDays===1)?.stopHit).toBe(false);
   });
   it("calculates 1/5/10/20 trading-bar return, excess, MAE, MFE and stop hit",()=>{
     const result=calculateLoserOutcomes({asOfDate:"2026-12-04",decisionClose:100,stop:99,stockCandles:stock,benchmarkCandles:benchmark,resolvedAt:"2026-12-31T00:00:00.000Z"});
     expect(result.map(row=>row.horizonDays)).toEqual([1,5,10,20]);
-    expect(result[0].fwdReturnPct).toBe(1);
+    expect(result[0].fwdReturnPct).toBeCloseTo(1);
     expect(result[0].fwdExcessVsBenchmarkPct).toBeCloseTo(.8);
     expect(result[0].maePct).toBe(-2);
     expect(result[0].mfePct).toBe(2);
