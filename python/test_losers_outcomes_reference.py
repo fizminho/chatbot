@@ -2,7 +2,7 @@ import unittest
 from losers_outcomes_reference import calculate_loser_outcomes
 
 def fixture():
-    stock=[{"date":f"2026-12-{5+i:02d}","high":101+i,"low":98+i,"close":100+i} for i in range(22)]
+    stock=[{"date":f"2026-12-{5+i:02d}","high":102+i,"low":98+i,"close":101+i} for i in range(22)]
     benchmark=[{"date":"2026-12-04","high":100,"low":100,"close":100}]+[{"date":f"2026-12-{5+i:02d}","high":100+i*.2,"low":99+i*.2,"close":100+i*.2} for i in range(22)]
     return {"as_of_date":"2026-12-04","decision_close":100,"stop":95,"stock_candles":stock,"benchmark_candles":benchmark,"resolved_at":"2026-12-31T00:00:00Z"}
 class LoserOutcomeTests(unittest.TestCase):
