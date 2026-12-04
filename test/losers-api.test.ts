@@ -139,7 +139,7 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
   expect(body.markets[0].journal.baselineRows).toBe(1);
   expect(body.markets[0].journal.rowsUpserted).toBe(13);
   expect(body.markets[0].historyBudget).toMatchObject({used:12,deferred:8});
-  expect(vi.mocked(getYahooDailyData)).toHaveBeenCalledTimes(12);
+  expect(vi.mocked(getYahooDailyData)).toHaveBeenCalledTimes(13); // one cached benchmark read plus twelve network symbols
   expect(state.batches[0]).toHaveLength(13);
  });
 
