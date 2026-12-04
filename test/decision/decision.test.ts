@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vitest";
+import { decidePosition, buildDecisionActionQueue } from "../../src/calc/decision";
+import { applyDecisionHysteresis } from "../../src/calc/decision/transition";
+import type { DecisionInput } from "../../src/calc/decision/types";
+import type { V2FeatureSet } from "../../src/calc/features";
+import type { IndicatorSnapshotV2 } from "../../src/calc/indicators-v2";
+import type { BracketV2Result } from "../../src/calc/brackets-v2";
+
+const indicators: IndicatorSnapshotV2 = {
+  barsAvailable: 100, close: 100, sma60: 95, atr14: 2, rsi14: 58, adx14: 30,
+  macd: { line: 1, signal: 0.5, histogram: 0.5, histogramSlope: 0.1 },
+  sma20SlopeAtr: 0.2, distanceSma20Atr: 0.4, distanceSma60Atr: 2.5,
+  atrPctPercentile: 40, bbWidthPercentile: 50,
+  donchian20: { high: 101, low: 90, position: 0.9 },
+  donchian55: { high: 105, low: 85, position: 0.75 },
+  volumeRatio: 1.3, volumeAvailable: true, upVolume20: 100, downVolume20: 50,
+  upDownVolumeRatio: 2, high52Week: 110, low52Week: 70,
+  relativeStrength60: 0.05, medianAbsGapPct: 1, p95AbsGapPct: 2,
+};
+const features: V2FeatureSet = {
+  regime: "TREND_UP",
+  values: {
+    trend_ma: 0.7, trend_slope: 0.8, breakout: 0.6, momentum_rsi: 0.6,
+    momentum_macd: 0.7, rel_strength: 0.5, volume_conf: 0.4,
+    risk_room: 0.4, reward_room: 0.6, news: null,
+  },
+  families: {
+    trend: { contribution: 0.2, weight: 0.45, coverage: 1 },
+    momentum: { contribution: 0.14, weight: 0.2, coverage: 1 },
+    relative_strength: { contribution: 0.075, weight: 0.15, coverage: 1 },
+    volume: { contribution: 0.02, weight: 0.05, coverage: 1 },
+    risk: { contribution: 0.07, weight: 0.15, coverage: 1 },
+  },
+  news: null, researchComposite: 0.6, weightCoverage: 1,
+};
+const bracket: BracketV2Result = {
+  status: "ready", stopLoss: 96, stopBasis: "structure", lossCapBinding: false,
+  volatilityClass: "normal", atrMultiplier: 2.5, tickSize: 0.01, tickSource: "test", tickNote: null,
+  takeProfit1: 108, takeProfit2: 112, riskReward1: 2, riskReward2: 3,
+  targetMethod: "structure", target2Method: "structure", resistanceCandidates: [108, 112],
+  recentHigherLow: 98, breakevenWinRateGross: 1 / 3, breakevenWinRateNet: 0.32,
+  feeEstimateComplete: true, feeNote: null, note: "test",
+};
+function base(overrides: Partial<DecisionInput> = {}): DecisionInput {
+  return {
+    ticker: "TEST", asOfDate: "2026-12-01", quantity: 10, close: 100, stopLoss: 96,
+    freshness: "fresh", managementStatus: "monitor", analysisMode: "standard", barsAvailable: 100,
+    strategy: "trend", regime: "TREND_UP", indicators, features, bracketV2: bracket,
+    combinedNavComplete: true, combinedWeightPct: 10, aggregateStopExposurePct: 2,
+    riskContributionRank: 3, nextEventDate: null, negativeMaterialNews: false,
+    previousDecisions: [], ...overrides,
+  };
+}
+
+describe("Decision Engine v2 shadow", () => {
+  it("keeps score deterministic and explicitly not a probability", () => {
+    const result = decidePosition(base());
+    expect(result.score).toBe(0.6);
+    expect(result.isProbability).toBe(false);
+    expect(result.policyVersion).toBe("decision_v2.0");
+  });
+  it("applies hard gates before the score", () => {
+    expect(decidePosition(base({ managementStatus: "stop_breached" })).action).toBe("REDUCE_RISK");
+    expect(decidePosition(base({ freshness: "stale" })).action).toBe("WAIT");
+    expect(decidePosition(base({ barsAvailable: 30 })).action).toBe("WAIT");
+    expect(decidePosition(base({ combinedWeightPct: 26 })).action).toBe("HOLD_NO_ADD");
+    expect(decidePosition(base({ aggregateStopExposurePct: 6, riskContributionRank: 1 })).action).toBe("REDUCE_RISK");
+    expect(decidePosition(base({ aggregateStopExposurePct: 6, riskContributionRank: 4 })).action).toBe("HOLD_NO_ADD");
+  });
+  it("blocks additions when FX/combined NAV or news evidence is missing", () => {
+    expect(decidePosition(base({ combinedNavComplete: false })).entryQualityMet).toBe(false);
+    expect(decidePosition(base({ negativeMaterialNews: null })).dataQualityFlags).toContain("news_assessment_unavailable");
+  });
+  it("caps conviction and blocks additions around a known event", () => {
+    const result = decidePosition(base({ nextEventDate: "2026-12-04" }));
+    expect(result.conviction).toBe("low");
+    expect(result.gatesTriggered).toContain("known_event_within_3_trading_days");
+    expect(result.entryQualityMet).toBe(false);
+  });
+  it("does not turn a downtrend value holding into an exit solely on trend", () => {
+    const result = decidePosition(base({ strategy: "value", regime: "TREND_DOWN", features: { ...features, regime: "TREND_DOWN", researchComposite: -0.3 } }));
+    expect(result.action).not.toBe("EXIT_REVIEW");
+  });
+  it("requires two qualifying snapshots for add-candidate and defensive escalation", () => {
+    const noHistory = applyDecisionHysteresis({ candidate: "ADD_CANDIDATE", score: 0.6, entryQualityMet: true, forcedByGate: false, previousDecisions: [] });
+    expect(noHistory).toEqual({ action: "WATCH", transition: "held_by_hysteresis" });
+    const confirmed = applyDecisionHysteresis({
+      candidate: "ADD_CANDIDATE", score: 0.6, entryQualityMet: true, forcedByGate: false,
+      previousDecisions: [{ action: "WATCH", score: 0.5, asOfDate: "2026-11-30", entryQualityMet: true }],
+    });
+    expect(confirmed.action).toBe("ADD_CANDIDATE");
+    const blocked = applyDecisionHysteresis({
+      candidate: "TRIM_REVIEW", score: -0.3, entryQualityMet: false, forcedByGate: false,
+      previousDecisions: [{ action: "HOLD", score: -0.1, asOfDate: "2026-11-30" }],
+    });
+    expect(blocked).toEqual({ action: "HOLD", transition: "held_by_hysteresis" });
+  });
+  it("allows immediate severe or gate-driven defensive escalation", () => {
+    expect(applyDecisionHysteresis({
+      candidate: "REDUCE_RISK", score: -0.5, entryQualityMet: false, forcedByGate: false,
+      previousDecisions: [{ action: "HOLD", score: 0.2, asOfDate: "2026-11-30" }],
+    }).action).toBe("REDUCE_RISK");
+    expect(applyDecisionHysteresis({
+      candidate: "REDUCE_RISK", score: 0, entryQualityMet: false, forcedByGate: true,
+      previousDecisions: [{ action: "HOLD", score: 0, asOfDate: "2026-11-30" }],
+    }).action).toBe("REDUCE_RISK");
+  });
+  it("builds a ranked top-five attention queue", () => {
+    const decision = decidePosition(base({ managementStatus: "stop_breached" }));
+    const queue = buildDecisionActionQueue([
+      { ticker: "TEST", decision, stopBreached: true, stopWithinHalfAtr: true, concentrationOver25: true,
+        tpPlanPending: false, riskContributionRank: 1, staleData: false },
+    ]);
+    expect(queue[0].priority).toBe(190);
+    expect(queue[0].reasons).toHaveLength(3);
+  });
+});
