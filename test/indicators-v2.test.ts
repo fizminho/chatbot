@@ -55,6 +55,20 @@ describe("indicators v2", () => {
     expect(result.relativeStrength60).toBeCloseTo(0);
   });
 
+  it("aligns benchmark-relative strength by calendar date when markets miss different sessions", () => {
+    const day = 86400;
+    const stock = Array.from({ length: 61 }, (_, index) => {
+      const close = 100 + index;
+      return { timestamp: (10 + index) * day, high: close + 1, low: close - 1, close };
+    });
+    const benchmark = Array.from({ length: 61 }, (_, index) => {
+      const close = 90 + index;
+      return { timestamp: index * day, high: close + 1, low: close - 1, close };
+    });
+    const result = calculateIndicatorsV2(stock, benchmark);
+    expect(result.relativeStrength60).toBeCloseTo(0.1);
+  });
+
   it("uses open-to-previous-close gaps and withholds gap stats without open data", () => {
     const bars = risingBars(80);
     const withGaps = bars.map((bar, index) => {
