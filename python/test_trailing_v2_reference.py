@@ -44,6 +44,14 @@ class TrailingV2ReferenceTests(unittest.TestCase):
         self.assertEqual(tp1["state"]["stage"], "breakeven_protected")
         self.assertEqual(tp1["effective_stop"], 116)
 
+    def test_break_even_floor_rounds_up_to_bursa_tick(self):
+        first = update_trailing_state_v2(dict(BASE, average_cost=100.01, initial_stop=90))
+        result = update_trailing_state_v2(dict(BASE, average_cost=100.01, close=118, high=120,
+            atr14=15, initial_stop=90, technical_stop=80, tp1_filled=True,
+            as_of="2026-01-02", updated_at="2026-01-02T16:00:00Z", previous=first["state"]))
+        self.assertEqual(result["breakeven_floor"], 100.02)
+        self.assertEqual(result["effective_stop"], 100.02)
+
     def test_split_adjustment_and_time_stop(self):
         first = update_trailing_state_v2(BASE)
         split = update_trailing_state_v2(dict(BASE, quantity=400, close=29, high=31, average_cost=25,
@@ -52,6 +60,8 @@ class TrailingV2ReferenceTests(unittest.TestCase):
         self.assertEqual(split["reset_reason"], "split_adjusted")
         self.assertEqual(split["state"]["highest_high"], 31)
         self.assertEqual(split["state"]["initial_entry_price"], 25)
+        self.assertEqual(split["state"]["lot_entry_price"], 25)
+        self.assertEqual(split["state"]["lot_protective_stop"], 23.5)
         stalled = update_trailing_state_v2(dict(BASE, close=99.5, high=100, bars_held=30, research_composite=-.1))
         self.assertTrue(stalled["stalled_position"])
 
