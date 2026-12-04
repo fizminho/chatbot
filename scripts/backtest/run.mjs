@@ -76,15 +76,14 @@ async function yahooSeries(symbol, start, end) {
     const close = quote.close?.[i], factor = Number.isFinite(adjusted[i]) && Number.isFinite(close) && close > 0 ? adjusted[i] / close : 1;
     const open = quote.open?.[i], high = quote.high?.[i], low = quote.low?.[i];
     if (![close, high, low].every(Number.isFinite) || close <= 0 || high <= 0 || low <= 0) continue;
-    candles.push({
+    const candle = {
       date: new Date(result.timestamp[i] * 1000).toISOString().slice(0, 10),
-      timestamp: result.timestamp[i],
-      open: Number.isFinite(open) && open > 0 ? open * factor : close * factor,
-      high: high * factor,
-      low: low * factor,
-      close: close * factor,
-      volume: Number.isFinite(quote.volume?.[i]) ? quote.volume[i] : null,
-    });
+      timestamp: result.timestamp[i], high: high * factor, low: low * factor, close: close * factor,
+    };
+    if (Number.isFinite(open) && open > 0 && open >= low && open <= high) candle.open = open * factor;
+    const volume = quote.volume?.[i];
+    if (Number.isFinite(volume) && volume >= 0) candle.volume = volume;
+    candles.push(candle);
   }
   return { candles, exchangeName: result.meta?.exchangeName ?? null, fullExchangeName: result.meta?.fullExchangeName ?? null, currency: result.meta?.currency ?? null };
 }
