@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { calculateIndicatorsV2 } from "../src/calc/indicators-v2";
 import { calculateV2Features } from "../src/calc/features";
 import type { IndicatorSnapshotV2 } from "../src/calc/indicators-v2";
+import { DEFAULT_FEATURE_WEIGHTS } from "../src/calc/weights";
 
 const bars = Array.from({ length: 260 }, (_, index) => {
   const close = 100 + index;
@@ -10,6 +11,12 @@ const bars = Array.from({ length: 260 }, (_, index) => {
 const base = calculateIndicatorsV2(bars);
 
 describe("regime-aware v2 feature families", () => {
+  it("keeps each regime weight table bounded to one total unit", () => {
+    for (const weights of Object.values(DEFAULT_FEATURE_WEIGHTS)) {
+      expect(Object.values(weights).reduce((sum, value) => sum + value, 0)).toBeCloseTo(1);
+    }
+  });
+
   it("interprets RSI as trend momentum or range mean reversion, not a universal vote", () => {
     const upPullback = calculateV2Features({ indicators: { ...base, rsi14: 45 }, regime: "TREND_UP", stopLoss: 300, riskReward1: 1.5 });
     const upOverbought = calculateV2Features({ indicators: { ...base, rsi14: 90 }, regime: "TREND_UP", stopLoss: 300, riskReward1: 1.5 });
