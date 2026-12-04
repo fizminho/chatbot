@@ -1,4 +1,5 @@
 import type { MarketRegime } from "./regime";
+import type { InstrumentStrategy } from "./instrument-config";
 
 export type FeatureKey =
   | "trend_ma" | "trend_slope" | "breakout"
@@ -48,4 +49,39 @@ export const DEFAULT_FEATURE_WEIGHTS: Record<Exclude<MarketRegime, "UNKNOWN">, R
 
 export function weightsForRegime(regime: MarketRegime): Partial<Record<FeatureKey, number>> {
   return regime === "UNKNOWN" ? {} : DEFAULT_FEATURE_WEIGHTS[regime];
+}
+
+
+export type DecisionFeatureWeights = Record<FeatureKey, number>;
+
+const THESIS_MULTIPLIERS: Record<InstrumentStrategy, Partial<Record<WeightedFeature, number>>> = {
+  trend: { trend_ma: 1.15, trend_slope: 1.15, breakout: 1.10, risk_room: 0.95 },
+  pullback: { trend_ma: 0.90, trend_slope: 0.90, breakout: 0.80, momentum_rsi: 1.25, momentum_macd: 1.10, volume_conf: 1.10, risk_room: 1.15, reward_room: 1.10 },
+  value: { trend_ma: 0.70, trend_slope: 0.65, breakout: 0.60, momentum_rsi: 0.80, momentum_macd: 0.80, rel_strength: 1.10, risk_room: 1.25, reward_room: 1.25 },
+  income: { trend_ma: 0.70, trend_slope: 0.65, breakout: 0.60, momentum_rsi: 0.80, momentum_macd: 0.80, rel_strength: 1.10, risk_room: 1.25, reward_room: 1.25 },
+  unknown: {},
+};
+
+/** Decision v2 uses the regime table, applies a small thesis overlay, then normalises the technical weights. */
+export function decisionWeightsFor(regime: MarketRegime, strategy: InstrumentStrategy): DecisionFeatureWeights {
+  const empty: DecisionFeatureWeights = {
+    trend_ma: 0, trend_slope: 0, breakout: 0, momentum_rsi: 0, momentum_macd: 0,
+    rel_strength: 0, volume_conf: 0, risk_room: 0, reward_room: 0, news: 0,
+  };
+  if (regime === "UNKNOWN") return empty;
+  const base = DEFAULT_FEATURE_WEIGHTS[regime];
+  const multipliers = THESIS_MULTIPLIERS[strategy] ?? {};
+  const adjusted = {} as Record<WeightedFeature, number>;
+  let baseTotal = 0, adjustedTotal = 0;
+  for (const [key, weight] of Object.entries(base) as Array<[WeightedFeature, number]>) {
+    baseTotal += weight;
+    adjusted[key] = weight * (multipliers[key] ?? 1);
+    adjustedTotal += adjusted[key];
+  }
+  const scale = adjustedTotal > 0 ? baseTotal / adjustedTotal : 1;
+  return {
+    ...empty,
+    ...Object.fromEntries(Object.entries(adjusted).map(([key, value]) => [key, value * scale])),
+    news: 0.05,
+  } as DecisionFeatureWeights;
 }
