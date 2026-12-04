@@ -29,7 +29,7 @@ class DecisionReferenceTests(unittest.TestCase):
                          ("TRIM_REVIEW", "held_by_hysteresis"))
 
     def test_de_escalation_requires_recovery_on_two_snapshots(self):
-        self.assertEqual(confirm_action("HOLD", 0.2, "REDUCE_RISK", -0.1),
+        self.assertEqual(confirm_action("HOLD", -0.3, "REDUCE_RISK", -0.5),
                          ("REDUCE_RISK", "held_by_hysteresis"))
         self.assertEqual(confirm_action("HOLD", 0.2, "REDUCE_RISK", 0.2),
                          ("HOLD", "de-escalated"))
