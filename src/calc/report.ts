@@ -241,7 +241,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
           currency: "MYR" as const,
           assetType: position.assetType,
           quantity: position.portfolio.quantity,
-          averageCost: amountInMyr(position.portfolio.averageCost, position.portfolio.currency, input.usdMyrRate ?? null) ?? 0,
+          averageCost: amountInMyr(position.portfolio.averageCost, position.portfolio.currency, input.usdMyrRate ?? null) ?? Number.NaN,
           stopLoss: position.bracket.stopLoss === null ? null : amountInMyr(position.bracket.stopLoss, position.portfolio.currency, input.usdMyrRate ?? null),
           currentPrice: position.portfolio.marketPrice === null ? null : amountInMyr(position.portfolio.marketPrice, position.portfolio.currency, input.usdMyrRate ?? null),
           provisional: position.bracket.analysisMode !== "standard",
