@@ -9,7 +9,7 @@ export interface MarketLoser {
 export interface LoserMarketResult { market:"US"|"MY"; source:string; fetchedAt:string; asOf:string|null; candidates:MarketLoser[]; error?:string }
 interface YahooScreenerPayload { finance?:{result?:Array<{quotes?:Array<Record<string,unknown>>}>} }
 interface OanorPayload { success?:boolean; data?:{results?:Array<Record<string,unknown>>}; meta?:{timestamp?:string} }
-const finite=(value:unknown):number|null=>{const n=typeof value==="number"?value:Number(value);return Number.isFinite(n)?n:null;};
+const finite=(value:unknown):number|null=>{if(value===null||value===undefined||(typeof value==="string"&&value.trim()===""))return null;const n=typeof value==="number"?value:Number(value);return Number.isFinite(n)?n:null;};
 export async function getDailyLosers(market:"US"|"MY",oanorApiKey:string|undefined,fetcher:typeof fetch=fetch):Promise<LoserMarketResult>{
  const fetchedAt=new Date().toISOString();
  if(market==="US"){
