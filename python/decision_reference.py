@@ -19,7 +19,7 @@ def confirm_action(candidate, score, previous_action=None, previous_score=None,
                    entry_quality=False, previous_entry_quality=False, forced=False):
     rank = {
         "ADD_CANDIDATE": 0, "HOLD": 1, "HOLD_NO_ADD": 2, "WATCH": 2,
-        "TRIM_REVIEW": 3, "REDUCE_RISK": 4, "EXIT_REVIEW": 5, "WAIT": 6, "WAIT_DATA": 7,
+        "WAIT": 2, "WAIT_DATA": 2, "TRIM_REVIEW": 3, "REDUCE_RISK": 4, "EXIT_REVIEW": 5,
     }
     if forced:
         if previous_action is None:
