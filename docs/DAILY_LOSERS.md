@@ -67,3 +67,8 @@ The 60-session relative-strength gate uses an initial -10 percentage-point exces
 
 - Yahoo Finance predefined screener: `https://finance.yahoo.com/research-hub/screener/losers/`
 - Oanor Bursa Malaysia API: `https://www.oanor.com/api/klse-api`
+
+
+## Shared basket planning
+
+The authenticated `POST /api/opportunities/losers/plan` endpoint accepts only selected current-session `candidate_stabilising` journal rows. It derives portfolio NAV, native cash, existing stop exposure and the fresh USD/MYR quote from the server-side report, then greedily applies a shared budget, native-wallet cash, per-name weight, aggregate stop-risk, lot-size and one-name-per-sector constraints. Sector is read from `instrument_config`; candidates without a configured sector share an `unknown` cluster, so at most one such name is allocated. Ranking is a deterministic research ordering from stabilisation count, structural reward/risk and relative strength, not a probability. Allocations are illustrative only and never create orders. The UI displays a single shared basket, excluded-name reasons, triggered watchlist entries and a short explanation of provider ranking.
