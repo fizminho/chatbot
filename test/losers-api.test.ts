@@ -1,7 +1,6 @@
 import {describe,it,expect,vi} from "vitest";
 import worker from "../src/index";
 import {getDailyLosers} from "../src/data/movers";
-import {getYahooDailyData} from "../src/data/yahoo";
 import type {Env} from "../src/types";
 
 vi.mock("../src/auth",()=>({isAccessConfigured:()=>true,authenticateAccess:vi.fn(async()=>({subject:"owner"}))}));
