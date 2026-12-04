@@ -48,6 +48,16 @@ describe("brackets v2 shadow",()=>{
     expect(result.feeEstimateComplete).toBe(false);
     expect(result.breakevenWinRateNet).toBeNull();
   });
+  it("calculates fee-adjusted breakeven when Moomoo fee inputs are complete",()=>{
+    const result=calculateBracketV2({...base,currency:"MYR",last:8,averageCost:7.5,atr14:0.2,swingLow20:7,feeQuantity:100});
+    expect(result.feeEstimateComplete).toBe(true);
+    expect(result.breakevenWinRateNet).not.toBeNull();
+  });
+  it("includes US fees only when a valid USD/MYR rate is supplied",()=>{
+    const result=calculateBracketV2({...base,usdMyrRate:4.5,feeQuantity:10});
+    expect(result.feeEstimateComplete).toBe(true);
+    expect(result.breakevenWinRateNet).not.toBeNull();
+  });
   it("uses Bursa ordinary-share price bands and does not guess an unknown ETF subtype",()=>{
     expect(getPriceTick({currency:"MYR",price:0.8,assetType:"equity"}).size).toBe(0.005);
     expect(getPriceTick({currency:"MYR",price:12,assetType:"equity"}).size).toBe(0.02);
