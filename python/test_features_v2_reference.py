@@ -24,7 +24,9 @@ class V2FeatureReferenceTests(unittest.TestCase):
         self.assertEqual(range_input["values"]["momentum_rsi"], 1)
 
     def test_family_contribution_is_capped_at_its_total_weight(self):
-        result = calculate_v2_features(indicators(70), "TREND_UP", 99, 2)
+        strong = indicators(70)
+        strong["distance_sma60_atr"] = 10
+        result = calculate_v2_features(strong, "TREND_UP", 99, 2)
         self.assertAlmostEqual(result["families"]["trend"]["weight"], .45)
         self.assertAlmostEqual(result["families"]["trend"]["contribution"], .45)
         self.assertLessEqual(result["research_composite"], 1)
