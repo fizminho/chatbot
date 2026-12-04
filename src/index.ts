@@ -725,7 +725,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
  const params=new URL(request.url).searchParams,requestedMarket=params.get("market"),forceRefresh=params.get("refresh")==="1";
  if(requestedMarket!==null&&requestedMarket!=="US"&&requestedMarket!=="MY")return json({error:"invalid_market"},400);
  const markets=requestedMarket?([requestedMarket] as const):(["US","MY"] as const);
- let yahooSymbolsUsed=0;
+ const yahooBudgetPerMarket=markets.length===2?6:12;
  const results=await Promise.all(markets.map(async market=>{
   const cacheKey="market:traded-value-shortlist:v7:"+market;
   if(!forceRefresh&&env.CACHE){const cached=await env.CACHE.get(cacheKey);if(cached){try{const parsed=JSON.parse(cached) as {fetchedAt:string};if(Date.now()-Date.parse(parsed.fetchedAt)<30*60*1000)return JSON.parse(cached) as any;}catch{/* refresh malformed cache */}}}
@@ -751,7 +751,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
      if(cachedDaily){try{const parsed=JSON.parse(cachedDaily) as {symbol?:string;candles?:unknown};hasDailyCache=parsed.symbol===yahooSymbol&&Array.isArray(parsed.candles)&&parsed.candles.length>0;}catch{/* refresh malformed cache */}}
     }
     const needsYahooNetwork=needsSymbolResolution||!hasDailyCache;
-    if(needsYahooNetwork&&yahooSymbolsUsed>=12){
+    if(needsYahooNetwork&&marketYahooSymbolsUsed>=yahooBudgetPerMarket){
      marketYahooSymbolsDeferred++;
      const tickToPriceRatioPct=market==="MY"?getBursaEquityTickToPriceRatioPct(candidate.price):null;
      const tickRatioStatus=market!=="MY"?"not_applicable":tickToPriceRatioPct===null?"unavailable":tickToPriceRatioPct<=BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct?"pass":"fail";
@@ -762,7 +762,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
      const immediateFailure=market==="MY"&&deferredReasons.length>0;
      return {...candidate,yahooSymbol,avgDailyTradedValue20d:null,tradingSessions20d:0,activeTradingDays20d:0,liquidityStatus:immediateFailure?"illiquid" as const:"insufficient_data" as const,tickToPriceRatioPct,tickRatioStatus,liquidityReasons:[...deferredReasons,"Yahoo history deferred by the 12-symbol per-request budget; refresh this market to continue"],historyStatus:"deferred_by_budget" as const,liquidityDataAsOf:null};
     }
-    if(needsYahooNetwork){yahooSymbolsUsed++;marketYahooSymbolsUsed++;}
+    if(needsYahooNetwork)marketYahooSymbolsUsed++;
     if(needsSymbolResolution){
      try{
       const resolved=await resolveBursaYahooSymbol(candidate.ticker,candidate.name,env.CACHE);
@@ -797,7 +797,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
      return {...candidate,yahooSymbol,avgDailyTradedValue20d:null,tradingSessions20d:0,activeTradingDays20d:0,liquidityStatus:"insufficient_data" as const,liquidityReasons:["Yahoo daily volume history unavailable"],historyStatus:"error" as const,liquidityError:error instanceof Error?error.message:"Yahoo daily volume history unavailable."};
     }
    }));
-   return {...source,candidates,historyBudget:{limit:12,used:marketYahooSymbolsUsed,deferred:marketYahooSymbolsDeferred,scope:"per-request"},selection:{method:selection.provider??"deterministic_traded_value",provider:selection.provider??null,model:selection.model??null,reason:selection.reason??"Ranked by verified traded value (close × volume).",poolSize:selection.candidateCount,eligibleCount:selection.eligibleCount,selectedCount:selected.length}};
+   return {...source,candidates,historyBudget:{limit:yahooBudgetPerMarket,used:marketYahooSymbolsUsed,deferred:marketYahooSymbolsDeferred,scope:"per-request"},selection:{method:selection.provider??"deterministic_traded_value",provider:selection.provider??null,model:selection.model??null,reason:selection.reason??"Ranked by verified traded value (close × volume).",poolSize:selection.candidateCount,eligibleCount:selection.eligibleCount,selectedCount:selected.length}};
   }catch(error){return {market,source:market==="US"?"Yahoo Finance Day Losers":"Oanor Bursa Malaysia Screener",fetchedAt:new Date().toISOString(),asOf:null,candidates:[],error:error instanceof Error?error.message:"Provider unavailable"};}
  }));
  const payload={fetchedAt:new Date().toISOString(),selectionBasis:"Deterministic highest traded value among eligible declining ordinary shares (close × volume).",markets:results};
