@@ -3,7 +3,7 @@ import { updateTrailingStateV2, type TrailingStateV2 } from "../src/calc/trailin
 
 const previous:TrailingStateV2={
  ticker:"AAPL",quantity:10,averageCost:100,highestClose:120,highWatermarkDate:"2026-11-30",
- highestHigh:123,highWatermarkHighDate:"2026-11-30",trailingStop:110,lastClose:118,
+ highestHigh:123,highWatermarkHighDate:"2026-11-30",initialRiskPerShare:100,trailingStop:110,lastClose:118,
  lastCandleDate:"2026-11-30",atrMultiplier:3,updatedAt:"2026-11-30T23:00:00Z",
 };
 const run=(overrides:Partial<Parameters<typeof updateTrailingStateV2>[0]>={})=>updateTrailingStateV2({
