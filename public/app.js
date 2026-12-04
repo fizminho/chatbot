@@ -1144,14 +1144,14 @@ function loserBudget(market){return Number($(market.market==="US"?"#losers-us-bu
 const LOSER_SNAPSHOT_KEY="sembang-losers-snapshot-v2";
 function persistLoserSnapshot(){
  try{
-  const snapshot={version:1,savedAt:new Date().toISOString(),markets:loserMarkets.map(market=>({...market,candidates:(market.candidates||[]).map(({_row,...candidate})=>candidate)}))};
+  const snapshot={version:2,savedAt:new Date().toISOString(),markets:loserMarkets.map(market=>({...market,candidates:(market.candidates||[]).map(({_row,...candidate})=>candidate)}))};
   localStorage.setItem(LOSER_SNAPSHOT_KEY,JSON.stringify(snapshot));
  }catch(error){console.warn("Could not persist daily losers snapshot",error)}
 }
 function restoreLoserSnapshot(){
  try{
   const raw=localStorage.getItem(LOSER_SNAPSHOT_KEY);if(!raw)return false;
-  const saved=JSON.parse(raw);if(saved.version!==1||!Array.isArray(saved.markets)||!saved.markets.length)return false;
+  const saved=JSON.parse(raw);if(saved.version!==2||!Array.isArray(saved.markets)||!saved.markets.length)return false;
   loserMarkets=saved.markets;
   for(const market of loserMarkets){if(Number.isFinite(Number(market.analysisBudget))&&Number(market.analysisBudget)>0)$(market.market==="US"?"#losers-us-budget":"#losers-my-budget").value=String(market.analysisBudget)}
   renderLoserMarkets(loserMarkets);
