@@ -70,7 +70,7 @@ export function buildLosersShadowAssessment(input: LosersShadowInput): LosersSha
       targetMethod:null,target2Method:null,resistanceCandidates:[],recentHigherLow:null,breakevenWinRateGross:null,
       breakevenWinRateNet:null,feeEstimateComplete:false,feeNote:null,note:"Invalid OHLCV evidence; structural levels are withheld.",
     };
-    return {status:"insufficient_data",drop,trend,regime:"UNKNOWN",regimeCandidate:"UNKNOWN",regimeConfirmed:false,highVol:null,
+    return {status:"insufficient_data",drop,trend,regime:"UNKNOWN",regimeCandidate:"UNKNOWN",regimeEvidence:null,regimeConfirmed:false,highVol:null,
       relativeStrength60:null,relativeStrengthOk:null,bracket:emptyBracket,plan:nullPlan,notes:["Malformed daily candles; no candidate status is possible."]};
   }
 
