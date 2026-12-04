@@ -64,6 +64,16 @@ describe("report-level read-only position scenarios", () => {
     expect(nvda.scenarios[0].nativeCurrencyPositionWeightPct).toBeCloseTo((3 * 152.55 / 1288.28) * 100);
   });
 
+  it("withholds combined scenario weights when combined NAV or FX is unavailable", () => {
+    const incompleteReport = {
+      ...report,
+      combinedPortfolio: { totalValueMyr: null, usdMyrRate: null },
+    } as unknown as ComputedReport;
+    const nvda = buildReportPositionScenarioContext(incompleteReport).find(row => row.ticker === "NVDA")!;
+    expect(nvda.weightBasis).toBe("combined_myr_including_cash");
+    expect(nvda.scenarios[0].positionWeightPct).toBeNull();
+  });
+
   it("withholds ETF trims when the broker increment is unknown and excludes non-sellable MMF", () => {
     const result = buildReportPositionScenarioContext(report);
     const spus = result.find(row => row.ticker === "SPUS")!;
