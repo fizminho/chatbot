@@ -54,7 +54,7 @@ export async function getYahooDailyData(
   const symbol = rawSymbol.trim().toUpperCase();
   if (!validSymbol(symbol)) throw new Error("Invalid Yahoo Finance symbol.");
   const cacheKey = cacheTtlSeconds === CACHE_TTL_SECONDS
-    ? `market:yahoo:daily:v3:${symbol}`
+    ? `market:yahoo:daily:v4:${symbol}`
     : `market:yahoo:daily:v3:${symbol}:ttl${cacheTtlSeconds}`;
   if (cache) {
     const cached = await cache.get(cacheKey);
@@ -94,7 +94,7 @@ export async function getYahooDailyData(
     if (high === null || low === null || close === null ||
         !Number.isFinite(high) || !Number.isFinite(low) || !Number.isFinite(close) ||
         high <= 0 || low <= 0 || close <= 0 || high < low) continue;
-    candles.push({ timestamp: timestamps[i], high, low, close, ...(typeof open === "number" && Number.isFinite(open) && open > 0 && open >= low && open <= high ? { open } : {}), ...(typeof volume === "number" && Number.isFinite(volume) && volume >= 0 ? { volume } : {}) });
+    candles.push({ timestamp: timestamps[i], date: yahooCandleDate(timestamps[i], result.meta?.exchangeTimezoneName ?? null), high, low, close, ...(typeof open === "number" && Number.isFinite(open) && open > 0 && open >= low && open <= high ? { open } : {}), ...(typeof volume === "number" && Number.isFinite(volume) && volume >= 0 ? { volume } : {}) });
   }
   const limited = candles.slice(-MAX_CANDLES);
   if (!limited.length) throw new Error(`Yahoo Finance returned no usable daily candles for ${symbol}.`);
