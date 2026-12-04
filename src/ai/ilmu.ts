@@ -222,7 +222,7 @@ export async function generateIlmuPortfolioAdvice(
       }
       return { ok: false, text: null, reason: "invalid_response", attemptedModels, providerStatus: response.status, providerMessage: "ILMU returned an empty or oversized response.", fallbackReason: "ILMU returned empty or oversized output; deterministic report fallback required." };
     }
-    const unsupported = unsupportedNumericClaims(text, report, { newsContext: options.newsContext ?? null, newsDecision: options.newsDecision ?? null, positionScenarios: options.positionScenarios ?? null, question });
+    const unsupported = unsupportedNumericClaims(text, report, { newsContext: options.newsContext ?? null, newsDecision: options.newsDecision ?? null, positionScenarios: options.positionScenarios ?? null, question, conversationHistory: (options.conversationHistory ?? []).slice(-4).map(item => ({ role: item.role, content: item.content.slice(0, 1200) })) });
     if (unsupported.length) {
       if (model === paidModel && reservationId) {
         await settleUsage(db, reservationId, { status: "failed", promptTokens: usage.prompt, completionTokens: usage.completion, cachedTokens: usage.cached, costRm: settledCost, fallbackReason: "unsupported_numeric_claims" });

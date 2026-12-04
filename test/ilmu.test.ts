@@ -125,6 +125,19 @@ describe("ILMU portfolio provider", () => {
     expect(statements.find(statement => statement.sql.includes("INSERT INTO ai_provider_usage") && statement.sql.includes("SELECT ?, 'ilmu'"))?.sql).toContain("'failed'");
   });
 
+  it("accepts numeric facts already present in the supplied conversation context", async () => {
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      expect(body.messages[1].content).toContain("1,039.49");
+      expect(body.messages[1].content).toContain("3.7749");
+      return success("The previously discussed reference value was 1,039.49 and the exchange-rate reference was 3.7749.");
+    });
+    const result = await generateIlmuPortfolioAdvice("Continue the previous review", report, "test-secret", mockDb(), fetcher, {
+      conversationHistory: [{ role: "assistant", content: "The source report showed 1,039.49 and the supplied FX reference was 3.7749." }],
+    });
+    expect(result.ok).toBe(true);
+  });
+
   it("accepts the exact trim quantity derived from deterministic HOLD and REDUCE_25 rows", async () => {
     const scenarios = [{ scenarios: [
       { action: "HOLD" as const, quantity: 2900 },
