@@ -186,7 +186,7 @@ export function buildReportPositionScenarioContext(report: ComputedReport, usdMy
       if (current.marketPrice === null || !Number.isFinite(current.marketPrice) || current.marketPrice <= 0) {
         return {
           ticker, currency, current, addMoreAssessment: "not_assessed_without_purchase_size" as const,
-          weightBasis: "combined_myr_including_cash" as const, quantityIncrement: null,
+          weightBasis: combinedBasisAvailable ? "combined_myr_including_cash" as const : "native_currency_sleeve_including_cash" as const, quantityIncrement: null,
           scenarios: [], limitation: "A valid current market price is unavailable; scenario values are withheld.",
         };
       }
@@ -221,7 +221,7 @@ export function buildReportPositionScenarioContext(report: ComputedReport, usdMy
       if (risk && risk.grossLoss === null) limitations.push("Cost-basis stop-risk values are unavailable because the report risk calculation is incomplete.");
       return {
         ticker, currency, current, addMoreAssessment: "not_assessed_without_purchase_size" as const,
-        weightBasis: "combined_myr_including_cash" as const, quantityIncrement, feeProfile: "moomoo-my-2026-12",
+        weightBasis: combinedBasisAvailable ? "combined_myr_including_cash" as const : "native_currency_sleeve_including_cash" as const, quantityIncrement, feeProfile: "moomoo-my-2026-12",
         scenarios: comparison.scenarios, limitation: limitations.join(" "),
       };
     });
