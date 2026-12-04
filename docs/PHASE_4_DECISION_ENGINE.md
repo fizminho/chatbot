@@ -1,6 +1,6 @@
 # Phase 4: Decision Engine v2 (shadow)
 
-**Status:** Implemented on the feature branch; v1 remains authoritative until backtesting and calibration are complete.
+**Status:** Implemented on the feature branch behind `DECISION_ENGINE_V2=shadow`; set the flag to `off` to disable calculation and v2 journal writes. V1 remains authoritative until backtesting and calibration are complete.
 
 ## Scope
 
@@ -18,6 +18,7 @@ This phase adds a deterministic, side-effect-free decision layer using the exist
 
 ## Safety and rollout
 
+- `DECISION_ENGINE_V2=shadow` is the explicit rollout flag (Wrangler default is `shadow`); any value other than `shadow` disables v2 calculation and journal writes.
 - `decision_v2.0` rows are separate from `decision_v1`; upserts preserve one row per ticker/date/policy.
 - The decision score is a deterministic research score in [-1, +1], **not a probability of profit**.
 - Hard gates take precedence over score and cannot be overridden by the AI layer.
@@ -28,6 +29,7 @@ This phase adds a deterministic, side-effect-free decision layer using the exist
 - Missing combined MYR NAV or stop-exposure data withholds portfolio-wide qualification and blocks add-candidate assessment.
 - The attention queue is an ordering aid, not an expected-return ranking.
 - Existing v1 management, action labels, bracket calculations and sizing remain unchanged.
+- The report panel is collapsed by default. The chat renderer creates `<details>` and `<summary>` nodes and assigns summary/body text through text nodes; it does not inject HTML.
 
 ## Journal
 
