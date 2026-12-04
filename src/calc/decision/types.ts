@@ -14,6 +14,7 @@ export interface DecisionHistory {
   score: number | null;
   asOfDate: string;
   entryQualityMet?: boolean;
+  hasActiveGate?: boolean;
 }
 export interface DecisionExplanationItem {
   key: string;
