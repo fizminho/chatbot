@@ -183,7 +183,7 @@ export interface TrailingUpdateV2Input {
   researchComposite?: number | null;
   currency: "USD" | "MYR";
   assetType: "equity" | "etf";
-  exchange?: "US_NMS" | "US_OTC";
+  exchange?: "BURSA" | "US_NMS" | "US_OTC";
   asOf: string;
   updatedAt: string;
   previous: TrailingStateV2 | null;
