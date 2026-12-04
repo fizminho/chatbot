@@ -165,6 +165,8 @@ export interface ReportPositionScenarioContext {
 
 /** Builds read-only scenarios from report values and reconciled cost-basis stop risk. */
 export function buildReportPositionScenarioContext(report: ComputedReport, usdMyr?: number | null): ReportPositionScenarioContext[] {
+  const combinedBasisRequested = report.combinedPortfolio !== undefined;
+  const scenarioFx = report.combinedPortfolio?.usdMyrRate ?? usdMyr;
   return report.positions
     .filter(position => position.portfolio.quantity > 0)
     .map(position => {
@@ -210,7 +212,7 @@ export function buildReportPositionScenarioContext(report: ComputedReport, usdMy
         currentGainAtStop: risk?.gainAtStop ?? null,
         currentNetPnlAtStop: risk?.pnlAtStop ?? null,
         assetType: position.assetType === "etf" ? "etf" : "equity",
-        usdMyr,
+        usdMyr: scenarioFx,
       });
       const limitations: string[] = [
         "BUY_MORE is not assessed until a purchase quantity or budget is supplied.",
