@@ -306,6 +306,32 @@ describe("computeReport deterministic orchestration", () => {
     expect(report.positions.find(p => p.portfolio.ticker === "AAA")?.sizing?.riskCurrency).toBe("MYR");
   });
 
+
+  it("exposes bracket and trailing v2 as shadow context without changing v1 decisions", () => {
+    const shadowBracket = {
+      status: "ready" as const, stopLoss: 108, stopBasis: "structure" as const, lossCapBinding: false,
+      volatilityClass: "normal" as const, atrMultiplier: 2.5, tickSize: 0.01, tickSource: "test",
+      tickNote: null, takeProfit1: 120, takeProfit2: 130, riskReward1: 2, riskReward2: 3,
+      targetMethod: "structure" as const, target2Method: "structure" as const, resistanceCandidates: [120, 130],
+      breakevenWinRateGross: 1/3, breakevenWinRateNet: null, feeEstimateComplete: false,
+      feeNote: "withheld", note: "shadow only",
+    };
+    const shadowTrailing = {
+      highestHigh: 125, highWatermarkHighDate: "2026-11-30", candidateChandelier: 117.5,
+      effectiveStop: 117.5, previousStop: 110, atrMultiplier: 2, lotProtectiveStop: null,
+      timeStopAdvisory: false, intradayStopBreachPossible: false, resetReason: null,
+    };
+    const report = computeReport({
+      ...base,
+      positions: [{ ...base.positions[0], bracketV2: shadowBracket, trailingV2: shadowTrailing }],
+    });
+    const position = report.positions[0];
+    expect(position.bracketV2).toEqual(shadowBracket);
+    expect(position.trailingV2).toEqual(shadowTrailing);
+    expect(position.bracket).toEqual(base.positions[0].bracket);
+    expect(position.management.actionLabel).toBe(computeReport(base).positions[0].management.actionLabel);
+  });
+
   it("withholds combined MYR NAV and weights if FX or any holding valuation is missing", () => {
     const withoutFx = computeReport({ ...base, usdMyrRate: null });
     expect(withoutFx.combinedPortfolio.totalValueMyr).toBeNull();
