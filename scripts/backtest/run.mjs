@@ -33,7 +33,7 @@ const { classifyTickMarket } = require("../../src/calc/ticks.ts");
 const { summarizeTrades, maximumDrawdownPct, decisionFlipsPer20Bars } = require("../../src/calc/backtest-metrics.ts");
 
 const DEFAULT_MAX_LOSS = 20;
-const MAX_LOSS_GRID = [15, 20, 25];
+const REL_STRENGTH_SCALE_GRID = [0.75, 1, 1.25];
 const STARTING_CAPITAL = 100000;
 const ALLOCATION_PCT = 10;
 const BASE_SLIPPAGE_BPS = 5;
@@ -142,13 +142,34 @@ function feeEstimate(side, instrument, quantity, price, fx) {
   const fn = side === "buy" ? estimateMoomooMyBuyFees : estimateMoomooMySellFees;
   return fn({ market, instrument: instrument.assetType === "etf" ? "etf" : "equity", quantity, price, usdMyr: fx });
 }
+function applyRelativeStrengthScale(features, scale) {
+  const families = { ...features.families };
+  let totalWeight = 0, activeWeight = 0, weightedTotal = 0;
+  for (const [name, family] of Object.entries(families)) {
+    const multiplier = name === "relative_strength" ? scale : 1;
+    const weight = family.weight * multiplier;
+    const contribution = family.contribution === null ? null : family.contribution * multiplier;
+    families[name] = { ...family, weight, contribution };
+    totalWeight += weight;
+    if (contribution !== null) {
+      activeWeight += weight * family.coverage;
+      weightedTotal += contribution;
+    }
+  }
+  return {
+    ...features, families,
+    researchComposite: activeWeight > 0 ? Math.max(-1, Math.min(1, weightedTotal / activeWeight)) : null,
+    weightCoverage: totalWeight > 0 ? activeWeight / totalWeight : 0,
+  };
+}
+
 function dateIndex(candles, date) {
   let lo = 0, hi = candles.length - 1, result = -1;
   while (lo <= hi) { const mid = (lo + hi) >> 1; if (candles[mid].date <= date) { result = mid; lo = mid + 1; } else hi = mid - 1; }
   return result;
 }
 
-function signalFor(engine, instrument, candles, index, dataset, state, maxLossPct) {
+function signalFor(engine, instrument, candles, index, dataset, state, relStrengthScale) {
   const history = candles.slice(0, index + 1);
   const bar = candles[index], close = bar.close;
   const fxBar = latestOnOrBefore(dataset.series["MYR=X"], bar.date);
@@ -162,7 +183,7 @@ function signalFor(engine, instrument, candles, index, dataset, state, maxLossPc
     volatilityClass: "normal", atr14: v1.atr14, swingLow20: v1.swing20.low,
     bollingerUpper20: v1.bollinger20.upper, sma30: v1.sma[30],
     high52Week: history.length >= 200 ? Math.max(...history.map(item => item.high)) : null,
-    maxLossPct, adaptive: { ...v1.adaptive, barsAvailable: v1.barsAvailable },
+    maxLossPct: DEFAULT_MAX_LOSS, adaptive: { ...v1.adaptive, barsAvailable: v1.barsAvailable },
   });
   let v1Action = "WAIT";
   let v1Quantity = 0;
@@ -210,7 +231,7 @@ function signalFor(engine, instrument, candles, index, dataset, state, maxLossPc
     bollingerUpper20: v1.bollinger20.upper, maxLossPct, usdMyrRate: fx,
     feeQuantity: instrument.lotSize,
   });
-  const features = calculateV2Features({ indicators: v2, regime: regime.regime, stopLoss: v2Bracket.stopLoss, riskReward1: v2Bracket.riskReward1 });
+  const features = applyRelativeStrengthScale(calculateV2Features({ indicators: v2, regime: regime.regime, stopLoss: v2Bracket.stopLoss, riskReward1: v2Bracket.riskReward1 }), relStrengthScale);
   const probeQty = state.qty > 0 ? state.qty : instrument.lotSize;
   const equity = state.cash + state.qty * close;
   const fxComplete = instrument.currency === "MYR" || fx !== null;
@@ -304,7 +325,7 @@ function trimAtTarget(state, instrument, bar, target, fx) {
   state.tp1 = null;
 }
 
-function simulate(instrument, dataset, startDate, endDate, engine, maxLossPct) {
+function simulate(instrument, dataset, startDate, endDate, engine, relStrengthScale = 1) {
   const candles = dataset.series[instrument.symbol] ?? [];
   const dates = candles.filter(c => c.date >= startDate && c.date <= endDate);
   const startIndex = dateIndex(candles, startDate);
@@ -314,7 +335,7 @@ function simulate(instrument, dataset, startDate, endDate, engine, maxLossPct) {
   // Prime two prior V2 decisions so each validation window starts with genuine hysteresis context.
   if (engine === "v2") {
     for (let warm = Math.max(260, startIndex - 2); warm <= startIndex && warm < candles.length; warm++) {
-      signalFor(engine, instrument, candles, warm, dataset, state, maxLossPct);
+      signalFor(engine, instrument, candles, warm, dataset, state, relStrengthScale);
     }
   }
   const trades = [], equity = [], actions = [], defensiveEvents = [], convictionForward = [];
@@ -340,7 +361,7 @@ function simulate(instrument, dataset, startDate, endDate, engine, maxLossPct) {
     }
     if (state.qty > 0 && !state.tp1Done) trimAtTarget(state, instrument, bar, state.tp1, fx);
 
-    const signal = signalFor(engine, instrument, candles, i, dataset, state, maxLossPct);
+    const signal = signalFor(engine, instrument, candles, i, dataset, state, relStrengthScale);
     const action = engine === "v1" ? signal.v1Action : signal.action;
     actions.push(action);
     if (state.qty > 0) investedBars++;
@@ -497,7 +518,7 @@ function markdownReport(report) {
     "- Universe selection date: " + (report.universeSelectionDate ?? "not supplied"),
     "- Symbols: " + report.symbolCount + " | Source: " + report.source,
     "- Windows: A " + report.windows[0].start + " to " + report.windows[0].end + "; B " + report.windows[1].start + " to " + report.windows[1].end + "; hold-out " + report.windows[2].start + " to " + report.windows[2].end,
-    "- Calibration max-loss cap: " + report.selectedMaxLossPct + "% (selected on A only)",
+    "- Fixed max-loss cap: " + DEFAULT_MAX_LOSS + "%; relative-strength weight scale: " + report.selectedRelStrengthScale + " (selected on A only)",
     "- Slippage: 5 bps + 10% of overnight gap, capped at 50 bps",
     "- Missing historical news remains unknown and blocks V2 candidate qualification.",
     "",
@@ -554,22 +575,22 @@ async function main() {
   const allDates = dataset.universe.flatMap(item => dataset.series[item.symbol].map(item => item.date)).sort();
   const windows = dateWindows(dataset);
   const a = windows[0];
-  let selectedMaxLossPct = DEFAULT_MAX_LOSS, bestA = null;
-  for (const candidate of MAX_LOSS_GRID) {
-    const rows = dataset.universe.map(instrument => simulate(instrument, dataset, a.start, a.end, "v1", candidate));
+  let selectedRelStrengthScale = 1, bestA = null;
+  for (const candidate of REL_STRENGTH_SCALE_GRID) {
+    const rows = dataset.universe.map(instrument => simulate(instrument, dataset, a.start, a.end, "v2", candidate));
     const trades = rows.flatMap(row => row.trades);
     const summary = summarizeTrades(trades);
     if (trades.length >= 30 && (bestA === null || (summary.expectancyR ?? -Infinity) > bestA.expectancyR)) {
       bestA = { candidate, expectancyR: summary.expectancyR, trades: trades.length };
-      selectedMaxLossPct = candidate;
+      selectedRelStrengthScale = candidate;
     }
   }
   const results = [];
   for (const window of windows) {
     const rows = [];
     for (const instrument of dataset.universe) {
-      rows.push(simulate(instrument, dataset, window.start, window.end, "v1", selectedMaxLossPct));
-      rows.push(simulate(instrument, dataset, window.start, window.end, "v2", selectedMaxLossPct));
+      rows.push(simulate(instrument, dataset, window.start, window.end, "v1", 1));
+      rows.push(simulate(instrument, dataset, window.start, window.end, "v2", selectedRelStrengthScale));
       rows.push(...simulateBaselines(instrument, dataset, window.start, window.end));
     }
     results.push({ name: window.name, start: window.start, end: window.end, summary: summarizeWindow(rows), perSymbol: rows });
@@ -618,10 +639,10 @@ async function main() {
   const report = {
     generatedAt: new Date().toISOString(), source: dataset.source, datasetSha256: createHash("sha256").update(datasetText).digest("hex"),
     universeSelectionDate: dataset.universeSelectionDate ?? null, symbolCount: dataset.universe.length,
-    windows, selectedMaxLossPct, calibration: { candidates: MAX_LOSS_GRID, selectedOnA: bestA, minimumTrades: 30 },
+    windows, selectedRelStrengthScale, calibration: { parameter: "rel_strength global weight multiplier from §4.5", candidates: REL_STRENGTH_SCALE_GRID, selectedOnA: bestA, minimumTrades: 30, fixedMaxLossPct: DEFAULT_MAX_LOSS },
     assumptions: { startingCapitalPerSymbol: STARTING_CAPITAL, allocationPct: ALLOCATION_PCT, baseSlippageBps: BASE_SLIPPAGE_BPS,
       overnightGapSlippage: "10% of absolute gap, capped at 50 bps", feeProfile: "Current Moomoo MY fee profile applied across all years",
-      missingNews: "null; blocks V2 ADD_CANDIDATE", probePosition: "one lot when flat; production decision function is position-based",
+      calibrationParameter: "rel_strength global multiplier, one free parameter from §4.5; all other weights fixed", missingNews: "null; blocks V2 ADD_CANDIDATE", probePosition: "one lot when flat; production decision function is position-based",
       volatilityClassV1: "normal", v1Stop: "daily recalculated bracket ratcheted upward; not a replay of persisted D1 trailing state",
       currencyAggregation: "Separate native-currency US and MY sleeves; no combined USD/MYR totals" },
     acceptance, results,
