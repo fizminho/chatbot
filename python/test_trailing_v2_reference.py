@@ -41,6 +41,17 @@ class TrailingV2ReferenceTests(unittest.TestCase):
         self.assertEqual(result["highest_high"],150)
         self.assertEqual(result["state"]["high_watermark_high_date"],"2026-11-15")
 
+    def test_bursa_lot_stop_rounds_down_and_breakeven_floor_rounds_up(self):
+        previous = dict(PREVIOUS, average_cost=100.01, highest_high=140, highest_close_v2=140,
+                        initial_risk_per_share_v2=20, trailing_stop=80)
+        data = {"ticker":"AAPL","quantity":10,"average_cost":100.01,"close":138,"high":140,
+                "atr14":20,"technical_stop":80,"as_of":"2026-12-01","initial_risk_per_share":20,
+                "tp1_filled":True,"new_lot_entry_price":100.01,"currency":"MYR",
+                "asset_type":"equity","market":"BURSA"}
+        result = update_trailing_v2(data, previous)
+        self.assertEqual(result["effective_stop"], 100.02)
+        self.assertEqual(result["lot_protective_stop"], 60.0)
+
     def test_out_of_order(self):
         r=run(as_of="2026-11-29",high=200,close=190)
         self.assertEqual(r["state"],PREVIOUS)
