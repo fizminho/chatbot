@@ -54,9 +54,11 @@ describe("POST /api/opportunities/analyse",()=>{
   const state=database();
   const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/analyse",{method:"POST",headers:{"Origin":"https://sembang.example","Content-Type":"application/json"},body:JSON.stringify({ticker:"TEST",yahooSymbol:"TEST",assetType:"equity",currency:"USD",volatilityClass:"auto",quantity:2,spend:null,fee:1})}),{DB:state.db,ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud"} as Env);
   expect(response.status).toBe(200);
-  const body=await response.json() as {volatilityClass:string;volatilityClassSource:string;volatilityAtrPct:number|null};
+  const body=await response.json() as {volatilityClass:string;volatilityClassShadow:string;volatilityClassSource:string;volatilityClassMode:string;volatilityAtrPct:number|null};
   expect(body.volatilityClass).toBe("normal");
-  expect(body.volatilityClassSource).toBe("auto_atr_pct");
+  expect(body.volatilityClassShadow).toBe("normal");
+  expect(body.volatilityClassSource).toBe("shadow_atr_pct");
+  expect(body.volatilityClassMode).toBe("shadow");
   expect(body.volatilityAtrPct).not.toBeNull();
   expect(state.writes()).toBe(0);
  });
