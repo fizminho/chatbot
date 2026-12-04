@@ -13,15 +13,15 @@ const base = {
   riskReward2: 2.5,
 };
 
-describe("Moomoo SPUS fractional exit sizing", () => {
-  it("uses 0.0001-share increments only for verified SPUS ETF holdings", () => {
+describe("configured fractional exit sizing", () => {
+  it("uses configured fractional increments for an eligible ETF", () => {
     const policy = calculateAutomaticExitPolicy(base);
     expect(policy?.lotSize).toBe(0.0001);
     expect(policy?.minimumTp1Quantity).toBe(0.0001);
     expect(policy?.minimumTp1OrderValue).toBe(0.01);
   });
 
-  it("keeps other ETFs unavailable until their increments are verified", () => {
+  it("keeps ETFs unavailable without explicit fractional configuration", () => {
     expect(calculateAutomaticExitPolicy({ ...base, ticker: "OTHER" })).toBeNull();
   });
 
