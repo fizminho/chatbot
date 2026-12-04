@@ -368,7 +368,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       assetType: position.assetType,
       quantity: position.portfolio.quantity,
       currentPrice: position.portfolio.marketPrice,
-      stopLoss: position.bracketV2?.stopLoss ?? null,
+      stopLoss: position.trailingV2?.effectiveStop ?? position.bracketV2?.stopLoss ?? null,
       marketDataFresh: position.freshness.status === "fresh",
       analysisMode: position.indicators?.adaptive.mode ?? position.bracket.analysisMode,
       confidence: position.indicators?.adaptive.confidence ?? position.bracket.confidence,
