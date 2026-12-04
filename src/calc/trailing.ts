@@ -259,9 +259,8 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
   const multiplier = input.tp1Filled ? 2 : oneRReached ? 2.5 : 3;
   const candidateChandelier = input.atr14 === null ? null : highestHigh - multiplier * input.atr14;
   const breakevenTick = getTickSize({ currency: input.currency, exchange: input.exchange, price: input.averageCost, assetType: input.assetType }).tickSize;
-  const breakevenFloor = input.tp1Filled && onePointFiveRReached
-    ? breakevenTick ? roundUpToTick(input.averageCost, breakevenTick) : input.averageCost
-    : null;
+  const breakevenFloor = input.tp1Filled && onePointFiveRReached && breakevenTick !== null
+    ? roundUpToTick(input.averageCost, breakevenTick) : null;
   const candidates = [adjustedStop, candidateChandelier, input.technicalStop, breakevenFloor]
     .filter((value): value is number => value !== null && Number.isFinite(value) && value > 0);
   let effectiveStop = candidates.length ? Math.max(...candidates) : null;
@@ -288,7 +287,7 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
     lotProtectiveStop = previous && !addedShares && lotProtectiveStop !== null
       ? Math.max(lotProtectiveStop, lotCandidate) : lotCandidate;
     const lotTick = getTickSize({ currency: input.currency, exchange: input.exchange, price: lotProtectiveStop, assetType: input.assetType }).tickSize;
-    if (lotTick !== null) lotProtectiveStop = roundDownToTick(lotProtectiveStop, lotTick);
+    lotProtectiveStop = lotTick !== null ? roundDownToTick(lotProtectiveStop, lotTick) : null;
   }
 
   const stalledPosition = input.barsHeld !== null && input.barsHeld !== undefined && input.barsHeld >= 30 &&
