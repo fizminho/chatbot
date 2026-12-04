@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { BENCHMARK_CACHE_TTL_SECONDS, benchmarkSymbolForCurrency, getBenchmarkDailyData } from "../src/data/benchmarks";
+import { BENCHMARK_CACHE_TTL_SECONDS, benchmarkSymbolForCurrency, getBenchmarkDailyData, remainingYahooRefreshSlots } from "../src/data/benchmarks";
 import type { KVNamespace } from "../src/types";
 
 function benchmarkPayload() {
@@ -36,6 +36,10 @@ describe("six-hour cached market benchmarks", () => {
     expect(benchmarkSymbolForCurrency("USD")).toBe("SPY");
     expect(benchmarkSymbolForCurrency("MYR")).toBe("^KLSE");
     expect(BENCHMARK_CACHE_TTL_SECONDS).toBe(21600);
+    expect(remainingYahooRefreshSlots(0)).toBe(12);
+    expect(remainingYahooRefreshSlots(1)).toBe(11);
+    expect(remainingYahooRefreshSlots(2)).toBe(10);
+    expect(() => remainingYahooRefreshSlots(-1)).toThrow("non-negative integer");
   });
 
   it("fetches ^KLSE once, parses open prices, and reuses its six-hour cache", async () => {
