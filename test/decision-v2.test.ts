@@ -50,7 +50,7 @@ const base = {
 
 function prior(overrides: Partial<PreviousDecisionV2> = {}): PreviousDecisionV2 {
   return {
-    asOfDate: "2026-12-02", action: "WATCH", candidateAction: "ADD_CANDIDATE",
+    asOfDate: "2026-12-03", action: "WATCH", candidateAction: "ADD_CANDIDATE",
     score: 0.8, coverage: 0.95, gatesTriggered: ["G_ADD_HYSTERESIS"], ...overrides,
   };
 }
@@ -114,10 +114,10 @@ describe("decision v2 shadow engine", () => {
   it("requires two consecutive recovered snapshots before de-escalating REDUCE_RISK", () => {
     const recovery = { ...base, features: { ...featureSet, values: Object.fromEntries(Object.entries(featureSet.values).map(([k,v]) => [k, v === null ? null : -0.2])) } as any };
     const previous = prior({ action: "REDUCE_RISK", candidateAction: "REDUCE_RISK", score: -0.2, coverage: 0.95, gatesTriggered: [] });
-    const recovered = calculateDecisionV2({ ...recovery, previousDecisions: [previous] });
+    const recovered = calculateDecisionV2({ ...recovery, asOfDate: "2026-12-04", previousDecisions: [previous] });
     expect(recovered.action).toBe("WATCH");
     expect(recovered.transition).toBe("de_escalated");
-    const notRecovered = calculateDecisionV2({ ...recovery, previousDecisions: [prior({ action: "REDUCE_RISK", candidateAction: "REDUCE_RISK", score: -0.4, coverage: 0.95, gatesTriggered: [] })] });
+    const notRecovered = calculateDecisionV2({ ...recovery, asOfDate: "2026-12-04", previousDecisions: [prior({ action: "REDUCE_RISK", candidateAction: "REDUCE_RISK", score: -0.4, coverage: 0.95, gatesTriggered: [] })] });
     expect(notRecovered.action).toBe("REDUCE_RISK");
     expect(notRecovered.transition).toBe("held_by_hysteresis");
   });
