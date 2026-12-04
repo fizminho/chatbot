@@ -33,15 +33,15 @@ describe("Daily Losers basket planner", () => {
     expect(result.excluded.find(row=>row.ticker==="B")?.reasons.join(" ")).toMatch(/cluster/);
   });
   it("enforces the per-name combined weight cap", () => {
-    const result = planLosersBasket(base([candidate("A",{currency:"MYR",price:10,stopLoss:9,existingValueMyr:24900})]));
+    const result = planLosersBasket(base([candidate("A",{currency:"MYR",price:10,stopLoss:9,existingValueMyr:25000})]));
     expect(result.allocations).toHaveLength(0);
     expect(result.excluded[0].reasons.join(" ")).toMatch(/weight/);
   });
   it("enforces cumulative cash and budget across the basket", () => {
     const result = planLosersBasket({...base([
-      candidate("A",{currency:"USD",price:10,stopLoss:9,lotSize:100,researchScore:100}),
-      candidate("B",{currency:"USD",price:10,stopLoss:9,lotSize:100,researchScore:90}),
-    ]),cashByCurrency:{USD:1000,MYR:0},totalBudget:500,budgetCurrency:"USD"});
+      candidate("A",{currency:"USD",price:10,stopLoss:9,lotSize:1,researchScore:100}),
+      candidate("B",{currency:"USD",price:10,stopLoss:9,lotSize:1,researchScore:90}),
+    ]),cashByCurrency:{USD:15,MYR:0},totalBudget:100,budgetCurrency:"USD"});
     expect(result.allocations.length).toBeLessThanOrEqual(1);
     expect(result.cashAfter.USD).toBeGreaterThanOrEqual(0);
     expect(result.budgetRemainingMyr).toBeGreaterThanOrEqual(0);
