@@ -37,7 +37,7 @@ export interface LosersShadowAssessment {
   notes: string[];
 }
 const nullPlan: LosersPlanResult = {
-  losersVerdict:"insufficient_data",trigger:null,triggerText:"Plan pending sufficient market data.",
+  losersVerdict:"insufficient_data",legacyVerdict:"insufficient_data",trigger:null,triggerText:"Plan pending sufficient market data.",
   stopLoss:null,target:null,riskReward:null,volatilitySizeFactor:1,tickSize:null,
   reasons:["A valid daily candle history is required."],
 };
