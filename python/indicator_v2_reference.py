@@ -160,7 +160,7 @@ def calculate_indicators_v2(bars, benchmark_bars=None):
                 bb_width_values.append(4 * sqrt(variance) / middle)
     bb_width_percentile = _percentile_rank(bb_width_values[-120:]) if len(bb_width_values) >= 120 else None
 
-    macd_line = macd_signal = macd_histogram = None
+    macd_line = macd_signal = macd_histogram = macd_histogram_slope = None
     if len(closes) >= 35:
         fast, slow = _ema_series(closes, 12), _ema_series(closes, 26)
         macd_values = [fast_value - slow_value for fast_value, slow_value in zip(fast, slow)
@@ -168,8 +168,10 @@ def calculate_indicators_v2(bars, benchmark_bars=None):
         signal_values = _ema_series(macd_values, 9)
         macd_line = macd_values[-1]
         macd_signal = signal_values[-1]
-        if macd_signal is not None:
-            macd_histogram = macd_line - macd_signal
+        histogram_values = [line_value - signal_value for line_value, signal_value in zip(macd_values, signal_values) if signal_value is not None]
+        if histogram_values:
+            macd_histogram = histogram_values[-1]
+            macd_histogram_slope = histogram_values[-1] - histogram_values[-2] if len(histogram_values) > 1 else None
 
     last20 = bars[-20:]
     volumes = [bar.get("volume") for bar in last20]
@@ -204,8 +206,10 @@ def calculate_indicators_v2(bars, benchmark_bars=None):
         "bars_available": len(bars),
         "close": close,
         "sma60": legacy["sma"][60],
+        "atr14": legacy["atr14"],
+        "rsi14": legacy["rsi14"],
         "adx14": _adx14(bars),
-        "macd": {"line": macd_line, "signal": macd_signal, "histogram": macd_histogram},
+        "macd": {"line": macd_line, "signal": macd_signal, "histogram": macd_histogram, "histogram_slope": macd_histogram_slope},
         "sma20_slope_atr": sma20_slope_atr,
         "distance_sma20_atr": distance_sma20,
         "distance_sma60_atr": distance_sma60,
