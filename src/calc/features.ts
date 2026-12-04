@@ -69,7 +69,8 @@ export function calculateV2Features(input: {
       (v.macd.histogramSlope === null ? 0 : clamp(v.macd.histogramSlope / v.atr14 * 3) * 0.3),
     ),
     rel_strength: optional(v.relativeStrength60, value => value / 0.10),
-    volume_conf: upDown === null || !Number.isFinite(upDown) ? 0 : clamp((upDown - 1) / (upDown + 1)),
+    volume_conf: !v.volumeAvailable ? 0 : upDown !== null && Number.isFinite(upDown) ? clamp((upDown - 1) / (upDown + 1))
+      : (v.upVolume20 ?? 0) > 0 ? 1 : (v.downVolume20 ?? 0) > 0 ? -1 : 0,
     risk_room: riskRoom(stopDistanceAtr),
     reward_room: rewardRoom(input.riskReward1),
     news: input.newsSignal === null || input.newsSignal === undefined ? null
