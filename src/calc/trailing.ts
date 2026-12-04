@@ -242,6 +242,7 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
   const adjustedStop = previous?.trailingStop == null ? null : previous.trailingStop / splitRatio;
   const adjustedInitialEntry = previous ? previous.initialEntryPrice / splitRatio : input.averageCost;
   const adjustedInitialRisk = previous ? previous.initialRiskPerShare / splitRatio : null;
+  const adjustedLotEntry = previous?.lotEntryPrice == null ? null : previous.lotEntryPrice / splitRatio;
   const addedShares = previous !== null && input.quantity > previous.quantity * splitRatio + 1e-9;
   const resetReason: TrailingUpdateV2["resetReason"] = previous === null ? "new_position"
     : addedShares ? "added_shares" : splitAdjusted ? "split_adjusted" : null;
@@ -266,10 +267,15 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
   let effectiveStop = candidates.length ? Math.max(...candidates) : null;
   if (effectiveStop !== null) {
     const effectiveTick = getTickSize({ currency: input.currency, exchange: input.exchange, price: effectiveStop, assetType: input.assetType }).tickSize;
-    if (effectiveTick !== null) effectiveStop = roundDownToTick(effectiveStop, effectiveTick);
+    if (effectiveTick !== null) {
+      const rounded = breakevenFloor !== null && effectiveStop === breakevenFloor
+        ? roundUpToTick(effectiveStop, effectiveTick)
+        : roundDownToTick(effectiveStop, effectiveTick);
+      effectiveStop = Math.max(adjustedStop ?? 0, rounded);
+    }
   }
 
-  let lotEntryPrice = previous?.lotEntryPrice ?? input.latestBuyPrice ?? input.averageCost;
+  let lotEntryPrice = adjustedLotEntry ?? input.latestBuyPrice ?? input.averageCost;
   let lotProtectiveStop = previous?.lotProtectiveStop == null ? null : previous.lotProtectiveStop / splitRatio;
   let lotProtectiveStopBasis = previous?.lotProtectiveStopBasis ?? null;
   if (!previous || addedShares) {
