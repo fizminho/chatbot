@@ -270,6 +270,10 @@ describe("computeReport deterministic orchestration", () => {
     expect(report.combinedPortfolio.investedValueMyr).toBeCloseTo(1143.2);
     expect(report.combinedPortfolio.cashValueMyr).toBeCloseTo(95);
     expect(report.combinedPortfolio.positions.find(p => p.ticker === "AAA")?.weightPct).toBeCloseTo(84.18, 1);
+    expect(report.combinedPerformance?.costBasisMyr).toBeCloseTo(1000);
+    expect(report.combinedPerformance?.unrealizedPnlMyr).toBeCloseTo(143.2);
+    expect(report.combinedPerformance?.unrealizedReturnPct).toBeCloseTo(14.32);
+    expect(report.combinedPerformance?.realizedPnlComplete).toBe(false);
     expect(report.combinedConcentration.map(p => p.ticker)).toContain("AAA");
     expect(report.combinedRisk?.worstCaseLoss).not.toBeNull();
     expect(report.positions.find(p => p.portfolio.ticker === "AAA")?.sizing?.riskCurrency).toBe("MYR");
@@ -278,6 +282,7 @@ describe("computeReport deterministic orchestration", () => {
   it("withholds combined MYR NAV and weights if FX or any holding valuation is missing", () => {
     const withoutFx = computeReport({ ...base, usdMyrRate: null });
     expect(withoutFx.combinedPortfolio.totalValueMyr).toBeNull();
+    expect(withoutFx.combinedPerformance).toBeNull();
     expect(withoutFx.combinedPortfolio.positions.every(p => p.weightPct === null)).toBe(true);
     const withMissingPrice = computeReport({ ...base, usdMyrRate: 4.5 });
     expect(withMissingPrice.combinedPortfolio.totalValueMyr).toBeNull();
