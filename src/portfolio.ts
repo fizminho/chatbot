@@ -30,7 +30,7 @@ interface Holding{ticker:string;yahoo_symbol:string|null;name:string;asset_type:
 const stamp=()=>new Date().toISOString();
 async function one(db:D1Database,ticker:string):Promise<Holding|null>{return db.prepare("SELECT ticker,yahoo_symbol,name,asset_type,currency,qty,avg_cost,manual_price,vol_class,updated_at FROM holdings WHERE ticker=?").bind(ticker).first<Holding>()}
 function missing(ticker:string):never{throw new CommandInputError(`${ticker} is not defined. Add it first with /newpos.`)}
-function tickExchangeFor(currency:string,exchangeName:string|null,fullExchangeName:string|null):"US_NMS"|"US_OTC"|undefined{
+function tickExchangeFor(currency:string,exchangeName:string|null,fullExchangeName:string|null):"BURSA"|"US_NMS"|"US_OTC"|undefined{
  if(currency!=="USD")return undefined;
  const name=(exchangeName??"")+" "+(fullExchangeName??"");
  return /(OTC|PINK|GREY|\bPNK\b)/i.test(name)?"US_OTC":"US_NMS";
@@ -54,7 +54,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const rows=holdings.results??[];
  const configResult=await db.prepare("SELECT ticker,asset_type,sellable,lot_size,fractional,min_order_value,strategy,sector,benchmark,next_event_date,notes,updated_at FROM instrument_config").all<InstrumentConfigRow>().catch(()=>({results:[]}));
  const configByTicker=new Map((configResult.results??[]).map(row=>[row.ticker.toUpperCase(),fromInstrumentConfigRow(row)]));
- const marketData=new Map<string,{source:string;date:string;exchangeTimezone:string|null;exchangeName:string|null;fullExchangeName:string|null;tickExchange:"US_NMS"|"US_OTC"|undefined;splits:Array<{date:string;ratio:number}>;candles:DatedCandle[];indicators:ReturnType<typeof calculateIndicators>;indicatorsV2:IndicatorSnapshotV2;regime:RegimeAssessment;benchmarkSymbol:string|null;benchmarkAsOf:string|null;bracket:BracketResult;bracketV2:BracketV2Result;volatilityV2:VolatilityClassification}>();
+ const marketData=new Map<string,{source:string;date:string;exchangeTimezone:string|null;exchangeName:string|null;fullExchangeName:string|null;tickExchange:"BURSA"|"US_NMS"|"US_OTC"|undefined;splits:Array<{date:string;ratio:number}>;candles:DatedCandle[];indicators:ReturnType<typeof calculateIndicators>;indicatorsV2:IndicatorSnapshotV2;regime:RegimeAssessment;benchmarkSymbol:string|null;benchmarkAsOf:string|null;bracket:BracketResult;bracketV2:BracketV2Result;volatilityV2:VolatilityClassification}>();
  const trailingByTicker=new Map<string,{state:TrailingState|null;resetReason:"new_position"|"added_shares"|"cost_basis_changed"|"split_adjusted"|null;candidateChandelier:number|null;effectiveStop:number|null;technicalStop:number|null;previousStop:number|null}>();
  const trailingV2ByTicker=new Map<string,TrailingReportDataV2|null>();
  const bracketByTicker=new Map<string,BracketResult>();
