@@ -1,6 +1,6 @@
 # Daily Losers shadow assessment composition
 
-This module composes the already-tested drop-cause, trend/stabilisation and structural bracket calculations into one deterministic assessment.
+This module composes the already-tested drop-cause, trend/stabilisation and structural bracket calculations into the deterministic shadow assessment used by the Daily Losers endpoint.
 
 - Benchmark-relative metrics are computed only from date-aligned benchmark candles. Missing benchmark data never implies a market-wide decline or positive relative strength.
 - Structural resistance candidates come from Bracket v2. US levels are withheld when Yahoo exchange identity is missing or OTC; Bursa uses the existing documented tick schedule.
