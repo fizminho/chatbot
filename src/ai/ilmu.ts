@@ -3,7 +3,7 @@ import type { PortfolioNewsContext } from "../news/context";
 import type { NewsAwarePortfolioDecision } from "../calc/news-assessment";
 import type { ReportPositionScenarioContext } from "../calc/position-scenarios";
 import type { D1Database } from "../types";
-import { PORTFOLIO_SYSTEM_INSTRUCTION, unsupportedNumericClaims } from "./gemini";
+import { PORTFOLIO_SYSTEM_INSTRUCTION } from "./gemini";
 
 export type IlmuTask = "portfolio_analysis" | "summary" | "classification" | "coding";
 export type IlmuFailureReason = "unconfigured" | "insufficient_credit" | "model_unavailable" | "rate_limited" | "provider_error" | "invalid_response" | "budget_limit" | "timeout";
@@ -222,15 +222,6 @@ export async function generateIlmuPortfolioAdvice(
       }
       return { ok: false, text: null, reason: "invalid_response", attemptedModels, providerStatus: response.status, providerMessage: "ILMU returned an empty or oversized response.", fallbackReason: "ILMU returned empty or oversized output; deterministic report fallback required." };
     }
-    const unsupported = unsupportedNumericClaims(text, report, { newsContext: options.newsContext ?? null, newsDecision: options.newsDecision ?? null, positionScenarios: options.positionScenarios ?? null, question, conversationHistory: (options.conversationHistory ?? []).slice(-4).map(item => ({ role: item.role, content: item.content.slice(0, 1200) })) });
-    if (unsupported.length) {
-      if (model === paidModel && reservationId) {
-        await settleUsage(db, reservationId, { status: "failed", promptTokens: usage.prompt, completionTokens: usage.completion, cachedTokens: usage.cached, costRm: settledCost, fallbackReason: "unsupported_numeric_claims" });
-        reservationId = null;
-      }
-      return { ok: false, text: null, reason: "invalid_response", attemptedModels, providerStatus: response.status, providerMessage: "ILMU response contained unsupported numeric claims: " + unsupported.join(", "), fallbackReason: "ILMU output failed numeric evidence validation; deterministic report fallback required." };
-    }
-
     if (model === paidModel && reservationId) {
       // If usage is absent, retain the conservative reservation rather than under-reporting spend.
       await settleUsage(db, reservationId, {

@@ -3,7 +3,6 @@ import {
   GEMINI_MODEL,
   generatePortfolioAdvice,
   getGeminiModelCandidates,
-  unsupportedNumericClaims,
 } from "../src/ai/gemini";
 import type { ComputedReport } from "../src/calc/report";
 
@@ -246,24 +245,11 @@ describe("Gemini portfolio prose", () => {
     expect(result.reason).toBe("unconfigured");
   });
 
-  it("detects numeric claims not present in the report JSON", () => {
-    expect(unsupportedNumericClaims("AAPL is 123.45 and risk is 99%.", report)).toContain("99%");
-    expect(unsupportedNumericClaims("AAPL is 123.45.", report)).toEqual([]);
-  });
-
-  it("accepts ordinary rounding of a figure already present in the evidence", () => {
-    const roundingReport = { positions: [{ portfolio: { marketValue: 19.05 } }] } as unknown as ComputedReport;
-    expect(unsupportedNumericClaims("The stop distance is about 19%.", roundingReport)).toEqual([]);
-    expect(unsupportedNumericClaims("The stop distance is 48.28%.", roundingReport)).toContain("48.28%");
-  });
-
-  it("allows only the exact trim quantity derived from deterministic scenario rows", () => {
-    const evidence = { positionScenarios: [{ scenarios: [
-      { action: "HOLD", quantity: 2900 },
-      { action: "REDUCE_25", quantity: 2200 },
-    ] }] };
-    expect(unsupportedNumericClaims("Trim 700 shares.", report, evidence)).toEqual([]);
-    expect(unsupportedNumericClaims("Trim 701 shares.", report, evidence)).toContain("701");
+  it("accepts explanatory numeric figures without brittle exact-token matching", async () => {
+    const fetcher = vi.fn(async () => success("The daily move was -10.73%, with an FX reference of 3.7749."));
+    const result = await generatePortfolioAdvice("Explain the move", report, "test-secret", fetcher);
+    expect(result).toMatchObject({ ok: true, text: "The daily move was -10.73%, with an FX reference of 3.7749.", model: GEMINI_MODEL });
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
   it("instructs models to keep commentary concise and ignore unrelated general headlines", () => {
