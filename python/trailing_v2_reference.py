@@ -50,11 +50,13 @@ def update_trailing_state_v2(data):
     if previous is None or added:
         lot_entry = data.get("latest_buy_price") or data["average_cost"]
         lot_basis = "latest_buy" if data.get("latest_buy_price") is not None else "average_cost_fallback"
-        lot_stop = lot_entry - multiplier * data["atr14"] if data.get("atr14") is not None else None
-        if lot_stop is not None:
-            lot_tick = get_tick_size(data["currency"], lot_stop, data["asset_type"], exchange=data.get("exchange"))
-            if lot_tick:
-                lot_stop = round_to_tick(lot_stop, lot_tick, "down")
+        lot_stop = None
+    if data.get("atr14") is not None:
+        lot_candidate = lot_entry - multiplier * data["atr14"]
+        lot_stop = max(lot_stop, lot_candidate) if previous and not added and lot_stop is not None else lot_candidate
+        lot_tick = get_tick_size(data["currency"], lot_stop, data["asset_type"], exchange=data.get("exchange"))
+        if lot_tick:
+            lot_stop = round_to_tick(lot_stop, lot_tick, "down")
     atr = data.get("atr14")
     stalled = data.get("bars_held") is not None and data["bars_held"] >= 30 and atr is not None and abs((data["close"] - data["average_cost"]) / atr) < .5 and data.get("research_composite") is not None and data["research_composite"] <= 0
     stage = "breakeven_protected" if data["tp1_filled"] and one_five_r else "after_tp1" if data["tp1_filled"] else "after_1r" if one_r else "pre_1r"
