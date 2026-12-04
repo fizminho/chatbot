@@ -104,9 +104,15 @@ async function downloadDataset(years) {
   if (!Array.isArray(config.universe) || config.universe.length < 30 || config.universe.length > 60) {
     throw new Error("The fixed universe must contain 30–60 instruments. Do not silently test a tiny convenience sample.");
   }
+  const universe = config.universe.map(item => ({
+    ...item,
+    benchmark: item.benchmark ?? (item.market === "MY" ? "^KLSE" : "SPY"),
+    strategy: item.strategy ?? "trend",
+    lotSize: item.lotSize ?? (item.currency === "MYR" ? 100 : 1),
+  }));
   const start = new Date(); start.setUTCFullYear(start.getUTCFullYear() - years); start.setUTCHours(0, 0, 0, 0);
   const end = new Date();
-  const symbols = [...new Set([...config.universe.map(item => item.symbol), ...config.universe.map(item => item.benchmark).filter(Boolean), "SPY", "^KLSE", "MYR=X"])];
+  const symbols = [...new Set([...universe.map(item => item.symbol), ...universe.map(item => item.benchmark).filter(Boolean), "SPY", "^KLSE", "MYR=X"])];
   const series = {}, metadata = {};
   for (const symbol of symbols) {
     console.log("Downloading " + symbol);
@@ -116,7 +122,7 @@ async function downloadDataset(years) {
     await new Promise(resolve => setTimeout(resolve, 250));
   }
   const dataset = { schemaVersion: 1, source: "Yahoo Finance chart API", generatedAt: new Date().toISOString(), completedBarsOnly: true,
-    universe: config.universe, metadata, series, newsEvidence: [], universeSelectionDate: config.universeSelectionDate ?? new Date().toISOString().slice(0, 10) };
+    universe, metadata, series, newsEvidence: [], universeSelectionDate: config.universeSelectionDate ?? new Date().toISOString().slice(0, 10) };
   await saveJson(resolve(DATA_DIR, "dataset.json"), dataset);
   console.log("Saved " + symbols.length + " series to data/backtest/dataset.json");
 }
@@ -579,6 +585,20 @@ async function main() {
   const inputPath = resolve(ROOT, options.input);
   const dataset = await loadJson(inputPath);
   if (dataset.schemaVersion !== 1 || !Array.isArray(dataset.universe) || !dataset.series || dataset.completedBarsOnly !== true) throw new Error("Unsupported dataset schema or completedBarsOnly must be true.");
+  dataset.universe = dataset.universe.map(item => ({
+    ...item,
+    benchmark: item.benchmark ?? (item.market === "MY" ? "^KLSE" : "SPY"),
+    strategy: item.strategy ?? "trend",
+    lotSize: item.lotSize ?? (item.currency === "MYR" ? 100 : 1),
+  }));
+  for (const item of dataset.universe) {
+    if (!item.symbol || !["US", "MY"].includes(item.market) ||
+        !((item.market === "US" && item.currency === "USD") || (item.market === "MY" && item.currency === "MYR")) ||
+        !["equity", "etf"].includes(item.assetType) || !["trend", "pullback", "value", "income"].includes(item.strategy) ||
+        !Number.isFinite(item.lotSize) || item.lotSize <= 0 || !item.benchmark) {
+      throw new Error("Invalid universe config for " + (item.symbol ?? "unknown") + ".");
+    }
+  }
   if (dataset.universe.length < 30 || dataset.universe.length > 60) throw new Error("Backtest requires a fixed universe of 30–60 symbols.");
   const yearCoverage = new Set(dataset.universe.flatMap(item => (dataset.series[item.symbol] ?? []).map(bar => bar.date.slice(0, 4))));
   for (const requiredYear of ["2020", "2022"]) {
