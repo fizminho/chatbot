@@ -1,11 +1,20 @@
 from __future__ import annotations
 import math
+from datetime import date
 
 def calculate_loser_outcomes(data):
     as_of=data["as_of_date"];decision_close=data["decision_close"];stop=data.get("stop")
+    try: date.fromisoformat(as_of)
+    except Exception:return []
     if not isinstance(decision_close,(int,float)) or not math.isfinite(decision_close) or decision_close<=0:return []
     if stop is not None and (not isinstance(stop,(int,float)) or not math.isfinite(stop) or stop<=0 or stop>=decision_close):return []
-    future=sorted([row for row in data["stock_candles"] if row.get("date") and row["date"]>as_of and all(isinstance(row.get(k),(int,float)) and math.isfinite(row[k]) and row[k]>0 for k in ("high","low","close")) and row["high"]>=row["low"]],key=lambda row:row["date"])
+    future_by_date={}
+    for row in data["stock_candles"]:
+        try: date.fromisoformat(row.get("date",""))
+        except Exception: continue
+        if row["date"]>as_of and all(isinstance(row.get(k),(int,float)) and math.isfinite(row[k]) and row[k]>0 for k in ("high","low","close")) and row["high"]>=row["low"]:
+            future_by_date[row["date"]]=row
+    future=sorted(future_by_date.values(),key=lambda row:row["date"])
     benchmark={row["date"]:row for row in data["benchmark_candles"] if row.get("date")}
     base=benchmark.get(as_of);resolved=data.get("resolved_at","")
     output=[]
