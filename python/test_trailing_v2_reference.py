@@ -56,6 +56,7 @@ class TrailingV2ReferenceTests(unittest.TestCase):
         r=run(as_of="2026-11-29",high=200,close=190)
         self.assertEqual(r["state"],PREVIOUS)
         self.assertFalse(r["changed"])
+        self.assertEqual(run(as_of="2026-11-29",high=200,close=190,new_lot_entry_price=112,atr14=3)["lot_protective_stop"],103)
     def test_intraday_breach_flag(self):
         now=1796126400000
         r=run(regular_market_price=100,regular_market_time=now/1000-60,now_epoch_ms=now)
