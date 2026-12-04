@@ -22,6 +22,6 @@ def calculate_automatic_exit_policy_v2(data):
     if rr2 < 2:
         fraction += .05
     fraction = min(.65, max(.30, fraction))
-    if not data.get("tp1_filled", False) and data.get("distance_sma20_atr_at_tp1_at_tp1") is not None and data["distance_sma20_atr_at_tp1_at_tp1"] > 2.5:
+    if not data.get("tp1_filled", False) and data.get("distance_sma20_atr_at_tp1") is not None and data["distance_sma20_atr_at_tp1"] > 2.5:
         fraction = min(.65, fraction + .05)
     return round(fraction, 2)
