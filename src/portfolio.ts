@@ -45,6 +45,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const managementByTicker=new Map<string,ManagementAdvice>();
  const priceByTicker=new Map<string,number|null>();
  const failures:string[]=[];
+ const reportFx=await getUsdMyrRate(cache).catch(()=>null);
  const yahooEligible=rows.filter(h=>h.asset_type!=="mmf");
  const benchmarkCurrencies=Array.from(new Set(yahooEligible.map(h=>h.currency)));
  const benchmarkDataByCurrency=new Map<string,Awaited<ReturnType<typeof getBenchmarkDailyData>>>();
@@ -84,7 +85,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
      const indicatorsV2=calculateIndicatorsV2(data.candles,benchmark?.candles??null);
      const previousIndicatorsV2=data.candles.length>1?calculateIndicatorsV2(data.candles.slice(0,-1),benchmark?.candles.slice(0,-1)??null):null;
      const regime=classifyRegime(regimeInputFromIndicators(indicatorsV2),previousIndicatorsV2?regimeInputFromIndicators(previousIndicatorsV2):null);
-     const bracketV2=calculateBracketV2({assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency,last:latest.close,averageCost:h.avg_cost,atr14:indicators.atr14,swingLow20:indicators.swing20.low,candles:data.candles,indicatorsV2,regime:regime.regime,atrPctPercentile:indicatorsV2.atrPctPercentile,p95AbsGapPct:indicatorsV2.p95AbsGapPct,high52Week:indicatorsV2.high52Week,bollingerUpper20:indicators.bollinger20.upper});
+     const bracketV2=calculateBracketV2({assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency,last:latest.close,averageCost:h.avg_cost,atr14:indicators.atr14,swingLow20:indicators.swing20.low,candles:data.candles,indicatorsV2,regime:regime.regime,atrPctPercentile:indicatorsV2.atrPctPercentile,p95AbsGapPct:indicatorsV2.p95AbsGapPct,high52Week:indicatorsV2.high52Week,bollingerUpper20:indicators.bollinger20.upper,usdMyrRate:reportFx?.rate??null,feeQuantity:h.qty});
      bracketV2ByTicker.set(h.ticker,bracketV2);
      marketData.set(h.ticker,{source:data.source,date:yahooCandleDate(latest.timestamp,data.exchangeTimezone),exchangeTimezone:data.exchangeTimezone,splits:data.splits??[],candles:data.candles,regularMarketPrice:data.regularMarketPrice,regularMarketTime:data.regularMarketTime,indicators,indicatorsV2,regime,benchmarkSymbol:benchmark?.symbol??null,benchmarkAsOf:benchmark?.asOf??null,bracket,bracketV2});
     }
@@ -278,7 +279,6 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const cashRows=await db.prepare("SELECT currency,COALESCE(SUM(amount),0) AS amount FROM cash_movements GROUP BY currency").all<{currency:"USD"|"MYR";amount:number}>();
  const cashMap=new Map((cashRows.results??[]).map(x=>[x.currency,x.amount]));
  await db.prepare("DELETE FROM settings WHERE key GLOB 'exit_policy_*'").run();
- const reportFx=await getUsdMyrRate(cache).catch(()=>null);
  const computedReport=computeReport({
   generatedAt:recordedAt,
   usdMyrRate:reportFx?.rate??null,
