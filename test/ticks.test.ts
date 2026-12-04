@@ -25,6 +25,7 @@ describe("exchange and price-band tick sizes", () => {
     expect(getTickSize({ currency: "USD", price: 0.99 }).tickSize).toBe(0.0001);
     expect(getTickSize({ currency: "USD", price: 1 }).tickSize).toBe(0.01);
     expect(getTickSize({ currency: "USD", price: 50 }).tickSize).toBe(0.01);
+    expect(getTickSize({ currency: "USD", price: 10, exchange: "BURSA" }).tickSize).toBe(0.02);
   });
 
   it("does not apply SEC NMS tick sizes to Yahoo-classified OTC securities", () => {
