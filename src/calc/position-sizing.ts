@@ -25,7 +25,9 @@ export interface PositionSizingResult {
   reason: string;
   riskBudget: number | null;
   currentStopExposure: number | null;
+  currentStopExposureMyr?: number | null;
   perShareRisk: number | null;
+  perShareRiskMyr?: number | null;
   maximumQuantityByRisk: number | null;
   maximumQuantityByAllocation: number | null;
   maximumAllowedQuantity: number | null;
@@ -122,6 +124,8 @@ export function calculatePositionSizing(
       const stop = p.stopLoss;
       const perShareRisk = price !== null && stop !== null && price > stop ? price - stop : null;
       const currentStopExposure = exposures.get(p.ticker) ?? null;
+      const currentStopExposureMyr = combinedMode && currentStopExposure !== null ? toMyr(currentStopExposure, currency) : null;
+      const perShareRiskMyr = combinedMode && perShareRisk !== null ? toMyr(perShareRisk, currency) : null;
       const riskCurrency: SizingCurrency = combinedMode ? "MYR" : currency;
       const blockReason = !complete
         ? combinedMode
@@ -133,7 +137,7 @@ export function calculatePositionSizing(
         : null;
       if (blockReason || nav === null || cash === null || price === null || perShareRisk === null) {
         results.push({ticker:p.ticker,currency,status:"blocked",reason:blockReason??"Sizing inputs are incomplete.",
-          riskBudget:null,currentStopExposure,perShareRisk,maximumQuantityByRisk:null,maximumQuantityByAllocation:null,
+          riskBudget:null,currentStopExposure,currentStopExposureMyr,perShareRisk,perShareRiskMyr,maximumQuantityByRisk:null,maximumQuantityByAllocation:null,
           maximumAllowedQuantity:null,maximumAdditionalQuantity:null,recommendedAdditionalQuantity:null,
           excessQuantity:null,cashRequired:null,confidenceFactor,provisional,riskCurrency});
         continue;
@@ -180,7 +184,7 @@ export function calculatePositionSizing(
               : recommendedAdditionalQuantity === 0 && cashLimitedAdditional === 0
                 ? "No additional quantity: available cash is below the minimum lot cost."
                 : "Risk-based maximum quantity is constrained by per-position risk, aggregate portfolio stop exposure, 25% concentration and available cash.",
-        riskBudget,currentStopExposure,perShareRisk,maximumQuantityByRisk,maximumQuantityByAllocation,
+        riskBudget,currentStopExposure,currentStopExposureMyr,perShareRisk,perShareRiskMyr,maximumQuantityByRisk,maximumQuantityByAllocation,
         maximumAllowedQuantity,maximumAdditionalQuantity,recommendedAdditionalQuantity,excessQuantity,
         cashRequired,confidenceFactor,provisional,riskCurrency});
     }
