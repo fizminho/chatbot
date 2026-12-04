@@ -37,7 +37,7 @@ def evaluate_data_freshness(
 ) -> dict[str, str | int | None]:
     provider_date = _session_date(provider_as_of, timezone_name)
     latest_date = _session_date(latest_candle_date, timezone_name)
-    if provider_date is None or latest_date is None or maximum_skew_sessions < 0:
+    if provider_date is None or latest_date is None:
         return {
             "status": "unavailable",
             "session_skew": None,
