@@ -94,4 +94,16 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
   expect(body.markets[0].candidates.filter(candidate=>candidate.historyStatus==="deferred_by_budget")).toHaveLength(8);
  });
 
+
+ it("requires at least 60 daily bars even when the 20-session liquidity test passes",async()=>{
+  const dailyCandles=Array.from({length:45},(_,i)=>({timestamp:Math.floor(Date.now()/1000)-(44-i)*86400,high:10.5,low:9.5,close:10,volume:500000}));
+  vi.mocked(getDailyLosers).mockResolvedValueOnce(usSource([{ticker:"SHORT",price:10,volume:500000,tradedValue:5000000}]));
+  vi.mocked(getYahooDailyData).mockResolvedValueOnce({symbol:"SHORT",currency:"USD",exchangeTimezone:"America/New_York",regularMarketPrice:null,regularMarketTime:null,candles:dailyCandles,source:"cache",fetchedAt:new Date().toISOString(),splits:[]});
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers?market=US"),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud"} as Env);
+  expect(response.status).toBe(200);
+  const body=await response.json() as {markets:Array<{candidates:Array<{liquidityStatus:string;liquidityReasons:string[]}>}>};
+  expect(body.markets[0].candidates[0].liquidityStatus).toBe("insufficient_data");
+  expect(body.markets[0].candidates[0].liquidityReasons).toContain("fewer than 60 daily bars available");
+ });
+
 });
