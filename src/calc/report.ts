@@ -292,7 +292,12 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
             confidence: indicators?.adaptive.confidence ?? bracket.confidence,
             maturityStage: indicators?.adaptive.maturityStage ?? bracket.maturityStage,
             riskReward1: source.bracketV2!.riskReward1, riskReward2: source.bracketV2!.riskReward2,
-            distanceSma20Atr: source.indicatorsV2?.distanceSma20Atr ?? null,
+            distanceSma20AtrAtTp1: source.indicatorsV2?.distanceSma20Atr !== null &&
+              source.indicatorsV2?.distanceSma20Atr !== undefined &&
+              source.indicatorsV2?.atr14 !== null && source.indicatorsV2?.atr14 !== undefined &&
+              source.bracketV2!.takeProfit1 !== null && result.marketPrice !== null && source.indicatorsV2.atr14 > 0
+                ? source.indicatorsV2.distanceSma20Atr + (source.bracketV2!.takeProfit1 - result.marketPrice) / source.indicatorsV2.atr14
+                : null,
             tp1Filled: source.tp1AlreadyFilled, instrumentConfig,
           });
           return calculateExitPlan({
