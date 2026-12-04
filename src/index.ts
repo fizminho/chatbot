@@ -484,7 +484,7 @@ async function dashboard(request:Request,env:Env):Promise<Response>{
   await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{
    result.report=report;
    return "";
-  });
+  },env.DECISION_ENGINE_V2);
   if(!result.report)return json({error:"dashboard_unavailable"},500);
   const usd=result.report.currencies.find(currency=>currency.currency==="USD");
   const myr=result.report.currencies.find(currency=>currency.currency==="MYR");
@@ -513,7 +513,7 @@ async function newsEndpoint(request:Request,env:Env):Promise<Response>{
  if(wanted!==null&&!/^[A-Za-z0-9.^_-]{1,24}$/.test(wanted))return json({error:"invalid_ticker"},400);
  const result:{report:ComputedReport|null}={report:null};
  try{
-  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{result.report=report;return ""});
+  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{result.report=report;return "";},env.DECISION_ENGINE_V2);
   if(!result.report)return json({error:"news_unavailable"},500);
   const base=result.report;
   const scoped=wanted?{...base,positions:base.positions.filter(position=>position.portfolio.ticker.toUpperCase()===wanted.toUpperCase())}:base;
@@ -617,7 +617,7 @@ async function positionChart(request:Request,env:Env,ticker:string):Promise<Resp
   }
   if(!yahooSymbol)return json({error:"market_symbol_unavailable"},422);
   const reportResult:{report:ComputedReport|null}={report:null};
-  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{reportResult.report=report;return "";});
+  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{reportResult.report=report;return "";},env.DECISION_ENGINE_V2);
   const position=reportResult.report?.positions.find(item=>item.portfolio.ticker===normalized);
   if(!position)return json({error:"position_report_unavailable"},502);
   const market=await getYahooDailyData(yahooSymbol,env.CACHE);
