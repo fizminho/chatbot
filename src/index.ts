@@ -902,7 +902,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
     }
     if(env.CACHE){
      const selectedTickers=new Set(selected.map(candidate=>candidate.ticker));
-     for(const candidate of source.candidates.slice(0,100)){
+     for(const candidate of source.candidates.filter(candidate=>!selectedTickers.has(candidate.ticker)).slice(0,80)){
       if(selectedTickers.has(candidate.ticker)||journalKeys.has(candidate.ticker))continue;
       const rawCandidate=candidate as typeof candidate & {yahooSymbol?:string};
       const yahooSymbol=market==="US"?candidate.ticker:rawCandidate.yahooSymbol??(candidate.ticker.endsWith(".KL")?candidate.ticker:/^\d{4,6}$/.test(candidate.ticker)?candidate.ticker+".KL":null);
@@ -947,7 +947,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
     baselineJournalRows=journalRows.filter(row=>(row.features as Record<string,unknown>).baselineOnly===true).length;
     try{journalRowsUpserted=await upsertLoserJournal(env.DB,journalRows);journalWriteStatus="saved";}
     catch(error){journalWriteStatus="unavailable";console.warn("Daily Losers journal write failed",error instanceof Error?error.message:"unknown error");}
-    const watchlistItems=enrichedCandidates.filter(candidate=>candidate.liquidityStatus==="liquid"&&candidate.losersV2?.plan.losersVerdict==="watch_trigger_pending"&&candidate.losersV2.plan.trigger!==null&&candidate.dataYahooSessionDate).map(candidate=>({
+    const watchlistItems=enrichedCandidates.filter(candidate=>candidate.liquidityStatus==="liquid"&&candidate.losersV2&&candidate.losersV2.plan.losersVerdict==="watch_trigger_pending"&&candidate.losersV2.plan.trigger!==null&&candidate.dataYahooSessionDate).map(candidate=>({
      market,ticker:candidate.ticker,addedDate:candidate.dataYahooSessionDate!,triggerLevel:candidate.losersV2!.plan.trigger,
      triggerText:candidate.losersV2!.plan.triggerText,lastVerdict:candidate.losersV2!.plan.losersVerdict,
     }));
