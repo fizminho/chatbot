@@ -15,6 +15,8 @@ export interface MacdSnapshot {
 
 export interface IndicatorSnapshotV2 {
   barsAvailable: number;
+  close: number | null;
+  sma60: number | null;
   adx14: number | null;
   macd: MacdSnapshot;
   sma20SlopeAtr: number | null;
@@ -100,10 +102,12 @@ function adx14(candles: Candle[]): number | null {
   let plusSmooth = plusDm.slice(0, period).reduce((sum, value) => sum + value, 0);
   let minusSmooth = minusDm.slice(0, period).reduce((sum, value) => sum + value, 0);
   const dx: number[] = [];
-  for (let i = period; i < tr.length; i++) {
-    trSmooth = trSmooth - trSmooth / period + tr[i];
-    plusSmooth = plusSmooth - plusSmooth / period + plusDm[i];
-    minusSmooth = minusSmooth - minusSmooth / period + minusDm[i];
+  for (let i = period - 1; i < tr.length; i++) {
+    if (i >= period) {
+      trSmooth = trSmooth - trSmooth / period + tr[i];
+      plusSmooth = plusSmooth - plusSmooth / period + plusDm[i];
+      minusSmooth = minusSmooth - minusSmooth / period + minusDm[i];
+    }
     if (trSmooth <= 0) continue;
     const plusDi = 100 * plusSmooth / trSmooth;
     const minusDi = 100 * minusSmooth / trSmooth;
@@ -149,14 +153,14 @@ function channel(candles: Candle[], period: number): ChannelSnapshot {
 function rollingBbWidthPercentile(closes: number[]): number | null {
   if (closes.length < 140) return null;
   const widths: number[] = [];
-  for (let end = closes.length - 20; end < closes.length; end++) {
+  for (let end = 19; end < closes.length; end++) {
     const sample = closes.slice(end - 19, end + 1);
     const middle = sample.reduce((sum, value) => sum + value, 0) / 20;
     if (middle <= 0) continue;
     const variance = sample.reduce((sum, value) => sum + (value - middle) ** 2, 0) / 20;
     widths.push(4 * Math.sqrt(variance) / middle);
   }
-  return widths.length === 120 ? percentileRank(widths) : null;
+  return widths.length >= 120 ? percentileRank(widths.slice(-120)) : null;
 }
 
 function slope(values: number[]): number | null {
@@ -260,6 +264,8 @@ export function calculateIndicatorsV2(candles: Candle[], benchmarkCandles?: Cand
   const low52Week = candles.length >= 252 ? Math.min(...recent252.map(candle => candle.low)) : null;
   return {
     barsAvailable: candles.length,
+    close: currentClose,
+    sma60: legacy.sma[60],
     adx14: adx14(candles),
     macd: macdSnapshot(closes),
     sma20SlopeAtr,
