@@ -425,9 +425,9 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   position.portfolio.marketPrice!==null&&Number.isFinite(position.portfolio.marketPrice)&&position.portfolio.marketPrice>0);
  if(v2JournalPositions.length)await db.batch(v2JournalPositions.map(position=>{
   const decision=position.decisionV2!;
-  return db.prepare("INSERT INTO decision_journal (id,ticker,as_of_date,policy_version,action,legacy_action,news_decision,score,conviction,coverage,regime,close,stop,tp1,tp2,atr,features_json,gates_json,created_at) VALUES (?,?,?,?,?,?,NULL,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(ticker,as_of_date,policy_version) DO UPDATE SET action=excluded.action,legacy_action=excluded.legacy_action,score=excluded.score,conviction=excluded.conviction,coverage=excluded.coverage,regime=excluded.regime,close=excluded.close,stop=excluded.stop,tp1=excluded.tp1,tp2=excluded.tp2,atr=excluded.atr,features_json=excluded.features_json,gates_json=excluded.gates_json")
+  return db.prepare("INSERT INTO decision_journal (id,ticker,as_of_date,policy_version,action,legacy_action,news_decision,score,conviction,coverage,regime,close,stop,tp1,tp2,atr,features_json,gates_json,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(ticker,as_of_date,policy_version) DO UPDATE SET action=excluded.action,legacy_action=excluded.legacy_action,score=excluded.score,conviction=excluded.conviction,coverage=excluded.coverage,regime=excluded.regime,close=excluded.close,stop=excluded.stop,tp1=excluded.tp1,tp2=excluded.tp2,atr=excluded.atr,features_json=excluded.features_json,gates_json=excluded.gates_json")
    .bind("decision_v2.0:"+position.portfolio.ticker+":"+position.asOf,position.portfolio.ticker,position.asOf,
-    "decision_v2.0",decision.action,decision.legacyActionLabel,decision.score,decision.conviction,decision.coverage,
+    "decision_v2.0",decision.action,decision.legacyActionLabel,decision.legacyNewsDecision,decision.score,decision.conviction,decision.coverage,
     decision.regime,position.portfolio.marketPrice,position.bracketV2?.stopLoss??position.bracket.stopLoss,
     position.bracketV2?.takeProfit1??position.bracket.takeProfit1,position.bracketV2?.takeProfit2??position.bracket.takeProfit2,
     position.indicatorsV2?.atr14??null,
