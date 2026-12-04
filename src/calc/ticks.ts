@@ -1,4 +1,5 @@
 export type TickCurrency = "USD" | "MYR";
+export type TickMarket = "BURSA" | "US_NMS" | "US_OTC";
 export type TickSecurityType = "equity" | "equity_etf" | "bond_etf" | "etbs" | "commodity_etf";
 export type TickRounding = "down" | "up" | "nearest";
 
@@ -8,18 +9,22 @@ export interface TickSizeInput {
   assetType?: "equity" | "etf" | "mmf";
   /** Optional explicit Bursa subtype for instruments outside the generic equity/equity-ETF classes. */
   securityType?: TickSecurityType;
+  exchange?: "US_NMS" | "US_OTC";
 }
 
 export interface TickSizeResult {
   tickSize: number | null;
-  market: "BURSA" | "US_NMS";
+  market: TickMarket;
   source: "bursa_trading_manual" | "sec_rule_612" | "unavailable";
   note: string;
 }
 
 export function getTickSize(input: TickSizeInput): TickSizeResult {
   if (!Number.isFinite(input.price) || input.price <= 0 || input.assetType === "mmf") {
-    return { tickSize: null, market: input.currency === "MYR" ? "BURSA" : "US_NMS", source: "unavailable", note: "A positive market price and a sellable instrument are required." };
+    return { tickSize: null, market: input.currency === "MYR" ? "BURSA" : input.exchange ?? "US_NMS", source: "unavailable", note: "A positive market price and a sellable instrument are required." };
+  }
+  if (input.currency === "USD" && input.exchange === "US_OTC") {
+    return { tickSize: null, market: "US_OTC", source: "unavailable", note: "SEC Rule 612 applies to NMS stocks, not OTC securities; an instrument-specific OTC increment is required." };
   }
   if (input.currency === "USD") {
     const tickSize = input.price < 1 ? 0.0001 : 0.01;
