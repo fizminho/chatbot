@@ -1190,7 +1190,7 @@ function renderLoserMarkets(markets){
    const row=el("div","loser-row"),tickerCell=el("strong","","");
    tickerCell.textContent=candidate.ticker;tickerCell.title=candidate.name||candidate.ticker;
    const resultCell=el("span","loser-analysis");renderSavedLoserResult(resultCell,candidate.analysisResult,market);
-   const volume=el("span","loser-metric",candidate.volume===null?"N/A":number(candidate.volume,0));const todayValue=el("span","loser-metric",candidate.tradedValue===null?"N/A":money(candidate.tradedValue,loserCurrency(market),0));const average=el("span","loser-metric",candidate.avgDailyTradedValue20d===null||candidate.avgDailyTradedValue20d===undefined?"N/A":money(candidate.avgDailyTradedValue20d,loserCurrency(market),0));const liquidityLabel=market.market!=="MY"?"Not filtered":candidate.liquidityStatus==="liquid"?"Pass":candidate.liquidityStatus==="illiquid"?"Low":"Insufficient data";const liquidity=el("span","status-chip "+(candidate.liquidityStatus==="liquid"?"positive":candidate.liquidityStatus==="illiquid"?"warning":"neutral"),liquidityLabel);row.append(tickerCell,el("span","loser-change",number(candidate.changePercent,2)+"%"),volume,todayValue,average,liquidity,resultCell);
+   const volume=el("span","loser-metric",candidate.volume===null?"N/A":number(candidate.volume,0));const todayValue=el("span","loser-metric",candidate.tradedValue===null?"N/A":money(candidate.tradedValue,loserCurrency(market),0));const average=el("span","loser-metric",candidate.avgDailyTradedValue20d===null||candidate.avgDailyTradedValue20d===undefined?"N/A":money(candidate.avgDailyTradedValue20d,loserCurrency(market),0));const liquidityLabel=market.market!=="MY"?"Not filtered":candidate.liquidityStatus==="liquid"?"Pass":candidate.liquidityStatus==="illiquid"?"Low":"Insufficient data";const tickLabel=market.market==="MY"&&Number.isFinite(candidate.tickToPriceRatioPct)?" · tick "+number(candidate.tickToPriceRatioPct,2)+"%":"";const liquidity=el("span","status-chip "+(candidate.liquidityStatus==="liquid"?"positive":candidate.liquidityStatus==="illiquid"?"warning":"neutral"),liquidityLabel+tickLabel);row.append(tickerCell,el("span","loser-change",number(candidate.changePercent,2)+"%"),volume,todayValue,average,liquidity,resultCell);
    table.append(row);candidate._row=row;
   }
   section.append(table);root.append(section);
@@ -1210,7 +1210,7 @@ async function analyseLoserMarket(market,button=null){
    const cell=candidate._row?.querySelector(".loser-analysis");if(!cell)return;
    if(market.market==="MY"&&candidate.liquidityStatus!=="liquid"){
     const insufficient=candidate.liquidityStatus==="insufficient_data";
-    const reason=insufficient?"20 trading sessions of Yahoo volume history are unavailable.":"Bursa liquidity filter not met: requires 20-day average traded value of at least RM300,000, at least 15 active sessions out of 20, and today traded value of at least RM100,000.";
+    const reason=insufficient?"20 trading sessions of Yahoo volume history are unavailable.":Array.isArray(candidate.liquidityReasons)&&candidate.liquidityReasons.length?"Bursa hard filters not met: "+candidate.liquidityReasons.join("; ")+".":"Bursa liquidity or tick-to-price filter not met. Review the market data before proceeding.";
     candidate.analysisResult={status:"blocked",label:"Watchlist only",message:reason};renderSavedLoserResult(cell,candidate.analysisResult,market);done++;persistLoserSnapshot();return;
    }
    if(candidate.symbolResolutionError||!candidate.yahooSymbol){
