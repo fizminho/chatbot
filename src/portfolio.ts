@@ -5,6 +5,7 @@ import {computeReport} from "./calc/report";
 import {calculateIndicators} from "./calc/indicators";
 import {calculateIndicatorsV2, type IndicatorSnapshotV2} from "./calc/indicators-v2";
 import {classifyRegime,regimeInputFromIndicators,type RegimeAssessment} from "./calc/regime";
+import {calculateV2Features} from "./calc/features";
 import {calculateBracket, type BracketResult} from "./calc/brackets";
 import {advisePosition, type ManagementAdvice} from "./calc/management";
 import {compareMonitoringSnapshots, type MonitoringSnapshot} from "./calc/monitoring-history";
@@ -248,6 +249,11 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   usdMyrRate:reportFx?.rate??null,
   positions:rows.map(h=>{
    const market=marketData.get(h.ticker);
+   const finalBracket=bracketByTicker.get(h.ticker)!;
+   const featuresV2=market?calculateV2Features({
+    indicators:market.indicatorsV2,regime:market.regime.regime,
+    stopLoss:finalBracket.stopLoss,riskReward1:finalBracket.riskReward1,
+   }):null;
    return {
     ticker:h.ticker,name:h.name,currency:h.currency as "USD"|"MYR",qty:h.qty,avgCost:h.avg_cost,
     marketPrice:priceByTicker.get(h.ticker)??null,
@@ -255,12 +261,13 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     source:market?(market.source==="cache"?"cache":"yahoo"):priceByTicker.get(h.ticker)!==null?"manual":"unavailable",
     asOf:market?.date??null,
     exchangeTimezone:market?.exchangeTimezone??null,
-    bracket:bracketByTicker.get(h.ticker)!,
+    bracket:finalBracket,
     indicators:market?.indicators??null,
     indicatorsV2:market?.indicatorsV2??null,
     regime:market?.regime??null,
     benchmarkSymbol:market?.benchmarkSymbol??null,
     benchmarkAsOf:market?.benchmarkAsOf??null,
+    featuresV2,
     trailing:(()=>{const t=trailingByTicker.get(h.ticker);return t?.state?{highestClose:t.state.highestClose,highWatermarkDate:t.state.highWatermarkDate,chandelierCandidate:t.candidateChandelier,effectiveStop:t.effectiveStop,technicalStop:t.technicalStop,previousStop:t.previousStop,atrMultiplier:t.state.atrMultiplier,resetReason:t.resetReason}:null})(),
     volatilityClass:h.vol_class as "low"|"normal"|"high",
     tp1AlreadyFilled:latestTradeByTicker.get(h.ticker.toUpperCase())?.side==="sell",
