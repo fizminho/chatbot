@@ -3,6 +3,7 @@ import type { TickMarket } from "../ticks";
 import { getPriceTick, roundDownToTick, roundUpToTick } from "../ticks";
 import type { DropCause, DropCauseResult } from "./drop-cause";
 import type { LoserTrendAssessment } from "./stabilisation";
+import type { MarketRegime } from "../regime";
 
 export type LosersVerdict =
   | "candidate_stabilising" | "watch_trigger_pending" | "watch_only"
@@ -17,7 +18,10 @@ export interface LosersPlanInput {
   trend: LoserTrendAssessment;
   sessionsSinceDrop: number;
   earningsEvent?: boolean;
-  materialNegativeNews: boolean;
+  materialNegativeNews: boolean | null;
+  unexplainedGap?: boolean;
+  regime?: MarketRegime;
+  highVol?: boolean;
   liquidityPassed: boolean;
   relativeStrengthOk: boolean | null;
   capitulationLow: number | null;
@@ -62,7 +66,10 @@ export function buildLosersPlan(input: LosersPlanInput): LosersPlanResult {
   if (input.materialNegativeNews === true) {
     return result("avoid_news_driven", "Material negative news blocks candidate status regardless of technical stabilisation.");
   }
-  const requiredSessions = input.drop.dropCause === "gap_event" ? (input.earningsEvent ? 5 : 3) : 0;
+  if (input.materialNegativeNews === null && ["gap_event","capitulation","drift_selloff"].includes(input.drop.dropCause)) {
+    return result("watch_only", "Required recent-news evidence is unavailable; no positive verdict is inferred.");
+  }
+  const requiredSessions = input.drop.dropCause === "gap_event" ? (input.earningsEvent || input.unexplainedGap ? 5 : 3) : 0;
   if (input.sessionsSinceDrop < requiredSessions) {
     return result("avoid_news_driven", "The gap-event waiting period has not elapsed (" + requiredSessions + " sessions required).");
   }
@@ -120,7 +127,7 @@ export function buildLosersPlan(input: LosersPlanInput): LosersPlanResult {
     "Trigger requires a close above the prior high/SMA5 threshold and volume at least 1.0× the 20-session average.",
     "Nearest observed resistance provides at least 2R from the trigger.",
   ];
-  const volatilitySizeFactor = input.drop.dropCause === "capitulation" ? 0.5 : 1;
+  const volatilitySizeFactor = input.drop.dropCause === "capitulation" || input.regime === "TREND_DOWN" || input.highVol === true ? 0.5 : 1;
   return {
     losersVerdict: triggerMet ? "candidate_stabilising" : "watch_trigger_pending",
     trigger, triggerText: "Candidate only after a close above " + trigger + " with volume at least 1.0× its 20-session average.",
