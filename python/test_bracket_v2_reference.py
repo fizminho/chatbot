@@ -21,6 +21,12 @@ class BracketV2ReferenceTests(unittest.TestCase):
         self.assertTrue(isclose(r["breakeven_win_rate_gross"],1/(1+r["risk_reward1"])))
     def test_bursa_price_bands(self):
         self.assertEqual(calculate_bracket_v2(dict(BASE,currency="MYR",last=0.8,average_cost=0.7,atr14=0.02,swing_low20=0.75))["volatility_class"],"normal")
+    def test_otc_and_unknown_us_exchange_withhold_brackets(self):
+        self.assertEqual(calculate_bracket_v2(dict(BASE, market="US_OTC"))["status"], "insufficient_data")
+        self.assertEqual(calculate_bracket_v2(dict(BASE, market="UNKNOWN"))["status"], "insufficient_data")
+        bursa_us = calculate_bracket_v2(dict(BASE, currency="USD", market="BURSA", last=20, average_cost=18, atr14=.5, swing_low20=18))
+        self.assertEqual(bursa_us["status"], "ready")
+
     def test_cash_and_insufficient(self):
         self.assertEqual(calculate_bracket_v2(dict(BASE,asset_type="mmf"))["status"],"cash_equivalent")
         self.assertEqual(calculate_bracket_v2(dict(BASE,candles=[]))["status"],"insufficient_data")

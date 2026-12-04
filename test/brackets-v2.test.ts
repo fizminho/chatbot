@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { calculateBracketV2 } from "../src/calc/brackets-v2";
-import { getPriceTick } from "../src/calc/ticks";
+import { classifyTickMarket, getPriceTick } from "../src/calc/ticks";
 import type { Candle } from "../src/calc/indicators";
 
 function candles(count=80): Candle[] {
@@ -87,6 +87,19 @@ describe("brackets v2 shadow",()=>{
     expect(getPriceTick({currency:"MYR",price:2,assetType:"etf",bursaEtfClass:"equity"}).size).toBe(0.005);
     expect(getPriceTick({currency:"MYR",price:2,assetType:"etf",bursaEtfClass:"commodity"}).size).toBe(0.005);
     expect(getPriceTick({currency:"MYR",price:2,assetType:"etf",bursaEtfClass:"bond"}).size).toBe(0.001);
+  });
+  it("routes Yahoo OTC, Bursa dollar listings and unknown USD exchanges without guessing",()=>{
+    expect(classifyTickMarket("USD","PNK","OTC Markets")).toBe("US_OTC");
+    expect(classifyTickMarket("USD","KLS","Kuala Lumpur")).toBe("BURSA");
+    expect(classifyTickMarket("USD",null,null)).toBe("UNKNOWN");
+    expect(classifyTickMarket("USD","NasdaqGS","Nasdaq Global Select")).toBe("US_NMS");
+    expect(getPriceTick({currency:"USD",price:10,assetType:"equity",market:"US_OTC"}).size).toBeNull();
+    expect(getPriceTick({currency:"USD",price:10,assetType:"equity",market:"UNKNOWN"}).size).toBeNull();
+    expect(getPriceTick({currency:"USD",price:10,assetType:"equity",market:"BURSA"}).size).toBe(0.02);
+  });
+  it("withholds v2 bracket levels for OTC and unknown USD listings",()=>{
+    expect(calculateBracketV2({...base,market:"US_OTC"}).status).toBe("insufficient_data");
+    expect(calculateBracketV2({...base,market:"UNKNOWN"}).status).toBe("insufficient_data");
   });
   it("classifies volatility using ATR percent and percentile overrides",()=>{
     expect(calculateBracketV2({...base,atr14:0.5,last:100,atrPctPercentile:90}).volatilityClass).toBe("high");

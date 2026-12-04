@@ -122,3 +122,8 @@ Configure `ILMU_API_KEY` as a Cloudflare Worker secret. Optional Worker variable
 - `ILMU_MAX_REQUEST_COST_RM` (default `0.35`)
 
 Do not put the real API key in GitHub or `wrangler.toml`. Production D1 migrations `0009_ai_provider_usage.sql` and `0010_holding_ai_provider.sql` are applied by the existing Wrangler deploy workflow before the provider is enabled. Saved holding-review history now records both provider and model.
+
+
+## Phase 3 shadow calculations
+
+The report now includes structural bracket v2 and high-watermark trailing v2 as shadow-only comparisons. V1 remains authoritative for management labels, stops, exit plans and sizing until the later decision-engine, backtesting and controlled switch-over phases. V2 uses Yahoo exchange metadata for tick-market classification: Bursa-listed USD securities use Bursa bands, US OTC and unknown USD exchange listings do not receive assumed NMS bracket levels, and US NMS levels use a conservative display grid. The lot-protective stop uses the latest recorded buy price adjusted for known splits, with average cost as the imported-position fallback. No broker orders are placed. See `docs/PHASE_3_BRACKETS_TRAILING_V2.md` for methodology and limitations.

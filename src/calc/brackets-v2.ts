@@ -2,7 +2,7 @@ import type { Candle } from "./indicators";
 import type { IndicatorSnapshotV2 } from "./indicators-v2";
 import type { MarketRegime } from "./regime";
 import { estimateMoomooMyBuyFees, estimateMoomooMySellFees } from "./fees";
-import { getPriceTick, roundDownToTick, roundUpToTick, type BursaEtfClass } from "./ticks";
+import { getPriceTick, roundDownToTick, roundUpToTick, type BursaEtfClass, type TickMarket } from "./ticks";
 import { classifyVolatility, volatilityAtrMultiplier, type VolatilityClass } from "./volatility";
 
 export type BracketV2Status = "ready" | "no_clean_target" | "no_valid_bracket" | "cash_equivalent" | "insufficient_data";
@@ -11,6 +11,7 @@ export type BracketV2TargetMethod = "structure" | "measured_move" | "volatility_
 export interface BracketV2Input {
   assetType: "equity" | "etf" | "mmf";
   currency: "USD" | "MYR";
+  market?: TickMarket;
   last: number | null;
   averageCost: number;
   atr14: number | null;
@@ -115,6 +116,11 @@ function netBreakeven(input: BracketV2Input, tp1: number, stop: number): { rate:
 /** Structural stop/target model. This is research-only and never changes the v1 bracket. */
 export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
   if (input.assetType === "mmf") return empty("cash_equivalent", "Money-market funds are cash equivalents; no v2 bracket is generated.");
+  if (input.currency === "USD" && (input.market === "US_OTC" || input.market === "UNKNOWN")) {
+    return empty("insufficient_data", input.market === "US_OTC"
+      ? "US OTC listings are not NMS stocks; no SEC Rule 612 tick schedule is assumed."
+      : "Yahoo exchange identity is unavailable; v2 US price levels are withheld until the listing market is known.");
+  }
   const { last, averageCost, atr14, swingLow20 } = input;
   const maxLossPct = input.maxLossPct ?? 20;
   if (!Number.isFinite(maxLossPct) || maxLossPct <= 0 || maxLossPct > 100) throw new Error("Maximum loss must be greater than zero and no more than 100%.");
@@ -137,7 +143,7 @@ export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
   const lossCapBinding = lossCap > rawStop;
   if (lossCapBinding) stopBasis = "loss_cap";
   rawStop = Math.max(rawStop, lossCap);
-  const tick = getPriceTick({ currency: input.currency, price: last, assetType: input.assetType, bursaEtfClass: input.bursaEtfClass });
+  const tick = getPriceTick({ currency: input.currency, price: last, assetType: input.assetType, bursaEtfClass: input.bursaEtfClass, market: input.market });
   const stop = roundDownToTick(rawStop, tick.size);
   if (!finitePositive(stop) || stop >= last) return { ...empty("no_valid_bracket", "The v2 stop inputs do not produce a valid stop below the latest close."), volatilityClass, atrMultiplier: multiplier, tickSize: tick.size, tickSource: tick.source, tickNote: tick.note, recentHigherLow };
 
