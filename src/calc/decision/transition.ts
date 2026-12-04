@@ -19,18 +19,21 @@ export function applyDecisionHysteresis(input: {
   previousDecisions: DecisionHistory[];
 }): TransitionResult {
   const previous = input.previousDecisions[0];
+  if (input.forcedByGate) {
+    if (!previous) return { action: input.candidate, transition: "unchanged" };
+    if (DEFENSIVENESS[input.candidate] < DEFENSIVENESS[previous.action]) {
+      return { action: previous.action, transition: "held_by_hysteresis" };
+    }
+    return {
+      action: input.candidate,
+      transition: DEFENSIVENESS[input.candidate] > DEFENSIVENESS[previous.action] ? "escalated" : "unchanged",
+    };
+  }
   if (!previous) {
     if (input.candidate === "ADD_CANDIDATE" || input.candidate === "TRIM_REVIEW") {
       return { action: "WATCH", transition: "held_by_hysteresis" };
     }
     return { action: input.candidate, transition: "unchanged" };
-  }
-  if (input.forcedByGate) {
-    return {
-      action: input.candidate,
-      transition: DEFENSIVENESS[input.candidate] > DEFENSIVENESS[previous.action] ? "escalated" :
-        DEFENSIVENESS[input.candidate] < DEFENSIVENESS[previous.action] ? "de-escalated" : "unchanged",
-    };
   }
 
   if (input.candidate === "ADD_CANDIDATE") {
