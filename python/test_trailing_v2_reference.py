@@ -6,7 +6,7 @@ PREVIOUS={"ticker":"AAPL","quantity":10,"average_cost":100,"highest_close":120,"
           "last_candle_date":"2026-11-30","atr_multiplier":3,"updated_at":"yesterday"}
 def run(**overrides):
     data={"ticker":"AAPL","quantity":10,"average_cost":100,"close":119,"high":121,"atr14":3,"technical_stop":108,
-          "as_of":"2026-12-01","initial_risk_per_share":10,"tp1_filled":False,**overrides}
+          "as_of":"2026-12-01","initial_risk_per_share":100,"tp1_filled":False,**overrides}
     return update_trailing_v2(data,PREVIOUS)
 
 class TrailingV2ReferenceTests(unittest.TestCase):
