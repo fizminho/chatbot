@@ -54,6 +54,8 @@ class IndicatorV2ReferenceTests(unittest.TestCase):
         bars = rising_bars(80)
         for index in range(1, len(bars)):
             bars[index]["open"] = (bars[index]["close"] - 1) * 1.01
+            bars[index]["high"] = max(bars[index]["high"], bars[index]["open"])
+            bars[index]["low"] = min(bars[index]["low"], bars[index]["open"])
         result = calculate_indicators_v2(bars)
         self.assertAlmostEqual(result["median_abs_gap_pct"], 1)
         self.assertAlmostEqual(result["p95_abs_gap_pct"], 1)
