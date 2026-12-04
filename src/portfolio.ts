@@ -482,6 +482,18 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   lines.push("  - TP1 method: "+(b.takeProfit1Method==="technical_resistance"?"capped by observed technical resistance at "+(b.takeProfit1Reference===null?"N/A":n(b.takeProfit1Reference)):"configured minimum reward/risk multiple from latest close")+".");
   lines.push("  - TP2 method: "+(b.takeProfit2Method==="risk_multiple_capped_by_52_week_high"?"2.5R objective capped by the 52-week high at "+(b.takeProfit2Reference===null?"N/A":n(b.takeProfit2Reference)):"2.5R objective from latest close")+".");
  }
+ lines.push("","","### V2 structure / ATR brackets (shadow only)","","These levels are experimental comparisons. They do not replace the legacy bracket, management label, or current stop. Stops use ATR plus confirmed swing support, a half-P95 overnight-gap buffer when available, and a 20% maximum-loss safety rail. TP1 needs at least 0.75R of room; TP2 uses the next resistance or a measured move, with square-root-of-time ATR projections only when no structure target exists. Break-even win rates are before costs and after estimated Moomoo MY fees where the fee inputs are complete.","","Ticker | Status | Volatility | Stop | Basis | TP1 | TP2 | R/R 1 | R/R 2 | BE win rate | Net BE | ADD_CANDIDATE | TP method","--- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---");
+ for(const p of computedReport.positions){
+  if(p.assetType==="mmf")continue;
+  const b=p.bracketV2;
+  const currency=p.portfolio.currency;
+  const decimals=currency==="MYR"&&(p.portfolio.marketPrice??1)<1?3:2;
+  const n=(value:number|null|undefined)=>value==null?"N/A":value.toFixed(decimals);
+  const pct=(value:number|null)=>value===null?"N/A":(value*100).toFixed(1)+"%";
+  if(!b){lines.push(p.portfolio.ticker+" | unavailable | N/A | N/A | N/A | N/A | N/A | N/A | N/A | N/A | N/A | NO | N/A");continue;}
+  lines.push(p.portfolio.ticker+" | "+b.status+" | "+b.volatilityClass+" | "+n(b.stopLoss)+" | "+(b.stopBasis??"N/A")+" | "+n(b.takeProfit1)+" | "+n(b.takeProfit2)+" | "+(b.riskReward1===null?"N/A":b.riskReward1.toFixed(2))+" | "+(b.riskReward2===null?"N/A":b.riskReward2.toFixed(2))+" | "+pct(b.breakevenWinRate)+" | "+pct(b.breakevenWinRateNet)+" | "+(b.addCandidateEligible?"YES":"NO")+" | "+(b.targetMethod??"N/A"));
+  if(b.status!=="ready")lines.push("  - "+p.portfolio.ticker+": "+b.note);
+ }
  lines.push("","","### Stop protection review","","The indicative gain-lock reference is recalculated from the current close and average cost. It is not persisted as a stop, is not enforced by the trailing-stop ratchet, and does not place or modify broker orders. The effective stop remains the highest applicable technical bracket, chandelier candidate or previously ratcheted stop. A positive reference-to-stop gap means the effective stop is below the indicative gain-lock reference; it is a level difference, not a guaranteed loss or recoverable amount.","","Ticker | Current price | Indicative gain-lock reference | Price to reference | Effective stop | Price to stop | Reference-to-stop gap/share | Gap total | Review","--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---");
  for(const position of computedReport.positions){
   if(position.assetType==="mmf"||!position.sellable)continue;
