@@ -378,7 +378,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   return [{
    ticker:position.portfolio.ticker,decision,
    stopBreached:position.management.status==="stop_breached",
-   stopWithinHalfAtr:close!==null&&stop!==null&&atr!==null&&atr>0&&close>stop&&close-stop<=0.5*atr,
+   stopWithinHalfAtr:close!==null&&stop!==null&&atr!==null&&atr!==undefined&&atr>0&&close>stop&&close-stop<=0.5*atr,
    concentrationOver25:(combinedWeightByTicker.get(position.portfolio.ticker)??0)>25,
    tpPlanPending:position.management.status==="tp1_reached"||position.management.status==="tp2_reached",
    riskContributionRank:riskRankByTicker.get(position.portfolio.ticker)??null,
