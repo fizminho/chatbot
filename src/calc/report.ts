@@ -196,6 +196,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       portfolio: result,
       assetType: source.assetType,
       sellable: instrumentConfig.sellable,
+      instrumentConfig,
       source: source.source,
       asOf: source.asOf,
       freshness,
