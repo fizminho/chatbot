@@ -299,7 +299,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     exchangeTimezone:market?.exchangeTimezone??null,
     bracket:finalBracket,
     bracketV2:bracketV2ByTicker.get(h.ticker)??null,
-    trailingV2:(()=>{const t=trailingV2ByTicker.get(h.ticker);return t?.state?{highestHigh:t.state.highestHigh,highWatermarkHighDate:t.state.highWatermarkHighDate,watermarkMode:t.watermarkMode??"high",watermarkValue:t.watermarkValue??t.highestHigh,candidateChandelier:t.candidateChandelier,effectiveStop:t.effectiveStop,previousStop:t.previousStop,atrMultiplier:t.atrMultiplier,lotProtectiveStop:t.lotProtectiveStop,timeStopAdvisory:t.timeStopAdvisory,intradayStopBreachPossible:t.intradayStopBreachPossible,resetReason:t.resetReason}:null})(),
+    trailingV2:(()=>{const t=trailingV2ByTicker.get(h.ticker);return t?.state?{highestHigh:t.state.highestHigh,highWatermarkHighDate:t.state.highWatermarkHighDate,watermarkMode:t.watermarkMode??"high",watermarkValue:t.watermarkValue??t.state.highestHigh,candidateChandelier:t.candidateChandelier,effectiveStop:t.effectiveStop,previousStop:t.previousStop,atrMultiplier:t.atrMultiplier,lotProtectiveStop:t.lotProtectiveStop,timeStopAdvisory:t.timeStopAdvisory,intradayStopBreachPossible:t.intradayStopBreachPossible,resetReason:t.resetReason}:null})(),
     indicators:market?.indicators??null,
     indicatorsV2:market?.indicatorsV2??null,
     regime:market?.regime??null,
