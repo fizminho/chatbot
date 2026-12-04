@@ -24,7 +24,7 @@ def build_losers_plan(data):
     sma5=sum(row["close"] for row in candles[-5:])/5
     trigger=max(previous["high"],sma5);atr=trend["atr14"]
     low=data.get("capitulation_low");buffer=data.get("gap_buffer") or 0
-    if not isinstance(low,(int,float)) or not math.isfinite(low) or low<=0 or not math.isfinite(buffer) or buffer<0:
+    if not isinstance(low,(int,float)) or not math.isfinite(low) or low<=0 or not isinstance(data.get("gap_buffer"),(int,float)) or not math.isfinite(buffer) or buffer<0:
         return result("insufficient_data","Capitulation low or gap-buffer evidence is unavailable.")
     stop=low-.25*atr-buffer
     tick=data.get("tick_size")
@@ -34,7 +34,7 @@ def build_losers_plan(data):
     trigger=math.ceil((trigger-tick*1e-9)/tick)*tick
     distance=trigger-stop
     if distance<=0 or distance>3*atr:
-        out=result("avoid_adding_risk","Structural stop distance exceeds three ATR or does not produce positive risk.")
+        out=result("watch_only","Structural stop distance exceeds three ATR or does not produce positive risk.")
         out.update({"stop_loss":stop,"trigger":trigger});return out
     targets=sorted(value for value in data["resistance_candidates"] if isinstance(value,(int,float)) and math.isfinite(value) and value>=trigger+2*distance)
     if not targets:
@@ -48,5 +48,5 @@ def build_losers_plan(data):
     target=targets[0];rr=(target-trigger)/distance
     if rr<2:return result("watch_only","The nearest observed structural target is below the required 2R.")
     met=latest["close"]>trigger and latest["volume"]>=average
-    factor=.5 if drop["drop_cause"]=="capitulation" or trend["trend_context"]=="breakdown" else 1.0
+    factor=.5 if drop["drop_cause"]=="capitulation" else 1.0
     return {"losers_verdict":"candidate_stabilising" if met else "watch_trigger_pending","trigger":trigger,"stop_loss":stop,"target":target,"risk_reward":rr,"volatility_size_factor":factor,"reasons":["Structural stop is below the capitulation low with a 0.25 ATR and gap buffer.","Trigger requires a close above the prior high/SMA5 threshold and volume at least 1.0× the 20-session average.","Nearest observed resistance provides at least 2R from the trigger.","The close and volume trigger is confirmed." if met else "The confirmation trigger is still pending."]}
