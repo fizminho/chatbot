@@ -43,6 +43,6 @@ export function buildPortfolioActionQueue(inputs: ActionQueueInput[], limit = 5)
       combinedWeightPct: d?.combinedWeightPct ?? null,
     };
   }).filter(item => item.priority > 0)
-    .sort((a, b) => b.priority - a.priority || a.ticker.localeCompare(b.ticker))
+    .sort((a, b) => b.priority - a.priority || (a.ticker < b.ticker ? -1 : a.ticker > b.ticker ? 1 : 0))
     .slice(0, Math.max(0, Math.min(5, limit)));
 }
