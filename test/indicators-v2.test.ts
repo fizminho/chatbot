@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import { calculateIndicatorsV2, type IndicatorSnapshotV2 } from "../src/calc/indicators-v2";
+import type { Candle } from "../src/calc/indicators";
+
+function risingBars(count: number): Candle[] {
+  return Array.from({ length: count }, (_, index) => {
+    const close = 100 + index;
+    return {
+      open: index === 0 ? close : close - 1,
+      high: close + 1,
+      low: close - 1,
+      close,
+      volume: 100,
+    };
+  });
+}
+
+describe("indicators v2", () => {
+  it("calculates Wilder ADX, MACD, ATR-normalised distances and true 252-bar highs/lows", () => {
+    const bars = risingBars(260);
+    const result = calculateIndicatorsV2(bars, bars);
+    expect(result.adx14).toBeCloseTo(100);
+    expect(result.macd.line).not.toBeNull();
+    expect(result.macd.signal).not.toBeNull();
+    expect(result.macd.histogram).toBeGreaterThan(0);
+    expect(result.sma20SlopeAtr).toBeCloseTo(0.5);
+    expect(result.distanceSma20Atr).toBeCloseTo(4.75);
+    expect(result.distanceSma60Atr).toBeCloseTo(14.75);
+    expect(result.high52Week).toBe(360);
+    expect(result.low52Week).toBe(107);
+  });
+
+  it("ranks volatility and squeeze percentiles over the rolling 120 observations", () => {
+    const result = calculateIndicatorsV2(risingBars(260));
+    expect(result.atrPctPercentile).toBeCloseTo(100 / 120);
+    expect(result.bbWidthPercentile).toBeCloseTo(100 / 120);
+  });
+
+  it("calculates Donchian channels, volume and benchmark-relative strength", () => {
+    const bars = risingBars(260);
+    const result = calculateIndicatorsV2(bars, bars);
+    expect(result.donchian20).toMatchObject({ high: 360, low: 339 });
+    expect(result.donchian20.position).toBeCloseTo(20 / 21);
+    expect(result.donchian55.position).toBeCloseTo(55 / 56);
+    expect(result.volumeRatio).toBe(1);
+    expect(result.upDownVolumeRatio).toBeNull();
+    expect(result.relativeStrength60).toBeCloseTo(0);
+  });
+
+  it("uses open-to-previous-close gaps and withholds gap stats without open data", () => {
+    const bars = risingBars(80);
+    const withGaps = bars.map((bar, index) => ({ ...bar, open: index === 0 ? bar.close : bar.close * 1.01 }));
+    const result = calculateIndicatorsV2(withGaps);
+    expect(result.medianAbsGapPct).toBeCloseTo(1);
+    expect(result.p95AbsGapPct).toBeCloseTo(1);
+    expect(calculateIndicatorsV2(bars.map(({ open: _open, ...bar }) => bar)).medianAbsGapPct).toBeNull();
+  });
+
+  it("returns null for metrics whose lookback requirements are not met", () => {
+    const result = calculateIndicatorsV2(risingBars(39), risingBars(39));
+    expect(result.adx14).toBeNull();
+    expect(result.atrPctPercentile).toBeNull();
+    expect(result.bbWidthPercentile).toBeNull();
+    expect(result.donchian55.high).toBeNull();
+    expect(result.high52Week).toBeNull();
+    expect(result.relativeStrength60).toBeNull();
+  });
+
+  it("rejects an invalid optional open without changing the legacy candle contract", () => {
+    const bars = risingBars(40);
+    bars[39] = { ...bars[39], open: bars[39].high + 1 };
+    expect(() => calculateIndicatorsV2(bars)).toThrow("Invalid OHLC candle");
+  });
+});
