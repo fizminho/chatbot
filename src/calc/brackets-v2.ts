@@ -220,7 +220,8 @@ export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
         const rounded = input.high52Week !== null && input.high52Week !== undefined && tp2Raw === input.high52Week
           ? roundDownToTick(tp2Raw, tp2Tick) : roundUpToTick(tp2Raw, tp2Tick);
         if (rounded > takeProfit1) takeProfit2 = rounded;
-      }
+        else target2Method = null;
+      } else target2Method = null;
     }
   }
   if (takeProfit1 <= last) {
