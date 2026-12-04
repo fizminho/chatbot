@@ -38,7 +38,7 @@ describe("Daily Losers journal persistence",()=>{
     expect(query.sql).toContain("ON CONFLICT(market,ticker,as_of_date,policy_version)");
     expect(query.sql).toContain("in_pool=1");
     expect(query.values).toContain("TEST");
-    expect(query.values).toContain("losers_v2.0");
+    expect(query.sql).toContain("'losers_v2.0'");
   });
   it("stores a ten-weekday watchlist expiry and preserves an unexpired add date",async()=>{
     const state=fakeDb();
