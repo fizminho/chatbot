@@ -3,6 +3,8 @@ import {CommandInputError} from "./commands";
 import type {D1Database} from "./types";
 import {computeReport} from "./calc/report";
 import {calculateIndicators} from "./calc/indicators";
+import {calculateIndicatorsV2, type IndicatorSnapshotV2} from "./calc/indicators-v2";
+import {classifyRegime,regimeInputFromIndicators,type RegimeAssessment} from "./calc/regime";
 import {calculateBracket, type BracketResult} from "./calc/brackets";
 import {advisePosition, type ManagementAdvice} from "./calc/management";
 import {compareMonitoringSnapshots, type MonitoringSnapshot} from "./calc/monitoring-history";
@@ -31,14 +33,27 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const rows=holdings.results??[];
  const configResult=await db.prepare("SELECT ticker,asset_type,sellable,lot_size,fractional,min_order_value,strategy,sector,benchmark,next_event_date,notes,updated_at FROM instrument_config").all<InstrumentConfigRow>().catch(()=>({results:[]}));
  const configByTicker=new Map((configResult.results??[]).map(row=>[row.ticker.toUpperCase(),fromInstrumentConfigRow(row)]));
- const marketData=new Map<string,{source:string;date:string;exchangeTimezone:string|null;splits:Array<{date:string;ratio:number}>;indicators:ReturnType<typeof calculateIndicators>;bracket:BracketResult}>();
+ const marketData=new Map<string,{source:string;date:string;exchangeTimezone:string|null;splits:Array<{date:string;ratio:number}>;indicators:ReturnType<typeof calculateIndicators>;indicatorsV2:IndicatorSnapshotV2;regime:RegimeAssessment;benchmarkSymbol:string|null;benchmarkAsOf:string|null;bracket:BracketResult}>();
  const trailingByTicker=new Map<string,{state:TrailingState|null;resetReason:"new_position"|"added_shares"|"cost_basis_changed"|"split_adjusted"|null;candidateChandelier:number|null;effectiveStop:number|null;technicalStop:number|null;previousStop:number|null}>();
  const bracketByTicker=new Map<string,BracketResult>();
  const managementByTicker=new Map<string,ManagementAdvice>();
  const priceByTicker=new Map<string,number|null>();
  const failures:string[]=[];
  const yahooEligible=rows.filter(h=>h.asset_type!=="mmf");
- const refreshSymbols=new Set(yahooEligible.slice(0,12).map(h=>h.ticker));
+ const benchmarkCurrencies=Array.from(new Set(yahooEligible.map(h=>h.currency)));
+ const benchmarkSymbolForCurrency=(currency:string)=>currency==="USD"?"SPY":currency==="MYR"?"^KLSE":null;
+ const benchmarkDataByCurrency=new Map<string,{symbol:string;asOf:string|null;candles:import("./calc/indicators").Candle[]}>();
+ await Promise.all(benchmarkCurrencies.map(async currency=>{
+  const symbol=benchmarkSymbolForCurrency(currency);if(!symbol)return;
+  try{
+   const data=await getYahooDailyData(symbol,cache,fetch,21600);
+   const latest=data.candles[data.candles.length-1];
+   benchmarkDataByCurrency.set(currency,{symbol,asOf:latest?yahooCandleDate(latest.timestamp,data.exchangeTimezone):null,candles:data.candles});
+  }catch(error){failures.push("Benchmark "+symbol+": "+(error instanceof Error?error.message:"market data unavailable"));}
+ }));
+ // Reserve one of the 12 Yahoo request slots for each benchmark that this report needs.
+ const refreshSlots=Math.max(0,12-benchmarkCurrencies.length);
+ const refreshSymbols=new Set(yahooEligible.slice(0,refreshSlots).map(h=>h.ticker));
  await Promise.all(rows.map(async h=>{
   let price=h.manual_price;
   if(h.asset_type!=="mmf"&&!refreshSymbols.has(h.ticker)){
@@ -57,10 +72,14 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     if(latest){
      price=latest.close;
      const indicators=calculateIndicators(data.candles);
-     const high52Week=data.candles.length>=200?Math.max(...data.candles.map(c=>c.high)):null;
+     const high52Week=data.candles.length>=252?Math.max(...data.candles.slice(-252).map(c=>c.high)):null;
      const bracket=calculateBracket({assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency,last:latest.close,averageCost:h.avg_cost,volatilityClass:h.vol_class,atr14:indicators.atr14,swingLow20:indicators.swing20.low,bollingerUpper20:indicators.bollinger20.upper,sma30:indicators.sma[30],high52Week,adaptive:{...indicators.adaptive,barsAvailable:indicators.barsAvailable}});
      bracketByTicker.set(h.ticker,bracket);
-     marketData.set(h.ticker,{source:data.source,date:yahooCandleDate(latest.timestamp,data.exchangeTimezone),exchangeTimezone:data.exchangeTimezone,splits:data.splits??[],indicators,bracket});
+     const benchmark=benchmarkDataByCurrency.get(h.currency);
+     const indicatorsV2=calculateIndicatorsV2(data.candles,benchmark?.candles??null);
+     const previousIndicatorsV2=data.candles.length>1?calculateIndicatorsV2(data.candles.slice(0,-1),benchmark?.candles.slice(0,-1)??null):null;
+     const regime=classifyRegime(regimeInputFromIndicators(indicatorsV2),previousIndicatorsV2?regimeInputFromIndicators(previousIndicatorsV2):null);
+     marketData.set(h.ticker,{source:data.source,date:yahooCandleDate(latest.timestamp,data.exchangeTimezone),exchangeTimezone:data.exchangeTimezone,splits:data.splits??[],indicators,indicatorsV2,regime,benchmarkSymbol:benchmark?.symbol??null,benchmarkAsOf:benchmark?.asOf??null,bracket});
     }
    }catch(error){
     failures.push(h.ticker+": "+(error instanceof Error?error.message:"market data unavailable"));
@@ -240,6 +259,10 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     exchangeTimezone:market?.exchangeTimezone??null,
     bracket:bracketByTicker.get(h.ticker)!,
     indicators:market?.indicators??null,
+    indicatorsV2:market?.indicatorsV2??null,
+    regime:market?.regime??null,
+    benchmarkSymbol:market?.benchmarkSymbol??null,
+    benchmarkAsOf:market?.benchmarkAsOf??null,
     trailing:(()=>{const t=trailingByTicker.get(h.ticker);return t?.state?{highestClose:t.state.highestClose,highWatermarkDate:t.state.highWatermarkDate,chandelierCandidate:t.candidateChandelier,effectiveStop:t.effectiveStop,technicalStop:t.technicalStop,previousStop:t.previousStop,atrMultiplier:t.state.atrMultiplier,resetReason:t.resetReason}:null})(),
     volatilityClass:h.vol_class as "low"|"normal"|"high",
     tp1AlreadyFilled:latestTradeByTicker.get(h.ticker.toUpperCase())?.side==="sell",
