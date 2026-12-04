@@ -18,7 +18,7 @@
 | Volume ratio | Latest volume / 20-bar average volume | 20 bars with volume |
 | Up/down volume ratio | Up-session volume / down-session volume over 20 bars | 20 bars with volume |
 | 52-week high/low | Maximum high and minimum low over the last 252 bars | 252 bars |
-| Relative strength 60 | Stock 60-bar return minus its currency benchmark return | 61 bars for both |
+| Relative strength 60 | Stock 60-bar return minus its currency benchmark return, aligned on shared exchange-session dates | 61 common sessions |
 | Overnight gaps | Median and nearest-rank P95 absolute open-to-previous-close gap over the last 60 bars | 60 bars; at least 40 valid opens |
 
 Missing inputs produce `null`; no synthetic volume, gap or benchmark values are filled in. Optional `open` is added to `Candle` and parsed from Yahoo only when it is a valid value inside that day's high/low range. The Yahoo daily cache key is versioned to v4 so cached candles without `open` cannot silently suppress gap calculations.
@@ -30,7 +30,7 @@ Missing inputs produce `null`; no synthetic volume, gap or benchmark values are 
 - Each required currency benchmark is fetched once per report and cached for six hours.
 - Only a benchmark cache miss consumes one of the 12 Yahoo-symbol request slots. Remaining slots are available for holding refreshes; a cold report with both benchmarks can refresh 10 holdings, while a warm benchmark cache can refresh all 12.
 - The existing weekday snapshot cron uses the same report path, so it naturally refreshes expired benchmark caches.
-- Benchmark failures do not block the report; relative strength is `null` and the benchmark source/date are shown as unavailable.
+- Benchmark returns are aligned by shared exchange-session date, not array index, so different market holidays do not shift the comparison window. Benchmark failures or fewer than 61 shared sessions produce `null` relative strength and an unavailable benchmark source/date.
 
 ## Regime classification
 
