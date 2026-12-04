@@ -91,7 +91,7 @@ export function calculateV2Features(input: {
       contribution += value * weight;
       availableWeight += weight;
     }
-    const capped = familyWeight > 0 ? clamp(contribution, -familyWeight, familyWeight) : null;
+    const capped = familyWeight > 0 && availableWeight > 0 ? clamp(contribution, -familyWeight, familyWeight) : null;
     families[family] = {
       contribution: capped,
       weight: familyWeight,
