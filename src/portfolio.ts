@@ -23,13 +23,35 @@ import {getUsdMyrRate} from "./data/fx";
 import type {KVNamespace} from "./types";
 import type {VolClass} from "./commands";
 import {defaultInstrumentConfig,fromInstrumentConfigRow,mergeInstrumentConfig,validateInstrumentConfigUpdate,type InstrumentConfigRow} from "./calc/instrument-config";
+import {calculateDecisionV2} from "./calc/decision/engine";
+import {buildPortfolioActionQueue} from "./calc/decision/action-queue";
+import type {DecisionActionV2,DecisionV2Input,PreviousDecisionV2} from "./calc/decision/types";
 
 interface Holding{ticker:string;yahoo_symbol:string|null;name:string;asset_type:string;currency:string;qty:number;avg_cost:number;manual_price:number|null;vol_class:string;updated_at:string}
 const stamp=()=>new Date().toISOString();
+
+function tradingDaysUntil(fromDate:string,toDate:string|null):number|null{
+ if(!toDate||!/^\\d{4}-\\d{2}-\\d{2}$/.test(fromDate)||!/^\\d{4}-\\d{2}-\\d{2}$/.test(toDate)||toDate<fromDate)return null;
+ const start=Date.parse(fromDate+"T00:00:00Z"),end=Date.parse(toDate+"T00:00:00Z");
+ if(!Number.isFinite(start)||!Number.isFinite(end))return null;
+ let count=0;
+ for(let time=start+86400000;time<=end;time+=86400000){const day=new Date(time).getUTCDay();if(day!==0&&day!==6)count++;}
+ return count;
+}
+const DECISION_ACTIONS:DecisionActionV2[]=["ADD_CANDIDATE","HOLD","HOLD_NO_ADD","WATCH","WAIT","WAIT_DATA","TRIM_REVIEW","REDUCE_RISK","EXIT_REVIEW"];
+function previousDecisionRows(rows:Array<{as_of_date:string;action:string;score:number|null;coverage:number|null;gates_json:string|null}>):PreviousDecisionV2[]{
+ return rows.map(row=>{
+  let payload:any={};try{payload=JSON.parse(row.gates_json??"{}");}catch{}
+  const action=DECISION_ACTIONS.includes(row.action as DecisionActionV2)?row.action as DecisionActionV2:"WATCH";
+  const candidate=DECISION_ACTIONS.includes(payload.candidateAction as DecisionActionV2)?payload.candidateAction as DecisionActionV2:action;
+  const gates=Array.isArray(payload.gatesTriggered)?payload.gatesTriggered.map((gate:any)=>typeof gate==="string"?gate:gate?.code).filter((code:any)=>typeof code==="string"):[];
+  return {asOfDate:row.as_of_date,action,candidateAction:candidate,score:row.score,coverage:row.coverage,gatesTriggered:gates};
+ });
+}
 async function one(db:D1Database,ticker:string):Promise<Holding|null>{return db.prepare("SELECT ticker,yahoo_symbol,name,asset_type,currency,qty,avg_cost,manual_price,vol_class,updated_at FROM holdings WHERE ticker=?").bind(ticker).first<Holding>()}
 function missing(ticker:string):never{throw new CommandInputError(`${ticker} is not defined. Add it first with /newpos.`)}
 export type ReportFormatter=(report:ComputedReport,fallbackText:string)=>Promise<string>;
-export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter):Promise<string>{
+export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter,decisionEngineMode:"off"|"shadow"|"on"="off"):Promise<string>{
  switch(command.kind){
  case"help":return ["Commands:","/newpos TICKER YAHOO_SYMBOL TYPE CCY NAME","/add TICKER QTY PRICE [FEE]","/sell TICKER QTY PRICE [FEE]","/holdings","/nav TICKER PRICE (money-market funds only)","/cash USD|MYR AMOUNT","/import followed by CSV: ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class","/report (combined MYR portfolio basis; native trading amounts retained)","/instrument TICKER [sellable=true|false lot_size=N fractional=true|false min_order_value=N strategy=trend|pullback|value|income|unknown sector=TEXT benchmark=SYMBOL next_event_date=YYYY-MM-DD notes=TEXT]",].join("\n");
  case"report":{
@@ -318,6 +340,99 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   ],
   trades:transactions.results??[],
  });
+ if(decisionEngineMode==="shadow"){
+  const decisionPositions=computedReport.positions.filter(position=>position.assetType!=="mmf");
+  const previousRows=await Promise.all(decisionPositions.map(position=>{
+   const asOfDate=position.asOf??recordedAt.slice(0,10);
+   return db.prepare("SELECT as_of_date,action,score,coverage,gates_json FROM decision_journal WHERE ticker=? AND policy_version='decision_v2.0' AND as_of_date<? ORDER BY as_of_date DESC LIMIT 2")
+    .bind(position.portfolio.ticker,asOfDate).all<{as_of_date:string;action:string;score:number|null;coverage:number|null;gates_json:string|null}>()
+    .catch(()=>({results:[] as Array<{as_of_date:string;action:string;score:number|null;coverage:number|null;gates_json:string|null}>}));
+  }));
+  const nav=computedReport.combinedPortfolio.totalValueMyr;
+  const navComplete=computedReport.combinedPortfolio.valuationComplete&&nav!==null&&nav>0;
+  const riskRows=computedReport.combinedRisk?.positions??[];
+  const riskRowsComplete=!!computedReport.combinedRisk&&computedReport.combinedRisk.incompleteTickers.length===0&&riskRows.every(row=>row.priceToStopExposure!==null&&Number.isFinite(row.priceToStopExposure));
+  const totalStopExposure=riskRowsComplete?riskRows.reduce((sum,row)=>sum+(row.priceToStopExposure??0),0):null;
+  const portfolioStopExposurePct=totalStopExposure!==null&&navComplete?totalStopExposure/nav!*100:null;
+  const riskRank=new Map<string,number>();
+  const rankedRisk=[...riskRows].filter(row=>row.priceToStopExposure!==null).sort((a,b)=>(b.priceToStopExposure??0)-(a.priceToStopExposure??0));
+  rankedRisk.forEach((row,index)=>riskRank.set(row.ticker,index+1));
+  const exposureByTicker=new Map(riskRows.map(row=>[row.ticker,row.priceToStopExposure]));
+  const combinedWeightByTicker=new Map(computedReport.combinedPortfolio.positions.map(row=>[row.ticker,row.weightPct]));
+  const decisions=new Map<string,ReturnType<typeof calculateDecisionV2>>();
+  for(let index=0;index<decisionPositions.length;index++){
+   const position=decisionPositions[index],ticker=position.portfolio.ticker;
+   const asOfDate=position.asOf??recordedAt.slice(0,10);
+   const prior=previousDecisionRows(previousRows[index].results??[]);
+   const last=position.portfolio.marketPrice;
+   const atr=position.indicatorsV2?.atr14??null;
+   const stop=position.bracketV2?.stopLoss??null;
+   const exposure=exposureByTicker.get(ticker)??null;
+   const positionStopExposurePct=exposure!==null&&navComplete?exposure/nav!*100:null;
+   const riskContributionPct=exposure!==null&&totalStopExposure!==null&&totalStopExposure>0?exposure/totalStopExposure*100:null;
+   const maxAllowed=position.sizing?.maximumAllowedQuantity??null;
+   const additional=position.sizing?.maximumAdditionalQuantity??null;
+   const currencyFx=position.portfolio.currency==="USD"?computedReport.combinedPortfolio.usdMyrRate:1;
+   const projectedWeightPct=maxAllowed!==null&&last!==null&&currencyFx!==null&&navComplete?maxAllowed*last*currencyFx/nav!*100:null;
+   const projectedPositionExposure= maxAllowed!==null&&last!==null&&stop!==null&&currencyFx!==null&&navComplete?Math.max(0,last-stop)*maxAllowed*currencyFx/nav!*100:null;
+   const projectedStopExposurePct=projectedPositionExposure!==null&&portfolioStopExposurePct!==null&&positionStopExposurePct!==null
+    ?portfolioStopExposurePct-positionStopExposurePct+projectedPositionExposure:null;
+   const market=marketData.get(ticker);
+   const candles=market?.candles??[];
+   const prior20=candles.slice(-21,-1);
+   const prior20High=prior20.length===20?Math.max(...prior20.map(candle=>candle.high)):null;
+   const breakoutConfirmed=last!==null&&prior20High!==null&&last>prior20High;
+   const distance=position.indicatorsV2?.distanceSma20Atr??null;
+   const recentHigherLow=position.bracketV2?.recentHigherLow??null;
+   const previousCandle=candles.length>1?candles[candles.length-2]:null;
+   const rangeSupportStabilized=position.indicatorsV2?.donchian20.position!==null&&position.indicatorsV2?.donchian20.position!==undefined&&
+    position.indicatorsV2.donchian20.position<=0.25&&last!==null&&
+    ((recentHigherLow!==null&&last>recentHigherLow)||(previousCandle!==null&&last>previousCandle.high));
+   const analysisMode=position.indicators?.adaptive.mode??(position.indicatorsV2&&position.indicatorsV2.barsAvailable>=60?"standard":"limited_history");
+   const tradingDaysToEvent=tradingDaysUntil(asOfDate,position.instrumentConfig.nextEventDate);
+   const decisionInput:DecisionV2Input={
+    ticker,asOfDate,assetType:position.assetType,quantity:position.portfolio.quantity,averageCost:position.portfolio.averageCost,last,atr14:atr,
+    barsAvailable:position.indicatorsV2?.barsAvailable??0,analysisMode,
+    freshnessStatus:position.freshness.status,
+    bracketV2:position.bracketV2,trailingStop:position.trailingV2?.effectiveStop??null,regime:position.regime,features:position.featuresV2,
+    strategy:position.instrumentConfig.strategy,legacyActionLabel:position.management.actionLabel,managementStatus:position.management.status,
+    combinedNavComplete:navComplete,combinedWeightPct:combinedWeightByTicker.get(ticker)??null,projectedWeightPct,
+    portfolioStopExposurePct,projectedStopExposurePct,portfolioStopExposureComplete:riskRowsComplete,
+    positionStopExposurePct,riskContributionPct,riskContributionRank:riskRank.get(ticker)??null,
+    sizingAvailable:position.sizing?.status==="ready"&&maxAllowed!==null&&(additional??0)>0,maximumAdditionalQuantity:additional,
+    distanceSma20Atr:distance,donchian20Position:position.indicatorsV2?.donchian20.position??null,
+    volumeRatio:position.indicatorsV2?.volumeRatio??null,relativeStrength60:position.indicatorsV2?.relativeStrength60??null,
+    pullbackWithin1Atr:distance!==null&&Math.abs(distance)<=1,breakoutConfirmed,
+    rangeSupportStabilized,nextEventDate:position.instrumentConfig.nextEventDate,tradingDaysToEvent,
+    newsSignal:null,materialNegativeNews:false,previousDecisions:prior,
+   };
+   decisions.set(ticker,calculateDecisionV2(decisionInput));
+  }
+  computedReport.positions=computedReport.positions.map(position=>({...position,decisionV2:decisions.get(position.portfolio.ticker)??null}));
+  computedReport.decisionV2Enabled=true;
+  computedReport.decisionV2PolicyVersion="decision_v2.0";
+  computedReport.actionQueue=buildPortfolioActionQueue(computedReport.positions.filter(position=>position.assetType!=="mmf").map(position=>{
+   const price=position.portfolio.marketPrice,stop=position.bracketV2?.stopLoss??null;
+   return {ticker:position.portfolio.ticker,decision:position.decisionV2??null,
+    stopBreached:price!==null&&stop!==null&&price<=stop,stale:position.freshness.status!=="fresh",
+    tp1Reached:position.management.status==="tp1_filled",tp2Reached:position.management.status==="tp2_filled"};
+  }));
+  const v2JournalPositions=computedReport.positions.filter(position=>position.decisionV2&&
+   (position.source==="yahoo"||position.source==="cache")&&position.asOf!==null&&
+   position.portfolio.marketPrice!==null&&Number.isFinite(position.portfolio.marketPrice)&&position.portfolio.marketPrice>0);
+  if(v2JournalPositions.length)try{
+   await db.batch(v2JournalPositions.map(position=>{
+    const d=position.decisionV2!;
+    return db.prepare("INSERT INTO decision_journal (id,ticker,as_of_date,policy_version,action,legacy_action,news_decision,score,conviction,coverage,regime,close,stop,tp1,tp2,atr,features_json,gates_json,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(ticker,as_of_date,policy_version) DO UPDATE SET action=excluded.action,legacy_action=excluded.legacy_action,news_decision=excluded.news_decision,score=excluded.score,conviction=excluded.conviction,coverage=excluded.coverage,regime=excluded.regime,close=excluded.close,stop=excluded.stop,tp1=excluded.tp1,tp2=excluded.tp2,atr=excluded.atr,features_json=excluded.features_json,gates_json=excluded.gates_json")
+     .bind("decision_v2.0:"+position.portfolio.ticker+":"+position.asOf,position.portfolio.ticker,position.asOf,"decision_v2.0",
+      d.action,d.legacyActionLabel,d.newsDecision,d.score,d.conviction,d.coverage,d.regime,position.portfolio.marketPrice,
+      position.bracketV2?.stopLoss??null,position.bracketV2?.takeProfit1??null,position.bracketV2?.takeProfit2??null,
+      position.indicatorsV2?.atr14??null,
+      JSON.stringify({features:position.featuresV2,weights:d.featureWeights,contributions:d.featureContributions,drivers:d.drivers,counterEvidence:d.counterEvidence,convictionValue:d.convictionValue,agreementFactor:d.agreementFactor,projectedWeightPct:d.projectedWeightPct,projectedStopExposurePct:d.projectedStopExposurePct,riskContributionPct:d.riskContributionPct,riskContributionRank:d.riskContributionRank}),
+      JSON.stringify({candidateAction:d.candidateAction,transition:d.transition,previousAction:d.previousAction,gatesTriggered:d.gatesTriggered,reviewTriggers:d.reviewTriggers,nextReview:d.nextReview,dataQualityFlags:d.dataQualityFlags,invalidationLevel:d.invalidationLevel,invalidationBasis:d.invalidationBasis,isProbability:false}),recordedAt);
+   }));
+  }catch(error){failures.push("Decision v2 journal: "+(error instanceof Error?error.message:"persistence unavailable"));}
+ }
  // Record the existing v1 position decision once per dated candle. This is measurement only:
  // no score is inferred, and repeat /report or cron runs update the same unique row.
  const journalPositions=computedReport.positions.filter(position=>
