@@ -10,7 +10,7 @@
 - Chronological 60/20/20 calibration, validation and untouched hold-out split.
 - Calibration restricted to max-loss caps 15%, 20% and 25%, selected on A only.
 - Four-way comparison: V1, V2, buy-and-hold and close-above-SMA200.
-- Next-session-open execution, gap-aware slippage, stop/TP1 handling and Moomoo fee estimates.
+- Next-session-open execution, gap-aware slippage, stop/TP1 handling, terminal liquidation and Moomoo fee estimates.
 - Native-currency per-symbol sleeves; no silent USD/MYR aggregation.
 - Trade summary, IID bootstrap lower bound, drawdown, CAGR/MAR, time-in-market, flip rate, stop-out regret, defensive follow-through and conviction summaries.
 - TypeScript and independent Python reference tests for statistical calculations.
