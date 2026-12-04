@@ -29,10 +29,10 @@ export function getPriceTick(input: TickInput): TickResult {
       : { size: 0.01, source: "SEC Rule 612 conservative penny grid", note: "Some NMS stocks may be assigned a $0.005 increment; $0.01 remains a valid coarser grid." };
   }
   if (input.assetType === "etf") {
-    if (input.bursaEtfClass === "bond" || input.bursaEtfClass === "commodity") {
+    if (input.bursaEtfClass === "bond") {
       return { size: 0.001, source: "Bursa Malaysia Trading Manual, ETF schedule", note: null };
     }
-    if (input.bursaEtfClass === "equity") {
+    if (input.bursaEtfClass === "equity" || input.bursaEtfClass === "commodity") {
       const size = input.price < 1 ? 0.001 : input.price < 3 ? 0.005 : 0.01;
       return { size, source: "Bursa Malaysia Trading Manual, equity ETF schedule", note: null };
     }
