@@ -11,6 +11,16 @@
 - V2 state is isolated in KV under trailing:v2:<ticker>. No D1 migration is required.
 - V2 bracket, trailing, sizing and exit allocation appear as report sections marked shadow only. The existing v1 action, bracket and trailing calculations remain authoritative.
 
+## Volatility classification
+
+- Low: ATR% below 1.5%.
+- High: ATR% at or above 4.0%.
+- Otherwise normal.
+- Rolling ATR% percentile at or above 80 overrides to high; at or below 20 overrides to low.
+- Missing ATR produces a provisional normal class with an unavailable-evidence note.
+
+The same v2 class feeds bracket multipliers, exit allocation and sizing. Sizing confidence factors are low 1.00×, normal 0.90× and high 0.75×, multiplied by the existing confidence factor.
+
 ## Bracket methodology
 
 1. Volatility multiplier: low = 2.0 ATR, normal = 2.5 ATR, high = 3.0 ATR.
@@ -62,6 +72,10 @@ Tick sizes are price-grid assumptions for calculation and display, not a promise
 - Out-of-order candles do not roll state backwards.
 - A zero-quantity holding writes a closed marker to KV; a later position starts a fresh state.
 - The optional intraday-breach alert is not enabled. Daily-close logic remains the only stop-breach basis.
+
+## V2 exit allocation
+
+The existing automatic exit policy is reused with v2 volatility class and structural reward/risk. When the TP1 target itself is more than 2.5 ATR above SMA20, TP1 allocation increases by five percentage points, capped at 65%. The extension is not applied after TP1 is marked filled. The target-distance check is calculated from the TP1 target, not merely the current close.
 
 ## Validation checklist
 
