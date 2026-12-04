@@ -38,6 +38,7 @@ describe("high-watermark trailing v2 shadow",()=>{
   const r=run({asOf:"2026-11-29",high:200,close:190});
   expect(r.state).toEqual(previous);
   expect(r.changed).toBe(false);
+  expect(run({asOf:"2026-11-29",high:200,close:190,newLotEntryPrice:112,atr14:3}).lotProtectiveStop).toBe(103);
  });
  it("flags a fresh intraday stop breach as informational only",()=>{
   const now=Date.parse("2026-12-01T12:00:00Z");
