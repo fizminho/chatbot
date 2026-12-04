@@ -28,7 +28,7 @@ function entryQuality(input: DecisionInput, score: number | null, coverage: numb
   if (blockAdd || score === null || score < 0.45 || coverage < 0.7 || !indicators || !bracket ||
       bracket.status !== "ready" || bracket.riskReward1 === null || bracket.riskReward1 < 2 ||
       bracket.breakevenWinRateNet === null || !bracket.feeEstimateComplete ||
-      input.regime === "UNKNOWN" || input.regime === "TREND_DOWN" ||
+      (input.regime !== "TREND_UP" && input.regime !== "RANGE") ||
       input.close === null || indicators.atr14 === null || indicators.atr14 <= 0 ||
       indicators.relativeStrength60 === null || indicators.relativeStrength60 < 0) return false;
 
@@ -55,6 +55,7 @@ function entryQuality(input: DecisionInput, score: number | null, coverage: numb
 
 function actionForScore(score: number | null, input: DecisionInput, eligible: boolean): ActionV2 {
   if (score === null) return "WAIT";
+  if (score <= -0.7 && (input.strategy === "trend" || input.strategy === "pullback" || input.strategy === "unknown")) return "EXIT_REVIEW";
   if (score <= -0.45) return "REDUCE_RISK";
   if (score <= -0.25) return "TRIM_REVIEW";
   if (score >= 0.45) return eligible ? "ADD_CANDIDATE" : "WATCH";
