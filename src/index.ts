@@ -181,7 +181,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number):Pro
      stabilisationCount:assessment.trend.stabilisationCount,trendContext:assessment.trend.trendContext,
      close:latest.close,stop:assessment.plan.stopLoss,tp1:assessment.plan.target,atr:assessment.trend.atr14,
      features:{source:"scheduled_watchlist_reassessment",regime:assessment.regime,regimeCandidate:assessment.regimeCandidate,
-      regimeEvidence:assessment.regimeEvidence,regimeConfirmed:assessment.regimeConfirmed,highVol:assessment.highVol,
+      regimeEvidence:assessment.regimeEvidence,regimeConfirmed:assessment.regimeConfirmed,highVol:assessment.highVol,volatilitySizeFactor:assessment.plan.volatilitySizeFactor,
       liquidityPassed:evidence.liquidityPassed,materialNegativeNews,newsStatus:news?.status??"not_checked"},
     });
    }
@@ -1054,7 +1054,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
       close:latest.close,stop:shadow.plan.stopLoss,tp1:shadow.plan.target,atr:shadow.trend.atr14,
       features:{shortlisted:true,hardFiltersPassed:true,source:"provider_ranked_decliner",liquidityStatus:candidate.liquidityStatus,
        benchmarkStatus:benchmarkStatus,benchmarkAvailable:shadow.drop.benchmarkAvailable,regime:shadow.regime,regimeEvidence:shadow.regimeEvidence,
-       regimeCandidate:shadow.regimeCandidate,relativeStrength60:shadow.relativeStrength60,highVol:shadow.highVol,
+       regimeCandidate:shadow.regimeCandidate,relativeStrength60:shadow.relativeStrength60,highVol:shadow.highVol,volatilitySizeFactor:shadow.plan.volatilitySizeFactor,
        newsStatus:(shadow as typeof shadow & {news?:{status?:string}}).news?.status??"not_checked",
        planReasons:shadow.plan.reasons},
      });
