@@ -521,6 +521,15 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  else if(computedReport.combinedPortfolio.valuationComplete) lines.push("- No priced position exceeds 25% of combined MYR NAV.");
  else lines.push("- Combined concentration is withheld because a holding valuation or validated USD/MYR rate is missing.");
  lines.push("- Beta-based exposure screening is unavailable because beta data is not currently supplied.");
+ lines.push("","","### V2 high-watermark trailing (shadow only)","","The v2 trail uses daily highs as the global watermark. It ratchets but never loosens; added shares preserve the global watermark and keep a separate lot-protective stop based on the latest buy price (or average-cost fallback). The chandelier tightens from 3.0 ATR before +1R, to 2.5 ATR after +1R, and 2.0 ATR after TP1. A break-even floor is added only after TP1 and +1.5R. A stalled position is an advisory TRIM_REVIEW flag only; the v1 management state is unchanged. V2 state is stored separately in KV and does not require a D1 migration.","","Ticker | Highest high | Watermark date | ATR multiple | Chandelier | Effective stop | Lot entry | Lot stop | Stage | Watermark action | Time stop","--- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---");
+ for(const p of computedReport.positions){
+  if(p.assetType==="mmf")continue;
+  const t=p.trailingV2;
+  const decimals=p.portfolio.currency==="MYR"&&(p.portfolio.marketPrice??1)<1?3:2;
+  const n=(value:number|null|undefined)=>value==null?"N/A":value.toFixed(decimals);
+  if(!t?.state){lines.push(p.portfolio.ticker+" | N/A | N/A | N/A | N/A | "+n(t?.effectiveStop)+" | N/A | N/A | N/A | N/A | N/A");continue;}
+  lines.push(p.portfolio.ticker+" | "+n(t.state.highestHigh)+" | "+t.state.highWatermarkDate+" | "+t.state.atrMultiplier.toFixed(2)+" | "+n(t.candidateChandelier)+" | "+n(t.effectiveStop)+" | "+n(t.state.lotEntryPrice)+" | "+n(t.state.lotProtectiveStop)+" | "+t.state.stage+" | "+(t.resetReason??"preserved")+(t.state.lotProtectiveStopBasis?" / "+t.state.lotProtectiveStopBasis:"")+" | "+(t.stalledPosition?"TRIM_REVIEW":"none"));
+ }
  lines.push("","","### Automatic position-risk sizing","","Read-only sizing uses combined MYR NAV: 1% risk budget per position, 5% aggregate current-price-to-stop exposure cap, and 25% maximum position weight across both markets. Limited-history confidence reduces the per-position budget (moderate 75%, low 50%, very low 25%). Fresh prices, valid stops, complete combined valuation and required FX are required for every holding; otherwise sizing is withheld. Risk budget and stop exposure are shown in MYR; order quantities and cash affordability remain in native currency. Quantities are rounded down to 100 shares for MYR and 1 share for USD. These are model assumptions for review, not user-configured settings, guaranteed losses or orders.","","Ticker | Status | Risk budget (MYR) | Current stop exposure (MYR) | Max allowed qty | Additional qty | Excess qty","--- | --- | ---: | ---: | ---: | ---: | ---");
  for(const p of computedReport.positions){
   if(p.assetType==="mmf"||p.portfolio.quantity<=0)continue;
