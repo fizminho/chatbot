@@ -305,6 +305,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
     currencies: portfolio.currencies,
     combinedPortfolio,
     combinedConcentration,
+    combinedRisk,
     risk,
     concentration,
     completeness: {
