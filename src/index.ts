@@ -11,6 +11,7 @@ import {resolveBursaYahooSymbol} from "./data/yahoo-symbol";
 import {selectTradedValueShortlist} from "./ai/shortlist";
 import {calculateIndicators} from "./calc/indicators";
 import {getBursaEquityTickToPriceRatioPct} from "./calc/ticks";
+import {evaluateDataFreshness} from "./calc/data-freshness";
 import {classifyVolatility} from "./calc/volatility";
 import {calculateBracket} from "./calc/brackets";
 import {advisePosition} from "./calc/management";
@@ -727,7 +728,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
  const markets=requestedMarket?([requestedMarket] as const):(["US","MY"] as const);
  const yahooBudgetPerMarket=markets.length===2?6:12;
  const results=await Promise.all(markets.map(async market=>{
-  const cacheKey="market:traded-value-shortlist:v7:"+market;
+  const cacheKey="market:traded-value-shortlist:v8:"+market;
   if(!forceRefresh&&env.CACHE){const cached=await env.CACHE.get(cacheKey);if(cached){try{const parsed=JSON.parse(cached) as {fetchedAt:string};if(Date.now()-Date.parse(parsed.fetchedAt)<30*60*1000)return JSON.parse(cached) as any;}catch{/* refresh malformed cache */}}}
   try{
    const source=await getDailyLosers(market,env.OANOR_API_KEY);
@@ -760,19 +761,23 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
       ...(tickToPriceRatioPct===null?["Bursa tick-to-price ratio unavailable"]:tickToPriceRatioPct>BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct?["tick-to-price ratio exceeds 1.5%"]:[])
      ]:[];
      const immediateFailure=market==="MY"&&deferredReasons.length>0;
-     return {...candidate,yahooSymbol,avgDailyTradedValue20d:null,tradingSessions20d:0,activeTradingDays20d:0,liquidityStatus:immediateFailure?"illiquid" as const:"insufficient_data" as const,tickToPriceRatioPct,tickRatioStatus,liquidityReasons:[...deferredReasons,"Yahoo history deferred by the 12-symbol per-request budget; refresh this market to continue"],historyStatus:"deferred_by_budget" as const,liquidityDataAsOf:null};
+     return {...candidate,yahooSymbol,providerAsOf:candidate.providerAsOf??(market==="MY"?source.asOf:null),avgDailyTradedValue20d:null,tradingSessions20d:0,activeTradingDays20d:0,liquidityStatus:immediateFailure?"illiquid" as const:"insufficient_data" as const,tickToPriceRatioPct,tickRatioStatus,liquidityReasons:[...deferredReasons,"Yahoo history deferred by the 12-symbol per-request budget; refresh this market to continue"],historyStatus:"deferred_by_budget" as const,dataFreshnessStatus:"unavailable" as const,dataSkewSessions:null,liquidityDataAsOf:null};
     }
     if(needsYahooNetwork)marketYahooSymbolsUsed++;
     if(needsSymbolResolution){
      try{
       const resolved=await resolveBursaYahooSymbol(candidate.ticker,candidate.name,env.CACHE);
-      if(!resolved)return {...candidate,yahooSymbol:"",symbolResolutionError:"Yahoo Finance symbol could not be matched to this Bursa company.",avgDailyTradedValue20d:null,tradingSessions20d:0,activeTradingDays20d:0,liquidityStatus:"insufficient_data" as const,liquidityReasons:["Yahoo Finance symbol could not be matched"],historyStatus:"symbol_unresolved" as const};
+      if(!resolved)return {...candidate,yahooSymbol:"",providerAsOf:candidate.providerAsOf??(market==="MY"?source.asOf:null),symbolResolutionError:"Yahoo Finance symbol could not be matched to this Bursa company.",avgDailyTradedValue20d:null,tradingSessions20d:0,activeTradingDays20d:0,liquidityStatus:"insufficient_data" as const,liquidityReasons:["Yahoo Finance symbol could not be matched"],historyStatus:"symbol_unresolved" as const,dataFreshnessStatus:"unavailable" as const,dataSkewSessions:null};
       yahooSymbol=resolved;
-     }catch(error){return {...candidate,yahooSymbol:"",symbolResolutionError:error instanceof Error?error.message:"Yahoo Finance symbol lookup failed.",avgDailyTradedValue20d:null,tradingSessions20d:0,activeTradingDays20d:0,liquidityStatus:"insufficient_data" as const,liquidityReasons:["Yahoo Finance symbol lookup failed"],historyStatus:"symbol_unresolved" as const};}
+     }catch(error){return {...candidate,yahooSymbol:"",providerAsOf:candidate.providerAsOf??(market==="MY"?source.asOf:null),symbolResolutionError:error instanceof Error?error.message:"Yahoo Finance symbol lookup failed.",avgDailyTradedValue20d:null,tradingSessions20d:0,activeTradingDays20d:0,liquidityStatus:"insufficient_data" as const,liquidityReasons:["Yahoo Finance symbol lookup failed"],historyStatus:"symbol_unresolved" as const,dataFreshnessStatus:"unavailable" as const,dataSkewSessions:null};}
     }
     try{
      const daily=await getYahooDailyData(yahooSymbol,env.CACHE);
      const liquidity=calculateLiquidityMetrics(daily.candles);
+     const liquidityDataAsOf=daily.candles.length?yahooCandleDate(daily.candles[daily.candles.length-1].timestamp,daily.exchangeTimezone):null;
+     const providerAsOf=candidate.providerAsOf??(market==="MY"?source.asOf:null);
+     const freshness=evaluateDataFreshness(providerAsOf,liquidityDataAsOf,daily.exchangeTimezone,2);
+     const freshnessReasons=freshness.status==="stale"?["Yahoo daily data is "+freshness.sessionSkew+" trading sessions out of sync with provider data (maximum 2)"]:freshness.status==="unavailable"?["Provider timestamp or latest Yahoo session date unavailable"]:[];
      const tickToPriceRatioPct=market==="MY"?getBursaEquityTickToPriceRatioPct(candidate.price):null;
      const tickRatioStatus=market!=="MY"?"not_applicable":tickToPriceRatioPct===null?"unavailable":tickToPriceRatioPct<=BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct?"pass":"fail";
      const liquidityReasons=market==="MY"?[
@@ -780,28 +785,30 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
       ...(liquidity.avgDailyTradedValue20d===null?["20-session average traded value unavailable"]:liquidity.avgDailyTradedValue20d<BURSA_LIQUIDITY_RULES.averageDailyTradedValue20d?["20-session average traded value below RM300,000"]:[]),
       ...(liquidity.activeTradingDays20d<BURSA_LIQUIDITY_RULES.minimumActiveDays?["fewer than 15 active sessions in the last 20"]:[]),
       ...(candidate.tradedValue===null?["today traded value unavailable"]:candidate.tradedValue<BURSA_LIQUIDITY_RULES.todayTradedValue?["today traded value below RM100,000"]:[]),
-      ...(tickToPriceRatioPct===null?["Bursa tick-to-price ratio unavailable"]:tickToPriceRatioPct>BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct?["tick-to-price ratio exceeds 1.5%"]:[])
+      ...(tickToPriceRatioPct===null?["Bursa tick-to-price ratio unavailable"]:tickToPriceRatioPct>BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct?["tick-to-price ratio exceeds 1.5%"]:[]),
+      ...freshnessReasons
      ]:[
       ...(candidate.price<US_LIQUIDITY_RULES.minimumPrice?["price below USD5"]:[]),
       ...(daily.candles.length<US_LIQUIDITY_RULES.minimumCandles?["fewer than 60 daily bars available"]:[]),
       ...(liquidity.tradingSessions20d<US_LIQUIDITY_RULES.lookbackSessions?["fewer than 20 Yahoo trading sessions available"]:[]),
       ...(liquidity.avgDailyTradedValue20d===null?["20-session average traded value unavailable"]:liquidity.avgDailyTradedValue20d<US_LIQUIDITY_RULES.averageDailyTradedValue20d?["20-session average daily traded value below USD5,000,000"]:[]),
-      ...(liquidity.activeTradingDays20d<US_LIQUIDITY_RULES.minimumActiveDays?["fewer than 15 active sessions in the last 20"]:[])
+      ...(liquidity.activeTradingDays20d<US_LIQUIDITY_RULES.minimumActiveDays?["fewer than 15 active sessions in the last 20"]:[]),
+      ...freshnessReasons
      ];
      const hardLiquidityFailure=market==="MY"&&(liquidity.liquidityStatus==="illiquid"||(candidate.tradedValue??0)<BURSA_LIQUIDITY_RULES.todayTradedValue||(tickToPriceRatioPct!==null&&tickToPriceRatioPct>BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct));
      const usHardFailure=market==="US"&&(candidate.price<US_LIQUIDITY_RULES.minimumPrice||(liquidity.tradingSessions20d>=US_LIQUIDITY_RULES.lookbackSessions&&liquidity.activeTradingDays20d<US_LIQUIDITY_RULES.minimumActiveDays)||(liquidity.avgDailyTradedValue20d!==null&&liquidity.avgDailyTradedValue20d<US_LIQUIDITY_RULES.averageDailyTradedValue20d));
-     const usInsufficient=market==="US"&&(daily.candles.length<US_LIQUIDITY_RULES.minimumCandles||liquidity.tradingSessions20d<US_LIQUIDITY_RULES.lookbackSessions||liquidity.avgDailyTradedValue20d===null);
-     const liquidityStatus=market==="MY"?(hardLiquidityFailure?"illiquid":tickToPriceRatioPct===null?"insufficient_data":liquidity.liquidityStatus):usHardFailure?"illiquid":usInsufficient?"insufficient_data":"liquid";
-     return {...candidate,yahooSymbol,...liquidity,liquidityStatus,tickToPriceRatioPct,tickRatioStatus,liquidityReasons,historyStatus:"loaded" as const,liquidityDataAsOf:daily.candles.length?yahooCandleDate(daily.candles[daily.candles.length-1].timestamp,daily.exchangeTimezone):null};
+     const usInsufficient=market==="US"&&(daily.candles.length<US_LIQUIDITY_RULES.minimumCandles||liquidity.tradingSessions20d<US_LIQUIDITY_RULES.lookbackSessions||liquidity.avgDailyTradedValue20d===null||freshness.status!=="pass");
+     const liquidityStatus=market==="MY"?(hardLiquidityFailure?"illiquid":freshness.status!=="pass"||tickToPriceRatioPct===null?"insufficient_data":liquidity.liquidityStatus):usHardFailure?"illiquid":usInsufficient?"insufficient_data":"liquid";
+     return {...candidate,yahooSymbol,providerAsOf,...liquidity,liquidityStatus,tickToPriceRatioPct,tickRatioStatus,liquidityReasons,historyStatus:"loaded" as const,dataFreshnessStatus:freshness.status,dataSkewSessions:freshness.sessionSkew,liquidityDataAsOf};
     }catch(error){
-     return {...candidate,yahooSymbol,avgDailyTradedValue20d:null,tradingSessions20d:0,activeTradingDays20d:0,liquidityStatus:"insufficient_data" as const,liquidityReasons:["Yahoo daily volume history unavailable"],historyStatus:"error" as const,liquidityError:error instanceof Error?error.message:"Yahoo daily volume history unavailable."};
+     return {...candidate,yahooSymbol,providerAsOf:candidate.providerAsOf??(market==="MY"?source.asOf:null),avgDailyTradedValue20d:null,tradingSessions20d:0,activeTradingDays20d:0,liquidityStatus:"insufficient_data" as const,liquidityReasons:["Yahoo daily volume history unavailable"],historyStatus:"error" as const,dataFreshnessStatus:"unavailable" as const,dataSkewSessions:null,liquidityError:error instanceof Error?error.message:"Yahoo daily volume history unavailable."};
     }
    }));
    return {...source,candidates,historyBudget:{limit:yahooBudgetPerMarket,used:marketYahooSymbolsUsed,deferred:marketYahooSymbolsDeferred,scope:"per-request"},selection:{method:selection.provider??"deterministic_traded_value",provider:selection.provider??null,model:selection.model??null,reason:selection.reason??"Ranked by verified traded value (close × volume).",poolSize:selection.candidateCount,eligibleCount:selection.eligibleCount,selectedCount:selected.length}};
   }catch(error){return {market,source:market==="US"?"Yahoo Finance Day Losers":"Oanor Bursa Malaysia Screener",fetchedAt:new Date().toISOString(),asOf:null,candidates:[],error:error instanceof Error?error.message:"Provider unavailable"};}
  }));
  const payload={fetchedAt:new Date().toISOString(),selectionBasis:"Deterministic highest traded value among eligible declining ordinary shares (close × volume).",markets:results};
- if(env.CACHE)for(const result of results)if(!result.error)await env.CACHE.put("market:traded-value-shortlist:v7:"+result.market,JSON.stringify(result),{expirationTtl:1800});return json(payload);
+ if(env.CACHE)for(const result of results)if(!result.error)await env.CACHE.put("market:traded-value-shortlist:v8:"+result.market,JSON.stringify(result),{expirationTtl:1800});return json(payload);
 }
 
 async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
