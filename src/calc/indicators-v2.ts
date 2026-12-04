@@ -30,6 +30,9 @@ export interface IndicatorSnapshotV2 {
   donchian20: ChannelSnapshot;
   donchian55: ChannelSnapshot;
   volumeRatio: number | null;
+  volumeAvailable: boolean;
+  upVolume20: number | null;
+  downVolume20: number | null;
   upDownVolumeRatio: number | null;
   high52Week: number | null;
   low52Week: number | null;
@@ -307,6 +310,9 @@ export function calculateIndicatorsV2(candles: Candle[], benchmarkCandles?: Cand
     donchian20: channel(candles, 20),
     donchian55: channel(candles, 55),
     volumeRatio,
+    volumeAvailable: validVolumes,
+    upVolume20: validVolumes ? upVolume : null,
+    downVolume20: validVolumes ? downVolume : null,
     upDownVolumeRatio,
     high52Week,
     low52Week,
