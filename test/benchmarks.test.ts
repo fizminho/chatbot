@@ -61,7 +61,9 @@ describe("six-hour cached market benchmarks", () => {
 
   it("does not fabricate an open when Yahoo omits or invalidates it", async () => {
     const { cache } = cacheFixture();
-    const payload = benchmarkPayload();
+    const payload = JSON.parse(JSON.stringify(benchmarkPayload())) as {
+      chart: { result: Array<{ indicators: { quote: Array<{ open: Array<number | null> }> } }> };
+    };
     payload.chart.result[0].indicators.quote[0].open = [null, 9999];
     const fetcher = vi.fn(async () => new Response(JSON.stringify(payload), { status: 200 }));
     const result = await getBenchmarkDailyData("MYR", cache, fetcher as typeof fetch);
