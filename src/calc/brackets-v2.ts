@@ -38,6 +38,7 @@ interface ResistanceCandidate {
 export interface BracketV2Input {
   assetType: "equity" | "etf" | "mmf";
   currency: "USD" | "MYR";
+  exchange?: "US_NMS" | "US_OTC";
   last: number | null;
   averageCost: number;
   quantity?: number;
@@ -137,7 +138,7 @@ export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
     stopCandidate = lossCap;
     finalStopBasis = "loss_cap";
   }
-  const stopTick = getTickSize({ currency: input.currency, price: stopCandidate, assetType: input.assetType }).tickSize;
+  const stopTick = getTickSize({ currency: input.currency, exchange: input.exchange, price: stopCandidate, assetType: input.assetType }).tickSize;
   if (stopTick === null) return empty(input, "insufficient_data", "The exchange tick size is unavailable for the stop price.");
   const stopLoss = finalStopBasis === "loss_cap"
     ? roundUpToTick(stopCandidate, stopTick)
@@ -198,7 +199,7 @@ export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
       target2Method = tp2Raw === null ? null : "volatility_projection";
     }
   }
-  const tp1Tick = getTickSize({ currency: input.currency, price: tp1Raw, assetType: input.assetType }).tickSize;
+  const tp1Tick = getTickSize({ currency: input.currency, exchange: input.exchange, price: tp1Raw, assetType: input.assetType }).tickSize;
   if (tp1Tick === null) return { ...empty(input, "insufficient_data", "The exchange tick size is unavailable for TP1."),
     stopLoss, stopBasis: finalStopBasis, support, resistance, gapBuffer, tickSizeStop: stopTick };
   const takeProfit1 = roundUpToTick(tp1Raw, tp1Tick);
@@ -214,7 +215,7 @@ export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
       target2Method = null;
     }
     if (tp2Raw !== null && tp2Raw > takeProfit1) {
-      tp2Tick = getTickSize({ currency: input.currency, price: tp2Raw, assetType: input.assetType }).tickSize;
+      tp2Tick = getTickSize({ currency: input.currency, exchange: input.exchange, price: tp2Raw, assetType: input.assetType }).tickSize;
       if (tp2Tick !== null) {
         const rounded = input.high52Week !== null && input.high52Week !== undefined && tp2Raw === input.high52Week
           ? roundDownToTick(tp2Raw, tp2Tick) : roundUpToTick(tp2Raw, tp2Tick);
