@@ -25,6 +25,7 @@ $("#opportunity-form").addEventListener("submit",event=>{event.preventDefault();
 $("#opportunity-cash-refresh").addEventListener("click",()=>void loadOpportunityCash());
 $("#losers-us-refresh").addEventListener("click",()=>void refreshLoserList("US"));
 $("#losers-my-refresh").addEventListener("click",()=>void refreshLoserList("MY"));
+$("#losers-basket-plan").addEventListener("click",()=>void submitLoserBasket());
 $("#opportunity-add-cash").addEventListener("click",()=>openAction("cash"));
 $("#currency-filter").addEventListener("change",renderHoldings);
 $("#holding-status").addEventListener("change",renderHoldings);
@@ -1232,6 +1233,83 @@ function renderLoserMarkets(markets){
   }
   root.append(section);
  }
+ const triggered=markets.flatMap(market=>(market.watchlist?.active||[])
+  .filter(item=>item.last_verdict==="triggered")
+  .map(item=>({...item,market:market.market})));
+ const triggeredRoot=$("#losers-triggered");
+ if(triggeredRoot){
+  triggeredRoot.replaceChildren();
+  triggeredRoot.hidden=triggered.length===0;
+  if(triggered.length){
+   triggeredRoot.append(el("h4","","Triggered since last visit"));
+   for(const item of triggered){
+    const line=el("div","loser-watchlist-row");
+    line.append(el("strong","",item.ticker));
+    line.append(el("span","",item.market==="MY"?"Bursa Malaysia":"United States"));
+    line.append(el("span","status-chip warning","Triggered"));
+    line.append(el("small","","Expires "+item.expires_date));
+    if(item.trigger_text)line.title=item.trigger_text;
+    triggeredRoot.append(line);
+   }
+  }
+ }
+}
+function renderLoserBasketPlan(data){
+ const root=$("#losers-basket-result");if(!root)return;
+ root.replaceChildren();
+ const plan=data?.plan;
+ if(!plan){root.textContent=data?.message||"Basket plan unavailable.";return}
+ root.append(el("p","muted","As of "+data.asOfDate+" · FX as of "+(data.fxAsOf||"unavailable")+" · Eligible "+data.eligibleCount+"/"+data.selectedCount));
+ const summary=el("p","loser-basket-summary",plan.namesSelected+" of the allowed names fit the shared cash, budget, weight, cluster and stop-risk limits.");
+ root.append(summary);
+ if(plan.allocations?.length){
+  const list=el("div","loser-watchlist-list");
+  for(const item of plan.allocations){
+   const line=el("div","loser-watchlist-row");
+   line.append(el("strong","",item.ticker));
+   line.append(el("span","",number(item.quantity,0)+" shares"));
+   line.append(el("span","",money(item.cashRequired,item.currency)));
+   line.append(el("small","", "Stop risk "+money(item.stopRiskMyr,"MYR")+" · Weight "+number(item.projectedWeightPct,2)+"%"));
+   list.append(line);
+  }
+  root.append(list);
+ }
+ if(plan.excluded?.length){
+  const excluded=el("div","loser-watchlist-list");
+  excluded.append(el("strong","","Not included"));
+  for(const item of plan.excluded){
+   excluded.append(el("p","muted",item.ticker+": "+(item.reasons||[]).join(" ")));
+  }
+  root.append(excluded);
+ }
+ for(const reason of [...(data.excludedForMissingEvidence||[]),...(plan.reasons||[])]){
+  root.append(el("small","muted",reason));
+ }
+ if(plan.cashAfter){
+  root.append(el("p","muted","Cash remaining: USD "+money(plan.cashAfter.USD,"USD")+" · MYR "+money(plan.cashAfter.MYR,"MYR")+
+   (plan.aggregateStopExposureMyr===null?"":" · Aggregate stop exposure "+money(plan.aggregateStopExposureMyr,"MYR"))));
+ }
+}
+async function submitLoserBasket(){
+ const button=$("#losers-basket-plan"),root=$("#losers-basket-result");
+ const totalBudget=Number($("#losers-basket-budget").value);
+ const budgetCurrency=$("#losers-basket-currency").value;
+ const maxNames=Number($("#losers-basket-max-names").value);
+ const tickers=loserMarkets.flatMap(market=>(market.candidates||[])
+  .filter(candidate=>candidate.losersV2?.plan?.losersVerdict==="candidate_stabilising")
+  .map(candidate=>({market:market.market,ticker:candidate.ticker})));
+ if(!Number.isFinite(totalBudget)||totalBudget<=0||!Number.isInteger(maxNames)||maxNames<1||maxNames>10){
+  if(root)root.textContent="Enter a positive budget and a maximum of 1 to 10 names.";return;
+ }
+ if(!tickers.length){if(root)root.textContent="No V2 candidate_stabilising names are currently available.";return}
+ button.disabled=true;button.textContent="Planning…";
+ try{
+  const response=await fetch("/api/opportunities/losers/plan",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({totalBudget,budgetCurrency,maxNames,tickers}),cache:"no-store"});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.message||data.error||"Basket planning is unavailable.");
+  renderLoserBasketPlan(data);
+ }catch(error){if(root)root.textContent=error instanceof Error?error.message:"Basket planning is unavailable."}
+ finally{button.disabled=false;button.textContent="Plan basket"}
 }
 function showLoserFailure(cell,label,message){cell.replaceChildren(el("span","status-chip warning",label),el("small","loser-detail",message));cell.title=message}
 async function analyseLoserMarket(market,button=null){
