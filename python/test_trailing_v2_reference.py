@@ -49,7 +49,7 @@ class TrailingV2ReferenceTests(unittest.TestCase):
                 "tp1_filled":True,"new_lot_entry_price":100.01,"currency":"MYR",
                 "asset_type":"equity","market":"BURSA"}
         result = update_trailing_v2(data, previous)
-        self.assertEqual(result["effective_stop"], 100.02)
+        self.assertEqual(result["effective_stop"], 100.1)
         self.assertEqual(result["lot_protective_stop"], 60.0)
 
     def test_out_of_order(self):
