@@ -10,6 +10,7 @@ import {getDailyLosers,calculateLiquidityMetrics,BURSA_LIQUIDITY_RULES} from "./
 import {resolveBursaYahooSymbol} from "./data/yahoo-symbol";
 import {selectTradedValueShortlist} from "./ai/shortlist";
 import {calculateIndicators} from "./calc/indicators";
+import {classifyVolatility} from "./calc/volatility";
 import {calculateBracket} from "./calc/brackets";
 import {advisePosition} from "./calc/management";
 import {analyseOpportunity} from "./calc/opportunity";
@@ -765,13 +766,13 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
  const ticker=typeof p.ticker==="string"?p.ticker.trim().toUpperCase():"";
  let yahooSymbol=typeof p.yahooSymbol==="string"?p.yahooSymbol.trim().toUpperCase():"";
  const suppliedName=typeof p.name==="string"?p.name.trim():"";
- const assetType=p.assetType as "equity"|"etf",currency=p.currency as "USD"|"MYR",volatilityClass=p.volatilityClass as "low"|"normal"|"high";
+ const assetType=p.assetType as "equity"|"etf",currency=p.currency as "USD"|"MYR",requestedVolatilityClass=p.volatilityClass as "low"|"normal"|"high"|"auto";
  const quantity=p.quantity===null||p.quantity===undefined||p.quantity===""?null:Number(p.quantity);
  const spend=p.spend===null||p.spend===undefined||p.spend===""?null:Number(p.spend);
  const manualFee=p.fee===undefined||p.fee===""?null:Number(p.fee);
  if(Number(request.headers.get("content-length")??"0")>10000)return json({error:"request_too_large"},413);
  if(!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)||(yahooSymbol!==""&&!/^[A-Z0-9.^=_-]{1,32}$/.test(yahooSymbol)))return json({error:"invalid_ticker_or_symbol"},400);
- if(!["equity","etf"].includes(String(assetType))||!["USD","MYR"].includes(String(currency))||!["low","normal","high"].includes(String(volatilityClass)))return json({error:"invalid_instrument_settings"},400);
+ if(!["equity","etf"].includes(String(assetType))||!["USD","MYR"].includes(String(currency))||!["low","normal","high","auto"].includes(String(requestedVolatilityClass)))return json({error:"invalid_instrument_settings"},400);
  if((quantity===null)===(spend===null)||[quantity,spend,manualFee].some(v=>v!==null&&(!Number.isFinite(v)||v<0))||(quantity!==null&&quantity<=0)||(spend!==null&&spend<=0))return json({error:"provide_positive_quantity_or_spend_and_valid_fee"},400);
  try{
   const holdingsResult=await env.DB.prepare("SELECT ticker,name,yahoo_symbol,asset_type,currency,qty,avg_cost,manual_price,vol_class FROM holdings ORDER BY ticker").all<{ticker:string;name:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR";qty:number;avg_cost:number;manual_price:number|null;vol_class:"low"|"normal"|"high"}>();
@@ -791,6 +792,11 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
   const asOf=yahooCandleDate(latest.timestamp,market.exchangeTimezone);
   const freshness=assessMarketFreshness(asOf,market.exchangeTimezone,new Date());
   const candles=market.candles,indicators=calculateIndicators(candles);
+  const volatilityAtr=indicators.adaptive.atr??indicators.atr14;
+  const volatilityAtrPct=volatilityAtr!==null&&latest.close>0?volatilityAtr/latest.close*100:null;
+  const automaticVolatilityClass=classifyVolatility(volatilityAtrPct,null);
+  const volatilityClass=requestedVolatilityClass==="auto"?(automaticVolatilityClass??"normal"):requestedVolatilityClass;
+  const volatilityClassSource=requestedVolatilityClass==="auto"?(automaticVolatilityClass===null?"auto_fallback_insufficient_data":"auto_atr_pct"):"manual";
   const high52Week=candles.length>=200?Math.max(...candles.map(c=>c.high)):null;
   const settings=await env.DB.prepare("SELECT key,value FROM settings WHERE key IN ('max_loss_pct','rr_min')").all<{key:string;value:string}>();
   const config=new Map((settings.results??[]).map(row=>[row.key,Number(row.value)]));
@@ -849,7 +855,7 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
   else if(existingManagement&&analysis.verdict==="potential_setup"){analysis.verdict="hold_manage_existing";analysis.reasons.push("This ticker is already held. Review the current position-management status before adding more exposure.");}
   const accumulation=existing&&existingBracket&&existingManagement?adviseAccumulation({freshness:freshness.status==="fresh"?"fresh":freshness.status==="stale"?"stale":"unknown",assetType:existing.asset_type as "equity"|"etf"|"mmf",currentPrice:latest.close,stopLoss:existingEffectiveStop,takeProfit1:existingBracket.takeProfit1,rewardRisk1:existingBracket.riskReward1,signal:indicators.signal.label,rsi14:indicators.adaptive.rsi??indicators.rsi14,managementStatus:existingManagement.status,cashAfter:analysis.cashAfter,projectedWeightPct:analysis.projectedWeightPct,projectedQuantity:analysis.projectedQuantity,projectedAverageCost:analysis.projectedAverageCost,fee}):null;
   const decisionScenarios=existing?comparePositionScenarios({currency,currentQuantity:existing.qty,averageCost:existing.avg_cost,currentPrice:latest.close,stopLoss:existingEffectiveStop,proposedAddQuantity:analysis.estimatedQuantity,purchaseFee:fee,cashAvailable:cash,cashAfterProposedAdd:analysis.cashAfter,currencyPortfolioValue:null,combinedPortfolioValueMyr:portfolioValueMyr,usdMyr:fx?.rate??null}):null;
-  return json({ticker,name:existing?.name??ticker,assetType,currency,yahooSymbol,volatilityClass,source:market.source,asOf,exchangeTimezone:market.exchangeTimezone,freshness,latestClose:latest.close,indicators,bracket,analysis,feeEstimate,proposedExitPlan,existingBracket,existingEffectiveStop,existingManagement,accumulation,decisionScenarios,cash:{currency,available:cash,portfolioValueMyr,combinedPortfolioValueMyr:portfolioValueMyr,valuationComplete,concentrationBasis:"combined_usd_myr_myr"},existingPosition:existing?{ticker:existing.ticker,name:existing.name,quantity:existing.qty,averageCost:existing.avg_cost,marketValue:existing.qty*latest.close}:null,candles:candles.slice(-120).map(c=>({date:yahooCandleDate(c.timestamp,market.exchangeTimezone),high:c.high,low:c.low,close:c.close})),generatedAt:new Date().toISOString()});
+  return json({ticker,name:existing?.name??ticker,assetType,currency,yahooSymbol,volatilityClass,volatilityClassSource,volatilityAtrPct,source:market.source,asOf,exchangeTimezone:market.exchangeTimezone,freshness,latestClose:latest.close,indicators,bracket,analysis,feeEstimate,proposedExitPlan,existingBracket,existingEffectiveStop,existingManagement,accumulation,decisionScenarios,cash:{currency,available:cash,portfolioValueMyr,combinedPortfolioValueMyr:portfolioValueMyr,valuationComplete,concentrationBasis:"combined_usd_myr_myr"},existingPosition:existing?{ticker:existing.ticker,name:existing.name,quantity:existing.qty,averageCost:existing.avg_cost,marketValue:existing.qty*latest.close}:null,candles:candles.slice(-120).map(c=>({date:yahooCandleDate(c.timestamp,market.exchangeTimezone),high:c.high,low:c.low,close:c.close})),generatedAt:new Date().toISOString()});
  }catch(error){console.error("Opportunity analysis failed",{ticker,yahooSymbol,reason:error instanceof Error?error.message:"unknown"});return json({error:"opportunity_analysis_unavailable",message:error instanceof Error?error.message:"Market data or portfolio cash could not be loaded."},502);}
 }
 
