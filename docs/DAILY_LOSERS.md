@@ -38,7 +38,22 @@ Official tick schedule: [Bursa Malaysia Participating Organisations’ Trading M
 
 ## Yahoo history refresh budget
 
-The Losers endpoint refreshes at most 12 uncached Yahoo ticker histories per request across both markets. A market-specific request can use all 12; a combined US+MY request splits the allowance evenly at six per market. Valid KV cache hits do not consume the budget. A candidate that needs a new Yahoo lookup after the budget is exhausted is returned as `deferred_by_budget` and remains Watchlist only; refresh the market again after earlier histories have been cached to process the remaining candidates. The response reports `historyBudget.used` and `historyBudget.deferred`. Each enriched candidate also reports `dataFreshnessStatus`, `dataProviderSessionDate`, `dataYahooSessionDate` and diagnostic `dataSkewSessions`; unavailable timestamps fail closed. The budget counts unique ticker symbols requiring a fresh lookup, not the number of HTTP requests made by Yahoo symbol resolution.
+The Losers endpoint refreshes at most 12 uncached Yahoo symbols per request across both markets. A market-specific request can use all 12; a combined US+MY request splits the allowance evenly at six per market. When v2 shadow is enabled, one benchmark symbol per market (^GSPC for US and ^KLSE for Bursa) is reserved inside that same budget if it is not cached. Valid KV cache hits do not consume the budget. A candidate that needs a new Yahoo lookup after the budget is exhausted is returned as `deferred_by_budget` and remains Watchlist only; refresh the market again after earlier histories have been cached to process the remaining candidates. The response reports `historyBudget.used` and `historyBudget.deferred`; the benchmark refresh is included in `used`. Each enriched candidate also reports `dataFreshnessStatus`, `dataProviderSessionDate`, `dataYahooSessionDate` and diagnostic `dataSkewSessions`; unavailable timestamps fail closed. The budget counts unique ticker symbols requiring a fresh lookup, not the number of HTTP requests made by Yahoo symbol resolution.
+
+## Daily Losers v2 shadow assessment
+
+`LOSERS_PIPELINE_V2=shadow` enables the parallel research assessment in the Losers response and UI. The existing legacy v1 analysis remains authoritative and continues to be shown separately as **Legacy v1**; the additional panel is labelled **V2 shadow** and does not change a v1 result.
+
+The shadow assessment composes:
+- Benchmark-relative drop causes (`market_wide`, `gap_event`, `drift_selloff`, `capitulation`, `large_unexplained`, `unclassified`).
+- Trend context and four stabilisation checks (higher low, volume contraction after a recent spike, RSI turn-up, and reclaim).
+- Bracket v2 structural resistance, a prior-high/SMA5 trigger, a structural stop and a minimum 2R target check.
+- A bounded recent-news overlay for up to ten eligible gap/drift/capitulation names per market. One RSS provider call is allowed per ticker; Google is preferred and Bing is used after a short Google cooldown. Yahoo RSS fallback is disabled.
+- Explicit shadow verdicts such as `candidate_stabilising`, `watch_trigger_pending`, `watch_only`, `avoid_falling_knife` and `avoid_news_driven`.
+
+Missing benchmark, invalid candles, unknown news for cause-specific declines, or missing structural levels cannot create a candidate. Gap events wait at least three sessions, extended to five for earnings-related or unexplained large gaps. High volatility, confirmed `TREND_DOWN` and capitulation apply a 0.5 sizing factor.
+
+The 60-session relative-strength gate uses an initial -10 percentage-point excess-return threshold. This and the other classification thresholds are research hypotheses, not calibrated signals. Regime confirmation remains `UNKNOWN` until a previous consecutive-close snapshot is available. The panel is research-only; no orders, holdings or cash are changed. The v2 journal/watchlist/outcome persistence and historical evaluation are separate rollout steps.
 
 ## Analysis behaviour
 
