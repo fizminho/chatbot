@@ -54,6 +54,17 @@ class IndicatorV2ReferenceTests(unittest.TestCase):
         self.assertIsNone(result["volume_ratio"])
         self.assertIsNone(result["median_abs_gap_pct"])
 
+    def test_relative_strength_aligns_by_latest_prior_benchmark_timestamp(self):
+        day = 86400
+        stock = []
+        benchmark = []
+        for index in range(61):
+            stock_close = 100 + index
+            benchmark_close = 90 + index
+            stock.append({"timestamp": (10 + index) * day, "high": stock_close + 1, "low": stock_close - 1, "close": stock_close})
+            benchmark.append({"timestamp": index * day, "high": benchmark_close + 1, "low": benchmark_close - 1, "close": benchmark_close})
+        self.assertAlmostEqual(calculate_indicators_v2(stock, benchmark)["relative_strength60"], .1)
+
     def test_relative_strength_aligns_shared_session_dates(self):
         stock = rising_bars(80)
         for index, bar in enumerate(stock):
