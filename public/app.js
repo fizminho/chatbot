@@ -340,6 +340,10 @@ async function reviewAction(){
  if(actionMode==="nav"&&(!Number.isFinite(payload.price)||payload.price<=0)){showActionError("Enter a valid NAV greater than zero.");return false}
  if(actionMode==="edit"&&!Object.keys(payload).length){showActionError("Enter at least one metadata change.");return false}
  if(actionMode==="cash"&&(!Number.isFinite(payload.amount)||payload.amount===0||(payload.type!=="adjustment"&&payload.amount<0)||!payload.description||payload.description.length>120)){showActionError("Enter a valid non-zero amount and a description up to 120 characters. Use a positive amount for normal movements; adjustments may be negative.");return false}
+ let tradeImpact=null;
+ if(actionMode==="trade"){
+  try{tradeImpact=tradeImpactFor(payload)}catch(error){showActionError(error instanceof Error?error.message:"Trade impact could not be calculated.");return false}
+ }
  actionPayload=payload;actionReviewed=true;actionIdempotencyKey=crypto.randomUUID();
  const summary=$("#action-review");summary.replaceChildren();summary.hidden=false;summary.append(el("strong","","Please confirm this action"));
  const details=actionMode==="create"?[["Ticker",payload.ticker],["Name",payload.name],["Type",payload.assetType],["Currency",payload.currency],["Yahoo symbol",payload.yahooSymbol||"Use ticker"]]:
@@ -348,9 +352,62 @@ async function reviewAction(){
   actionMode==="cash"?[["Currency",payload.currency],["Type",payload.type],["Amount",number(payload.amount,2)],["Description",payload.description]]:
   [["Ticker",actionTicker],...Object.entries(payload).map(([key,value])=>[key,value])];
  for(const [label,value] of details){const row=el("div","review-row");row.append(el("span","",label),el("strong","",String(value)));summary.append(row)}
+ if(actionMode==="trade"&&tradeImpact)appendTradeImpact(summary,tradeImpact,payload.side);
  summary.append(el("p","form-warning",actionMode==="trade"?"Fee is estimated from the Moomoo MY profile unless you entered the actual broker fee. Combined buying power is an indicative USD/MYR conversion only; this record does not transfer cash between wallets. Verify the actual wallet debit before saving. This updates portfolio records and cannot be undone from this form.":"This updates your portfolio records. Check the details before confirming. A completed action cannot be undone from this form. If the connection fails during submission, check Holdings and Activity before trying again."));
  $("#action-fields").hidden=true;$("#action-submit").textContent="Confirm and save";$("#action-cancel").textContent="Back";
  return true;
+}
+function tradeImpactFor(payload){
+ const position=dashboardData?.report?.positions?.find(item=>item.portfolio.ticker.toUpperCase()===String(actionTicker).toUpperCase());
+ if(!position)throw new Error("Current holding data is unavailable. Refresh the portfolio before recording this trade.");
+ const p=position.portfolio,qty=Number(p.quantity),avg=Number(p.averageCost),market=p.marketPrice===null?null:Number(p.marketPrice),tradeQty=Number(payload.quantity),gross=tradeQty*Number(payload.price),fee=Number(payload.fee);
+ if(!Number.isFinite(qty)||!Number.isFinite(avg)||qty<0||avg<0)throw new Error("Current quantity or average cost is unavailable.");
+ if(payload.side==="sell"&&tradeQty>qty+1e-8)throw new Error("Sell quantity exceeds the "+number(qty,4)+" shares currently held.");
+ const currentBasis=qty*avg,currentMarket=market===null?null:qty*market,currentUnrealized=currentMarket===null?null:currentMarket-currentBasis;
+ let afterQty,afterBasis,afterAverage,tradeRealized,afterUnrealized;
+ if(payload.side==="buy"){
+  afterQty=qty+tradeQty;afterBasis=currentBasis+gross+fee;afterAverage=afterQty>0?afterBasis/afterQty:0;tradeRealized=null;
+ }else{
+  const allocatedBasis=tradeQty*avg;tradeRealized=gross-allocatedBasis-fee;afterQty=Math.max(0,qty-tradeQty);afterBasis=afterQty<=1e-8?0:afterQty*avg;afterAverage=afterQty<=1e-8?0:avg;
+ }
+ const afterMarket=market===null?null:afterQty*market;
+ afterUnrealized=afterMarket===null?null:afterMarket-afterBasis;
+ return {currency:p.currency,quantity:qty,averageCost:avg,costBasis:currentBasis,marketPrice:market,marketAsOf:position.asOf||null,currentUnrealized,historyPnl:p.realizedPnl,historyComplete:p.realizedHistoryComplete,tradeQuantity:tradeQty,tradePrice:Number(payload.price),gross,fee,afterQuantity:afterQty,afterAverageCost:afterAverage,afterCostBasis:afterBasis,afterMarketValue:afterMarket,afterUnrealized,tradeRealized};
+}
+function appendTradeImpact(summary,impact,side){
+ const section=(title,rows)=>{const group=el("div","trade-impact-section");group.append(el("strong","trade-impact-heading",title));for(const [label,value,emphasis] of rows){const row=el("div","review-row"+(emphasis?" trade-impact-emphasis":""));row.append(el("span","",label),el("strong","",String(value)));group.append(row)}summary.append(group)};
+ const c=impact.currency,fmt=(value,d=2)=>value===null?"Unavailable":money(value,c,d),qty=value=>number(value,4);
+ section("POSITION BEFORE",[
+  ["Current quantity",qty(impact.quantity)+" shares"],
+  ["Current average cost",fmt(impact.averageCost,4)+" / share"],
+  ["Current cost basis",fmt(impact.costBasis)],
+  ["Market price",impact.marketPrice===null?"Unavailable":fmt(impact.marketPrice,4)+(impact.marketAsOf?" · "+impact.marketAsOf:"")],
+  ["Current unrealised P/L",impact.currentUnrealized===null?"Unavailable":signedMoney(impact.currentUnrealized,c)],
+  ["Historical realised P/L",impact.historyComplete?signedMoney(impact.historyPnl,c):"Unavailable · transaction history incomplete"]
+ ]);
+ if(side==="sell"){
+  section("SALE IMPACT",[
+   ["Cost basis allocated",fmt(impact.tradeQuantity*impact.averageCost)],
+   ["Gross sale proceeds",fmt(impact.gross)],
+   ["Selling fee",fmt(impact.fee)],
+   ["Realised P/L from this sale",signedMoney(impact.tradeRealized,c),true]
+  ]);
+ }else{
+  section("PURCHASE IMPACT",[
+   ["Purchase value",fmt(impact.gross)],
+   ["Buy fee added to cost basis",fmt(impact.fee)],
+   ["Total cost added",fmt(impact.gross+impact.fee),true]
+  ]);
+ }
+ section("POSITION AFTER TRANSACTION",[
+  ["New quantity",qty(impact.afterQuantity)+" shares",true],
+  ["New average cost",fmt(impact.afterAverageCost,4)+" / share",true],
+  ["New cost basis",fmt(impact.afterCostBasis),true],
+  ["Projected market value",fmt(impact.afterMarketValue)],
+  ["Projected unrealised P/L",impact.afterUnrealized===null?"Unavailable":signedMoney(impact.afterUnrealized,c),true]
+ ]);
+ if(impact.marketPrice===null)summary.append(el("p","form-warning","Latest market price is unavailable. Projected market value and unrealised P/L are withheld rather than estimated."));
+ else summary.append(el("p","form-note","Projected unrealised P/L uses the latest available Yahoo daily close"+(impact.marketAsOf?" dated "+impact.marketAsOf:"")+". It is a snapshot, not a live quote."));
 }
 function showActionError(message){const node=$("#action-error");node.textContent=message;node.hidden=false}
 async function confirmAction(){

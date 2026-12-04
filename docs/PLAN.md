@@ -1152,3 +1152,12 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - Show source pool size, AI provider (or deterministic fallback), daily change and traded value. Cache completed shortlists for 30 minutes.
 - ILMU Nano is invoked directly as the free fallback; this task does not call paid ILMU portfolio-analysis models or reserve from the RM20 paid-model budget.
 - Guardrails: traded value is not proof of net selling pressure or institutional distribution. AI ranking is advisory; deterministic market data and Potential Buy calculations remain authoritative.
+
+
+### Trade impact confirmation preview
+- [x] Buy and sell review now includes position-before, transaction impact and projected-position sections, using the existing dashboard valuation and deterministic weighted-average rules.
+- [x] Buy preview includes existing quantity, average cost and cost basis, purchase value/fee, projected quantity, fee-inclusive new average cost and cost basis, plus projected unrealised P/L at the latest available Yahoo daily close.
+- [x] Sell preview validates that the requested quantity does not exceed the holding, allocates cost basis at the existing average cost, deducts selling fees from trade-level realised P/L, and shows remaining quantity/cost basis/average cost and projected unrealised P/L.
+- [x] Historical realised P/L is labelled unavailable when the existing transaction history cannot be reconciled. Missing market prices withhold projected market value and unrealised P/L.
+- [x] USD and MYR amounts remain in each holding's native currency. Combined wallet buying power remains an affordability indicator only and does not merge accounting balances or transfer funds.
+- [ ] Production deployment and iPhone Safari visual acceptance remain pending.
