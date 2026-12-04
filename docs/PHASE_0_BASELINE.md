@@ -21,7 +21,7 @@ The workflows already cover both TypeScript and Python suites. No workflow chang
 4. Unpriced holding completeness
 5. Trailing-stop propagation into management and risk
 6. Combined MYR valuation with complete versus missing FX
-7. TP1 sizing and fee-independent position allocation
+7. TP1 sizing and remaining-position allocation
 8. Early IPO history and unconfirmed stop coverage
 
 These tests intentionally assert stable, externally meaningful report fields rather than serializing volatile/internal implementation details. They contain no user portfolio data or secrets.
