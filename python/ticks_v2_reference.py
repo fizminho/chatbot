@@ -2,10 +2,12 @@
 import math
 
 
-def get_tick_size(currency, price, asset_type="equity", security_type=None):
+def get_tick_size(currency, price, asset_type="equity", security_type=None, exchange=None):
     if not isinstance(price, (int, float)) or not math.isfinite(price) or price <= 0 or asset_type == "mmf":
         return None
     if currency == "USD":
+        if exchange == "US_OTC":
+            return None
         return .0001 if price < 1 else .01
     security_type = security_type or ("equity_etf" if asset_type == "etf" else "equity")
     if security_type == "bond_etf":
