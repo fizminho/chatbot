@@ -2,6 +2,8 @@ import type { MarketLoser } from "../data/movers";
 
 type Selection = {
   tickers: string[];
+  provider?: "gemini" | "ilmu";
+  model?: string;
   reason?: string;
   candidateCount?: number;
   eligibleCount?: number;
