@@ -70,6 +70,14 @@ export function evaluateDecisionGates(input: DecisionInput): GateAssessment {
     dataQualityFlags.push("projected_add_risk_unavailable");
     blockAdd = true;
   }
+  if (input.projectedCombinedWeightPct !== null && input.projectedCombinedWeightPct > 25) {
+    gatesTriggered.push("projected_concentration_over_25");
+    blockAdd = true;
+  }
+  if (input.projectedStopExposurePct !== null && input.projectedStopExposurePct > 5) {
+    gatesTriggered.push("projected_stop_exposure_over_5");
+    blockAdd = true;
+  }
   if (input.aggregateStopExposurePct !== null && input.aggregateStopExposurePct > 5) {
     if (input.riskContributionRank !== null && input.riskContributionRank <= 2) {
       gate("portfolio_stop_exposure_over_5_top_contributor", "REDUCE_RISK");
