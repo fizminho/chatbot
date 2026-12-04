@@ -21,7 +21,7 @@ The repository does not contain a five-year historical dataset for a 30–60 nam
 - The only calibration parameter is the max-loss cap, selected from 15%, 20% and 25% on A. If A has fewer than 30 completed V1 trades, retain 20%.
 - V1 entry trigger uses the existing `analyseOpportunity` `potential_setup` verdict; V1 management and bracket functions provide exit context.
 - V2 uses `decidePosition`, hard gates and two-snapshot hysteresis. The research adapter uses a one-lot probe when flat because the production decision engine is position-based.
-- Close-generated signals execute at the next session open. Stops and TP1 levels set on a prior close may trigger against the following daily bar. Slippage is 5 bps plus 10% of the absolute overnight gap, capped at 50 bps.
+- Only completed exchange-local daily candles are admitted. Close-generated signals execute at the next session open. Stops and TP1 levels set on a prior close may trigger against the following daily bar. Slippage is 5 bps plus 10% of the absolute overnight gap, capped at 50 bps.
 - Per-symbol independent native-currency sleeves; US and Bursa results are reported separately.
 - Buy-and-hold and close-above-SMA200 baselines.
 - Current Moomoo MY fee profile applied uniformly; adjusted OHLC reflects Yahoo adjusted-close factors; no separate dividend ledger.
