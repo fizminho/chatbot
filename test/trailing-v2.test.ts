@@ -9,7 +9,7 @@ const previous:TrailingStateV2={
 const run=(overrides:Partial<Parameters<typeof updateTrailingStateV2>[0]>={})=>updateTrailingStateV2({
  ticker:"AAPL",quantity:10,averageCost:100,close:119,high:121,atr14:3,technicalStop:108,
  asOf:"2026-12-01",updatedAt:"2026-12-01T23:00:00Z",previous,
- initialRiskPerShare:10,tp1Filled:false,...overrides,
+ initialRiskPerShare:100,tp1Filled:false,...overrides,
 });
 describe("high-watermark trailing v2 shadow",()=>{
  it("uses highs rather than closes for the Chandelier watermark",()=>{
