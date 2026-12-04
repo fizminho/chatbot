@@ -247,7 +247,8 @@ function closePosition(state, instrument, price, date, reason, fx, trades) {
   const sell = feeEstimate("sell", instrument, state.qty, price, fx);
   const fee = sell?.totalKnownFees ?? 0;
   const pnl = state.realisedPnl + state.qty * price - fee - state.averageCost * state.qty;
-  const netR = state.initialRisk > 0 ? pnl / state.initialRisk : null;
+  const netR = sell?.completeness === "complete" && state.initialRisk > 0 ? pnl / state.initialRisk : null;
+  if (sell?.completeness !== "complete") state.incompleteFeeExits++;
   if (netR !== null && Number.isFinite(netR)) trades.push({
     symbol: instrument.symbol, market: instrument.market, entryDate: state.entryDate, exitDate: date,
     exitReason: reason, exitPrice: price, atrAtExit: state.atr ?? null, netPnl: pnl, netR,
@@ -301,7 +302,7 @@ function simulate(instrument, dataset, startDate, endDate, engine, maxLossPct) {
   const startIndex = dateIndex(candles, startDate);
   const endIndex = dateIndex(candles, endDate);
   const state = { cash: STARTING_CAPITAL, qty: 0, averageCost: 0, stop: null, tp1: null, tp2: null,
-    initialRisk: 0, realisedPnl: 0, entryDate: null, tp1Done: false, history: [], pendingEntry: null, pendingExit: false, atr: null };
+    initialRisk: 0, realisedPnl: 0, entryDate: null, tp1Done: false, history: [], pendingEntry: null, pendingExit: false, atr: null, incompleteFeeExits: 0 };
   // Prime two prior V2 decisions so each validation window starts with genuine hysteresis context.
   if (engine === "v2") {
     for (let warm = Math.max(260, startIndex - 2); warm <= startIndex && warm < candles.length; warm++) {
@@ -386,7 +387,7 @@ function simulate(instrument, dataset, startDate, endDate, engine, maxLossPct) {
     stopOutRegretPct: stopTrades.length ? stopRegret / stopTrades.length * 100 : null,
     defensiveFollowThroughPct: defensiveEvents.length ? defensiveFollow / defensiveEvents.length * 100 : null,
     baselineDown1AtrPct: baselineCount ? baselineDown1Atr / baselineCount * 100 : null,
-    defensiveEventCount: defensiveEvents.length, stopTradeCount: stopTrades.length,
+    defensiveEventCount: defensiveEvents.length, stopTradeCount: stopTrades.length, incompleteFeeExits: state.incompleteFeeExits,
     convictionForward: ["high", "low"].map(level => {
       const rows = convictionForward.filter(item => item.conviction === level);
       return { conviction: level, count: rows.length, meanForward20Pct: rows.length ? rows.reduce((sum, item) => sum + item.returnPct, 0) / rows.length : null };
@@ -405,7 +406,6 @@ function simulateBaselines(instrument, dataset, startDate, endDate) {
     for (let i = startIndex; i <= endIndex && i < candles.length; i++) {
       const bar = candles[i], prev = candles[i - 1];
       const closes = candles.slice(0, i + 1).map(item => item.close);
-      const sma200 = closes.length >= 200 ? closes.slice(-200).reduce((sum, value) => sum + value, 0) / 200 : null;
       const priorCloses = candles.slice(0, i).map(item => item.close);
       const priorSma200 = priorCloses.length >= 200 ? priorCloses.slice(-200).reduce((sum, value) => sum + value, 0) / 200 : null;
       const previousShouldHold = kind === "buy_hold" ? i === startIndex + 1 : priorSma200 !== null && prev.close > priorSma200;
@@ -511,6 +511,27 @@ async function main() {
   if (dataset.universe.length < 30 || dataset.universe.length > 60) throw new Error("Backtest requires a fixed universe of 30–60 symbols.");
   const missing = dataset.universe.filter(item => !Array.isArray(dataset.series[item.symbol]) || dataset.series[item.symbol].length < 800);
   if (missing.length) throw new Error("Missing at least 800 daily bars for: " + missing.map(item => item.symbol).join(", "));
+  for (const instrument of dataset.universe) {
+    const candles = dataset.series[instrument.symbol];
+    for (let i = 0; i < candles.length; i++) {
+      const bar = candles[i];
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(bar.date) || (i > 0 && candles[i - 1].date >= bar.date) ||
+          ![bar.open, bar.high, bar.low, bar.close].every(Number.isFinite) ||
+          bar.low <= 0 || bar.low > bar.high || bar.open < bar.low || bar.open > bar.high ||
+          bar.close < bar.low || bar.close > bar.high) {
+        throw new Error("Invalid or unsorted OHLC data for " + instrument.symbol + " at row " + i + ".");
+      }
+    }
+  }
+  if (dataset.universe.some(item => item.currency === "USD")) {
+    const fx = dataset.series["MYR=X"] ?? [];
+    if (!fx.length) throw new Error("MYR=X history is required for USD fee completeness; no USD/MYR fallback is permitted.");
+    for (const instrument of dataset.universe.filter(item => item.currency === "USD")) {
+      for (const bar of dataset.series[instrument.symbol]) {
+        if (!latestOnOrBefore(fx, bar.date)) throw new Error("Missing date-aligned MYR=X FX for " + instrument.symbol + " on " + bar.date + ".");
+      }
+    }
+  }
   const allDates = dataset.universe.flatMap(item => dataset.series[item.symbol].map(item => item.date)).sort();
   const windows = dateWindows(dataset);
   const a = windows[0];
