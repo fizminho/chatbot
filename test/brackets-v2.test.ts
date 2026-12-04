@@ -31,10 +31,9 @@ describe("brackets v2 shadow",()=>{
     expect(result.takeProfit1!).toBeGreaterThan(115);
     expect(result.targetMethod).toBe("structure");
   });
-  it("uses a measured-move projection as the next resistance target",()=>{
-    const flat=candles().map((c,i)=>({...c,high:i===65?115:100,low:90,close:95}));
-    const indicators={donchian20:{high:109,low:90,position:1},donchian55:{high:null,low:null,position:null},atrPctPercentile:null,high52Week:140} as any;
-    const result=calculateBracketV2({...base,last:110,averageCost:100,atr14:2,swingLow20:95,candles:flat,indicatorsV2:indicators,high52Week:140});
+  it("uses a measured-move projection from a confirmed 20-bar breakout",()=>{
+    const flat=candles().map((c,i)=>({...c,high:i===40?115:i===79?111:100,low:i===79?108:90,close:i===79?110:95}));
+    const result=calculateBracketV2({...base,last:110,averageCost:100,atr14:2,swingLow20:95,candles:flat,high52Week:140});
     expect(result.targetMethod).toBe("structure");
     expect(result.target2Method).toBe("measured_move");
     expect(result.takeProfit2).toBeGreaterThan(result.takeProfit1!);
