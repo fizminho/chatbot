@@ -183,6 +183,7 @@ export interface TrailingUpdateV2Input {
   researchComposite?: number | null;
   currency: "USD" | "MYR";
   assetType: "equity" | "etf";
+  exchange?: "US_NMS" | "US_OTC";
   asOf: string;
   updatedAt: string;
   previous: TrailingStateV2 | null;
@@ -256,7 +257,7 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
   const onePointFiveRReached = initialRiskPerShare > 0 && highestHigh >= initialEntryPrice + 1.5 * initialRiskPerShare;
   const multiplier = input.tp1Filled ? 2 : oneRReached ? 2.5 : 3;
   const candidateChandelier = input.atr14 === null ? null : highestHigh - multiplier * input.atr14;
-  const breakevenTick = getTickSize({ currency: input.currency, price: input.averageCost, assetType: input.assetType }).tickSize;
+  const breakevenTick = getTickSize({ currency: input.currency, exchange: input.exchange, price: input.averageCost, assetType: input.assetType }).tickSize;
   const breakevenFloor = input.tp1Filled && onePointFiveRReached
     ? breakevenTick ? roundUpToTick(input.averageCost, breakevenTick) : input.averageCost
     : null;
@@ -264,7 +265,7 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
     .filter((value): value is number => value !== null && Number.isFinite(value) && value > 0);
   let effectiveStop = candidates.length ? Math.max(...candidates) : null;
   if (effectiveStop !== null) {
-    const effectiveTick = getTickSize({ currency: input.currency, price: effectiveStop, assetType: input.assetType }).tickSize;
+    const effectiveTick = getTickSize({ currency: input.currency, exchange: input.exchange, price: effectiveStop, assetType: input.assetType }).tickSize;
     if (effectiveTick !== null) effectiveStop = roundDownToTick(effectiveStop, effectiveTick);
   }
 
@@ -280,7 +281,7 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
     const lotCandidate = lotEntryPrice - multiplier * input.atr14;
     lotProtectiveStop = previous && !addedShares && lotProtectiveStop !== null
       ? Math.max(lotProtectiveStop, lotCandidate) : lotCandidate;
-    const lotTick = getTickSize({ currency: input.currency, price: lotProtectiveStop, assetType: input.assetType }).tickSize;
+    const lotTick = getTickSize({ currency: input.currency, exchange: input.exchange, price: lotProtectiveStop, assetType: input.assetType }).tickSize;
     if (lotTick !== null) lotProtectiveStop = roundDownToTick(lotProtectiveStop, lotTick);
   }
 
