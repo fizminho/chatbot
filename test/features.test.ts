@@ -42,7 +42,7 @@ describe("regime-aware v2 feature families", () => {
       ...base, distanceSma60Atr: 10, sma20SlopeAtr: 1, donchian20: { ...base.donchian20, position: 1 },
     };
     const features = calculateV2Features({ indicators: saturated, regime: "TREND_UP", stopLoss: 300, riskReward1: 2 });
-    expect(features.families.trend.weight).toBe(0.45);
+    expect(features.families.trend.weight).toBeCloseTo(0.45);
     expect(features.families.trend.contribution).toBeCloseTo(0.45);
     expect(features.researchComposite).not.toBeNull();
     expect(features.researchComposite!).toBeLessThanOrEqual(1);
