@@ -28,9 +28,9 @@ binding = "CACHE"
 id = "e68b18a5dc9a40c6b88a193dc933f85c"
 
 [triggers]
-# Run after the US and Bursa daily sessions have normally closed (08:30 Malaysia time).
-# Weekday runs are idempotent: the D1 unique key remains (ticker, as_of_date).
-crons = ["30 0 * * mon-fri"]
+# Keep the existing 08:30 Malaysia portfolio snapshot. Run Daily Losers research after the Bursa close at 17:30 Malaysia time.
+# The later run uses the latest Bursa session and the previous completed US weekday; stale/holiday data fails closed.
+crons = ["30 0 * * mon-fri", "30 9 * * mon-fri"]
 
 # Cloudflare Access application display name: sembang.
 # Never commit API tokens or other secrets.
