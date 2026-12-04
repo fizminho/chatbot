@@ -10,6 +10,7 @@ import {getDailyLosers,calculateLiquidityMetrics,BURSA_LIQUIDITY_RULES} from "./
 import {resolveBursaYahooSymbol} from "./data/yahoo-symbol";
 import {selectTradedValueShortlist} from "./ai/shortlist";
 import {calculateIndicators} from "./calc/indicators";
+import {getBursaEquityTickToPriceRatioPct} from "./calc/ticks";
 import {classifyVolatility} from "./calc/volatility";
 import {calculateBracket} from "./calc/brackets";
 import {advisePosition} from "./calc/management";
@@ -743,8 +744,18 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
     try{
      const daily=await getYahooDailyData(yahooSymbol,env.CACHE);
      const liquidity=calculateLiquidityMetrics(daily.candles);
-     const liquidityStatus=market==="MY"&&(candidate.tradedValue===null||candidate.tradedValue<BURSA_LIQUIDITY_RULES.todayTradedValue)?"illiquid":liquidity.liquidityStatus;
-     return {...candidate,yahooSymbol,...liquidity,liquidityStatus,liquidityDataAsOf:daily.candles.length?yahooCandleDate(daily.candles[daily.candles.length-1].timestamp,daily.exchangeTimezone):null};
+     const tickToPriceRatioPct=market==="MY"?getBursaEquityTickToPriceRatioPct(candidate.price):null;
+     const tickRatioStatus=market!=="MY"?"not_applicable":tickToPriceRatioPct===null?"unavailable":tickToPriceRatioPct<=BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct?"pass":"fail";
+     const liquidityReasons=market==="MY"?[
+      ...(liquidity.tradingSessions20d<BURSA_LIQUIDITY_RULES.lookbackSessions?["fewer than 20 Yahoo trading sessions available"]:[]),
+      ...(liquidity.avgDailyTradedValue20d===null?["20-session average traded value unavailable"]:liquidity.avgDailyTradedValue20d<BURSA_LIQUIDITY_RULES.averageDailyTradedValue20d?["20-session average traded value below RM300,000"]:[]),
+      ...(liquidity.activeTradingDays20d<BURSA_LIQUIDITY_RULES.minimumActiveDays?["fewer than 15 active sessions in the last 20"]:[]),
+      ...(candidate.tradedValue===null?["today traded value unavailable"]:candidate.tradedValue<BURSA_LIQUIDITY_RULES.todayTradedValue?["today traded value below RM100,000"]:[]),
+      ...(tickToPriceRatioPct===null?["Bursa tick-to-price ratio unavailable"]:tickToPriceRatioPct>BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct?["tick-to-price ratio exceeds 1.5%"]:[])
+     ]:[];
+     const hardLiquidityFailure=market==="MY"&&(liquidity.liquidityStatus==="illiquid"||(candidate.tradedValue??0)<BURSA_LIQUIDITY_RULES.todayTradedValue||(tickToPriceRatioPct!==null&&tickToPriceRatioPct>BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct));
+     const liquidityStatus=market==="MY"?(hardLiquidityFailure?"illiquid":tickToPriceRatioPct===null?"insufficient_data":liquidity.liquidityStatus):liquidity.liquidityStatus;
+     return {...candidate,yahooSymbol,...liquidity,liquidityStatus,tickToPriceRatioPct,tickRatioStatus,liquidityReasons,liquidityDataAsOf:daily.candles.length?yahooCandleDate(daily.candles[daily.candles.length-1].timestamp,daily.exchangeTimezone):null};
     }catch(error){
      return {...candidate,yahooSymbol,avgDailyTradedValue20d:null,tradingSessions20d:0,activeTradingDays20d:0,liquidityStatus:"insufficient_data" as const,liquidityError:error instanceof Error?error.message:"Yahoo daily volume history unavailable."};
     }

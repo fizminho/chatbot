@@ -32,7 +32,9 @@ The Daily Losers analyser sends `volatilityClass: "auto"`. The Worker derives a 
 
 For every shortlisted ticker, the app also loads up to 20 daily Yahoo candles and reports current provider volume (shares), current traded value (price × volume), and 20-session average daily traded value (daily close × volume, averaged across the full 20-session sample including zero-volume sessions). The latest 20-session sample must be available to pass the Bursa gate.
 
-Bursa analysis runs only when all three existing rules pass: 20-session average daily traded value ≥ RM300,000; at least 15 active trading sessions out of 20; and current provider traded value ≥ RM100,000. Counters that fail or lack enough history remain visible and are labelled Watchlist only. They are not sent to the analysis endpoint. US results display the same volume and turnover context but currently have no equivalent liquidity gate; that is a separate follow-up.
+Bursa analysis runs only when all four hard rules pass: 20-session average daily traded value ≥ RM300,000; at least 15 active trading sessions out of 20; current provider traded value ≥ RM100,000; and the ordinary-equity tick-to-price ratio is ≤1.5%. Tick sizes use the Bursa Malaysia Participating Organisations’ Trading Manual v36.0, Chapter 2.9 (page 23): RM0.005 below RM1, RM0.01 from RM1 to below RM10, RM0.02 from RM10 to below RM100, and RM0.10 at RM100 and above. Counters that fail or lack enough history remain visible and are labelled Watchlist only. They are not sent to the analysis endpoint. The current gate is for ordinary equities only; warrants, structured products, ETFs, bonds and loan stocks remain excluded by the provider normalisation. US results display the same volume and turnover context but currently have no equivalent liquidity gate; that is a separate follow-up.
+
+Official tick schedule: [Bursa Malaysia Participating Organisations’ Trading Manual v36.0, Chapter 2.9](https://www.bursamalaysia.com/sites/5d809dcf39fba22790cad230/assets/65e1a47ccd34aaccd96e5ef0/POs_Trading_Manual_v36_4_March_2024.pdf#page=43).
 
 ## Analysis behaviour
 

@@ -59,8 +59,8 @@ export function getPriceTick(input: TickInput): TickResult {
     }
     return { size: null, source: "unknown Bursa ETF subtype", note: "Bursa ETF tick size depends on ETF subtype; configure the subtype before rounding." };
   }
-  const size = input.price < 1 ? 0.005 : input.price < 10 ? 0.01 : input.price < 100 ? 0.02 : 0.1;
-  return { size, source: "Bursa Malaysia Trading Manual, ordinary securities schedule", note: null };
+  const size = input.price < 1 ? 0.005 : input.price < 10 ? 0.01 : input.price <= 99.98 ? 0.02 : input.price >= 100 ? 0.1 : null;
+  return { size, source: "Bursa Malaysia Trading Manual, ordinary securities schedule", note: size === null ? "Price is outside a documented Bursa ordinary-equity price band." : null };
 }
 
 export function roundDownToTick(value: number, tick: number | null): number {
@@ -73,4 +73,16 @@ export function roundUpToTick(value: number, tick: number | null): number {
   if (!Number.isFinite(value)) throw new Error("Price must be finite.");
   if (tick === null) return value;
   return Number((Math.ceil((value - tick * 1e-9) / tick) * tick).toFixed(8));
+}
+
+
+/** Percentage of the quoted price represented by one valid exchange tick. */
+export function getTickToPriceRatioPct(input: TickInput): number | null {
+  const tick = getPriceTick(input).size;
+  return tick === null ? null : (tick / input.price) * 100;
+}
+
+/** Bursa ordinary-equity tick ratio used by the Daily Losers hard gate. */
+export function getBursaEquityTickToPriceRatioPct(price: number): number | null {
+  return getTickToPriceRatioPct({ currency: "MYR", price, assetType: "equity", market: "BURSA" });
 }
