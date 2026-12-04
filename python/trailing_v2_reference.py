@@ -36,9 +36,7 @@ def update_trailing_state_v2(data):
     multiplier = 2 if data["tp1_filled"] else 2.5 if one_r else 3
     candidate = highest_high - multiplier * data["atr14"] if data.get("atr14") is not None else None
     tick_at_cost = get_tick_size(data["currency"], data["average_cost"], data["asset_type"], exchange=data.get("exchange"))
-    floor = round_to_tick(data["average_cost"], tick_at_cost, "up") if data["tp1_filled"] and one_five_r and tick_at_cost else (
-        data["average_cost"] if data["tp1_filled"] and one_five_r else None
-    )
+    floor = round_to_tick(data["average_cost"], tick_at_cost, "up") if data["tp1_filled"] and one_five_r and tick_at_cost else None
     candidates = [value for value in (adjusted_stop, candidate, data.get("technical_stop"), floor) if value is not None and value > 0]
     effective = max(candidates) if candidates else None
     if effective is not None:
@@ -57,8 +55,7 @@ def update_trailing_state_v2(data):
         lot_candidate = lot_entry - multiplier * data["atr14"]
         lot_stop = max(lot_stop, lot_candidate) if previous and not added and lot_stop is not None else lot_candidate
         lot_tick = get_tick_size(data["currency"], lot_stop, data["asset_type"], exchange=data.get("exchange"))
-        if lot_tick:
-            lot_stop = round_to_tick(lot_stop, lot_tick, "down")
+        lot_stop = round_to_tick(lot_stop, lot_tick, "down") if lot_tick else None
     atr = data.get("atr14")
     stalled = data.get("bars_held") is not None and data["bars_held"] >= 30 and atr is not None and abs((data["close"] - data["average_cost"]) / atr) < .5 and data.get("research_composite") is not None and data["research_composite"] <= 0
     stage = "breakeven_protected" if data["tp1_filled"] and one_five_r else "after_tp1" if data["tp1_filled"] else "after_1r" if one_r else "pre_1r"
