@@ -106,7 +106,7 @@ async function downloadDataset(years) {
   }
   const start = new Date(); start.setUTCFullYear(start.getUTCFullYear() - years); start.setUTCHours(0, 0, 0, 0);
   const end = new Date();
-  const symbols = [...new Set([...config.universe.map(item => item.symbol), "SPY", "^KLSE", "MYR=X"])];
+  const symbols = [...new Set([...config.universe.map(item => item.symbol), ...config.universe.map(item => item.benchmark).filter(Boolean), "SPY", "^KLSE", "MYR=X"])];
   const series = {}, metadata = {};
   for (const symbol of symbols) {
     console.log("Downloading " + symbol);
