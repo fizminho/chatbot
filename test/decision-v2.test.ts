@@ -76,6 +76,12 @@ describe("decision v2 shadow engine", () => {
     expect(calculateDecisionV2({ ...base, features: null, bracketV2: null, last: null, managementStatus: "stop_breached" as any }).action).toBe("REDUCE_RISK");
   });
 
+  it("allows material negative news to trigger immediate thesis review when no higher gate exists", () => {
+    const result = calculateDecisionV2({ ...base, materialNegativeNews: true, newsSignal: "negative" });
+    expect(result.action).toBe("TRIM_REVIEW");
+    expect(result.newsDecision).toBe("review_thesis");
+  });
+
   it("keeps material news below higher-priority stale and stop gates", () => {
     const stale = calculateDecisionV2({ ...base, freshnessStatus: "stale", materialNegativeNews: true, newsSignal: "negative" });
     expect(stale.action).toBe("WAIT");
