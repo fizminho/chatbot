@@ -29,6 +29,14 @@ describe("regime-aware v2 feature families", () => {
     expect(rangeOversold.values.momentum_rsi).toBe(1);
   });
 
+  it("uses directional volume when available and neutral zero when volume is missing", () => {
+    expect(calculateV2Features({ indicators: base, regime: "TREND_UP", stopLoss: 300, riskReward1: 2 }).values.volume_conf).toBe(1);
+    expect(calculateV2Features({
+      indicators: { ...base, volumeAvailable: false, upVolume20: null, downVolume20: null },
+      regime: "TREND_UP", stopLoss: 300, riskReward1: 2,
+    }).values.volume_conf).toBe(0);
+  });
+
   it("caps correlated trend features at their combined family weight", () => {
     const saturated: IndicatorSnapshotV2 = {
       ...base, distanceSma60Atr: 10, sma20SlopeAtr: 1, donchian20: { ...base.donchian20, position: 1 },
@@ -52,12 +60,12 @@ describe("regime-aware v2 feature families", () => {
 
   it("returns null rather than inventing missing features or a score for UNKNOWN regime", () => {
     const features = calculateV2Features({
-      indicators: { ...base, rsi14: null, relativeStrength60: null, upDownVolumeRatio: null },
+      indicators: { ...base, rsi14: null, relativeStrength60: null, upDownVolumeRatio: null, volumeAvailable: false, upVolume20: null, downVolume20: null },
       regime: "UNKNOWN", stopLoss: null, riskReward1: null,
     });
     expect(features.values.momentum_rsi).toBeNull();
     expect(features.values.rel_strength).toBeNull();
-    expect(features.values.volume_conf).toBeNull();
+    expect(features.values.volume_conf).toBe(0);
     expect(features.values.risk_room).toBeNull();
     expect(features.researchComposite).toBeNull();
     expect(features.weightCoverage).toBe(0);
