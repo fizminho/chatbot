@@ -12,6 +12,7 @@ export interface PositionSizingInput {
   marketDataFresh: boolean;
   analysisMode: SizingMode;
   confidence: SizingConfidence;
+  volatilityClassV2?: "low" | "normal" | "high";
 }
 export interface PositionSizingTotal {
   currency: SizingCurrency;
@@ -117,9 +118,12 @@ export function calculatePositionSizing(
       (!combinedMode || (combined?.valuationComplete === true && combinedInputsComplete && totalCombinedExposureMyr !== null));
     for (const p of members) {
       const provisional = p.analysisMode !== "standard";
-      const confidenceFactor = p.confidence === "very_low" ? 0.25
+      const baseConfidenceFactor = p.confidence === "very_low" ? 0.25
         : p.confidence === "low" ? 0.5
         : p.confidence === "moderate" ? 0.75 : 1;
+      const volatilityFactor = p.volatilityClassV2 === "high" ? 0.75
+        : p.volatilityClassV2 === "normal" ? 0.9 : 1;
+      const confidenceFactor = baseConfidenceFactor * volatilityFactor;
       const price = p.currentPrice;
       const stop = p.stopLoss;
       const perShareRisk = price !== null && stop !== null && price > stop ? price - stop : null;
