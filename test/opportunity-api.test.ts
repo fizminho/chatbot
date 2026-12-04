@@ -41,7 +41,9 @@ describe("POST /api/opportunities/analyse",()=>{
   expect(response.status).toBe(200);
   const body=await response.json() as {latestClose:number;cash:{available:number;portfolioValueMyr:number|null;concentrationBasis:string};analysis:{estimatedSpend:number;cashAfter:number|null;projectedWeightPct:number|null};bracket:{stopLoss:number|null};freshness:{status:string}};
   expect(body.latestClose).toBeGreaterThan(0);
-  expect(body.cash.available).toBe(1000);\n  expect(body.cash.portfolioValueMyr).toBe(4400);\n  expect(body.cash.concentrationBasis).toBe("combined_usd_myr_myr");
+  expect(body.cash.available).toBe(1000);
+  expect(body.cash.portfolioValueMyr).toBe(4400);
+  expect(body.cash.concentrationBasis).toBe("combined_usd_myr_myr");
   expect(body.analysis.estimatedSpend).toBeGreaterThan(0);
   expect(body.analysis.cashAfter).toBeLessThan(1000);
   expect(body.bracket.stopLoss).not.toBeNull();
