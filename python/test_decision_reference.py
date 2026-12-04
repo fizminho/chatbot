@@ -28,6 +28,12 @@ class DecisionReferenceTests(unittest.TestCase):
         self.assertEqual(confirm_action("HOLD", 0.2, "REDUCE_RISK", 0.2),
                          ("HOLD", "de-escalated"))
 
+    def test_gate_review_is_immediate_without_history_and_never_downgrades(self):
+        self.assertEqual(confirm_action("TRIM_REVIEW", -0.1, forced=True),
+                         ("TRIM_REVIEW", "unchanged"))
+        self.assertEqual(confirm_action("TRIM_REVIEW", -0.1, "REDUCE_RISK", -0.5, forced=True),
+                         ("REDUCE_RISK", "held_by_hysteresis"))
+
     def test_gate_escalation_is_immediate(self):
         self.assertEqual(confirm_action("REDUCE_RISK", 0.0, "HOLD", 0.0, forced=True),
                          ("REDUCE_RISK", "escalated"))
