@@ -1160,14 +1160,15 @@ async function planLosersBasketEndpoint(request:Request,env:Env):Promise<Respons
   const asOfDate=malaysiaDate(Date.now());
   const expectedByMarket=new Map<"US"|"MY",string|null>();
   for(const market of ["US","MY"] as const)expectedByMarket.set(market,expectedCompletedSessionDate(market,asOfDate));
-  const conditions=selected.map(()=>"(market=? AND ticker=?)").join(" OR ");
+  const conditions=selected.map(()=>"(market=? AND ticker=? AND as_of_date=?)").join(" OR ");
   const binds:unknown[]=[];
-  for(const row of selected)binds.push(row.market,row.ticker);
-  const dates=[...new Set(selected.map(row=>expectedByMarket.get(row.market)).filter((value):value is string=>!!value))];
-  if(!dates.length)return json({error:"market_session_unavailable"},422);
-  const dateConditions=dates.map(()=>"?").join(",");
-  const journal=await env.DB.prepare("SELECT market,ticker,yahoo_symbol,as_of_date,losers_verdict,drop_cause,stabilisation_count,close,stop,tp1,features_json FROM loser_candidate_journal WHERE ("+conditions+") AND as_of_date IN ("+dateConditions+") AND losers_verdict='candidate_stabilising' AND in_pool=1")
-   .bind(...binds,...dates).all<{market:"US"|"MY";ticker:string;yahoo_symbol:string;as_of_date:string;losers_verdict:string;drop_cause:string|null;stabilisation_count:number|null;close:number;stop:number|null;tp1:number|null;features_json:string}>();
+  for(const row of selected){
+   const expected=expectedByMarket.get(row.market);
+   if(!expected)return json({error:"market_session_unavailable"},422);
+   binds.push(row.market,row.ticker,expected);
+  }
+  const journal=await env.DB.prepare("SELECT market,ticker,yahoo_symbol,as_of_date,losers_verdict,drop_cause,stabilisation_count,close,stop,tp1,features_json FROM loser_candidate_journal WHERE ("+conditions+") AND losers_verdict='candidate_stabilising' AND in_pool=1")
+   .bind(...binds).all<{market:"US"|"MY";ticker:string;yahoo_symbol:string;as_of_date:string;losers_verdict:string;drop_cause:string|null;stabilisation_count:number|null;close:number;stop:number|null;tp1:number|null;features_json:string}>();
   const journalByKey=new Map((journal.results??[]).map(row=>[row.market+":"+row.ticker,row]));
   const configRows=await env.DB.prepare("SELECT ticker,lot_size,sector FROM instrument_config").all<{ticker:string;lot_size:number|null;sector:string|null}>();
   const configByTicker=new Map((configRows.results??[]).map(row=>[row.ticker.toUpperCase(),row]));
