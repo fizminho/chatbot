@@ -15,7 +15,7 @@ class BursaTickReferenceTests(unittest.TestCase):
         self.assertEqual(bursa_equity_tick_size(9.99), 0.01)
         self.assertEqual(bursa_equity_tick_size(10), 0.02)
         self.assertEqual(bursa_equity_tick_size(99.98), 0.02)
-        self.assertEqual(bursa_equity_tick_size(99.99), 0.1)
+        self.assertIsNone(bursa_equity_tick_size(99.99))
         self.assertEqual(bursa_equity_tick_size(100), 0.1)
 
     def test_tick_to_price_ratio_and_gate(self):
@@ -23,6 +23,7 @@ class BursaTickReferenceTests(unittest.TestCase):
         self.assertAlmostEqual(bursa_equity_tick_to_price_ratio_pct(0.34), 1.4705882)
         self.assertFalse(passes_bursa_equity_tick_gate(0.33))
         self.assertTrue(passes_bursa_equity_tick_gate(0.34))
+        self.assertFalse(passes_bursa_equity_tick_gate(99.99))
 
     def test_invalid_prices_and_thresholds_are_rejected(self):
         for price in (0, -1, math.nan, math.inf):
