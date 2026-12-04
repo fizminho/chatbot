@@ -1,4 +1,23 @@
 """Reference implementation of the shadow high-watermark trailing state machine."""
+from math import ceil, floor
+
+
+def _tick(currency, price, asset_type, market):
+    if currency == "USD" and market != "BURSA":
+        if market in ("US_OTC", "UNKNOWN"):
+            return None
+        return .0001 if price < 1 else .01
+    if asset_type == "etf":
+        return None
+    return .005 if price < 1 else .01 if price < 10 else .02 if price < 100 else .1
+
+
+def _round(value, tick, direction):
+    if tick is None:
+        return value
+    units = (value + tick * 1e-9) / tick if direction == "down" else (value - tick * 1e-9) / tick
+    return (floor(units) if direction == "down" else ceil(units)) * tick
+
 def update_trailing_v2(data, previous=None):
     qty=float(data["quantity"]); close=float(data["close"]); high=float(data["high"]); mode=data.get("watermark", previous.get("watermark_mode","high") if previous else "high")
     cost=float(data["average_cost"]); atr=data.get("atr14"); technical=data.get("technical_stop")
@@ -43,10 +62,20 @@ def update_trailing_v2(data, previous=None):
     multiplier=2 if tp1 else 2.5 if r is not None and r>=1 else 3
     candidate=watermark_value-multiplier*atr if atr is not None else None
     lot_entry=data.get("new_lot_entry_price")
+    currency=data.get("currency", "USD")
+    asset_type=data.get("asset_type", "equity")
+    market=data.get("market", "US_NMS")
     lot_stop=lot_entry-multiplier*atr if lot_entry is not None and atr is not None else None
+    if lot_stop is not None:
+        lot_stop=_round(lot_stop,_tick(currency,lot_stop,asset_type,market),"down")
     floor=cost if tp1 and r is not None and r>=1.5 else None
     stops=[v for v in (prior_stop,candidate,technical,floor) if v is not None and v>0]
     effective=max(stops) if stops else None
+    if effective is not None:
+        tick=_tick(currency,effective,asset_type,market)
+        if tick is not None:
+            rounded=_round(effective,tick,"up" if floor is not None else "down")
+            effective=max(prior_stop or 0,floor or 0,rounded)
     state={"ticker":data["ticker"],"quantity":qty,"average_cost":cost,"highest_close":previous.get("highest_close",close) if previous else close,
            "high_watermark_date":previous.get("high_watermark_date",as_of) if previous else as_of,
            "highest_high":highest,"high_watermark_high_date":high_date,"highest_close_v2":highest_close,"high_watermark_close_date":close_date,"watermark_mode":mode,"initial_risk_per_share_v2":initial,"trailing_stop":effective,"last_close":close,
