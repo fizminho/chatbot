@@ -121,6 +121,11 @@ async function downloadDataset(years) {
   console.log("Saved " + symbols.length + " series to data/backtest/dataset.json");
 }
 
+function isIsoDate(value) {
+  return typeof value === "string" && value.length === 10 && value[4] === "-" && value[7] === "-" &&
+    [...value].every((character, index) => index === 4 || index === 7 || (character >= "0" && character <= "9"));
+}
+
 function latestOnOrBefore(candles, date, maxCalendarDays = 5) {
   let found = null;
   for (const candle of candles ?? []) {
@@ -591,14 +596,14 @@ async function main() {
     if (!Array.isArray(candles)) throw new Error("Series " + symbol + " must be an array.");
     for (let i = 0; i < candles.length; i++) {
       const bar = candles[i];
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(bar.date) || (i > 0 && candles[i - 1].date >= bar.date) ||
+      if (!isIsoDate(bar.date) || (i > 0 && candles[i - 1].date >= bar.date) ||
           !Number.isFinite(bar.close) || bar.close <= 0) {
         throw new Error("Invalid or unsorted date/close in series " + symbol + " at row " + i + ".");
       }
     }
   }
   for (const row of dataset.newsEvidence ?? []) {
-    if (!row || typeof row.symbol !== "string" || !row.symbol || !/^\\d{4}-\\d{2}-\\d{2}$/.test(row.date) ||
+    if (!row || typeof row.symbol !== "string" || !row.symbol || !isIsoDate(row.date) ||
         typeof row.negativeMaterialNews !== "boolean" || typeof row.source !== "string" || !row.source.trim() ||
         !dataset.universe.some(item => item.symbol === row.symbol)) {
       throw new Error("Each historical news row must have a known symbol, ISO date, boolean verdict and non-empty source.");
@@ -608,7 +613,7 @@ async function main() {
     const candles = dataset.series[instrument.symbol];
     for (let i = 0; i < candles.length; i++) {
       const bar = candles[i];
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(bar.date) || (i > 0 && candles[i - 1].date >= bar.date) ||
+      if (!isIsoDate(bar.date) || (i > 0 && candles[i - 1].date >= bar.date) ||
           ![bar.open, bar.high, bar.low, bar.close].every(Number.isFinite) ||
           bar.open < bar.low || bar.open > bar.high ||
           bar.low <= 0 || bar.low > bar.high || bar.close < bar.low || bar.close > bar.high) {
