@@ -62,6 +62,7 @@ describe("Daily Losers scheduled watchlist and outcome backfill",()=>{
   expect(result).toMatchObject({status:"complete",asOfDate:"2026-12-04",yahooSymbolsUsed:12,tickerGroupsProcessed:10,watchlistReevaluated:6,outcomeRowsUpserted:40,watchlistDeferred:0,outcomeTickersDeferred:0});
   expect(fetchSpy).not.toHaveBeenCalled();
   expect(state.batches.some(batch=>batch.length===40)).toBe(true);
+  expect(state.batches.some(batch=>batch.length===6)).toBe(true);
   expect(state.batches.filter(batch=>batch.length===1)).toHaveLength(6);
   fetchSpy.mockRestore();
  });
