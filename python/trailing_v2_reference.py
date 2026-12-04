@@ -12,7 +12,10 @@ def update_trailing_v2(data, previous=None):
         return {"state":previous,"effective_stop":previous["trailing_stop"],"candidate_chandelier":None,"changed":False}
     reason="new_position" if previous is None else None
     observed_high=max(high,close)
-    highest=observed_high; high_date=as_of; prior_stop=None
+    historical_high=data.get("historical_highest_high")
+    highest=max(observed_high,historical_high) if historical_high is not None else observed_high
+    high_date=data.get("historical_highest_high_date",as_of) if historical_high is not None and historical_high>observed_high else as_of
+    prior_stop=None
     if previous:
         adjusted=previous.get("highest_high",previous["highest_close"])/ratio
         prior_stop=previous["trailing_stop"]/ratio if previous["trailing_stop"] is not None else None
@@ -22,8 +25,8 @@ def update_trailing_v2(data, previous=None):
         elif added: reason="added_shares"
         elif cost_changed: reason="cost_basis_changed"
         elif ratio!=1: reason="split_adjusted"
-        highest=max(adjusted,observed_high)
-        high_date=as_of if observed_high>=adjusted else previous.get("high_watermark_high_date",previous["high_watermark_date"])
+        highest=max(adjusted,highest)
+        high_date=high_date if highest>=adjusted else previous.get("high_watermark_high_date",previous["high_watermark_date"])
     initial=data.get("initial_risk_per_share")
     tp1=data.get("tp1_filled",False)
     r=(highest-cost)/initial if initial and initial>0 else None
