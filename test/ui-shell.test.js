@@ -71,7 +71,7 @@ describe("daily losers shortlist",()=>{
   expect(refresh).toContain("existing ");
   expect(appJs).toContain('el("button","secondary-button","Refresh analysis")');
   expect(appJs).toContain("No new shortlist or AI selection was requested.");
-  expect(appJs).toContain('const LOSER_SNAPSHOT_KEY="sembang-losers-snapshot-v1"');
+  expect(appJs).toContain('const LOSER_SNAPSHOT_KEY="sembang-losers-snapshot-v2"');
   expect(appJs).toContain("restoreLoserSnapshot();");
   expect(appJs).toContain('refreshLoserList("US")');
   expect(appJs).toContain('refreshLoserList("MY")');
