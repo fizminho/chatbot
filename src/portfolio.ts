@@ -331,14 +331,16 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   position.assetType!=="mmf"&&(position.source==="yahoo"||position.source==="cache")&&position.asOf!==null&&position.portfolio.quantity>0);
  const previousDecisionResults=await Promise.all(decisionEligiblePositions.map(async position=>{
   const asOf=position.asOf!;
-  const result=await db.prepare("SELECT action,score,as_of_date,features_json FROM decision_journal WHERE ticker=? AND policy_version='decision_v2.0' AND as_of_date<? ORDER BY as_of_date DESC LIMIT 2")
-   .bind(position.portfolio.ticker,asOf).all<{action:string;score:number|null;as_of_date:string;features_json:string|null}>();
+  const result=await db.prepare("SELECT action,score,as_of_date,features_json,gates_json FROM decision_journal WHERE ticker=? AND policy_version='decision_v2.0' AND as_of_date<? ORDER BY as_of_date DESC LIMIT 2")
+   .bind(position.portfolio.ticker,asOf).all<{action:string;score:number|null;as_of_date:string;features_json:string|null;gates_json:string|null}>();
   const history:DecisionHistory[]=(result.results??[]).flatMap(row=>{
    const allowed:ActionV2[]=["ADD_CANDIDATE","HOLD","HOLD_NO_ADD","WATCH","TRIM_REVIEW","REDUCE_RISK","EXIT_REVIEW","WAIT","WAIT_DATA"];
    if(!allowed.includes(row.action as ActionV2))return [];
    let entryQualityMet=false;
    try{entryQualityMet=JSON.parse(row.features_json??"{}").entryQualityMet===true;}catch{/* malformed historical evidence is not trusted */}
-   return [{action:row.action as ActionV2,score:row.score,asOfDate:row.as_of_date,entryQualityMet}];
+   let hasActiveGate=false;
+   try{const gates=JSON.parse(row.gates_json??"[]");hasActiveGate=Array.isArray(gates)&&gates.length>0;}catch{/* malformed gate history is treated as active */hasActiveGate=true;}
+   return [{action:row.action as ActionV2,score:row.score,asOfDate:row.as_of_date,entryQualityMet,hasActiveGate}];
   });
   return [position.portfolio.ticker,history] as const;
  }));
