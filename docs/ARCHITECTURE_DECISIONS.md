@@ -46,3 +46,13 @@ See `AGENT_IMPROVEMENT_BRIEF.md` and the phase-specific implementation notes for
 ## External prerequisites
 
 Create D1 database `chatbot-db` and KV namespace `CACHE`; add IDs to Wrangler config; configure Access policy and Worker vars `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`; connect Workers Builds; verify first remote migration and deployment. No paid AI or infrastructure is enabled.
+
+
+## Phase 3 implementation notes (shadow only)
+
+- `calculateBracketV2` and `updateTrailingStateV2` are additive research calculations. The existing v1 bracket and persisted trailing-stop path remain the only source for management, sizing, exit plans and action labels.
+- V2 trailing state stores `highest_high` and `high_watermark_high_date` in migration `0013_position_trailing_high.sql`. This uses migration 0013 before the later Daily Losers journal work; that future migration must therefore take the next unused prefix (0014), not reuse 0013.
+- Bursa ordinary-security ticks follow the Bursa Malaysia Participating Organisations' Trading Manual: RM0.005 below RM1, RM0.01 from RM1 to RM9.99, RM0.02 from RM10 to RM99.98, and RM0.10 from RM100. Equity ETF ticks use their separate schedule. The ETF subtype is not currently captured in instrument configuration, so v2 deliberately withholds tick rounding for Bursa ETFs until it is known.
+- For US NMS stocks, v2 uses a conservative $0.01 display grid at or above $1 (valid for both the $0.01 and assigned $0.005 increments), and $0.0001 below $1. This is advisory rounding, not order validation.
+- Net breakeven is withheld whenever the configured Moomoo fee estimate is incomplete, including US estimates without a valid USD/MYR rate for Malaysian stamp duty.
+- V2 time-stop advisory remains untriggered until a deterministic decision score exists. Intraday stop flags are informational only and never override daily-close logic.
