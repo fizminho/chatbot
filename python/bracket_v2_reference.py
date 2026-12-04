@@ -63,36 +63,48 @@ def calculate_bracket_v2(data):
     if stop <= 0 or stop >= last:
         return {"status": "no_valid_bracket", "stop_loss": None, "take_profit1": None, "take_profit2": None}
     risk = last - stop
-    candidates = _pivots(candles)
-    for key in ("donchian55_high",):
-        if data.get(key) is not None:
-            candidates.append(data[key])
+    channel_high, channel_low = data.get("donchian20_high"), data.get("donchian20_low")
+    derived_move = last + (channel_high - channel_low) if data.get("regime") == "TREND_UP" and channel_high is not None and channel_low is not None and channel_high > channel_low and last >= channel_high - 0.5 * atr else None
+    measured_move = data.get("measured_move_target", derived_move)
+    high52 = data.get("high52_week")
+    records = [{"price": value, "method": "structure"} for value in _pivots(candles)]
+    if data.get("donchian55_high") is not None:
+        records.append({"price": data["donchian55_high"], "method": "structure"})
+    if high52 is not None:
+        records.append({"price": high52, "method": "structure"})
     if data.get("regime") == "RANGE" and data.get("bollinger_upper20") is not None:
-        candidates.append(data["bollinger_upper20"])
-    candidates = sorted(set(round(v, 8) for v in candidates if v > last))
-    eligible = [v + 0.1 * atr for v in candidates if v + 0.1 * atr >= last + 0.75 * risk]
-    tp1_raw = eligible[0] if eligible else None
-    method = "structure" if tp1_raw is not None else None
+        records.append({"price": data["bollinger_upper20"], "method": "structure"})
+    if measured_move is not None:
+        records.append({"price": measured_move, "method": "measured_move"})
+    by_price = {}
+    for item in records:
+        if item["price"] > last:
+            key = round(item["price"], 8)
+            if key not in by_price or item["method"] == "structure":
+                by_price[key] = {"price": key, "method": item["method"]}
+    candidates = sorted(by_price.values(), key=lambda item: item["price"])
+    eligible = [dict(item, target=item["price"] + 0.1 * atr) for item in candidates if item["price"] + 0.1 * atr >= last + 0.75 * risk]
+    eligible.sort(key=lambda item: item["target"])
+    first = eligible[0] if eligible else None
+    tp1_raw = first["target"] if first else None
+    method = first["method"] if first else None
     if tp1_raw is None and not candidates:
         tp1_raw, method = last + atr * sqrt(20), "volatility_projection"
     if tp1_raw is None:
         return {"status": "no_clean_target", "stop_loss": stop, "take_profit1": None, "take_profit2": None,
-                "stop_basis": basis, "loss_cap_binding": cap_binding, "resistance_candidates": candidates}
+                "stop_basis": basis, "loss_cap_binding": cap_binding, "resistance_candidates": [x["price"] for x in candidates]}
     tick = _tick(data["currency"], last, data["asset_type"], data.get("bursa_etf_class"))
     tp1 = _up(tp1_raw, tick)
-    later = [v + 0.1 * atr for v in candidates if v + 0.1 * atr > tp1 and v + 0.1 * atr >= tp1 + 0.75 * risk]
-    tp2_raw = later[0] if later else None
-    tp2_method = "structure" if later else None
-    channel_high, channel_low = data.get("donchian20_high"), data.get("donchian20_low")
-    derived_move = last + (channel_high - channel_low) if data.get("regime") == "TREND_UP" and channel_high is not None and channel_low is not None and channel_high > channel_low and last >= channel_high - 0.5 * atr else None
-    measured_move = data.get("measured_move_target", derived_move)
-    if tp2_raw is None and measured_move is not None and measured_move > tp1:
-        tp2_raw, tp2_method = measured_move, "measured_move"
-    if tp2_raw is not None and data.get("high52_week") is not None:
-        capped = min(tp2_raw, data["high52_week"])
-        tp2_raw = capped if capped > tp1 else None
+    later = [dict(item, target=item["price"] + 0.1 * atr) for item in candidates if item["price"] + 0.1 * atr > tp1]
+    later.sort(key=lambda item: item["target"])
+    second = later[0] if later else None
+    tp2_raw = second["target"] if second else None
+    tp2_method = second["method"] if second else None
     if tp2_raw is None and method == "volatility_projection":
         tp2_raw, tp2_method = last + 1.6 * atr * sqrt(20), "volatility_projection"
+    if tp2_raw is not None and high52 is not None:
+        capped = min(tp2_raw, high52)
+        tp2_raw = capped if capped > tp1 else None
     tp2 = _up(tp2_raw, tick) if tp2_raw is not None else None
     rr1 = (tp1 - last) / risk
     rr2 = (tp2 - last) / risk if tp2 is not None and tp2 > tp1 else None
