@@ -46,6 +46,7 @@ export interface BracketV2Result {
   targetMethod: BracketV2TargetMethod | null;
   target2Method: BracketV2TargetMethod | null;
   resistanceCandidates: number[];
+  recentHigherLow: number | null;
   breakevenWinRateGross: number | null;
   breakevenWinRateNet: number | null;
   feeEstimateComplete: boolean;
@@ -56,7 +57,7 @@ export interface BracketV2Result {
 const empty = (status: BracketV2Status, note: string): BracketV2Result => ({
   status, stopLoss: null, stopBasis: null, lossCapBinding: false, volatilityClass: null, atrMultiplier: null,
   tickSize: null, tickSource: null, tickNote: null, takeProfit1: null, takeProfit2: null,
-  riskReward1: null, riskReward2: null, targetMethod: null, target2Method: null, resistanceCandidates: [],
+  riskReward1: null, riskReward2: null, targetMethod: null, target2Method: null, resistanceCandidates: [], recentHigherLow: null,
   breakevenWinRateGross: null, breakevenWinRateNet: null, feeEstimateComplete: false, feeNote: null, note,
 });
 
@@ -72,6 +73,20 @@ function pivotHighs(candles: Candle[]): number[] {
         high > sample[i + 1].high && high > sample[i + 2].high) result.push(high);
   }
   return result;
+}
+
+function mostRecentConfirmedHigherLow(candles: Candle[]): number | null {
+  const sample = candles.slice(-60);
+  const pivots: number[] = [];
+  for (let i = 2; i < sample.length - 2; i++) {
+    const low = sample[i].low;
+    if (low <= sample[i - 1].low && low <= sample[i - 2].low &&
+        low < sample[i + 1].low && low < sample[i + 2].low) pivots.push(low);
+  }
+  if (pivots.length < 2) return null;
+  const previous = pivots[pivots.length - 2];
+  const latest = pivots[pivots.length - 1];
+  return latest > previous ? latest : null;
 }
 
 function netBreakeven(input: BracketV2Input, tp1: number, stop: number): { rate: number | null; complete: boolean; note: string | null } {
@@ -110,7 +125,9 @@ export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
   if (!volatilityClass) return empty("insufficient_data", "Volatility class could not be established.");
   const multiplier = volatilityAtrMultiplier(volatilityClass);
   const atrStop = last - multiplier * atr14;
-  const structureStop = swingLow20 - 0.25 * atr14;
+  const recentHigherLow = mostRecentConfirmedHigherLow(input.candles);
+  const structureReference = recentHigherLow !== null ? Math.max(swingLow20, recentHigherLow) : swingLow20;
+  const structureStop = structureReference - 0.25 * atr14;
   const higherCandidate = Math.max(atrStop, structureStop);
   const chosenBasis: "structure" | "atr" = higherCandidate === atrStop ? "atr" : "structure";
   let rawStop = last - higherCandidate >= atr14 ? higherCandidate : structureStop;
@@ -161,7 +178,7 @@ export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
     targetMethod = "volatility_projection";
   }
   if (tp1Raw === null) {
-    return { ...empty("no_clean_target", "Nearby structure does not offer at least 0.75R; no clean TP1 is assigned."), stopLoss: stop, stopBasis, lossCapBinding, volatilityClass, atrMultiplier: multiplier, tickSize: tick.size, tickSource: tick.source, tickNote: tick.note, resistanceCandidates };
+    return { ...empty("no_clean_target", "Nearby structure does not offer at least 0.75R; no clean TP1 is assigned."), stopLoss: stop, stopBasis, lossCapBinding, volatilityClass, atrMultiplier: multiplier, tickSize: tick.size, tickSource: tick.source, tickNote: tick.note, resistanceCandidates, recentHigherLow };
   }
   const tp1 = roundUpToTick(tp1Raw, tick.size);
   const nextTarget = candidates.map(item => ({ ...item, target: item.price + 0.1 * atr14 }))
@@ -191,7 +208,7 @@ export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
     feeEstimateComplete: net.complete, feeNote: net.note,
     note: (lossCapBinding ? "The 20% maximum-loss cap is binding. " : "") +
       (tick.note ? tick.note + " " : "") +
-      (targetMethod === "volatility_projection" ? "TP1 uses a lower-confidence volatility projection because no resistance was found. " : "Targets use observed structure where available. ") +
+      (targetMethod === "volatility_projection" ? "TP1 uses a lower-confidence volatility projection because no resistance was found. " : targetMethod === "measured_move" ? "TP1 uses a measured-move projection from a confirmed 20-bar breakout. " : "Targets use observed structure where available. ") +
       "All v2 levels are shadow-only and do not alter the live v1 bracket.",
   };
 }
