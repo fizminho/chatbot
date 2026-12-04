@@ -72,14 +72,14 @@ export function parseCommand(input: string): Command {
   if (text === "/help") return { kind: "help" };
   if (text === "/holdings") return { kind: "holdings" };
   if (text === "/report") return { kind: "report" };
-  const instrumentMatch = text.match(/^\\/instrument\\s+(\\S+)(?:\\s+(.+))?$/i);
+  const instrumentMatch = text.match(/^\/instrument\s+(\S+)(?:\s+(.+))?$/i);
   if (instrumentMatch) {
     const ticker = instrumentMatch[1].toUpperCase();
     if (!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)) throw new CommandInputError("Ticker format is invalid.");
     const updates: InstrumentConfigUpdate = {};
     const raw = instrumentMatch[2]?.trim();
     if (raw) {
-      const tokens = raw.match(/(?:[^\\s"]+|"[^"]*")+/g) ?? [];
+      const tokens = raw.match(/(?:[^\s"]+|"[^"]*")+/g) ?? [];
       for (const token of tokens) {
         const separator = token.indexOf("=");
         if (separator < 1) throw new CommandInputError("Instrument settings must use key=value pairs. Use /instrument TICKER to view the current configuration.");
