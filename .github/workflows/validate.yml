@@ -31,6 +31,7 @@ jobs:
       - run: npm run build
       - run: node --check public/app.js
       - run: node --check scripts/backtest/run.mjs
+      - run: node scripts/backtest/run.mjs --help
       - run: npm test
       - run: python -m unittest discover -s python -p "test_*.py"
       - run: npx wrangler deploy --dry-run
