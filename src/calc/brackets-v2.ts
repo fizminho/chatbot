@@ -38,7 +38,7 @@ interface ResistanceCandidate {
 export interface BracketV2Input {
   assetType: "equity" | "etf" | "mmf";
   currency: "USD" | "MYR";
-  exchange?: "US_NMS" | "US_OTC";
+  exchange?: "BURSA" | "US_NMS" | "US_OTC";
   last: number | null;
   averageCost: number;
   quantity?: number;
