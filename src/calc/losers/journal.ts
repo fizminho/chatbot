@@ -1,0 +1,136 @@
+import type { D1Database } from "../../types";
+import type { DropCause } from "./drop-cause";
+import type { LosersVerdict } from "./plan";
+import type { LoserTrendContext } from "./stabilisation";
+import type { LoserOutcome } from "./outcomes";
+
+export interface LoserJournalRow {
+  market: "US" | "MY";
+  ticker: string;
+  yahooSymbol: string;
+  asOfDate: string;
+  losersVerdict: LosersVerdict;
+  dropCause: DropCause | null;
+  retDay: number | null;
+  gapPct: number | null;
+  relVolume: number | null;
+  residualZ: number | null;
+  stabilisationCount: number | null;
+  trendContext: LoserTrendContext | null;
+  close: number;
+  stop: number | null;
+  tp1: number | null;
+  atr: number | null;
+  features: Record<string, unknown>;
+}
+export interface LoserWatchlistItem {
+  market: "US" | "MY";
+  ticker: string;
+  addedDate: string;
+  triggerLevel: number | null;
+  triggerText: string | null;
+  lastVerdict: string;
+}
+export interface LoserOutcomeRecord { journalId: string; outcome: LoserOutcome }
+
+const validDate = (value: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = Date.parse(value + "T00:00:00Z");
+  return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value;
+};
+const finiteOrNull = (value: number | null): boolean => value === null || Number.isFinite(value);
+function addWeekdays(startDate: string, weekdays: number): string {
+  const date = new Date(startDate + "T00:00:00Z");
+  let added = 0;
+  while (added < weekdays) {
+    date.setUTCDate(date.getUTCDate() + 1);
+    const day = date.getUTCDay();
+    if (day !== 0 && day !== 6) added++;
+  }
+  return date.toISOString().slice(0, 10);
+}
+
+export async function upsertLoserJournal(db: D1Database, rows: LoserJournalRow[], now = new Date()): Promise<number> {
+  if (!rows.length) return 0;
+  const createdAt = now.toISOString();
+  const statements = rows.map(row => {
+    const ticker = row.ticker.trim().toUpperCase();
+    const yahooSymbol = row.yahooSymbol.trim().toUpperCase();
+    const featuresJson = JSON.stringify(row.features);
+    if (!["US","MY"].includes(row.market) || !/^[A-Z0-9.^_-]{1,24}$/.test(ticker) || !/^[A-Z0-9.^=_-]{1,32}$/.test(yahooSymbol) ||
+        !validDate(row.asOfDate) || !Number.isFinite(row.close) || row.close <= 0 ||
+        row.stabilisationCount !== null && (!Number.isInteger(row.stabilisationCount) || row.stabilisationCount < 0) ||
+        ![row.retDay,row.gapPct,row.relVolume,row.residualZ,row.stop,row.tp1,row.atr].every(finiteOrNull) ||
+        featuresJson.length > 20000) throw new Error("Invalid Daily Losers journal row.");
+    return db.prepare(`INSERT INTO loser_candidate_journal
+      (id,market,ticker,yahoo_symbol,as_of_date,policy_version,losers_verdict,drop_cause,ret_day,gap_pct,rel_volume,residual_z,stabilisation_count,trend_context,close,stop,tp1,atr,features_json,in_pool,created_at)
+      VALUES (?,?,?,?,?,'losers_v2.0',?,?,?,?,?,?,?,?,?,?,?,?,?,1,?)
+      ON CONFLICT(market,ticker,as_of_date,policy_version) DO UPDATE SET
+      yahoo_symbol=excluded.yahoo_symbol,losers_verdict=excluded.losers_verdict,drop_cause=excluded.drop_cause,
+      ret_day=excluded.ret_day,gap_pct=excluded.gap_pct,rel_volume=excluded.rel_volume,residual_z=excluded.residual_z,
+      stabilisation_count=excluded.stabilisation_count,trend_context=excluded.trend_context,close=excluded.close,
+      stop=excluded.stop,tp1=excluded.tp1,atr=excluded.atr,features_json=excluded.features_json,in_pool=1`)
+      .bind(crypto.randomUUID(),row.market,ticker,yahooSymbol,row.asOfDate,row.losersVerdict,row.dropCause,row.retDay,row.gapPct,row.relVolume,row.residualZ,row.stabilisationCount,row.trendContext,row.close,row.stop,row.tp1,row.atr,featuresJson,createdAt);
+  });
+  await db.batch(statements);
+  return statements.length;
+}
+
+export async function upsertLoserWatchlist(db: D1Database, items: LoserWatchlistItem[], now = new Date()): Promise<number> {
+  if (!items.length) return 0;
+  const statements = items.map(item => {
+    const ticker = item.ticker.trim().toUpperCase();
+    if (!["US","MY"].includes(item.market) || !/^[A-Z0-9.^_-]{1,24}$/.test(ticker) || !validDate(item.addedDate) ||
+        item.triggerLevel !== null && (!Number.isFinite(item.triggerLevel) || item.triggerLevel <= 0)) {
+      throw new Error("Invalid Daily Losers watchlist item.");
+    }
+    const expiresDate = addWeekdays(item.addedDate, 10);
+    return db.prepare(`INSERT INTO loser_watchlist (market,ticker,added_date,expires_date,trigger_level,trigger_text,last_verdict,updated_at)
+      VALUES (?,?,?,?,?,?,?,?)
+      ON CONFLICT(market,ticker) DO UPDATE SET
+      added_date=CASE WHEN loser_watchlist.expires_date < excluded.added_date THEN excluded.added_date ELSE loser_watchlist.added_date END,
+      expires_date=CASE WHEN loser_watchlist.expires_date < excluded.added_date THEN excluded.expires_date ELSE loser_watchlist.expires_date END,
+      trigger_level=excluded.trigger_level,trigger_text=excluded.trigger_text,last_verdict=excluded.last_verdict,updated_at=excluded.updated_at`)
+      .bind(item.market,ticker,item.addedDate,expiresDate,item.triggerLevel,item.triggerText,item.lastVerdict,now.toISOString());
+  });
+  await db.batch(statements);
+  return statements.length;
+}
+
+export async function markLoserWatchlistTriggered(db: D1Database, market: "US" | "MY", ticker: string, updatedAt = new Date().toISOString()): Promise<void> {
+  await db.prepare("UPDATE loser_watchlist SET last_verdict='triggered',updated_at=? WHERE market=? AND ticker=?")
+    .bind(updatedAt,market,ticker.trim().toUpperCase()).run();
+}
+
+export async function listActiveLoserWatchlist(db: D1Database, asOfDate: string, market?: "US" | "MY"): Promise<Array<{
+  market: "US" | "MY"; ticker: string; added_date: string; expires_date: string;
+  trigger_level: number | null; trigger_text: string | null; last_verdict: string | null; updated_at: string;
+}>> {
+  if (!validDate(asOfDate)) throw new Error("Invalid watchlist as-of date.");
+  const query = market
+    ? db.prepare("SELECT market,ticker,added_date,expires_date,trigger_level,trigger_text,last_verdict,updated_at FROM loser_watchlist WHERE expires_date>=? AND market=? ORDER BY added_date DESC,ticker").bind(asOfDate,market)
+    : db.prepare("SELECT market,ticker,added_date,expires_date,trigger_level,trigger_text,last_verdict,updated_at FROM loser_watchlist WHERE expires_date>=? ORDER BY added_date DESC,ticker").bind(asOfDate);
+  const result = await query.all<{
+    market: "US" | "MY"; ticker: string; added_date: string; expires_date: string;
+    trigger_level: number | null; trigger_text: string | null; last_verdict: string | null; updated_at: string;
+  }>();
+  return result.results ?? [];
+}
+
+export async function upsertLoserOutcomes(db: D1Database, records: LoserOutcomeRecord[]): Promise<number> {
+  if (!records.length) return 0;
+  const statements = records.map(({journalId,outcome}) => {
+    if (!journalId || ![1,5,10,20].includes(outcome.horizonDays) ||
+        ![outcome.fwdReturnPct,outcome.maePct,outcome.mfePct].every(value => Number.isFinite(value)) || !finiteOrNull(outcome.fwdExcessVsBenchmarkPct) || (typeof outcome.stopHit !== "boolean" && outcome.stopHit !== null) ||
+        !validDate(outcome.resolvedAt.slice(0,10))) throw new Error("Invalid Daily Losers outcome record.");
+    return db.prepare(`INSERT INTO loser_outcome
+      (journal_id,horizon_days,fwd_return_pct,fwd_excess_vs_benchmark_pct,mae_pct,mfe_pct,stop_hit,resolved_at)
+      VALUES (?,?,?,?,?,?,?,?)
+      ON CONFLICT(journal_id,horizon_days) DO UPDATE SET
+      fwd_return_pct=excluded.fwd_return_pct,fwd_excess_vs_benchmark_pct=excluded.fwd_excess_vs_benchmark_pct,
+      mae_pct=excluded.mae_pct,mfe_pct=excluded.mfe_pct,stop_hit=excluded.stop_hit,resolved_at=excluded.resolved_at`)
+      .bind(journalId,outcome.horizonDays,outcome.fwdReturnPct,outcome.fwdExcessVsBenchmarkPct,outcome.maePct,outcome.mfePct,outcome.stopHit===null?null:outcome.stopHit?1:0,outcome.resolvedAt);
+  });
+  await db.batch(statements);
+  return statements.length;
+}
