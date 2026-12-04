@@ -62,6 +62,9 @@ export interface DecisionInput {
   combinedNavComplete: boolean;
   combinedWeightPct: number | null;
   aggregateStopExposurePct: number | null;
+  projectedAddQuantity: number | null;
+  projectedCombinedWeightPct: number | null;
+  projectedStopExposurePct: number | null;
   riskContributionRank: number | null;
   nextEventDate: string | null;
   /** null means no reliable news assessment was available, not "no negative news". */
