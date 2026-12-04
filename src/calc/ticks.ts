@@ -9,7 +9,7 @@ export interface TickSizeInput {
   assetType?: "equity" | "etf" | "mmf";
   /** Optional explicit Bursa subtype for instruments outside the generic equity/equity-ETF classes. */
   securityType?: TickSecurityType;
-  exchange?: "US_NMS" | "US_OTC";
+  exchange?: "BURSA" | "US_NMS" | "US_OTC";
 }
 
 export interface TickSizeResult {
@@ -26,7 +26,7 @@ export function getTickSize(input: TickSizeInput): TickSizeResult {
   if (input.currency === "USD" && input.exchange === "US_OTC") {
     return { tickSize: null, market: "US_OTC", source: "unavailable", note: "SEC Rule 612 applies to NMS stocks, not OTC securities; an instrument-specific OTC increment is required." };
   }
-  if (input.currency === "USD") {
+  if (input.currency === "USD" && input.exchange !== "BURSA") {
     const tickSize = input.price < 1 ? 0.0001 : 0.01;
     return {
       tickSize, market: "US_NMS", source: "sec_rule_612",
@@ -37,17 +37,17 @@ export function getTickSize(input: TickSizeInput): TickSizeResult {
   }
   const securityType = input.securityType ?? (input.assetType === "etf" ? "equity_etf" : "equity");
   if (securityType === "bond_etf") {
-    return { tickSize: 0.001, market: "BURSA", source: "bursa_trading_manual", note: "Bursa bond-based ETF tick size is RM 0.001 at any price." };
+    return { tickSize: 0.001, market: "BURSA", source: "bursa_trading_manual", note: "Bursa bond-based ETF tick size is 0.1 sen at any price." };
   }
   if (securityType === "etbs") {
-    return { tickSize: 0.01, market: "BURSA", source: "bursa_trading_manual", note: "Bursa ETBS tick size is RM 0.01 at any price." };
+    return { tickSize: 0.01, market: "BURSA", source: "bursa_trading_manual", note: "Bursa ETBS tick size is 1 sen at any price." };
   }
   if (securityType === "equity_etf" || securityType === "commodity_etf") {
     const tickSize = input.price < 1 ? 0.001 : input.price < 3 ? 0.005 : 0.01;
-    return { tickSize, market: "BURSA", source: "bursa_trading_manual", note: "Bursa equity/commodity ETF tick schedule: RM 0.001 below RM 1.00, RM 0.005 from RM 1.00 to RM 2.995, and RM 0.01 from RM 3.00." };
+    return { tickSize, market: "BURSA", source: "bursa_trading_manual", note: "Bursa equity/commodity ETF tick schedule: 0.1 sen below 1.00, 0.5 sen from 1.00 to 2.995, and 1 sen from 3.00." };
   }
   const tickSize = input.price < 1 ? 0.005 : input.price < 10 ? 0.01 : input.price < 100 ? 0.02 : 0.1;
-  return { tickSize, market: "BURSA", source: "bursa_trading_manual", note: "Bursa general RM tick schedule: RM 0.005 below RM 1.00, RM 0.01 from RM 1.00, RM 0.02 from RM 10.00, and RM 0.10 from RM 100.00." };
+  return { tickSize, market: "BURSA", source: "bursa_trading_manual", note: "Bursa general tick schedule: 0.5 sen below 1.00, 1 sen from 1.00, 2 sen from 10.00, and 10 sen from 100.00." };
 }
 
 function decimalsForTick(tick: number): number {
