@@ -1,4 +1,5 @@
 import unittest
+from datetime import date, timedelta
 from indicator_v2_reference import calculate_indicators_v2, classify_regime
 
 
@@ -52,6 +53,22 @@ class IndicatorV2ReferenceTests(unittest.TestCase):
         self.assertIsNone(result["relative_strength60"])
         self.assertIsNone(result["volume_ratio"])
         self.assertIsNone(result["median_abs_gap_pct"])
+
+    def test_relative_strength_aligns_shared_session_dates(self):
+        stock = rising_bars(80)
+        for index, bar in enumerate(stock):
+            bar["date"] = (date(2026, 1, 1) + timedelta(days=index)).isoformat()
+        benchmark = []
+        for index, bar in enumerate(stock):
+            if index % 9 == 0:
+                continue
+            benchmark.append(dict(bar, close=200 + int(bar["date"][-2:]) + len(benchmark) * .5))
+        benchmark_by_date = {bar["date"]: bar["close"] for bar in benchmark}
+        common = [bar for bar in stock if bar["date"] in benchmark_by_date][-61:]
+        expected = (common[-1]["close"] / common[0]["close"] - 1) - (
+            benchmark_by_date[common[-1]["date"]] / benchmark_by_date[common[0]["date"]] - 1
+        )
+        self.assertAlmostEqual(calculate_indicators_v2(stock, benchmark)["relative_strength60"], expected)
 
     def test_gap_statistics(self):
         bars = rising_bars(80)
