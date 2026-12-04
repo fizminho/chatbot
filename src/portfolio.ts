@@ -9,6 +9,7 @@ import {calculateV2Features} from "./calc/features";
 import {calculateBracketV2,calculateFeeAdjustedBreakevenWinRate,type BracketV2Result} from "./calc/brackets-v2";
 import {classifyVolatility,type VolatilityClassification} from "./calc/volatility";
 import {findConfirmedSwingLevels} from "./calc/structure";
+import {getTickSize} from "./calc/ticks";
 import {calculateBracket, type BracketResult} from "./calc/brackets";
 import {advisePosition, type ManagementAdvice} from "./calc/management";
 import {compareMonitoringSnapshots, type MonitoringSnapshot} from "./calc/monitoring-history";
@@ -29,6 +30,16 @@ interface Holding{ticker:string;yahoo_symbol:string|null;name:string;asset_type:
 const stamp=()=>new Date().toISOString();
 async function one(db:D1Database,ticker:string):Promise<Holding|null>{return db.prepare("SELECT ticker,yahoo_symbol,name,asset_type,currency,qty,avg_cost,manual_price,vol_class,updated_at FROM holdings WHERE ticker=?").bind(ticker).first<Holding>()}
 function missing(ticker:string):never{throw new CommandInputError(`${ticker} is not defined. Add it first with /newpos.`)}
+function parseTrailingStateV2(raw:string|null,ticker:string):TrailingStateV2|null{
+ if(!raw)return null;
+ try{
+  const value=JSON.parse(raw) as TrailingStateV2 & {closed?:boolean};
+  if(value.closed===true||value.ticker!==ticker||!Number.isFinite(value.quantity)||!Number.isFinite(value.highestHigh)||
+     !Number.isFinite(value.initialEntryPrice)||!Number.isFinite(value.initialRiskPerShare)||
+     typeof value.lastCandleDate!=="string")return null;
+  return value;
+ }catch{return null;}
+}
 export type ReportFormatter=(report:ComputedReport,fallbackText:string)=>Promise<string>;
 export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter):Promise<string>{
  switch(command.kind){
