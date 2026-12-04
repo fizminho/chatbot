@@ -63,12 +63,21 @@ export interface ComputedReportPosition {
   sizing?: PositionSizingResult | null;
 }
 
+export interface CombinedPortfolioPerformance {
+  currency: "MYR";
+  costBasisMyr: number | null;
+  unrealizedPnlMyr: number | null;
+  unrealizedReturnPct: number | null;
+  realizedPnlKnownMyr: number | null;
+  realizedPnlComplete: boolean;
+}
 export interface ComputedReport {
   generatedAt: string;
   freshness: { status: "fresh" | "stale" | "unknown"; staleTickers: string[]; undatedTickers: string[] };
   positions: ComputedReportPosition[];
   currencies: PortfolioCalculation["currencies"];
   combinedPortfolio: CombinedPortfolioSummary;
+  combinedPerformance: CombinedPortfolioPerformance | null;
   combinedConcentration: Array<{ ticker: string; currency: Currency; weightPct: number }>;
   combinedRisk: RiskScenario | null;
   risk: CurrencyRiskResult[];
@@ -287,6 +296,41 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       ? [{ ticker: position.portfolio.ticker, currency: position.portfolio.currency, weightPct }]
       : [];
   });
+  const combinedPerformance: CombinedPortfolioPerformance | null = combinedPortfolio.valuationComplete
+    ? (() => {
+        const toSignedMyr = (amount: number, currency: Currency): number | null => {
+          if (!Number.isFinite(amount)) return null;
+          if (currency === "MYR") return amount;
+          const rate = input.usdMyrRate;
+          return rate !== null && rate !== undefined && Number.isFinite(rate) && rate > 0 && rate <= 100
+            ? amount * rate : null;
+        };
+        const costBases = positions.map(position => amountInMyr(
+          position.portfolio.costBasis, position.portfolio.currency, input.usdMyrRate ?? null,
+        ));
+        const unrealized = positions.map(position => position.portfolio.quantity === 0 ? 0 :
+          position.portfolio.unrealizedPnl === null ? null :
+            toSignedMyr(position.portfolio.unrealizedPnl, position.portfolio.currency));
+        const realizedKnown = positions.map(position => position.portfolio.realizedPnl === null ? null :
+          toSignedMyr(position.portfolio.realizedPnl, position.portfolio.currency));
+        const costBasisMyr = costBases.every(value => value !== null)
+          ? (costBases as number[]).reduce((sum, value) => sum + value, 0) : null;
+        const unrealizedPnlMyr = unrealized.every(value => value !== null)
+          ? (unrealized as number[]).reduce((sum, value) => sum + value, 0) : null;
+        const realizedPnlKnownMyr = realizedKnown.every(value => value !== undefined)
+          ? realizedKnown.reduce<number>((sum, value) => sum + (value ?? 0), 0) : null;
+        return {
+          currency: "MYR" as const,
+          costBasisMyr,
+          unrealizedPnlMyr,
+          unrealizedReturnPct: costBasisMyr !== null && costBasisMyr > 0 && unrealizedPnlMyr !== null
+            ? unrealizedPnlMyr / costBasisMyr * 100 : null,
+          realizedPnlKnownMyr,
+          realizedPnlComplete: positions.filter(position => position.portfolio.quantity > 0)
+            .every(position => position.portfolio.realizedHistoryComplete),
+        };
+      })()
+    : null;
   const combinedConcentration = positions.flatMap(position => {
     const weightPct = combinedWeightByTicker.get(position.portfolio.ticker) ?? null;
     return weightPct !== null && weightPct > 25
@@ -304,6 +348,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
     positions: sizedPositions,
     currencies: portfolio.currencies,
     combinedPortfolio,
+    combinedPerformance,
     combinedConcentration,
     combinedRisk,
     risk,
