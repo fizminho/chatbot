@@ -10,7 +10,7 @@
 | Phase 3: structural brackets and trailing v2 | Complete and merged | PR #85; exchange-aware ticks, structural targets and high-watermark trailing |
 | Phase 4: Decision Engine v2 shadow | Complete and merged | PR #88; hard gates, score, conviction, hysteresis, journal and attention queue |
 | Phase 4b: Daily Losers v2 shadow | Complete and merged | PRs #102 and #106; deterministic assessment, journal/baseline, watchlist, outcomes, basket planner and evaluation endpoint |
-| Phase 5: backtest and calibration | Tooling in progress; empirical run pending data | `scripts/backtest/`, metrics tests and `docs/DECISION_V2_EVALUATION.md`; no historical dataset is committed |
+| Phase 5: backtest and calibration | Harness implemented; empirical run pending data | `scripts/backtest/`, metrics tests and `docs/DECISION_V2_EVALUATION.md`; no historical dataset is committed |
 | Phase 6: authority switch | Not started; gated by Phase 5 | V1 remains authoritative; V2 remains shadow-only |
 
 ## Phase 5 evidence requirements
