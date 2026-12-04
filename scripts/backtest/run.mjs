@@ -538,15 +538,18 @@ function markdownReport(report) {
     "",
     "## Results by window and market",
     "",
-    "| Window | Market/engine | Symbols | Trades | Expectancy R | 90% lower R | Mean return | Mean CAGR | Mean max DD | Flip/20 bars |",
-    "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+    "| Window | Market/engine | Symbols | Trades | Expectancy R | 90% lower R | Mean return | Mean CAGR | Mean max DD | Worst max DD | Flip/20 bars | Stop regret | Defensive follow | High fwd20 (n) | Low fwd20 (n) |",
+    "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
   ];
   for (const window of report.results) for (const [key, value] of Object.entries(window.summary)) {
     const f = n => n === null || n === undefined ? "n/a" : Number(n).toFixed(2);
     lines.push("| " + window.name + " | " + key + " | " + value.symbols + " | " + value.tradeSummary.count + " | " +
       f(value.tradeSummary.expectancyR) + " | " + f(value.tradeSummary.bootstrapLower90R) + " | " +
       f(value.meanReturnPct) + "% | " + f(value.meanCagrPct) + "% | " + f(value.meanMaxDrawdownPct) + "% | " +
-      f(value.meanFlipsPer20Bars) + " |");
+      f(value.worstMaxDrawdownPct) + "% | " + f(value.meanFlipsPer20Bars) + " | " +
+      f(value.stopOutRegretPct) + "% | " + f(value.defensiveFollowThroughPct) + "% | " +
+      f(value.highConvictionForward20Pct) + "% (" + value.highConvictionSamples + ") | " +
+      f(value.lowConvictionForward20Pct) + "% (" + value.lowConvictionSamples + ") |");
   }
   lines.push("", "## 2020 and 2022 stress-year slices", "",
     "These diagnostic slices overlap calibration A and are not independent hold-out evidence.",
@@ -645,10 +648,16 @@ async function main() {
     const rows = results[2].perSymbol.filter(row => row.engine === engine && row[field] !== null && row[field] !== undefined);
     return rows.length ? rows.reduce((sum, row) => sum + row[field], 0) / rows.length : null;
   };
+  const worstFor = (engine, field) => {
+    const rows = results[2].perSymbol.filter(row => row.engine === engine && row[field] !== null && row[field] !== undefined);
+    return rows.length ? Math.min(...rows.map(row => row[field])) : null;
+  };
   const v1Flips = meanFor("v1", "flipsPer20Bars");
   const v2Flips = meanFor("v2", "flipsPer20Bars");
-  const v1Drawdown = meanFor("v1", "maxDrawdownPct");
-  const v2Drawdown = meanFor("v2", "maxDrawdownPct");
+  const v1MeanDrawdown = meanFor("v1", "maxDrawdownPct");
+  const v2MeanDrawdown = meanFor("v2", "maxDrawdownPct");
+  const v1WorstDrawdown = worstFor("v1", "maxDrawdownPct");
+  const v2WorstDrawdown = worstFor("v2", "maxDrawdownPct");
   const v2DefensiveRows = results[2].perSymbol.filter(row => row.engine === "v2" && row.defensiveEventCount > 0);
   const defensiveCount = v2DefensiveRows.reduce((sum, row) => sum + row.defensiveEventCount, 0);
   const defensiveRate = defensiveCount ? v2DefensiveRows.reduce((sum, row) => sum + row.defensiveFollowThroughPct * row.defensiveEventCount, 0) / defensiveCount : null;
@@ -660,7 +669,7 @@ async function main() {
     candidateLower90AtLeastMinusPointOneR: v2Lower90R !== null && v2Lower90R >= -0.1,
     expectancyAboveV1: v2Aggregate.expectancyR !== null && v1Aggregate.expectancyR !== null && v2Aggregate.expectancyR > v1Aggregate.expectancyR,
     flipRateReducedAtLeast40Pct: v1Flips !== null && v1Flips > 0 && v2Flips !== null && v2Flips <= v1Flips * 0.6,
-    noWorseMeanMaxDrawdown: v1Drawdown !== null && v2Drawdown !== null && v2Drawdown >= v1Drawdown,
+    noWorseWorstMaxDrawdown: v1WorstDrawdown !== null && v2WorstDrawdown !== null && v2WorstDrawdown >= v1WorstDrawdown,
     defensiveFollowThroughBeatsUnconditional: defensiveRate !== null && baselineRate !== null && defensiveRate >= baselineRate,
     atLeast30V2HoldoutTrades: v2Trades >= 30,
     historicalNewsCoveragePresent: newsCoverage > 0,
@@ -669,8 +678,8 @@ async function main() {
     status: Object.values(criteria).every(Boolean) ? "review_required" : "stay_shadow",
     recommendation: "No automatic authority switch. Even if every numeric gate passes, review data quality, universe bias and the full §10.3 evidence before any separate Phase 6 change.",
     v1Trades, v2Trades, v1ExpectancyR: v1Aggregate.expectancyR, v2ExpectancyR: v2Aggregate.expectancyR,
-    v2Lower90R, v1FlipRate: v1Flips, v2FlipRate: v2Flips, v1MeanMaxDrawdownPct: v1Drawdown,
-    v2MeanMaxDrawdownPct: v2Drawdown, defensiveFollowThroughPct: defensiveRate,
+    v2Lower90R, v1FlipRate: v1Flips, v2FlipRate: v2Flips, v1MeanMaxDrawdownPct: v1MeanDrawdown,
+    v2MeanMaxDrawdownPct: v2MeanDrawdown, v1WorstMaxDrawdownPct: v1WorstDrawdown, v2WorstMaxDrawdownPct: v2WorstDrawdown, defensiveFollowThroughPct: defensiveRate,
     unconditionalDown1AtrPct: baselineRate, historicalNewsRows: newsCoverage, criteria,
   };
   if (newsCoverage === 0 || v2Trades === 0) acceptance.status = "stay_shadow";
