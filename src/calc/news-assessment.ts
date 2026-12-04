@@ -206,27 +206,17 @@ export function buildNewsAwarePortfolioDecision(
   fx?: { rate: number; asOf: string } | null,
 ): NewsAwarePortfolioDecision {
   const byTicker = new Map(news.positions.map(position => [position.ticker.toUpperCase(), position]));
-  const hasUsd = report.currencies.some(currency => currency.currency === "USD");
-  const hasMyr = report.currencies.some(currency => currency.currency === "MYR");
-  const usd = report.currencies.find(currency => currency.currency === "USD")?.totalValue ?? (hasUsd ? null : 0);
-  const myr = report.currencies.find(currency => currency.currency === "MYR")?.totalValue ?? (hasMyr ? null : 0);
-  const canCombine = hasUsd && hasMyr && usd !== null && myr !== null && !!fx && Number.isFinite(fx.rate) && fx.rate > 0;
-  const combinedMyr = canCombine ? myr! + usd! * fx!.rate : null;
-  const combinedFxRate = hasUsd && hasMyr && fx ? fx.rate : null;
+  const combinedMyr = report.combinedPortfolio.valuationComplete ? report.combinedPortfolio.totalValueMyr : null;
+  const combinedFxRate = report.combinedPortfolio.usdMyrRate;
   const positions = report.positions
     .filter(position => position.assetType !== "mmf" && position.portfolio.quantity > 0)
     .map(position => {
-      const marketValue = position.portfolio.marketValue;
-      const combinedWeight = combinedMyr !== null && combinedMyr > 0 && marketValue !== null
-        ? ((position.portfolio.currency === "USD" && hasMyr ? marketValue * (fx?.rate ?? 1) : marketValue) / combinedMyr) * 100
-        : null;
-      const weightPct = combinedWeight ?? position.portfolio.weightPct ?? null;
-      const basis = combinedWeight !== null ? "combined_myr" as const
-        : position.portfolio.weightPct !== null ? (hasUsd && hasMyr ? "currency_sleeve" as const : "native_portfolio" as const)
-        : "unavailable" as const;
+      const combinedWeight = report.combinedPortfolio.positions.find(item => item.ticker === position.portfolio.ticker)?.weightPct ?? null;
+      const weightPct = combinedMyr !== null ? combinedWeight : null;
+      const basis = weightPct !== null ? "combined_myr" as const : "unavailable" as const;
       return positionDecision(position, byTicker.get(position.portfolio.ticker.toUpperCase()), {
-        weightPct, basis, fxRate: combinedWeight !== null ? combinedFxRate : null,
-        fxAsOf: combinedWeight !== null ? fx?.asOf ?? null : null,
+        weightPct, basis, fxRate: weightPct !== null ? combinedFxRate : null,
+        fxAsOf: weightPct !== null ? fx?.asOf ?? null : null,
       });
     });
   const portfolioWarnings: string[] = [];
@@ -234,7 +224,7 @@ export function buildNewsAwarePortfolioDecision(
     if (currency.totalValue === null) portfolioWarnings.push(currency.currency + " portfolio valuation is incomplete; concentration and buying power cannot be fully assessed.");
     if (currency.cash <= 0) portfolioWarnings.push(currency.currency + " cash balance is zero or unavailable for additional purchases.");
   }
-  if (hasUsd && hasMyr && combinedMyr === null) portfolioWarnings.push("Cross-currency concentration is unavailable because a fresh USD/MYR rate or complete currency valuation is missing. Per-position percentages are shown only within each currency sleeve.");
+  if (!report.combinedPortfolio.valuationComplete) portfolioWarnings.push("Combined MYR NAV, cross-currency concentration and portfolio-wide risk sizing are withheld because a holding valuation or validated USD/MYR rate is missing. No native-currency percentage is substituted.");
   if (news.coverage.unavailableTickers.length) portfolioWarnings.push("News provider unavailable for: " + news.coverage.unavailableTickers.join(", ") + ".");
   return {
     generatedAt: report.generatedAt,
@@ -248,8 +238,8 @@ export function buildNewsAwarePortfolioDecision(
       "Add-more assessment requires a separately sized purchase scenario; no assumed spend or quantity is invented.",
       "SL, TP1, TP2 and trailing-stop values are copied from the deterministic report and are not recalculated by news.",
       "Exit quantities are calculated automatically from each holding’s technical evidence when its instrument lot increment is known; otherwise quantities remain unavailable.",
-      "Cross-currency concentration is calculated only when both currency valuations are complete and a fresh USD/MYR rate is supplied; otherwise percentages are explicitly scoped to the native currency sleeve.",
-      "USD and MYR cash, exposure and risk remain separate; the optional combined MYR denominator is for concentration comparison only.",
+      "All portfolio-wide concentration percentages use the complete combined MYR NAV; when unavailable, the percentage is withheld rather than replaced by a native-currency sleeve.",
+      "Portfolio-wide risk and sizing use combined MYR values; native wallet balances, trade prices, fees and order values remain in their original currencies.",
     ],
   };
 }

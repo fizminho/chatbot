@@ -53,7 +53,7 @@ describe("Gemini portfolio prose", () => {
       ticker: "NVDA", currency: "USD" as const,
       current: { quantity: 3, averageCost: 156.42, marketPrice: 152.55, stopLoss: 122.04 },
       addMoreAssessment: "not_assessed_without_purchase_size" as const,
-      weightBasis: "native_currency_sleeve_including_cash" as const,
+      weightBasis: "combined_myr_including_cash" as const,
       quantityIncrement: 1,
       scenarios: [{ action: "HOLD" as const, quantity: 3, averageCost: 156.42, positionValue: 457.65, positionWeightPct: 35.52, cashAfter: 0, priceToStopExposure: 91.53, grossLossAtStop: 103.14, gainAtStop: 0, netPnlAtStop: -103.14, grossTrimProceeds: 0, estimatedSellFees: null, netTrimProceeds: null, cashAfterNetOfFees: null, note: "Keep the existing position and current stop unchanged." }],
     }];
@@ -69,12 +69,11 @@ describe("Gemini portfolio prose", () => {
       expect(body.system_instruction).toContain("there is no manual percentage override or manual TP1-stage command");
       expect(body.system_instruction).toContain("Illustrative position scenarios (not recommendations)");
       expect(body.system_instruction).toContain("only the hold/defer comparison baseline");
-      expect(body.system_instruction).toContain("Never describe a native-currency position weight as a percentage of the combined MYR-converted portfolio");
-      expect(body.system_instruction).toContain("The indicative combined MYR value and any combined_myr concentration field are display-only");
-      expect(body.system_instruction).toContain("deterministic_position_scenarios[].scenarios[HOLD].positionWeightPct");
-      expect(body.system_instruction).toContain("Do not substitute deterministic_news_decision.positions[].concentration.weightPct when its basis is combined_myr");
-      expect(body.system_instruction).toContain("a 25% risk threshold, or a decision rationale");
-      expect(body.system_instruction).toContain("The indicative combined MYR value and any combined_myr concentration field are display-only");
+      expect(body.system_instruction).toContain("Use the computed combinedPortfolio MYR valuation as the single portfolio-wide accounting basis");
+      expect(body.system_instruction).toContain("Use combinedPortfolio.positions[].weightPct and combinedConcentration for cross-currency position weights and concentration");
+      expect(body.system_instruction).toContain("Use combinedRisk for portfolio-wide cost-basis stop risk");
+      expect(body.system_instruction).toContain("positionWeightPct is the combined MYR weight");
+      expect(body.system_instruction).toContain("nativeCurrencyPositionWeightPct is supplemental only");
       expect(body.system_instruction).toContain("the first sentence immediately after the scenario heading must state");
       expect(body.system_instruction).toContain("HOLD is a hypothetical financial baseline, not advice to maintain this position. REDUCE_RISK remains the authoritative decision.");
       return success();

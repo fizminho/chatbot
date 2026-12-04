@@ -96,6 +96,29 @@ describe("automatic position risk sizing", () => {
     expect(result.recommendedAdditionalQuantity).toBe(0);
   });
 
+  it("uses one MYR NAV and converts USD risk and allocation limits", () => {
+    const myr = { ...base, ticker: "BURSA", currency: "MYR" as const,
+      quantity: 100, currentPrice: 10, stopLoss: 9 };
+    const result = calculatePositionSizing([base, myr], [
+      { currency: "USD", totalValue: 100000, availableCash: 5000 },
+      { currency: "MYR", totalValue: 100000, availableCash: 1000 },
+    ], { combinedPortfolio: { totalValueMyr: 100000, usdMyrRate: 4.5, valuationComplete: true } });
+    const usd = result.find(row => row.ticker === "AAPL")!;
+    expect(usd.riskCurrency).toBe("MYR");
+    expect(usd.riskBudget).toBe(1000);
+    expect(usd.maximumQuantityByRisk).toBe(22);
+    expect(usd.maximumQuantityByAllocation).toBe(55);
+  });
+
+  it("withholds combined sizing when the MYR NAV or required FX is incomplete", () => {
+    const result = calculatePositionSizing([base], totals, {
+      combinedPortfolio: { totalValueMyr: null, usdMyrRate: null, valuationComplete: false },
+    });
+    expect(result[0].status).toBe("blocked");
+    expect(result[0].riskBudget).toBeNull();
+    expect(result[0].reason).toContain("combined MYR NAV");
+  });
+
   it("rejects non-finite or negative holding quantities", () => {
     expect(() => calculatePositionSizing([{ ...base, quantity: Number.POSITIVE_INFINITY }], totals)).toThrow("quantity is invalid");
     expect(() => calculatePositionSizing([{ ...base, quantity: -1 }], totals)).toThrow("quantity is invalid");

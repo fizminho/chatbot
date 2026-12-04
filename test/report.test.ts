@@ -45,9 +45,10 @@ describe("computeReport deterministic orchestration", () => {
     expect(report.currencies.find(c => c.currency === "MYR")?.totalValue).toBeNull();
     expect(report.risk.find(c => c.currency === "MYR")?.incompleteTickers).toContain("BBB");
     const sizing = report.positions[0].sizing!;
-    expect(sizing.status).toBe("over_budget");
+    expect(sizing.status).toBe("blocked");
     expect(sizing.currency).toBe("USD");
-    expect(sizing.riskBudget).toBeCloseTo(2.516);
+    expect(sizing.riskBudget).toBeNull();
+    expect(sizing.reason).toContain("combined MYR NAV");
   });
 
   it("includes an advisory stop protection review without changing the effective stop", () => {
@@ -132,7 +133,7 @@ describe("computeReport deterministic orchestration", () => {
 
   it("enables SPUS fractional exit sizing for the verified Moomoo sell increment", () => {
     const spus = { ...base.positions[0], ticker: "SPUS", assetType: "etf" as const, qty: 15.0997 };
-    const position = computeReport({ ...base, positions: [spus] }).positions[0];
+    const position = computeReport({ ...base, positions: [spus], usdMyrRate: 4.5 }).positions[0];
     expect(position.exitPlan?.configured).toBe(true);
     expect(position.exitPlan?.lotSize).toBe(0.0001);
     expect(position.exitPlan?.tp1Quantity).toBeGreaterThan(0);
@@ -248,7 +249,7 @@ describe("computeReport deterministic orchestration", () => {
     ));
   });
 
-  it("flags concentration per currency and never merges USD with MYR", () => {
+  it("keeps native concentration separate while exposing a combined MYR portfolio basis", () => {
     const report = computeReport({
       ...base,
       positions: [base.positions[0], { ...base.positions[1], qty: 1000 }],
@@ -256,5 +257,34 @@ describe("computeReport deterministic orchestration", () => {
     });
     expect(report.concentration.map(p => p.ticker)).toContain("MMF");
     expect(report.currencies).toHaveLength(2);
+  });
+
+  it("calculates combined MYR NAV and cross-currency position weights when FX and prices are complete", () => {
+    const report = computeReport({
+      ...base,
+      positions: [base.positions[0], base.positions[1]],
+      usdMyrRate: 4.5,
+    });
+    expect(report.combinedPortfolio.valuationComplete).toBe(true);
+    expect(report.combinedPortfolio.totalValueMyr).toBeCloseTo(1238.2);
+    expect(report.combinedPortfolio.investedValueMyr).toBeCloseTo(1143.2);
+    expect(report.combinedPortfolio.cashValueMyr).toBeCloseTo(95);
+    expect(report.combinedPortfolio.positions.find(p => p.ticker === "AAA")?.weightPct).toBeCloseTo(84.18, 1);
+    expect(report.combinedPerformance?.costBasisMyr).toBeCloseTo(1000);
+    expect(report.combinedPerformance?.unrealizedPnlMyr).toBeCloseTo(143.2);
+    expect(report.combinedPerformance?.unrealizedReturnPct).toBeCloseTo(14.32);
+    expect(report.combinedPerformance?.realizedPnlComplete).toBe(false);
+    expect(report.combinedConcentration.map(p => p.ticker)).toContain("AAA");
+    expect(report.combinedRisk?.worstCaseLoss).not.toBeNull();
+    expect(report.positions.find(p => p.portfolio.ticker === "AAA")?.sizing?.riskCurrency).toBe("MYR");
+  });
+
+  it("withholds combined MYR NAV and weights if FX or any holding valuation is missing", () => {
+    const withoutFx = computeReport({ ...base, usdMyrRate: null });
+    expect(withoutFx.combinedPortfolio.totalValueMyr).toBeNull();
+    expect(withoutFx.combinedPerformance).toBeNull();
+    expect(withoutFx.combinedPortfolio.positions.every(p => p.weightPct === null)).toBe(true);
+    const withMissingPrice = computeReport({ ...base, usdMyrRate: 4.5 });
+    expect(withMissingPrice.combinedPortfolio.totalValueMyr).toBeNull();
   });
 });

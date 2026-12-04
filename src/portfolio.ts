@@ -13,7 +13,7 @@ import type {ComputedReport} from "./calc/report";
 import {getYahooDailyData, yahooCandleDate} from "./data/yahoo";
 import {resolveBursaYahooSymbol} from "./data/yahoo-symbol";
 import {getUsdMyrRate} from "./data/fx";
-import {calculateCombinedMyrDisplay} from "./calc/fx";
+
 import type {KVNamespace} from "./types";
 import type {VolClass} from "./commands";
 
@@ -24,7 +24,7 @@ function missing(ticker:string):never{throw new CommandInputError(`${ticker} is 
 export type ReportFormatter=(report:ComputedReport,fallbackText:string)=>Promise<string>;
 export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter):Promise<string>{
  switch(command.kind){
- case"help":return ["Commands:","/newpos TICKER YAHOO_SYMBOL TYPE CCY NAME","/add TICKER QTY PRICE [FEE]","/sell TICKER QTY PRICE [FEE]","/holdings","/nav TICKER PRICE (money-market funds only)","/cash USD|MYR AMOUNT","/import followed by CSV: ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class","/report (native-currency valuation, indicators and formula brackets)",].join("\n");
+ case"help":return ["Commands:","/newpos TICKER YAHOO_SYMBOL TYPE CCY NAME","/add TICKER QTY PRICE [FEE]","/sell TICKER QTY PRICE [FEE]","/holdings","/nav TICKER PRICE (money-market funds only)","/cash USD|MYR AMOUNT","/import followed by CSV: ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class","/report (combined MYR portfolio basis; native trading amounts retained)",].join("\n");
  case"report":{
  const holdings=await db.prepare("SELECT ticker,name,yahoo_symbol,asset_type,currency,qty,avg_cost,manual_price,vol_class,updated_at FROM holdings ORDER BY ticker").all<{ticker:string;name:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR";qty:number;avg_cost:number;manual_price:number|null;vol_class:VolClass;updated_at:string}>();
  const rows=holdings.results??[];
@@ -222,8 +222,10 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  await db.prepare("DELETE FROM settings WHERE key GLOB 'exit_policy_*'").run();
  const latestTradeByTicker=new Map<string,{side:"buy"|"sell";ts:string}>();
  for(const trade of transactions.results??[])latestTradeByTicker.set(trade.ticker.toUpperCase(),{side:trade.side,ts:trade.ts});
+ const reportFx=await getUsdMyrRate(cache).catch(()=>null);
  const computedReport=computeReport({
   generatedAt:recordedAt,
+  usdMyrRate:reportFx?.rate??null,
   positions:rows.map(h=>{
    const market=marketData.get(h.ticker);
    return {
@@ -255,13 +257,13 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  for(const position of computedReport.positions) managementByTicker.set(position.portfolio.ticker,position.management);
  const freshnessLabel=computedReport.freshness.status==="stale"?"STALE DATA":computedReport.freshness.status==="fresh"?"Fresh market data":"Freshness unknown";
  const freshnessDetails=computedReport.positions.filter(p=>p.assetType!=="mmf").map(p=>p.portfolio.ticker+": "+p.freshness.status+(p.asOf?" (as of "+p.asOf+", "+p.freshness.ageCalendarDays+" calendar days, "+p.freshness.missedTradingSessions+" completed weekday sessions missed)":" (no dated Yahoo candle)")).join("; ");
- const lines=["## Portfolio calculation (native currency)","","**Market-data freshness: "+freshnessLabel+".** "+freshnessDetails,"","Prices use the latest available Yahoo Finance daily close, cached for 15 minutes. Manual prices are used when available if Yahoo data cannot be retrieved, but manual fallback values are undated and are not treated as dated market observations for history. Freshness is assessed in each exchange timezone; two or more completed weekday sessions without a newer candle trigger a stale flag. Weekends are excluded and the threshold tolerates one weekday holiday, but the feed does not include an authoritative exchange-holiday calendar. Brackets, portfolio weights, concentration and stop-risk are calculated in each currency separately. An indicative combined MYR estimate may appear below using a fresh Yahoo USD/MYR daily close; that display-only conversion never feeds back into native-currency calculations.","","### Market-data freshness","","Ticker | Source | As of | Exchange timezone | Age (calendar days) | Missed weekday sessions | Status","--- | --- | --- | --- | ---: | ---: | ---"];
+ const lines=["## Portfolio calculation (combined MYR basis)","","**Market-data freshness: "+freshnessLabel+".** "+freshnessDetails,"","Prices use the latest available Yahoo Finance daily close, cached for 15 minutes. Manual prices are used when available if Yahoo data cannot be retrieved, but manual fallback values are undated and are not treated as dated market observations for history. Freshness is assessed in each exchange timezone; two or more completed weekday sessions without a newer candle trigger a stale flag. Weekends are excluded and the threshold tolerates one weekday holiday, but the feed does not include an authoritative exchange-holiday calendar. Portfolio-wide NAV, position weights, concentration, stop-risk and sizing use a combined MYR basis across USD and MYR holdings and cash. Individual prices, brackets, quantities, fees and wallet balances remain in their native trading currencies.","","### Market-data freshness","","Ticker | Source | As of | Exchange timezone | Age (calendar days) | Missed weekday sessions | Status","--- | --- | --- | --- | ---: | ---: | ---"];
  for(const p of computedReport.positions){if(p.assetType==="mmf")continue;lines.push(p.portfolio.ticker+" | "+p.source+" | "+(p.asOf??"N/A")+" | "+(p.freshness.exchangeTimezone??"Unknown")+" | "+(p.freshness.ageCalendarDays??"N/A")+" | "+(p.freshness.missedTradingSessions??"N/A")+" | "+p.freshness.status);}
  if(computedReport.positions.some(p=>p.assetType!=="mmf"&&p.freshness.status==="unknown"))lines.push("- Undated or unavailable market observations cannot be confirmed fresh; manual fallback prices are shown as undated.");
- lines.push("","","### Positions","","Ticker | Sellability | CCY | Qty | Avg cost | Cost basis | Price | Market value | Unrealised P/L | Realised P/L | Weight of currency portfolio","--- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---:");
- for(const p of computedReport.positions){const v=p.portfolio;lines.push(v.ticker+" | "+(p.sellable?"Sellable":"NON-SELLABLE")+" | "+v.currency+" | "+v.quantity+" | "+v.averageCost.toFixed(4)+" | "+v.costBasis.toFixed(2)+" | "+(v.marketPrice===null?"N/A":v.marketPrice.toFixed(4))+" | "+(v.marketValue===null?"N/A":v.marketValue.toFixed(2))+" | "+(v.unrealizedPnl===null?"N/A":v.unrealizedPnl.toFixed(2))+" | "+(v.realizedHistoryComplete?(v.realizedPnl??0).toFixed(2):"History incomplete")+" | "+(v.weightPct===null?"N/A":v.weightPct.toFixed(2)+"%"));}
+ lines.push("","","### Positions","","Ticker | Sellability | CCY | Qty | Avg cost | Cost basis | Price | Market value | Unrealised P/L | Realised P/L | Weight of combined MYR portfolio","--- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---:");
+ for(const p of computedReport.positions){const v=p.portfolio;const combinedWeight=computedReport.combinedPortfolio.positions.find(item=>item.ticker===v.ticker)?.weightPct??null;lines.push(v.ticker+" | "+(p.sellable?"Sellable":"NON-SELLABLE")+" | "+v.currency+" | "+v.quantity+" | "+v.averageCost.toFixed(4)+" | "+v.costBasis.toFixed(2)+" | "+(v.marketPrice===null?"N/A":v.marketPrice.toFixed(4))+" | "+(v.marketValue===null?"N/A":v.marketValue.toFixed(2))+" | "+(v.unrealizedPnl===null?"N/A":v.unrealizedPnl.toFixed(2))+" | "+(v.realizedHistoryComplete?(v.realizedPnl??0).toFixed(2):"History incomplete")+" | "+(combinedWeight===null?"N/A":combinedWeight.toFixed(2)+"%"));}
  for(const c of report.currencies){
-  if(c.cash>0) lines.push("Cash | "+c.currency+" | - | - | - | - | "+c.cash.toFixed(2)+" | - | - | "+(c.cashWeightPct===null?"N/A":c.cashWeightPct.toFixed(2)+"%"));
+   if(c.cash>0){const rate=computedReport.combinedPortfolio.usdMyrRate;const cashMyr=c.currency==="USD"?(rate===null?null:c.cash*rate):c.cash;const cashWeight=cashMyr===null||computedReport.combinedPortfolio.totalValueMyr===null?null:cashMyr/computedReport.combinedPortfolio.totalValueMyr*100;lines.push("Cash | "+c.currency+" | - | - | - | - | "+c.cash.toFixed(2)+" | - | - | "+(cashWeight===null?"N/A":cashWeight.toFixed(2)+"%"));}
  }
  lines.push("","","### Technical indicators","","Ticker | Source | As of | SMA20 | EMA20 | RSI14 | ATR14 | ATR % | Signal","--- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---");
  for(const [ticker,data] of marketData){
@@ -312,23 +314,27 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  }
  lines.push("All indicative gain-lock references are advisory only. 'Price to reference/stop' is current price minus that level; percentages use current price as the denominator. 'Gap total' multiplies the positive reference-to-stop gap per share by the currently recorded quantity. It does not estimate execution proceeds, fees, slippage or guaranteed loss.");
  lines.push("","","### High-watermark trailing stop","","Daily-close chandelier stop = highest valid close since position tracking began minus 2.5 × ATR(14). The effective stop is the highest of the current technical stop, chandelier candidate and previously stored stop. Each row identifies which component set the stop, and provisional labels include history length and confidence. The stop only ratchets upward within the position lifecycle; it does not automatically loosen. A new position/additional purchase or changed average cost resets the watermark reference to the current close, while retaining the already established stop. A full exit clears the stored state. Yahoo split events adjust the prior watermark and stop into the post-split price scale.","","Ticker | Bars / confidence | Highest close | Watermark date | ATR multiplier | Technical stop | Chandelier candidate | Previous stop | Effective stop | Stop source","--- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---");
- for(const h of rows){if(h.asset_type==="mmf")continue;const t=trailingByTicker.get(h.ticker);const state=t?.state;const md=marketData.get(h.ticker);const indicators=md?.indicators;const bars=indicators?.barsAvailable??null;const mode=indicators?.adaptive.mode??bracketByTicker.get(h.ticker)?.analysisMode??null;const confidence=indicators?.adaptive.confidence??bracketByTicker.get(h.ticker)?.confidence??null;const ipoDiscoveryWithoutBracket=mode==="ipo_early_stage"&&(bars??0)<5;const decimals=h.currency==="MYR"&&(priceByTicker.get(h.ticker)??1)<1?3:2;const n=(v:number|null|undefined)=>v==null?"N/A":v.toFixed(decimals);const effective=ipoDiscoveryWithoutBracket?null:t?.effectiveStop??null;const source=ipoDiscoveryWithoutBracket?"Withheld: IPO discovery (<5 bars)":computedReport.positions.find(position=>position.portfolio.ticker===h.ticker)?.trailing?.stopSource??(effective===null?"Unavailable":"Source not identified");lines.push(h.ticker+" | "+(bars===null?"N/A":bars+" bars / "+(confidence??"unknown"))+" | "+n(state?.highestClose)+" | "+(state?.highWatermarkDate??"N/A")+" | "+(state?.atrMultiplier.toFixed(2)??"N/A")+" | "+n(t?.technicalStop)+" | "+n(ipoDiscoveryWithoutBracket?null:t?.candidateChandelier)+" | "+n(t?.previousStop)+" | "+n(effective)+" | "+source);} lines.push("","","### Concentration review","","Position weights are measured against the total portfolio value in the same currency, including cash and MMFs. USD and MYR are assessed separately.");
- const concentrated=report.positions.filter(p=>p.weightPct!==null&&p.weightPct>25);
- if(concentrated.length) for(const p of concentrated) lines.push("- **"+p.ticker+" ("+p.currency+"):** "+p.weightPct!.toFixed(2)+"%, above the 25% single-position review threshold.");
- else lines.push("- No priced position exceeds 25% of its native-currency portfolio. Concentration cannot be confirmed where valuation is incomplete.");
+  for(const h of rows){if(h.asset_type==="mmf")continue;const t=trailingByTicker.get(h.ticker);const state=t?.state;const md=marketData.get(h.ticker);const indicators=md?.indicators;const bars=indicators?.barsAvailable??null;const mode=indicators?.adaptive.mode??bracketByTicker.get(h.ticker)?.analysisMode??null;const confidence=indicators?.adaptive.confidence??bracketByTicker.get(h.ticker)?.confidence??null;const ipoDiscoveryWithoutBracket=mode==="ipo_early_stage"&&(bars??0)<5;const decimals=h.currency==="MYR"&&(priceByTicker.get(h.ticker)??1)<1?3:2;const n=(v:number|null|undefined)=>v==null?"N/A":v.toFixed(decimals);const effective=ipoDiscoveryWithoutBracket?null:t?.effectiveStop??null;const source=ipoDiscoveryWithoutBracket?"Withheld: IPO discovery (<5 bars)":computedReport.positions.find(position=>position.portfolio.ticker===h.ticker)?.trailing?.stopSource??(effective===null?"Unavailable":"Source not identified");lines.push(h.ticker+" | "+(bars===null?"N/A":bars+" bars / "+(confidence??"unknown"))+" | "+n(state?.highestClose)+" | "+(state?.highWatermarkDate??"N/A")+" | "+(state?.atrMultiplier.toFixed(2)??"N/A")+" | "+n(t?.technicalStop)+" | "+n(ipoDiscoveryWithoutBracket?null:t?.candidateChandelier)+" | "+n(t?.previousStop)+" | "+n(effective)+" | "+source);}
+  lines.push("","","### Concentration review","","Position weights use combined MYR NAV, including both USD and MYR cash and all valued holdings.");
+ const concentrated=computedReport.combinedConcentration;
+ if(concentrated.length) for(const p of concentrated) lines.push("- **"+p.ticker+" ("+p.currency+"):** "+p.weightPct.toFixed(2)+"%, above the 25% combined-portfolio review threshold.");
+ else if(computedReport.combinedPortfolio.valuationComplete) lines.push("- No priced position exceeds 25% of combined MYR NAV.");
+ else lines.push("- Combined concentration is withheld because a holding valuation or validated USD/MYR rate is missing.");
  lines.push("- Beta-based exposure screening is unavailable because beta data is not currently supplied.");
- lines.push("","","### Automatic position-risk sizing","","Read-only sizing reference using native-currency NAV: 1% risk budget per position, 5% aggregate current-price-to-stop exposure cap, and 25% maximum position weight. Limited-history confidence reduces the per-position budget (moderate 75%, low 50%, very low 25%). A fresh price and valid stop for every holding in the currency sleeve are required; otherwise sizing is withheld. Quantities are rounded down to 100 shares for MYR and 1 share for USD, and additional quantity is also limited by available cash. These are model assumptions for review, not user-configured settings, guaranteed losses or orders.","","Ticker | Status | Risk budget | Current stop exposure | Max allowed qty | Additional qty | Excess qty","--- | --- | ---: | ---: | ---: | ---: | ---");
+ lines.push("","","### Automatic position-risk sizing","","Read-only sizing uses combined MYR NAV: 1% risk budget per position, 5% aggregate current-price-to-stop exposure cap, and 25% maximum position weight across both markets. Limited-history confidence reduces the per-position budget (moderate 75%, low 50%, very low 25%). Fresh prices, valid stops, complete combined valuation and required FX are required for every holding; otherwise sizing is withheld. Risk budget and stop exposure are shown in MYR; order quantities and cash affordability remain in native currency. Quantities are rounded down to 100 shares for MYR and 1 share for USD. These are model assumptions for review, not user-configured settings, guaranteed losses or orders.","","Ticker | Status | Risk budget (MYR) | Current stop exposure (MYR) | Max allowed qty | Additional qty | Excess qty","--- | --- | ---: | ---: | ---: | ---: | ---");
  for(const p of computedReport.positions){
   if(p.assetType==="mmf"||p.portfolio.quantity<=0)continue;
   const s=p.sizing;
   if(!s){lines.push(p.portfolio.ticker+" | unavailable | N/A | N/A | N/A | N/A | N/A");continue;}
   const fmt=(v:number|null)=>v===null?"N/A":v.toLocaleString("en-US",{maximumFractionDigits:4});
-  const money=(v:number|null)=>v===null?"N/A":p.portfolio.currency+" "+v.toFixed(2);
-  lines.push(p.portfolio.ticker+" | "+s.status.replace(/_/g," ").toUpperCase()+" | "+money(s.riskBudget)+" | "+money(s.currentStopExposure)+" | "+fmt(s.maximumAllowedQuantity)+" | "+fmt(s.recommendedAdditionalQuantity)+" | "+fmt(s.excessQuantity));
+  const myr=(v:number|null|undefined)=>v===null||v===undefined?"N/A":"MYR "+v.toFixed(2);
+  lines.push(p.portfolio.ticker+" | "+s.status.replace(/_/g," ").toUpperCase()+" | "+myr(s.riskBudget)+" | "+myr(s.currentStopExposureMyr)+" | "+fmt(s.maximumAllowedQuantity)+" | "+fmt(s.recommendedAdditionalQuantity)+" | "+fmt(s.excessQuantity));
   lines.push("  - "+s.reason+(s.provisional?" Confidence haircut applied: "+(s.confidenceFactor*100).toFixed(0)+"%.":""));
  }
  lines.push("A zero additional quantity means the risk, concentration or cash limit leaves no room to add. An excess quantity means the current holding exceeds the model's reference size; it is a review flag, not an automatic sell instruction. This calculation uses current-price-to-stop distance, not cost-basis P/L at stop.");
- lines.push("","","### Portfolio risk at current stop levels","","This is a native-currency scenario, not a forecast. It assumes each non-MMF position exits at its calculated stop; fees, slippage, gaps and liquidity are excluded.");
+ lines.push("","","### Combined portfolio risk at current stop levels","","MYR-converted portfolio-wide cost-basis stop scenario, not a forecast. It assumes each non-MMF position exits at its calculated stop; fees, slippage, gaps and liquidity are excluded.");
+  if(computedReport.combinedRisk){const r=computedReport.combinedRisk;lines.push("- Combined gross loss: MYR "+(r.grossLoss??0).toFixed(2)+"; gain offset: MYR "+(r.gainOffset??0).toFixed(2)+"; net P/L at stops: MYR "+(r.netPnlAtStops??0).toFixed(2)+"; worst-case loss after gain offsets: MYR "+(r.worstCaseLoss??0).toFixed(2)+"; "+(r.worstCaseLossPct===null?"N/A":r.worstCaseLossPct.toFixed(2)+"% of combined NAV")+". Coverage "+r.coveredPositions+"/"+r.eligiblePositions+".");for(const p of r.positions){lines.push("- "+p.ticker+(p.provisional?" (provisional)":"")+": cost-basis loss at stop MYR "+(p.grossLoss===null?"N/A":p.grossLoss.toFixed(2))+"; gain MYR "+(p.gainAtStop===null?"N/A":p.gainAtStop.toFixed(2))+"; net P/L MYR "+(p.pnlAtStop===null?"N/A":p.pnlAtStop.toFixed(2))+"; current-price-to-stop exposure MYR "+(p.priceToStopExposure===null?"N/A":p.priceToStopExposure.toFixed(2))+".");}}else lines.push("- Combined stop risk withheld because combined valuation, FX or a holding stop is incomplete.");
+  lines.push("","","### Native-currency stop-risk detail (supplemental)","","The following USD and MYR rows are diagnostic breakdowns only; combined MYR risk above is the portfolio-wide basis.");
  for(const c of risk.currencies){
   const total=c.totalValue===null?"N/A":c.totalValue.toFixed(2);
   const loss=c.worstCaseLoss===null?"INCOMPLETE":c.worstCaseLoss.toFixed(2);
@@ -379,34 +385,21 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    lines.push(row.as_of_date+" | "+money(row.close_price)+" | "+row.status+" | "+money(row.stop_loss)+" | "+money(row.take_profit1)+" | "+money(row.take_profit2)+" | "+(changes.join("; ")|| (previous?"No material level/status change":"Initial snapshot")));
    previous=current;
   }
-  const latest=snapshots[snapshots.length-1];
-  lines.push("- Latest indicative gain-lock reference: "+(latest.gain_lock_floor===null?"N/A":latest.gain_lock_floor.toFixed(2))+"; ATR14: "+(latest.atr14===null?"N/A":latest.atr14.toFixed(2))+"; RSI14: "+(latest.rsi14===null?"N/A":latest.rsi14.toFixed(2))+"; signal: "+(latest.signal??"N/A")+".");
- }
- lines.push("","","### Currency summaries");
- for(const cur of report.currencies) lines.push("- **"+cur.currency+":** Cash "+cur.cash.toFixed(2)+"; cost basis "+cur.costBasis.toFixed(2)+"; market value "+(cur.totalValue===null?"incomplete (missing price)":cur.totalValue.toFixed(2))+"; unrealised P/L "+(cur.unrealizedPnl===null?"N/A":cur.unrealizedPnl.toFixed(2))+"; realised P/L with verified history "+cur.realizedPnlKnown.toFixed(2)+".");
- const usdSummary=report.currencies.find(cur=>cur.currency==="USD");
- const myrSummary=report.currencies.find(cur=>cur.currency==="MYR");
- lines.push("","","### Indicative combined portfolio value (MYR)","","This is a display-only conversion using Yahoo Finance USD/MYR daily close. It does not change native-currency positions, cost basis, P/L, brackets, concentration or risk calculations.");
- if(usdSummary&&myrSummary&&usdSummary.totalValue!==null&&myrSummary.totalValue!==null){
-  try{
-   const fx=await getUsdMyrRate(cache);
-   const combined=calculateCombinedMyrDisplay(usdSummary.totalValue,myrSummary.totalValue,fx.rate);
-   if(combined){
-    lines.push("- USD portfolio: USD "+combined.usdTotal.toFixed(2)+" × "+combined.usdMyrRate.toFixed(4)+" = MYR "+combined.usdConvertedMyr.toFixed(2));
-    lines.push("- MYR portfolio: MYR "+combined.myrTotal.toFixed(2));
-    lines.push("- **Indicative combined value: MYR "+combined.combinedMyr.toFixed(2)+"**");
-    lines.push("- FX source: Yahoo Finance ("+fx.symbol+"), daily close as of "+fx.asOf+"; cache lifetime up to 1 hour; retrieved "+fx.source+".");
-   }else lines.push("- Combined value unavailable: the USD/MYR rate or one of the currency totals failed validation.");
-  }catch(error){
-   lines.push("- Combined value unavailable: Yahoo USD/MYR data could not be retrieved or validated. Native USD and MYR totals above remain available.");
-   console.warn("USD/MYR display conversion unavailable",{reason:error instanceof Error?error.message:"unknown"});
+   const latest=snapshots[snapshots.length-1];
+   lines.push("- Latest indicative gain-lock reference: "+(latest.gain_lock_floor===null?"N/A":latest.gain_lock_floor.toFixed(2))+"; ATR14: "+(latest.atr14===null?"N/A":latest.atr14.toFixed(2))+"; RSI14: "+(latest.rsi14===null?"N/A":latest.rsi14.toFixed(2))+"; signal: "+(latest.signal??"N/A")+".");
   }
- }else if(usdSummary&&myrSummary){
-  lines.push("- Combined value withheld because at least one native-currency portfolio total is incomplete.");
- }else{
-  lines.push("- Combined value not shown because the portfolio does not currently contain both USD and MYR balances.");
- }
- if(failures.length) lines.push("","Market-data notes: "+failures.join("; ")+".");
+  lines.push("","","### Native currency detail");
+  for(const cur of report.currencies) lines.push("- **"+cur.currency+":** Cash "+cur.cash.toFixed(2)+"; cost basis "+cur.costBasis.toFixed(2)+"; market value "+(cur.totalValue===null?"incomplete (missing price)":cur.totalValue.toFixed(2))+"; unrealised P/L "+(cur.unrealizedPnl===null?"N/A":cur.unrealizedPnl.toFixed(2))+"; realised P/L with verified history "+cur.realizedPnlKnown.toFixed(2)+".");
+  lines.push("","","### Combined portfolio valuation (MYR)");
+  if(computedReport.combinedPortfolio.valuationComplete&&computedReport.combinedPortfolio.totalValueMyr!==null){
+   lines.push("- **Combined NAV: MYR "+computedReport.combinedPortfolio.totalValueMyr.toFixed(2)+"**");
+   lines.push("- Invested value: MYR "+(computedReport.combinedPortfolio.investedValueMyr??0).toFixed(2)+"; cash value: MYR "+(computedReport.combinedPortfolio.cashValueMyr??0).toFixed(2)+"; cash weight: "+(computedReport.combinedPortfolio.cashWeightPct===null?"N/A":computedReport.combinedPortfolio.cashWeightPct.toFixed(2)+"%")+".");
+   if(computedReport.combinedPerformance){const performance=computedReport.combinedPerformance;lines.push("- Combined cost basis: MYR "+(performance.costBasisMyr===null?"N/A":performance.costBasisMyr.toFixed(2))+"; unrealised P/L: MYR "+(performance.unrealizedPnlMyr===null?"N/A":performance.unrealizedPnlMyr.toFixed(2))+" ("+(performance.unrealizedReturnPct===null?"N/A":performance.unrealizedReturnPct.toFixed(2)+"%")+"); realised P/L known: MYR "+(performance.realizedPnlKnownMyr===null?"N/A":performance.realizedPnlKnownMyr.toFixed(2))+" ("+(performance.realizedPnlComplete?"complete history":"partial history")+").");}
+   if(computedReport.combinedPortfolio.usdMyrRate!==null)lines.push("- USD/MYR rate used: "+computedReport.combinedPortfolio.usdMyrRate.toFixed(4)+".");
+   if(computedReport.combinedRisk)lines.push("- Combined worst-case stop loss after gain offsets: MYR "+(computedReport.combinedRisk.worstCaseLoss??0).toFixed(2)+" ("+(computedReport.combinedRisk.worstCaseLossPct===null?"N/A":computedReport.combinedRisk.worstCaseLossPct.toFixed(2)+"% of NAV")+").");
+   lines.push("- All portfolio-wide concentration, stop-risk and position-sizing limits use this MYR basis. Native wallet balances are not transferred or converted.");
+  }else lines.push("- Combined NAV withheld because a holding valuation or validated USD/MYR rate is missing.");
+if(failures.length) lines.push("","Market-data notes: "+failures.join("; ")+".");
  if(!rows.length) lines.push("","No holdings yet.");
  lines.push("","Technical indicators use daily OHLCV candles ordered oldest to newest. The standard model uses ATR(14), RSI(14), 20-bar swing levels and Bollinger/SMA resistance. With fewer than 20 bars, provisional management uses the explicitly labelled adaptive ATR, RSI and swing periods; fewer than five bars still withholds a bracket. Anchored VWAP is shown only when valid volume exists for every available session. The 52-week high is used only when at least 200 daily bars exist. The indicative gain-lock reference is 50% of current unrealised gain above average cost, rounded down to the instrument tick. It recalculates from the latest close and is not a realised gain, guaranteed protection, persisted stop or high-watermark trailing stop. Stop vs avg cost is signed: a positive value means the stop remains above cost. The simple signal is a rule count, not a buy/sell recommendation. These are educational reference levels, not order instructions.","","Realised P/L is shown only when the stored transaction history reconciles to the current quantity and average cost. Imported positions without a complete trade history are marked incomplete.");
   const fallbackText=lines.join("\n");

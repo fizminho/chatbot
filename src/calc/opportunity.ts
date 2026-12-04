@@ -13,7 +13,8 @@ export interface OpportunityInput {
  existingQuantity:number;
  existingAverageCost:number;
  existingMarketValue:number|null;
- currencyPortfolioValue:number|null;
+ portfolioValueMyr:number|null;
+ usdMyrRate:number|null;
  bracket:BracketResult;
  freshnessStatus:"fresh"|"stale"|"unknown";
 }
@@ -64,16 +65,18 @@ export function analyseOpportunity(input:OpportunityInput):OpportunityResult{
  const projectedAverageCost=projectedQuantity!==null&&projectedQuantity>0&&q!==null
   ?(input.existingQuantity*input.existingAverageCost+q*input.entry+input.fee)/projectedQuantity:null;
  const projectedMarketValue=input.existingMarketValue===null||q===null?null:input.existingMarketValue+q*input.entry;
- const projectedWeightPct=projectedMarketValue!==null&&input.currencyPortfolioValue!==null&&
-  input.currencyPortfolioValue>input.fee&&spend!==null
-  ?((projectedMarketValue)/(input.currencyPortfolioValue-input.fee))*100:null;
+ const projectedValueMyr=projectedMarketValue===null?null:input.currency==="USD"&&input.usdMyrRate!==null?projectedMarketValue*input.usdMyrRate:input.currency==="MYR"?projectedMarketValue:null;
+ const feeMyr=input.currency==="USD"&&input.usdMyrRate!==null?input.fee*input.usdMyrRate:input.currency==="MYR"?input.fee:null;
+ const projectedWeightPct=projectedValueMyr!==null&&input.portfolioValueMyr!==null&&feeMyr!==null&&
+  input.portfolioValueMyr>feeMyr&&spend!==null
+  ?(projectedValueMyr/(input.portfolioValueMyr-feeMyr))*100:null;
  const potentialLoss=q!==null&&bracket.stopLoss!==null?Math.max(0,(input.entry-bracket.stopLoss)*q+input.fee):null;
  const potentialGainTp1=q!==null&&bracket.takeProfit1!==null?(bracket.takeProfit1-input.entry)*q-input.fee:null;
  const potentialGainTp2=q!==null&&bracket.takeProfit2!==null?(bracket.takeProfit2-input.entry)*q-input.fee:null;
  let portfolioFit:OpportunityResult["portfolioFit"]="insufficient_data";
  if(cashSufficient===false)portfolioFit="insufficient_cash";
  else if(cashSufficient===true&&projectedWeightPct!==null)portfolioFit=projectedWeightPct>25?"concentration_review":"fits";
- if(portfolioFit==="concentration_review")reasons.push("The simulated position would exceed the 25% single-position review threshold in this currency portfolio.");
+ if(portfolioFit==="concentration_review")reasons.push("The simulated position would exceed the 25% review threshold of the combined USD and MYR portfolio (converted to MYR).");
  if(portfolioFit==="insufficient_data")reasons.push("Portfolio fit cannot be fully assessed because quantity, cash or portfolio valuation data is incomplete.");
  let verdict:OpportunityResult["verdict"]="insufficient_data";
  if(lotSizeValid===false)verdict="insufficient_data";

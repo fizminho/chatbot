@@ -17,6 +17,7 @@ function fixture(status: string = "monitor", freshness: string = "fresh", techni
       trailing: { effectiveStop: 0.95 },
     }],
     currencies: [{ currency: "MYR", cash: 1000, totalValue: 10000 }],
+    combinedPortfolio: { valuationComplete: true, totalValueMyr: 10000, usdMyrRate: null, positions: [{ ticker: "EXAMPLE", weightPct: 10 }] },
   } as unknown as ComputedReport;
 }
 function news(tone: "potentially_positive" | "potentially_negative" | "mixed_or_unclear", category: string): PortfolioNewsContext {
@@ -81,7 +82,7 @@ describe("deterministic news-aware decision overlay", () => {
     expect(result.positions[0].decision).toBe("wait");
   });
 
-  it("uses fresh FX for comparable cross-currency concentration and otherwise labels native sleeves", () => {
+  it("uses combined MYR concentration and withholds it when combined valuation is incomplete", () => {
     const mixed = fixture();
     mixed.positions[0].portfolio.currency = "USD";
     mixed.positions[0].portfolio.marketValue = 3000;
@@ -90,12 +91,15 @@ describe("deterministic news-aware decision overlay", () => {
       { currency: "USD", cash: 0, totalValue: 5000 },
       { currency: "MYR", cash: 0, totalValue: 10000 },
     ] as never;
+    mixed.combinedPortfolio = { valuationComplete: true, totalValueMyr: 32500, usdMyrRate: 4.5, positions: [{ ticker: "EXAMPLE", weightPct: 3000 * 4.5 / 32500 * 100 }] } as never;
     const converted = buildNewsAwarePortfolioDecision(mixed, news("mixed_or_unclear", "other"), { rate: 4.5, asOf: "2026-12-01" });
     expect(converted.positions[0].concentration.basis).toBe("combined_myr");
     expect(converted.positions[0].concentration.weightPct).toBeCloseTo(41.538, 2);
+    mixed.combinedPortfolio = { valuationComplete: false, totalValueMyr: null, usdMyrRate: null, positions: [{ ticker: "EXAMPLE", weightPct: null }] } as never;
     const noFx = buildNewsAwarePortfolioDecision(mixed, news("mixed_or_unclear", "other"));
-    expect(noFx.positions[0].concentration.basis).toBe("currency_sleeve");
-    expect(noFx.portfolioWarnings.join(" ")).toContain("fresh USD/MYR rate");
+    expect(noFx.positions[0].concentration.basis).toBe("unavailable");
+    expect(noFx.positions[0].concentration.weightPct).toBeNull();
+    expect(noFx.portfolioWarnings.join(" ")).toContain("No native-currency percentage is substituted");
   });
 
   it("treats no-news and provider failure as missing evidence, not positive sentiment", () => {

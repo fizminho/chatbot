@@ -1,5 +1,6 @@
 import { calculatePortfolio, type CashInput, type Currency, type PortfolioCalculation, type PositionInput, type TradeInput } from "./portfolio";
-import { calculatePortfolioRisk, type CurrencyRiskResult } from "./portfolio-risk";
+import { amountInMyr, calculateCombinedPortfolio, type CombinedPortfolioSummary } from "./combined-portfolio";
+import { calculatePortfolioRisk, type CurrencyRiskResult, type RiskScenario } from "./portfolio-risk";
 import { calculatePositionSizing, type PositionSizingResult } from "./position-sizing";
 import { advisePosition, type ManagementAdvice } from "./management";
 import type { BracketResult } from "./brackets";
@@ -40,6 +41,8 @@ export interface ComputeReportInput {
   cash: CashInput[];
   trades?: TradeInput[];
   generatedAt?: string;
+  /** Fresh USD/MYR rate used only for portfolio-level MYR aggregation. */
+  usdMyrRate?: number | null;
 }
 
 export interface ComputedReportPosition {
@@ -60,11 +63,23 @@ export interface ComputedReportPosition {
   sizing?: PositionSizingResult | null;
 }
 
+export interface CombinedPortfolioPerformance {
+  currency: "MYR";
+  costBasisMyr: number | null;
+  unrealizedPnlMyr: number | null;
+  unrealizedReturnPct: number | null;
+  realizedPnlKnownMyr: number | null;
+  realizedPnlComplete: boolean;
+}
 export interface ComputedReport {
   generatedAt: string;
   freshness: { status: "fresh" | "stale" | "unknown"; staleTickers: string[]; undatedTickers: string[] };
   positions: ComputedReportPosition[];
   currencies: PortfolioCalculation["currencies"];
+  combinedPortfolio: CombinedPortfolioSummary;
+  combinedPerformance: CombinedPortfolioPerformance | null;
+  combinedConcentration: Array<{ ticker: string; currency: Currency; weightPct: number }>;
+  combinedRisk: RiskScenario | null;
   risk: CurrencyRiskResult[];
   concentration: Array<{ ticker: string; currency: Currency; weightPct: number }>;
   completeness: {
@@ -79,7 +94,7 @@ export interface ComputedReport {
 /**
  * Deterministic report composition. Market fetching and D1 persistence stay at
  * the edge; this pure function combines their validated inputs into one
- * structured, native-currency report. It never combines USD and MYR.
+ * structured report. Trading values remain native; portfolio-wide metrics use a validated MYR basis.
  */
 export function computeReport(input: ComputeReportInput): ComputedReport {
   const portfolio = calculatePortfolio(
@@ -87,6 +102,12 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
     input.cash,
     input.trades ?? [],
   );
+  const combinedPortfolio = calculateCombinedPortfolio(
+    portfolio.positions.map(position => ({ ticker: position.ticker, currency: position.currency, marketValue: position.quantity === 0 ? 0 : position.marketValue })),
+    input.cash,
+    input.usdMyrRate ?? null,
+  );
+  const combinedWeightByTicker = new Map(combinedPortfolio.positions.map(position => [position.ticker, position.weightPct]));
   const generatedAt = input.generatedAt ?? new Date().toISOString();
   const now = new Date(generatedAt);
   const byTicker = new Map(input.positions.map(position => [position.ticker, position]));
@@ -222,6 +243,21 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
     })),
     portfolio.currencies.map(currency => ({ currency: currency.currency, totalValue: currency.totalValue })),
   ).currencies;
+  const combinedRisk = combinedPortfolio.valuationComplete && combinedPortfolio.totalValueMyr !== null
+    ? calculatePortfolioRisk(
+        positions.map(position => ({
+          ticker: position.portfolio.ticker,
+          currency: "MYR" as const,
+          assetType: position.assetType,
+          quantity: position.portfolio.quantity,
+          averageCost: amountInMyr(position.portfolio.averageCost, position.portfolio.currency, input.usdMyrRate ?? null) ?? Number.NaN,
+          stopLoss: position.bracket.stopLoss === null ? null : amountInMyr(position.bracket.stopLoss, position.portfolio.currency, input.usdMyrRate ?? null),
+          currentPrice: position.portfolio.marketPrice === null ? null : amountInMyr(position.portfolio.marketPrice, position.portfolio.currency, input.usdMyrRate ?? null),
+          provisional: position.bracket.analysisMode !== "standard",
+        })),
+        [{ currency: "MYR" as const, totalValue: combinedPortfolio.totalValueMyr }],
+      ).currencies[0] ?? null
+    : null;
   const sizing = calculatePositionSizing(
     positions.map(position => ({
       ticker: position.portfolio.ticker,
@@ -242,6 +278,11 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
     {
       // No symbol-specific fractional increment is assumed without broker confirmation.
       lotSize: position => position.currency === "MYR" ? 100 : 1,
+      combinedPortfolio: {
+        totalValueMyr: combinedPortfolio.totalValueMyr,
+        usdMyrRate: combinedPortfolio.usdMyrRate,
+        valuationComplete: combinedPortfolio.valuationComplete,
+      },
     },
   );
   const sizingByTicker = new Map(sizing.map(item => [item.ticker, item]));
@@ -251,6 +292,47 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
   }));
   const concentration = positions.flatMap(position => {
     const weightPct = position.portfolio.weightPct;
+    return weightPct !== null && weightPct > 25
+      ? [{ ticker: position.portfolio.ticker, currency: position.portfolio.currency, weightPct }]
+      : [];
+  });
+  const combinedPerformance: CombinedPortfolioPerformance | null = combinedPortfolio.valuationComplete
+    ? (() => {
+        const toSignedMyr = (amount: number, currency: Currency): number | null => {
+          if (!Number.isFinite(amount)) return null;
+          if (currency === "MYR") return amount;
+          const rate = input.usdMyrRate;
+          return rate !== null && rate !== undefined && Number.isFinite(rate) && rate > 0 && rate <= 100
+            ? amount * rate : null;
+        };
+        const costBases = positions.map(position => amountInMyr(
+          position.portfolio.costBasis, position.portfolio.currency, input.usdMyrRate ?? null,
+        ));
+        const unrealized = positions.map(position => position.portfolio.quantity === 0 ? 0 :
+          position.portfolio.unrealizedPnl === null ? null :
+            toSignedMyr(position.portfolio.unrealizedPnl, position.portfolio.currency));
+        const realizedKnown = positions.map(position => position.portfolio.realizedPnl === null ? null :
+          toSignedMyr(position.portfolio.realizedPnl, position.portfolio.currency));
+        const costBasisMyr = costBases.every(value => value !== null)
+          ? (costBases as number[]).reduce((sum, value) => sum + value, 0) : null;
+        const unrealizedPnlMyr = unrealized.every(value => value !== null)
+          ? (unrealized as number[]).reduce((sum, value) => sum + value, 0) : null;
+        const realizedPnlKnownMyr = realizedKnown.every(value => value !== undefined)
+          ? realizedKnown.reduce<number>((sum, value) => sum + (value ?? 0), 0) : null;
+        return {
+          currency: "MYR" as const,
+          costBasisMyr,
+          unrealizedPnlMyr,
+          unrealizedReturnPct: costBasisMyr !== null && costBasisMyr > 0 && unrealizedPnlMyr !== null
+            ? unrealizedPnlMyr / costBasisMyr * 100 : null,
+          realizedPnlKnownMyr,
+          realizedPnlComplete: positions.filter(position => position.portfolio.quantity > 0)
+            .every(position => position.portfolio.realizedHistoryComplete),
+        };
+      })()
+    : null;
+  const combinedConcentration = positions.flatMap(position => {
+    const weightPct = combinedWeightByTicker.get(position.portfolio.ticker) ?? null;
     return weightPct !== null && weightPct > 25
       ? [{ ticker: position.portfolio.ticker, currency: position.portfolio.currency, weightPct }]
       : [];
@@ -265,6 +347,10 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
     },
     positions: sizedPositions,
     currencies: portfolio.currencies,
+    combinedPortfolio,
+    combinedPerformance,
+    combinedConcentration,
+    combinedRisk,
     risk,
     concentration,
     completeness: {
