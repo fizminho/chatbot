@@ -31,6 +31,15 @@ def _pivots(candles):
             values.append(high)
     return values
 
+def _recent_higher_low(candles):
+    sample = candles[-60:]
+    values = []
+    for i in range(2, len(sample) - 2):
+        low = sample[i]["low"]
+        if low <= sample[i-1]["low"] and low <= sample[i-2]["low"] and low < sample[i+1]["low"] and low < sample[i+2]["low"]:
+            values.append(low)
+    return values[-1] if len(values) >= 2 and values[-1] > values[-2] else None
+
 
 def calculate_bracket_v2(data):
     if data["asset_type"] == "mmf":
@@ -46,7 +55,9 @@ def calculate_bracket_v2(data):
     percentile = data.get("atr_pct_percentile")
     vol = "high" if atr_pct >= 4 or (percentile is not None and percentile >= 80) else "low" if atr_pct < 1.5 or (percentile is not None and percentile <= 20) else "normal"
     multiplier = {"low": 2, "normal": 2.5, "high": 3}[vol]
-    atr_stop, structure_stop = last - multiplier * atr, swing - 0.25 * atr
+    recent_higher_low = _recent_higher_low(candles)
+    structure_reference = max(swing, recent_higher_low) if recent_higher_low is not None else swing
+    atr_stop, structure_stop = last - multiplier * atr, structure_reference - 0.25 * atr
     higher = max(atr_stop, structure_stop)
     basis = "atr" if higher == atr_stop else "structure"
     raw_stop = higher if last - higher >= atr else structure_stop
@@ -94,7 +105,7 @@ def calculate_bracket_v2(data):
         tp1_raw, method = last + atr * sqrt(20), "volatility_projection"
     if tp1_raw is None:
         return {"status": "no_clean_target", "stop_loss": stop, "take_profit1": None, "take_profit2": None,
-                "stop_basis": basis, "loss_cap_binding": cap_binding, "resistance_candidates": [x["price"] for x in candidates]}
+                "stop_basis": basis, "loss_cap_binding": cap_binding, "resistance_candidates": [x["price"] for x in candidates], "recent_higher_low": recent_higher_low}
     tick = _tick(data["currency"], last, data["asset_type"], data.get("bursa_etf_class"))
     tp1 = _up(tp1_raw, tick)
     later = [dict(item, target=item["price"] + 0.1 * atr) for item in candidates if item["price"] + 0.1 * atr > tp1]
@@ -113,5 +124,5 @@ def calculate_bracket_v2(data):
     return {"status": "ready" if rr1 >= 0.75 else "no_clean_target", "stop_loss": stop,
             "take_profit1": tp1, "take_profit2": tp2, "risk_reward1": rr1, "risk_reward2": rr2,
             "stop_basis": basis, "loss_cap_binding": cap_binding, "volatility_class": vol,
-            "atr_multiplier": multiplier, "target_method": method, "target2_method": tp2_method,
+            "atr_multiplier": multiplier, "target_method": method, "target2_method": tp2_method, "recent_higher_low": recent_higher_low,
             "breakeven_win_rate_gross": 1 / (1 + rr1), "resistance_candidates": candidates}
