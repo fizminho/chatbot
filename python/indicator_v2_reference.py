@@ -195,9 +195,21 @@ def calculate_indicators_v2(bars, benchmark_bars=None):
 
     relative_strength = None
     if benchmark_bars is not None and len(bars) >= 61 and len(benchmark_bars) >= 61:
-        stock_start, benchmark_start = bars[-61]["close"], benchmark_bars[-61]["close"]
-        if stock_start > 0 and benchmark_start > 0:
-            relative_strength = (bars[-1]["close"] / stock_start - 1) - (benchmark_bars[-1]["close"] / benchmark_start - 1)
+        stock_has_dates = all(isinstance(bar.get("date"), str) for bar in bars)
+        benchmark_has_dates = all(isinstance(bar.get("date"), str) for bar in benchmark_bars)
+        if stock_has_dates and benchmark_has_dates:
+            benchmark_by_date = {bar["date"]: bar["close"] for bar in benchmark_bars}
+            common = [bar for bar in bars if bar["date"] in benchmark_by_date][-61:]
+            if len(common) >= 61:
+                stock_start, stock_end = common[0]["close"], common[-1]["close"]
+                benchmark_start = benchmark_by_date[common[0]["date"]]
+                benchmark_end = benchmark_by_date[common[-1]["date"]]
+                if stock_start > 0 and benchmark_start > 0 and benchmark_end > 0:
+                    relative_strength = (stock_end / stock_start - 1) - (benchmark_end / benchmark_start - 1)
+        elif not stock_has_dates and not benchmark_has_dates:
+            stock_start, benchmark_start = bars[-61]["close"], benchmark_bars[-61]["close"]
+            if stock_start > 0 and benchmark_start > 0:
+                relative_strength = (bars[-1]["close"] / stock_start - 1) - (benchmark_bars[-1]["close"] / benchmark_start - 1)
 
     recent252 = bars[-252:]
     high52 = max(bar["high"] for bar in recent252) if len(bars) >= 252 else None
