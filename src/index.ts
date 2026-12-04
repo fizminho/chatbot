@@ -914,10 +914,10 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
       if(daily.symbol!==yahooSymbol||!Array.isArray(daily.candles)||daily.candles.length<60)continue;
       const latest=daily.candles[daily.candles.length-1];
       if(!latest||!Number.isFinite(latest.close)||latest.close<=0)continue;
-      const liquidity=calculateLiquidityMetrics(daily.candles,market,candidate.price,candidate.volume??null);
+      const liquidity=calculateLiquidityMetrics(daily.candles);
       const providerAsOf=candidate.providerAsOf??(market==="MY"?source.asOf:null);
       const yahooAsOf=yahooCandleDate(latest.timestamp,daily.exchangeTimezone);
-      const freshness=evaluateDataFreshness(market,providerAsOf,yahooAsOf,daily.exchangeTimezone);
+      const freshness=evaluateDataFreshness(market,providerAsOf,yahooAsOf);
       const tickToPriceRatioPct=market==="MY"?getBursaEquityTickToPriceRatioPct(candidate.price):null;
       const suspensionStatus=market==="MY"?(candidate.tradingStatus??"unknown"):"not_applicable";
       const suspensionBlocked=suspensionStatus==="suspended"||suspensionStatus==="halted";
@@ -947,10 +947,11 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
     baselineJournalRows=journalRows.filter(row=>(row.features as Record<string,unknown>).baselineOnly===true).length;
     try{journalRowsUpserted=await upsertLoserJournal(env.DB,journalRows);journalWriteStatus="saved";}
     catch(error){journalWriteStatus="unavailable";console.warn("Daily Losers journal write failed",error instanceof Error?error.message:"unknown error");}
-    const watchlistItems=enrichedCandidates.filter(candidate=>candidate.liquidityStatus==="liquid"&&candidate.losersV2&&candidate.losersV2.plan.losersVerdict==="watch_trigger_pending"&&candidate.losersV2.plan.trigger!==null&&candidate.dataYahooSessionDate).map(candidate=>({
-     market,ticker:candidate.ticker,addedDate:candidate.dataYahooSessionDate!,triggerLevel:candidate.losersV2!.plan.trigger,
-     triggerText:candidate.losersV2!.plan.triggerText,lastVerdict:candidate.losersV2!.plan.losersVerdict,
-    }));
+    const watchlistItems=enrichedCandidates.flatMap(candidate=>{
+     if(candidate.liquidityStatus!=="liquid"||!candidate.losersV2||candidate.losersV2.plan.losersVerdict!=="watch_trigger_pending"||candidate.losersV2.plan.trigger===null||!("dataYahooSessionDate" in candidate)||typeof candidate.dataYahooSessionDate!=="string")return [];
+     return [{market,ticker:candidate.ticker,addedDate:candidate.dataYahooSessionDate,triggerLevel:candidate.losersV2.plan.trigger,
+      triggerText:candidate.losersV2.plan.triggerText,lastVerdict:candidate.losersV2.plan.losersVerdict}];
+    });
     try{
      watchlistRowsUpserted=await upsertLoserWatchlist(env.DB,watchlistItems);
      for(const candidate of enrichedCandidates)if(candidate.losersV2?.plan.losersVerdict==="candidate_stabilising")await markLoserWatchlistTriggered(env.DB,market,candidate.ticker);
