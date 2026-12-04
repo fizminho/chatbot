@@ -228,7 +228,7 @@ function signalFor(engine, instrument, candles, index, dataset, state, relStreng
     last: close, averageCost, atr14: v1.atr14, swingLow20: v1.swing20.low, candles: history,
     indicatorsV2: v2, regime: regime.regime, atrPctPercentile: v2.atrPctPercentile,
     p95AbsGapPct: v2.p95AbsGapPct, high52Week: v2.high52Week,
-    bollingerUpper20: v1.bollinger20.upper, maxLossPct, usdMyrRate: fx,
+    bollingerUpper20: v1.bollinger20.upper, maxLossPct: DEFAULT_MAX_LOSS, usdMyrRate: fx,
     feeQuantity: instrument.lotSize,
   });
   const features = applyRelativeStrengthScale(calculateV2Features({ indicators: v2, regime: regime.regime, stopLoss: v2Bracket.stopLoss, riskReward1: v2Bracket.riskReward1 }), relStrengthScale);
