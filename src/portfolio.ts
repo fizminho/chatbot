@@ -30,6 +30,11 @@ interface Holding{ticker:string;yahoo_symbol:string|null;name:string;asset_type:
 const stamp=()=>new Date().toISOString();
 async function one(db:D1Database,ticker:string):Promise<Holding|null>{return db.prepare("SELECT ticker,yahoo_symbol,name,asset_type,currency,qty,avg_cost,manual_price,vol_class,updated_at FROM holdings WHERE ticker=?").bind(ticker).first<Holding>()}
 function missing(ticker:string):never{throw new CommandInputError(`${ticker} is not defined. Add it first with /newpos.`)}
+function tickExchangeFor(currency:string,exchangeName:string|null,fullExchangeName:string|null):"US_NMS"|"US_OTC"|undefined{
+ if(currency!=="USD")return undefined;
+ const name=(exchangeName??"")+" "+(fullExchangeName??"");
+ return /(OTC|PINK|GREY|\\bPNK\\b)/i.test(name)?"US_OTC":"US_NMS";
+}
 function parseTrailingStateV2(raw:string|null,ticker:string):TrailingStateV2|null{
  if(!raw)return null;
  try{
@@ -49,7 +54,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const rows=holdings.results??[];
  const configResult=await db.prepare("SELECT ticker,asset_type,sellable,lot_size,fractional,min_order_value,strategy,sector,benchmark,next_event_date,notes,updated_at FROM instrument_config").all<InstrumentConfigRow>().catch(()=>({results:[]}));
  const configByTicker=new Map((configResult.results??[]).map(row=>[row.ticker.toUpperCase(),fromInstrumentConfigRow(row)]));
- const marketData=new Map<string,{source:string;date:string;exchangeTimezone:string|null;splits:Array<{date:string;ratio:number}>;candles:DatedCandle[];indicators:ReturnType<typeof calculateIndicators>;indicatorsV2:IndicatorSnapshotV2;regime:RegimeAssessment;benchmarkSymbol:string|null;benchmarkAsOf:string|null;bracket:BracketResult;bracketV2:BracketV2Result;volatilityV2:VolatilityClassification}>();
+ const marketData=new Map<string,{source:string;date:string;exchangeTimezone:string|null;exchangeName:string|null;fullExchangeName:string|null;tickExchange:"US_NMS"|"US_OTC"|undefined;splits:Array<{date:string;ratio:number}>;candles:DatedCandle[];indicators:ReturnType<typeof calculateIndicators>;indicatorsV2:IndicatorSnapshotV2;regime:RegimeAssessment;benchmarkSymbol:string|null;benchmarkAsOf:string|null;bracket:BracketResult;bracketV2:BracketV2Result;volatilityV2:VolatilityClassification}>();
  const trailingByTicker=new Map<string,{state:TrailingState|null;resetReason:"new_position"|"added_shares"|"cost_basis_changed"|"split_adjusted"|null;candidateChandelier:number|null;effectiveStop:number|null;technicalStop:number|null;previousStop:number|null}>();
  const trailingV2ByTicker=new Map<string,TrailingReportDataV2|null>();
  const bracketByTicker=new Map<string,BracketResult>();
@@ -100,14 +105,14 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
      const structure=findConfirmedSwingLevels(data.candles);
      const bracketV2=calculateBracketV2({
       assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency,last:latest.close,averageCost:h.avg_cost,quantity:h.qty,
-      atr14:indicatorsV2.atr14,volatilityClass:volatilityV2.volatilityClass,regime:regime.regime,
+      atr14:indicatorsV2.atr14,volatilityClass:volatilityV2.volatilityClass,regime:regime.regime,exchange:tickExchangeFor(h.currency,data.exchangeName??null,data.fullExchangeName??null),
       swingLow20:indicatorsV2.donchian20.low,confirmedHigherLow:structure.confirmedHigherLow,
       swingHighs60:structure.swingHighs60.map(item=>item.price),donchian55High:indicatorsV2.donchian55.high,
       high52Week:indicatorsV2.high52Week,bollingerUpper20:indicators.bollinger20.upper,
       priorHigh20:structure.priorHigh20,priorLow20:structure.priorLow20,
       p95AbsGapPct:indicatorsV2.p95AbsGapPct,usdMyrRate:reportFx?.rate??null,
      });
-     marketData.set(h.ticker,{source:data.source,date:yahooCandleDate(latest.timestamp,data.exchangeTimezone),exchangeTimezone:data.exchangeTimezone,splits:data.splits??[],candles:data.candles,indicators,indicatorsV2,regime,benchmarkSymbol:benchmark?.symbol??null,benchmarkAsOf:benchmark?.asOf??null,bracket,bracketV2,volatilityV2});
+     marketData.set(h.ticker,{source:data.source,date:yahooCandleDate(latest.timestamp,data.exchangeTimezone),exchangeTimezone:data.exchangeTimezone,exchangeName:data.exchangeName??null,fullExchangeName:data.fullExchangeName??null,tickExchange:tickExchangeFor(h.currency,data.exchangeName??null,data.fullExchangeName??null),splits:data.splits??[],candles:data.candles,indicators,indicatorsV2,regime,benchmarkSymbol:benchmark?.symbol??null,benchmarkAsOf:benchmark?.asOf??null,bracket,bracketV2,volatilityV2});
     }
    }catch(error){
     failures.push(h.ticker+": "+(error instanceof Error?error.message:"market data unavailable"));
@@ -254,7 +259,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    ticker:h.ticker,quantity:h.qty,averageCost:h.avg_cost,close:latest.close,high:latest.high,
    atr14:md.indicatorsV2.atr14,initialStop:md.bracketV2.stopLoss,technicalStop:md.bracketV2.stopLoss,
    latestBuyPrice:latestBuy?.price??null,tp1Filled,barsHeld,researchComposite:v2Features.researchComposite,
-   currency:h.currency as "USD"|"MYR",assetType:h.asset_type as "equity"|"etf",
+   currency:h.currency as "USD"|"MYR",assetType:h.asset_type as "equity"|"etf",exchange:md.tickExchange,
    asOf:md.date,updatedAt:recordedAt,previous,splitRatioSincePrevious:splitRatio,
   });
   const reportData:TrailingReportDataV2|null=update.state?{
@@ -276,7 +281,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     currency:h.currency as "USD"|"MYR",assetType:h.asset_type as "equity"|"etf",quantity:h.qty,
     entry:latest.close,stop:update.effectiveStop,target:md.bracketV2.takeProfit1,usdMyrRate:reportFx?.rate??null,
    }):null;
-   const stopTick=getTickSize({currency:h.currency as "USD"|"MYR",price:update.effectiveStop,assetType:h.asset_type as "equity"|"etf"}).tickSize;
+   const stopTick=getTickSize({currency:h.currency as "USD"|"MYR",exchange:md.tickExchange,price:update.effectiveStop,assetType:h.asset_type as "equity"|"etf"}).tickSize;
    md.bracketV2={
     ...md.bracketV2,stopLoss:update.effectiveStop,tickSizeStop:stopTick,
     riskReward1:rr1,riskReward2:rr2,breakevenWinRate:rr1===null?null:1/(1+rr1),
