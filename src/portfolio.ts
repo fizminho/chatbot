@@ -16,7 +16,7 @@ import {getUsdMyrRate} from "./data/fx";
 
 import type {KVNamespace} from "./types";
 import type {VolClass} from "./commands";
-import {defaultInstrumentConfig,fromInstrumentConfigRow,mergeInstrumentConfig,validateInstrumentConfigUpdate,type InstrumentConfig,type InstrumentConfigRow} from "./calc/instrument-config";
+import {defaultInstrumentConfig,fromInstrumentConfigRow,mergeInstrumentConfig,validateInstrumentConfigUpdate,type InstrumentConfigRow} from "./calc/instrument-config";
 
 interface Holding{ticker:string;yahoo_symbol:string|null;name:string;asset_type:string;currency:string;qty:number;avg_cost:number;manual_price:number|null;vol_class:string;updated_at:string}
 const stamp=()=>new Date().toISOString();
