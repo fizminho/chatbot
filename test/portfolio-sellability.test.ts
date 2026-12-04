@@ -4,7 +4,7 @@ import type { D1Database, D1PreparedStatement } from "../src/types";
 
 function holdingDb(ticker:string,asset_type:string):D1Database{
  const first=vi.fn(async()=>({ticker,asset_type,currency:"MYR",qty:2507.8502,avg_cost:1.01,yahoo_symbol:null,name:"Maybank Retail Money Market-I Fund",manual_price:1.0169,vol_class:"low"}));
- const statement={bind(){return statement},first,async all(){return{results:[]}},async run(){return{success:true,meta:{changes:0}}}} as unknown as D1PreparedStatement;
+ const statement={bind(){return statement},async first<T=Record<string,unknown>>():Promise<T|null>{return (typeof first==="function" ? await first() : null) as T|null},async all(){return{results:[]}},async run(){return{success:true,meta:{changes:0}}}} as unknown as D1PreparedStatement;
  return {prepare:vi.fn(()=>statement),batch:vi.fn(async()=>[])} as unknown as D1Database;
 }
 
