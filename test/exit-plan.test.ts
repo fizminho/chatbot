@@ -23,7 +23,7 @@ describe("configured fractional exit sizing", () => {
   });
 
   it("keeps ETFs unavailable without explicit fractional configuration", () => {
-    expect(calculateAutomaticExitPolicy({ ...base, ticker: "OTHER" })).toBeNull();
+    expect(calculateAutomaticExitPolicy({ ...base, ticker: "OTHER", instrumentConfig: undefined })).toBeNull();
   });
 
   it("rejects SPUS quantities that do not align to the supported increment", () => {
