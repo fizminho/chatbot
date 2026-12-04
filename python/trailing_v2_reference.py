@@ -28,7 +28,11 @@ def update_trailing_v2(data, previous=None):
     if qty==0:
         return {"state":None,"effective_stop":None,"candidate_chandelier":None,"watermark_value":None,"watermark_mode":None,"changed":previous is not None}
     if previous and as_of<previous["last_candle_date"]:
-        return {"state":previous,"effective_stop":previous["trailing_stop"],"candidate_chandelier":None,"watermark_value":previous.get("highest_high") if previous.get("watermark_mode","high")=="high" else previous.get("highest_close_v2",previous["highest_close"]),"watermark_mode":previous.get("watermark_mode","high"),"changed":False}
+        lot_entry=data.get("new_lot_entry_price")
+        lot_stop=lot_entry-previous["atr_multiplier"]*atr if lot_entry is not None and atr is not None else None
+        if lot_stop is not None:
+            lot_stop=_round(lot_stop,_tick(data.get("currency","USD"),lot_stop,data.get("asset_type","equity"),data.get("market","US_NMS")),"down")
+        return {"state":previous,"effective_stop":previous["trailing_stop"],"candidate_chandelier":None,"watermark_value":previous.get("highest_high") if previous.get("watermark_mode","high")=="high" else previous.get("highest_close_v2",previous["highest_close"]),"watermark_mode":previous.get("watermark_mode","high"),"lot_protective_stop":lot_stop,"changed":False}
     reason="new_position" if previous is None else None
     observed_high=max(high,close)
     historical_high=data.get("historical_highest_high")
