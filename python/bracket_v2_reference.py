@@ -2,8 +2,10 @@
 from math import ceil, floor, sqrt
 
 
-def _tick(currency, price, asset_type, etf_class=None):
-    if currency == "USD":
+def _tick(currency, price, asset_type, etf_class=None, market=None):
+    if currency == "USD" and market != "BURSA":
+        if market in ("US_OTC", "UNKNOWN"):
+            return None
         return 0.0001 if price < 1 else 0.01
     if asset_type == "etf":
         if etf_class == "bond":
@@ -44,6 +46,8 @@ def _recent_higher_low(candles):
 def calculate_bracket_v2(data):
     if data["asset_type"] == "mmf":
         return {"status": "cash_equivalent", "stop_loss": None, "take_profit1": None, "take_profit2": None}
+    if data["currency"] == "USD" and data.get("market") in ("US_OTC", "UNKNOWN"):
+        return {"status": "insufficient_data", "stop_loss": None, "take_profit1": None, "take_profit2": None}
     last, cost, atr, swing = (data.get(k) for k in ("last", "average_cost", "atr14", "swing_low20"))
     candles = data.get("candles", [])
     if any(v is None or v <= 0 for v in (last, cost, atr, swing)) or len(candles) < 20:
@@ -70,7 +74,7 @@ def calculate_bracket_v2(data):
     cap_binding = loss_cap > raw_stop
     if cap_binding:
         basis = "loss_cap"
-    stop = _down(max(raw_stop, loss_cap), _tick(data["currency"], last, data["asset_type"], data.get("bursa_etf_class")))
+    stop = _down(max(raw_stop, loss_cap), _tick(data["currency"], last, data["asset_type"], data.get("bursa_etf_class"), data.get("market")))
     if stop <= 0 or stop >= last:
         return {"status": "no_valid_bracket", "stop_loss": None, "take_profit1": None, "take_profit2": None, "recent_higher_low": recent_higher_low}
     risk = last - stop
