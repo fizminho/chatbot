@@ -11,6 +11,7 @@ const base = {
   maturityStage: "mature" as const,
   riskReward1: 1.5,
   riskReward2: 2.5,
+  instrumentConfig: { sellable: true, lotSize: 0.0001, fractional: true, minOrderValue: 0.01 },
 };
 
 describe("configured fractional exit sizing", () => {
