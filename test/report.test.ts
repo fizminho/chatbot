@@ -45,9 +45,10 @@ describe("computeReport deterministic orchestration", () => {
     expect(report.currencies.find(c => c.currency === "MYR")?.totalValue).toBeNull();
     expect(report.risk.find(c => c.currency === "MYR")?.incompleteTickers).toContain("BBB");
     const sizing = report.positions[0].sizing!;
-    expect(sizing.status).toBe("over_budget");
+    expect(sizing.status).toBe("blocked");
     expect(sizing.currency).toBe("USD");
-    expect(sizing.riskBudget).toBeCloseTo(2.516);
+    expect(sizing.riskBudget).toBeNull();
+    expect(sizing.reason).toContain("combined MYR NAV");
   });
 
   it("includes an advisory stop protection review without changing the effective stop", () => {
@@ -132,7 +133,7 @@ describe("computeReport deterministic orchestration", () => {
 
   it("enables SPUS fractional exit sizing for the verified Moomoo sell increment", () => {
     const spus = { ...base.positions[0], ticker: "SPUS", assetType: "etf" as const, qty: 15.0997 };
-    const position = computeReport({ ...base, positions: [spus] }).positions[0];
+    const position = computeReport({ ...base, positions: [spus], usdMyrRate: 4.5 }).positions[0];
     expect(position.exitPlan?.configured).toBe(true);
     expect(position.exitPlan?.lotSize).toBe(0.0001);
     expect(position.exitPlan?.tp1Quantity).toBeGreaterThan(0);
