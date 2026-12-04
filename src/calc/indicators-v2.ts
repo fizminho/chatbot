@@ -268,14 +268,30 @@ export function calculateIndicatorsV2(candles: Candle[], benchmarkCandles?: Cand
           relativeStrength60 = (stockEnd / stockStart - 1) - (benchmarkEnd / benchmarkStart - 1);
         }
       }
-    } else if (!stockHasDates && !benchmarkHasDates) {
-      // Synthetic, undated reference fixtures are assumed to be pre-aligned.
-      const stockStart = candles[candles.length - 61].close;
-      const benchmarkStart = benchmarkCandles[benchmarkCandles.length - 61].close;
-      const benchmarkEnd = benchmarkCandles[benchmarkCandles.length - 1].close;
-      if (stockStart > 0 && benchmarkStart > 0) {
-        relativeStrength60 = (candles[candles.length - 1].close / stockStart - 1) -
-          (benchmarkEnd / benchmarkStart - 1);
+    } else {
+      const stockHasTimestamps = candles.every(candle => finite(candle.timestamp));
+      const benchmarkHasTimestamps = benchmarkCandles.every(candle => finite(candle.timestamp));
+      if (stockHasTimestamps && benchmarkHasTimestamps) {
+        const stockStart = candles[candles.length - 61];
+        const stockEnd = candles[candles.length - 1];
+        const benchmarkAtOrBefore = (timestamp: number) => benchmarkCandles
+          .filter(candle => finite(candle.timestamp) && candle.timestamp <= timestamp)
+          .slice(-1)[0] ?? null;
+        const benchmarkStart = benchmarkAtOrBefore(stockStart.timestamp!);
+        const benchmarkEnd = benchmarkAtOrBefore(stockEnd.timestamp!);
+        if (benchmarkStart && benchmarkEnd && stockStart.close > 0 && benchmarkStart.close > 0) {
+          relativeStrength60 = (stockEnd.close / stockStart.close - 1) -
+            (benchmarkEnd.close / benchmarkStart.close - 1);
+        }
+      } else if (!stockHasDates && !benchmarkHasDates && !stockHasTimestamps && !benchmarkHasTimestamps) {
+        // Synthetic, undated fixtures are assumed to be pre-aligned.
+        const stockStart = candles[candles.length - 61].close;
+        const benchmarkStart = benchmarkCandles[benchmarkCandles.length - 61].close;
+        const benchmarkEnd = benchmarkCandles[benchmarkCandles.length - 1].close;
+        if (stockStart > 0 && benchmarkStart > 0) {
+          relativeStrength60 = (candles[candles.length - 1].close / stockStart - 1) -
+            (benchmarkEnd / benchmarkStart - 1);
+        }
       }
     }
   }
