@@ -3,12 +3,14 @@
  * These are not order-routing validations.
  */
 export type BursaEtfClass = "equity" | "bond" | "commodity";
+export type TickMarket = "BURSA" | "US_NMS" | "US_OTC" | "UNKNOWN";
 
 export interface TickInput {
   currency: "USD" | "MYR";
   price: number;
   assetType: "equity" | "etf";
   bursaEtfClass?: BursaEtfClass | null;
+  market?: TickMarket;
 }
 
 export interface TickResult {
@@ -21,7 +23,17 @@ export function getPriceTick(input: TickInput): TickResult {
   if (!Number.isFinite(input.price) || input.price <= 0) {
     throw new Error("Tick lookup requires a positive finite price.");
   }
-  if (input.currency === "USD") {
+  if (input.currency === "USD" && input.market !== "BURSA") {
+    const market = input.market ?? "US_NMS";
+    if (market === "US_OTC" || market === "UNKNOWN") {
+      return {
+        size: null,
+        source: market === "US_OTC" ? "US OTC tick unavailable" : "US exchange identity unavailable",
+        note: market === "US_OTC"
+          ? "SEC Rule 612 applies to NMS stocks, not OTC securities; no OTC increment is assumed."
+          : "Yahoo exchange identity is missing; no US NMS or Bursa tick schedule is assumed.",
+      };
+    }
     // SEC Rule 612: $0.01 is the conservative penny grid at >= $1.
     // A subset of NMS stocks may be assigned $0.005; penny rounding remains valid.
     return input.price < 1
