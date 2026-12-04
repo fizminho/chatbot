@@ -54,8 +54,10 @@ export function applyDecisionHysteresis(input: {
     return { action: previous.action, transition: "held_by_hysteresis" };
   }
   if (candidateRank < priorRank) {
-    const recoveredTwice = input.score !== null && input.score >= 0.1 &&
-      previous.score !== null && previous.score >= 0.1;
+    const recoveryThreshold = previous.action === "TRIM_REVIEW" ? -0.15 :
+      previous.action === "REDUCE_RISK" ? -0.35 : previous.action === "EXIT_REVIEW" ? -0.6 : 0.1;
+    const recoveredTwice = previous.hasActiveGate !== true && input.score !== null && input.score >= recoveryThreshold &&
+      previous.score !== null && previous.score >= recoveryThreshold;
     return recoveredTwice
       ? { action: input.candidate, transition: "de-escalated" }
       : { action: previous.action, transition: "held_by_hysteresis" };
