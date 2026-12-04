@@ -1,12 +1,14 @@
 export type AssetType = "equity" | "etf" | "mmf";
 export type Currency = "USD" | "MYR";
 export type VolClass = "low" | "normal" | "high";
+import type { InstrumentConfigUpdate } from "./calc/instrument-config";
 export type Command =
   | { kind: "help" | "holdings" | "report" }
   | { kind: "newpos"; ticker: string; yahooSymbol: string | null; assetType: AssetType; currency: Currency; name: string }
   | { kind: "add" | "sell"; ticker: string; qty: number; price: number; fee: number }
   | { kind: "nav"; ticker: string; price: number }
   | { kind: "cash"; currency: Currency; amount: number }
+  | { kind: "instrument"; ticker: string; updates: InstrumentConfigUpdate }
   | { kind: "import"; rows: Array<{ ticker: string; yahooSymbol: string | null; name: string; assetType: AssetType; currency: Currency; qty: number; avgCost: number; volClass: VolClass }> }
   | { kind: "unknown" };
 
@@ -70,6 +72,41 @@ export function parseCommand(input: string): Command {
   if (text === "/help") return { kind: "help" };
   if (text === "/holdings") return { kind: "holdings" };
   if (text === "/report") return { kind: "report" };
+  const instrumentMatch = text.match(/^\\/instrument\\s+(\\S+)(?:\\s+(.+))?$/i);
+  if (instrumentMatch) {
+    const ticker = instrumentMatch[1].toUpperCase();
+    if (!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)) throw new CommandInputError("Ticker format is invalid.");
+    const updates: InstrumentConfigUpdate = {};
+    const raw = instrumentMatch[2]?.trim();
+    if (raw) {
+      const tokens = raw.match(/(?:[^\\s"]+|"[^"]*")+/g) ?? [];
+      for (const token of tokens) {
+        const separator = token.indexOf("=");
+        if (separator < 1) throw new CommandInputError("Instrument settings must use key=value pairs. Use /instrument TICKER to view the current configuration.");
+        const key = token.slice(0, separator).toLowerCase();
+        const value = token.slice(separator + 1).replace(/^"(.*)"$/, "$1");
+        const cleared = value === "-";
+        switch (key) {
+          case "asset_type": updates.assetType = value.toLowerCase() as InstrumentConfigUpdate["assetType"]; break;
+          case "sellable":
+            if (!["true", "false"].includes(value.toLowerCase())) throw new CommandInputError("sellable must be true or false.");
+            updates.sellable = value.toLowerCase() === "true"; break;
+          case "lot_size": updates.lotSize = cleared ? null : number(value, "Lot size", Number.MIN_VALUE); break;
+          case "fractional":
+            if (!["true", "false"].includes(value.toLowerCase())) throw new CommandInputError("fractional must be true or false.");
+            updates.fractional = value.toLowerCase() === "true"; break;
+          case "min_order_value": updates.minOrderValue = cleared ? null : number(value, "Minimum order value"); break;
+          case "strategy": updates.strategy = value.toLowerCase() as InstrumentConfigUpdate["strategy"]; break;
+          case "sector": updates.sector = cleared ? null : value; break;
+          case "benchmark": updates.benchmark = cleared ? null : value.toUpperCase(); break;
+          case "next_event_date": updates.nextEventDate = cleared ? null : value; break;
+          case "notes": updates.notes = cleared ? null : value; break;
+          default: throw new CommandInputError("Unknown instrument setting: " + key + ".");
+        }
+      }
+    }
+    return { kind: "instrument", ticker, updates };
+  }
   if (text.startsWith("/import")) return parseImport(text.slice(7).trim());
 
   let m = text.match(/^\/newpos\s+(\S+)\s+(\S+)\s+(equity|etf|mmf)\s+(USD|MYR)\s+(.+)$/i);
