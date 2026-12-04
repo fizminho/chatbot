@@ -11,6 +11,8 @@ import { assessMarketFreshness, type MarketFreshness } from "./freshness";
 import { calculateExitPlan, calculateAutomaticExitPolicy, type ExitPlan } from "./exit-plan";
 import { assessPositionEvidence, type PositionEvidenceAssessment } from "./evidence";
 import { defaultInstrumentConfig, type InstrumentConfig } from "./instrument-config";
+import type { IndicatorSnapshotV2 } from "./indicators-v2";
+import type { RegimeAssessment } from "./regime";
 
 export interface TrailingReportData {
   highestClose: number;
@@ -36,6 +38,10 @@ export interface ComputeReportPosition extends PositionInput {
   trailing?: TrailingReportData | null;
   tp1AlreadyFilled?: boolean;
   instrumentConfig?: InstrumentConfig | null;
+  indicatorsV2?: IndicatorSnapshotV2 | null;
+  regime?: RegimeAssessment | null;
+  benchmarkSymbol?: string | null;
+  benchmarkAsOf?: string | null;
 }
 
 export interface ComputeReportInput {
@@ -53,6 +59,10 @@ export interface ComputedReportPosition {
   assetType: ComputeReportPosition["assetType"];
   sellable: boolean;
   instrumentConfig: InstrumentConfig;
+  indicatorsV2: IndicatorSnapshotV2 | null;
+  regime: RegimeAssessment | null;
+  benchmarkSymbol: string | null;
+  benchmarkAsOf: string | null;
   source: ComputeReportPosition["source"];
   asOf: string | null;
   freshness: MarketFreshness;
@@ -197,6 +207,10 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       assetType: source.assetType,
       sellable: instrumentConfig.sellable,
       instrumentConfig,
+      indicatorsV2: source.indicatorsV2 ?? null,
+      regime: source.regime ?? null,
+      benchmarkSymbol: source.benchmarkSymbol ?? null,
+      benchmarkAsOf: source.benchmarkAsOf ?? null,
       source: source.source,
       asOf: source.asOf,
       freshness,
