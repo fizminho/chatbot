@@ -10,6 +10,8 @@ import {getDailyLosers,calculateLiquidityMetrics,BURSA_LIQUIDITY_RULES,US_LIQUID
 import {resolveBursaYahooSymbol} from "./data/yahoo-symbol";
 import {selectTradedValueShortlist} from "./ai/shortlist";
 import {calculateIndicators} from "./calc/indicators";
+import {buildLosersShadowAssessment} from "./calc/losers/assessment";
+import {loadLoserNews} from "./news/losers";
 import {getBursaEquityTickToPriceRatioPct} from "./calc/ticks";
 import {evaluateDataFreshness} from "./calc/data-freshness";
 import {classifyVolatility} from "./calc/volatility";
@@ -727,13 +729,33 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
  if(requestedMarket!==null&&requestedMarket!=="US"&&requestedMarket!=="MY")return json({error:"invalid_market"},400);
  const markets=requestedMarket?([requestedMarket] as const):(["US","MY"] as const);
  const yahooBudgetPerMarket=markets.length===2?6:12;
+ const shadowEnabled=env.LOSERS_PIPELINE_V2==="shadow";
  const results=await Promise.all(markets.map(async market=>{
-  const cacheKey="market:traded-value-shortlist:v8:"+market;
+  const cacheKey="market:traded-value-shortlist:"+(shadowEnabled?"v9":"v8")+":"+market;
   if(!forceRefresh&&env.CACHE){const cached=await env.CACHE.get(cacheKey);if(cached){try{const parsed=JSON.parse(cached) as {fetchedAt:string};if(Date.now()-Date.parse(parsed.fetchedAt)<30*60*1000)return JSON.parse(cached) as any;}catch{/* refresh malformed cache */}}}
   try{
    const source=await getDailyLosers(market,env.OANOR_API_KEY);
    const selection=await selectTradedValueShortlist(source.candidates,market,{geminiApiKey:env.GEMINI_API_KEY,geminiModel:env.GEMINI_MODEL,geminiFallbacks:env.GEMINI_MODEL_FALLBACKS,ilmuApiKey:env.ILMU_API_KEY});
    let marketYahooSymbolsUsed=0,marketYahooSymbolsDeferred=0;
+   const benchmarkSymbol=market==="US"?"^GSPC":"^KLSE";
+   let benchmarkDaily:Awaited<ReturnType<typeof getYahooDailyData>>|null=null;
+   let benchmarkStatus:"disabled"|"cache"|"refreshed"|"insufficient_history"|"unavailable"|"deferred_by_budget"=shadowEnabled?"unavailable":"disabled";
+   if(shadowEnabled){
+    let benchmarkHasCache=false;
+    if(env.CACHE){
+     const cachedBenchmark=await env.CACHE.get("market:yahoo:daily:v5:"+benchmarkSymbol);
+     if(cachedBenchmark){try{const parsed=JSON.parse(cachedBenchmark) as {symbol?:string;candles?:unknown};benchmarkHasCache=parsed.symbol===benchmarkSymbol&&Array.isArray(parsed.candles)&&parsed.candles.length>0;}catch{/* refresh malformed benchmark cache */}}
+    }
+    if(benchmarkHasCache||marketYahooSymbolsUsed<yahooBudgetPerMarket){
+     if(!benchmarkHasCache)marketYahooSymbolsUsed++;
+     try{
+      benchmarkDaily=await getYahooDailyData(benchmarkSymbol,env.CACHE);
+      benchmarkStatus=benchmarkDaily.candles.length>=60?(benchmarkHasCache?"cache":"refreshed"):"insufficient_history";
+     }catch{benchmarkStatus="unavailable";}
+    }else benchmarkStatus="deferred_by_budget";
+   }
+   const benchmarkCandles=benchmarkDaily?.candles??null;
+   const shadowInputs=new Map<string,Parameters<typeof buildLosersShadowAssessment>[0]>();
    const selected=selection.tickers.map(ticker=>source.candidates.find(candidate=>candidate.ticker===ticker)).filter((candidate):candidate is NonNullable<typeof candidate>=>!!candidate);
    const candidates=await Promise.all(selected.map(async candidate=>{
     let yahooSymbol=candidate.yahooSymbol;
@@ -766,15 +788,15 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
       ...(suspensionUnknown?["provider did not report trading status and no positive current-volume evidence is available"]:[])
      ]:[];
      const immediateFailure=market==="MY"&&((candidate.tradedValue??0)<BURSA_LIQUIDITY_RULES.todayTradedValue||(tickToPriceRatioPct!==null&&tickToPriceRatioPct>BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct)||suspensionBlocked);
-     return {...candidate,yahooSymbol,providerAsOf:candidate.providerAsOf??(market==="MY"?source.asOf:null),suspensionStatus,avgDailyTradedValue20d:null,tradingSessions20d:0,activeTradingDays20d:0,liquidityStatus:immediateFailure?"illiquid" as const:"insufficient_data" as const,tickToPriceRatioPct,tickRatioStatus,liquidityReasons:[...deferredReasons,"Yahoo history deferred by the 12-symbol per-request budget; refresh this market to continue"],historyStatus:"deferred_by_budget" as const,dataFreshnessStatus:"unavailable" as const,dataSkewSessions:null,dataProviderSessionDate:null,dataYahooSessionDate:null,liquidityDataAsOf:null};
+     return {...candidate,yahooSymbol,providerAsOf:candidate.providerAsOf??(market==="MY"?source.asOf:null),suspensionStatus,avgDailyTradedValue20d:null,tradingSessions20d:0,activeTradingDays20d:0,liquidityStatus:immediateFailure?"illiquid" as const:"insufficient_data" as const,tickToPriceRatioPct,tickRatioStatus,liquidityReasons:[...deferredReasons,"Yahoo history deferred by the per-market request budget; refresh this market to continue"],historyStatus:"deferred_by_budget" as const,dataFreshnessStatus:"unavailable" as const,dataSkewSessions:null,dataProviderSessionDate:null,dataYahooSessionDate:null,liquidityDataAsOf:null,losersV2:null};
     }
     if(needsYahooNetwork)marketYahooSymbolsUsed++;
     if(needsSymbolResolution){
      try{
       const resolved=await resolveBursaYahooSymbol(candidate.ticker,candidate.name,env.CACHE);
-      if(!resolved)return {...candidate,yahooSymbol:"",providerAsOf:candidate.providerAsOf??(market==="MY"?source.asOf:null),suspensionStatus:market==="MY"?(candidate.tradingStatus??"unknown"):"not_applicable",symbolResolutionError:"Yahoo Finance symbol could not be matched to this Bursa company.",avgDailyTradedValue20d:null,tradingSessions20d:0,activeTradingDays20d:0,liquidityStatus:"insufficient_data" as const,liquidityReasons:["Yahoo Finance symbol could not be matched"],historyStatus:"symbol_unresolved" as const,dataFreshnessStatus:"unavailable" as const,dataSkewSessions:null,dataProviderSessionDate:null,dataYahooSessionDate:null};
+      if(!resolved)return {...candidate,yahooSymbol:"",providerAsOf:candidate.providerAsOf??(market==="MY"?source.asOf:null),suspensionStatus:market==="MY"?(candidate.tradingStatus??"unknown"):"not_applicable",symbolResolutionError:"Yahoo Finance symbol could not be matched to this Bursa company.",avgDailyTradedValue20d:null,tradingSessions20d:0,activeTradingDays20d:0,liquidityStatus:"insufficient_data" as const,liquidityReasons:["Yahoo Finance symbol could not be matched"],historyStatus:"symbol_unresolved" as const,dataFreshnessStatus:"unavailable" as const,dataSkewSessions:null,dataProviderSessionDate:null,dataYahooSessionDate:null,losersV2:null};
       yahooSymbol=resolved;
-     }catch(error){return {...candidate,yahooSymbol:"",providerAsOf:candidate.providerAsOf??(market==="MY"?source.asOf:null),suspensionStatus:market==="MY"?(candidate.tradingStatus??"unknown"):"not_applicable",symbolResolutionError:error instanceof Error?error.message:"Yahoo Finance symbol lookup failed.",avgDailyTradedValue20d:null,tradingSessions20d:0,activeTradingDays20d:0,liquidityStatus:"insufficient_data" as const,liquidityReasons:["Yahoo Finance symbol lookup failed"],historyStatus:"symbol_unresolved" as const,dataFreshnessStatus:"unavailable" as const,dataSkewSessions:null};}
+     }catch(error){return {...candidate,yahooSymbol:"",providerAsOf:candidate.providerAsOf??(market==="MY"?source.asOf:null),suspensionStatus:market==="MY"?(candidate.tradingStatus??"unknown"):"not_applicable",symbolResolutionError:error instanceof Error?error.message:"Yahoo Finance symbol lookup failed.",avgDailyTradedValue20d:null,tradingSessions20d:0,activeTradingDays20d:0,liquidityStatus:"insufficient_data" as const,liquidityReasons:["Yahoo Finance symbol lookup failed"],historyStatus:"symbol_unresolved" as const,dataFreshnessStatus:"unavailable" as const,dataSkewSessions:null,losersV2:null};}
     }
     try{
      const daily=await getYahooDailyData(yahooSymbol,env.CACHE);
@@ -809,12 +831,52 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
      const usHardFailure=market==="US"&&(candidate.price<US_LIQUIDITY_RULES.minimumPrice||(liquidity.tradingSessions20d>=US_LIQUIDITY_RULES.lookbackSessions&&liquidity.activeTradingDays20d<US_LIQUIDITY_RULES.minimumActiveDays)||(liquidity.avgDailyTradedValue20d!==null&&liquidity.avgDailyTradedValue20d<US_LIQUIDITY_RULES.averageDailyTradedValue20d));
      const usInsufficient=market==="US"&&(daily.candles.length<US_LIQUIDITY_RULES.minimumCandles||liquidity.tradingSessions20d<US_LIQUIDITY_RULES.lookbackSessions||liquidity.avgDailyTradedValue20d===null||freshness.status!=="pass");
      const liquidityStatus=market==="MY"?(hardLiquidityFailure?"illiquid":freshness.status!=="pass"||tickToPriceRatioPct===null||suspensionUnknown?"insufficient_data":liquidity.liquidityStatus):usHardFailure?"illiquid":usInsufficient?"insufficient_data":"liquid";
-     return {...candidate,yahooSymbol,providerAsOf,suspensionStatus,...liquidity,liquidityStatus,tickToPriceRatioPct,tickRatioStatus,liquidityReasons,historyStatus:"loaded" as const,dataFreshnessStatus:freshness.status,dataSkewSessions:freshness.sessionSkew,dataProviderSessionDate:freshness.providerSessionDate,dataYahooSessionDate:freshness.latestSessionDate,liquidityDataAsOf};
+     const shadowInput:Parameters<typeof buildLosersShadowAssessment>[0]={market,candles:daily.candles,benchmarkCandles,exchangeName:daily.exchangeName??null,fullExchangeName:daily.fullExchangeName??null,liquidityPassed:liquidityStatus==="liquid",materialNegativeNews:null};
+     if(shadowEnabled)shadowInputs.set(candidate.ticker,shadowInput);
+     const losersV2=shadowEnabled?buildLosersShadowAssessment(shadowInput):null;
+     return {...candidate,yahooSymbol,providerAsOf,suspensionStatus,...liquidity,liquidityStatus,tickToPriceRatioPct,tickRatioStatus,liquidityReasons,historyStatus:"loaded" as const,dataFreshnessStatus:freshness.status,dataSkewSessions:freshness.sessionSkew,dataProviderSessionDate:freshness.providerSessionDate,dataYahooSessionDate:freshness.latestSessionDate,liquidityDataAsOf,losersV2};
     }catch(error){
-     return {...candidate,yahooSymbol,providerAsOf:candidate.providerAsOf??(market==="MY"?source.asOf:null),suspensionStatus:market==="MY"?(candidate.tradingStatus??"unknown"):"not_applicable",avgDailyTradedValue20d:null,tradingSessions20d:0,activeTradingDays20d:0,liquidityStatus:"insufficient_data" as const,liquidityReasons:["Yahoo daily volume history unavailable"],historyStatus:"error" as const,dataFreshnessStatus:"unavailable" as const,dataSkewSessions:null,liquidityError:error instanceof Error?error.message:"Yahoo daily volume history unavailable."};
+     return {...candidate,yahooSymbol,providerAsOf:candidate.providerAsOf??(market==="MY"?source.asOf:null),suspensionStatus:market==="MY"?(candidate.tradingStatus??"unknown"):"not_applicable",avgDailyTradedValue20d:null,tradingSessions20d:0,activeTradingDays20d:0,liquidityStatus:"insufficient_data" as const,liquidityReasons:["Yahoo daily volume history unavailable"],historyStatus:"error" as const,dataFreshnessStatus:"unavailable" as const,dataSkewSessions:null,liquidityError:error instanceof Error?error.message:"Yahoo daily volume history unavailable.",losersV2:null};
     }
    }));
-   return {...source,candidates,historyBudget:{limit:yahooBudgetPerMarket,used:marketYahooSymbolsUsed,deferred:marketYahooSymbolsDeferred,scope:"per-request"},selection:{method:selection.provider??"deterministic_traded_value",provider:selection.provider??null,model:selection.model??null,reason:selection.reason??"Ranked by verified traded value (close × volume).",poolSize:selection.candidateCount,eligibleCount:selection.eligibleCount,selectedCount:selected.length}};
+   let newsBatch:Awaited<ReturnType<typeof loadLoserNews>>|null=null;
+   if(shadowEnabled){
+    const newsCandidates=candidates.filter(candidate=>candidate.liquidityStatus==="liquid"&&candidate.losersV2&&["gap_event","capitulation","drift_selloff"].includes(candidate.losersV2.drop.dropCause));
+    try{
+     newsBatch=await loadLoserNews(newsCandidates.map(candidate=>({
+      ticker:candidate.ticker,name:candidate.name??candidate.ticker,market,
+      dropCause:candidate.losersV2!.drop.dropCause,residualZ:candidate.losersV2!.drop.residualZ,
+     })),env.CACHE);
+    }catch{newsBatch=null;}
+   }
+   const newsByTicker=new Map<string,NonNullable<typeof newsBatch>["assessments"][number]>();
+   for(const item of newsBatch?.assessments??[])newsByTicker.set(item.ticker,item);
+   const enrichedCandidates=candidates.map(candidate=>{
+    const shadowInput=shadowInputs.get(candidate.ticker);
+    if(!shadowEnabled||!shadowInput||!candidate.losersV2)return candidate;
+    const cause=candidate.losersV2.drop.dropCause;
+    const news=newsByTicker.get(candidate.ticker);
+    const materialNegativeNews=cause==="market_wide"?false:news?.materialNegative??null;
+    const assessment=buildLosersShadowAssessment({
+     ...shadowInput,materialNegativeNews,
+     earningsEvent:news?.earningsRelated??false,
+     unexplainedGap:news?.unexplainedGap??false,
+    });
+    return {...candidate,losersV2:{
+     ...assessment,
+     news:news?{
+      status:news.status,materialNegative:news.materialNegative,earningsRelated:news.earningsRelated,
+      unexplainedGap:news.unexplainedGap,requiredWaitSessions:news.requiredWaitSessions,
+      articles:news.articles.slice(0,3).map(article=>({title:article.title,source:article.source,freshness:article.freshness})),
+     }:{status:cause==="market_wide"?"not_required":"not_checked",materialNegative:null,earningsRelated:false,unexplainedGap:false,requiredWaitSessions:0,articles:[]},
+    }};
+   });
+   const benchmarkAsOf=benchmarkDaily?.candles.length?yahooCandleDate(benchmarkDaily.candles[benchmarkDaily.candles.length-1].timestamp,benchmarkDaily.exchangeTimezone):null;
+   return {...source,candidates:enrichedCandidates,losersV2Enabled:shadowEnabled,
+    benchmark:shadowEnabled?{symbol:benchmarkSymbol,status:benchmarkStatus,asOf:benchmarkAsOf}:null,
+    newsBudget:newsBatch?{requested:newsBatch.requested,checked:newsBatch.checked,skippedMarketWide:newsBatch.skippedMarketWide,providerCallsPerTickerMax:newsBatch.providerCallsPerTickerMax}:null,
+    historyBudget:{limit:yahooBudgetPerMarket,used:marketYahooSymbolsUsed,deferred:marketYahooSymbolsDeferred,scope:"per-request"},
+    selection:{method:selection.provider??"deterministic_traded_value",provider:selection.provider??null,model:selection.model??null,reason:selection.reason??"Ranked by verified traded value (close × volume).",poolSize:selection.candidateCount,eligibleCount:selection.eligibleCount,selectedCount:selected.length}};
   }catch(error){return {market,source:market==="US"?"Yahoo Finance Day Losers":"Oanor Bursa Malaysia Screener",fetchedAt:new Date().toISOString(),asOf:null,candidates:[],error:error instanceof Error?error.message:"Provider unavailable"};}
  }));
  const payload={fetchedAt:new Date().toISOString(),selectionBasis:"Deterministic highest traded value among eligible declining ordinary shares (close × volume).",markets:results};
