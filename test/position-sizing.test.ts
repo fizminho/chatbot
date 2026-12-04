@@ -67,6 +67,17 @@ describe("automatic position risk sizing", () => {
     expect(result.recommendedAdditionalQuantity).toBe(6600);
   });
 
+  it("applies the v2 volatility haircut only when a v2 class is supplied", () => {
+    const [legacy] = calculatePositionSizing([base], totals);
+    const [low] = calculatePositionSizing([{ ...base, volatilityClassV2: "low" }], totals);
+    const [normal] = calculatePositionSizing([{ ...base, volatilityClassV2: "normal" }], totals);
+    const [high] = calculatePositionSizing([{ ...base, volatilityClassV2: "high" }], totals);
+    expect(legacy.confidenceFactor).toBe(1);
+    expect(low.confidenceFactor).toBe(1);
+    expect(normal.confidenceFactor).toBeCloseTo(0.9);
+    expect(high.confidenceFactor).toBe(0.75);
+  });
+
   it("blocks all new sizing in a currency when another holding has stale or missing stop data", () => {
     const incomplete = { ...base, ticker: "UNKNOWN", stopLoss: null };
     const result = calculatePositionSizing([base, incomplete], totals);
