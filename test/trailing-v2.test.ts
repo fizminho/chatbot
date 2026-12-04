@@ -79,6 +79,16 @@ describe("v2 high-watermark trailing stop", () => {
     expect(result.effectiveStop).toBe(120);
   });
 
+  it("withholds actionable stops when exchange tick rules are unknown", () => {
+    const result = updateTrailingStateV2({
+      ...base, currency: "USD", exchange: "UNKNOWN",
+    });
+    expect(result.state?.highestHigh).toBe(105);
+    expect(result.effectiveStop).toBeNull();
+    expect(result.state?.trailingStop).toBeNull();
+    expect(result.state?.lotProtectiveStop).toBeNull();
+  });
+
   it("adjusts the high watermark and stop for splits and flags a stalled position", () => {
     const first = updateTrailingStateV2(base);
     const split = updateTrailingStateV2({
