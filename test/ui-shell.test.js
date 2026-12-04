@@ -78,7 +78,10 @@ describe("daily losers shortlist",()=>{
   expect(appJs).toContain("Candidate (research) · shadow");
   expect(appJs).toContain("snapshot.version!==2");
   expect(appJs).not.toContain("Potential Buy");
-  expect(appJs).not.toMatch(/loser-basket[s\S]{0,500}innerHTML/);
+  const basketUi=appJs.slice(appJs.indexOf("function renderLoserBasketPlan"),appJs.indexOf("async function submitLoserBasket"));
+  const evaluationUi=appJs.slice(appJs.indexOf("function renderLoserEvaluation"),appJs.indexOf("function showLoserFailure"));
+  expect(basketUi).not.toContain("innerHTML");
+  expect(evaluationUi).not.toContain("innerHTML");
  });
  it("refreshes analysis for the displayed market tickers without fetching a new shortlist",()=>{
   const refresh=appJs.slice(appJs.indexOf("async function analyseLoserMarket("),appJs.indexOf("\nasync function refreshLoserList(",appJs.indexOf("async function analyseLoserMarket(")));
