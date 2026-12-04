@@ -85,7 +85,7 @@ export interface ComputedReport {
 /**
  * Deterministic report composition. Market fetching and D1 persistence stay at
  * the edge; this pure function combines their validated inputs into one
- * structured, native-currency report. It never combines USD and MYR.
+ * structured report. Trading values remain native; portfolio-wide metrics use a validated MYR basis.
  */
 export function computeReport(input: ComputeReportInput): ComputedReport {
   const portfolio = calculatePortfolio(
