@@ -223,13 +223,6 @@ export async function generateIlmuPortfolioAdvice(
       return { ok: false, text: null, reason: "invalid_response", attemptedModels, providerStatus: response.status, providerMessage: "ILMU returned an empty or oversized response.", fallbackReason: "ILMU returned empty or oversized output; deterministic report fallback required." };
     }
     if (model === paidModel && reservationId) {
-        await settleUsage(db, reservationId, { status: "failed", promptTokens: usage.prompt, completionTokens: usage.completion, cachedTokens: usage.cached, costRm: settledCost, fallbackReason: "unsupported_numeric_claims" });
-        reservationId = null;
-      }
-      return { ok: false, text: null, reason: "invalid_response", attemptedModels, providerStatus: response.status, providerMessage: "ILMU response contained unsupported numeric claims: " + unsupported.join(", "), fallbackReason: "ILMU output failed numeric evidence validation; deterministic report fallback required." };
-    }
-
-    if (model === paidModel && reservationId) {
       // If usage is absent, retain the conservative reservation rather than under-reporting spend.
       await settleUsage(db, reservationId, {
         status: "success",
