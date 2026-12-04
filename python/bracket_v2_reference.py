@@ -63,8 +63,10 @@ def calculate_bracket_v2(data):
     if stop <= 0 or stop >= last:
         return {"status": "no_valid_bracket", "stop_loss": None, "take_profit1": None, "take_profit2": None}
     risk = last - stop
-    channel_high, channel_low = data.get("donchian20_high"), data.get("donchian20_low")
-    derived_move = last + (channel_high - channel_low) if data.get("regime") == "TREND_UP" and channel_high is not None and channel_low is not None and channel_high > channel_low and last >= channel_high - 0.5 * atr else None
+    prior20 = candles[-21:-1]
+    base_high = max((c["high"] for c in prior20), default=None) if len(prior20) == 20 else None
+    base_low = min((c["low"] for c in prior20), default=None) if len(prior20) == 20 else None
+    derived_move = last + (base_high - base_low) if data.get("regime") == "TREND_UP" and base_high is not None and base_low is not None and base_high > base_low and last > base_high else None
     measured_move = data.get("measured_move_target", derived_move)
     high52 = data.get("high52_week")
     records = [{"price": value, "method": "structure"} for value in _pivots(candles)]
