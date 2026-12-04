@@ -110,7 +110,7 @@ def calculate_bracket_v2(data):
     if tp1_raw is None:
         return {"status": "no_clean_target", "stop_loss": stop, "take_profit1": None, "take_profit2": None,
                 "stop_basis": basis, "loss_cap_binding": cap_binding, "resistance_candidates": [x["price"] for x in candidates], "recent_higher_low": recent_higher_low}
-    tick = _tick(data["currency"], last, data["asset_type"], data.get("bursa_etf_class"))
+    tick = _tick(data["currency"], last, data["asset_type"], data.get("bursa_etf_class"), data.get("market"))
     tp1 = _up(tp1_raw, tick)
     later = [dict(item, target=item["price"] + 0.1 * atr) for item in candidates if item["price"] + 0.1 * atr > tp1]
     later.sort(key=lambda item: item["target"])
