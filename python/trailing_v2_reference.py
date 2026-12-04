@@ -27,7 +27,7 @@ def update_trailing_state_v2(data):
     highest_high = max(adjusted_high, data["high"]) if previous else data["high"]
     watermark_date = data["as_of"] if previous is None or data["high"] >= adjusted_high else previous["high_watermark_date"]
     initial_entry = adjusted_entry
-    initial_risk = adjusted_risk if adjusted_risk is not None else (
+    initial_risk = adjusted_risk if adjusted_risk is not None and adjusted_risk > 0 else (
         data["average_cost"] - data["initial_stop"] if data.get("initial_stop") is not None and data["average_cost"] > data["initial_stop"]
         else (data.get("atr14") or 0) * 2.5
     )
