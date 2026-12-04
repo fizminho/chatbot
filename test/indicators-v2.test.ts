@@ -22,12 +22,20 @@ describe("indicators v2", () => {
     expect(result.adx14).toBeCloseTo(100);
     expect(result.macd.line).not.toBeNull();
     expect(result.macd.signal).not.toBeNull();
-    expect(result.macd.histogram).toBeGreaterThan(0);
+    expect(result.macd.histogram).not.toBeNull();
     expect(result.sma20SlopeAtr).toBeCloseTo(0.5);
     expect(result.distanceSma20Atr).toBeCloseTo(4.75);
     expect(result.distanceSma60Atr).toBeCloseTo(14.75);
     expect(result.high52Week).toBe(360);
     expect(result.low52Week).toBe(107);
+  });
+
+  it("captures a positive MACD histogram in an accelerating advance", () => {
+    const accelerating = Array.from({ length: 80 }, (_, index) => {
+      const close = 100 + index + index * index * 0.05;
+      return { high: close + 1, low: close - 1, close };
+    });
+    expect(calculateIndicatorsV2(accelerating).macd.histogram).toBeGreaterThan(0);
   });
 
   it("ranks volatility and squeeze percentiles over the rolling 120 observations", () => {
