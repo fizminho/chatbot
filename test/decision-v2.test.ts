@@ -67,8 +67,20 @@ describe("decision v2 shadow engine", () => {
   });
 
   it("blocks ADD_CANDIDATE when projected allocation or stop exposure exceeds its cap", () => {
-    const result = calculateDecisionV2({ ...base, projectedWeightPct: 26 });
-    expect(result.candidateAction).toBe("HOLD_NO_ADD");
+    expect(calculateDecisionV2({ ...base, projectedWeightPct: 26 }).candidateAction).toBe("HOLD_NO_ADD");
+    expect(calculateDecisionV2({ ...base, projectedStopExposurePct: 5.1 }).candidateAction).toBe("HOLD_NO_ADD");
+  });
+
+  it("returns WAIT_DATA for invalid inputs but preserves an existing v1 stop breach", () => {
+    expect(calculateDecisionV2({ ...base, features: null }).action).toBe("WAIT_DATA");
+    expect(calculateDecisionV2({ ...base, features: null, bracketV2: null, last: null, managementStatus: "stop_breached" as any }).action).toBe("REDUCE_RISK");
+  });
+
+  it("keeps material news below higher-priority stale and stop gates", () => {
+    const stale = calculateDecisionV2({ ...base, freshnessStatus: "stale", materialNegativeNews: true, newsSignal: "negative" });
+    expect(stale.action).toBe("WAIT");
+    const breached = applyMaterialNewsOverlay(calculateDecisionV2({ ...base, last: 95 }), { signal: "negative", materialNegative: true });
+    expect(breached.action).toBe("REDUCE_RISK");
   });
 
   it("uses gate precedence for stop breaches, stale data and limited history", () => {
@@ -97,6 +109,17 @@ describe("decision v2 shadow engine", () => {
     const previous = prior({ action: "WATCH", candidateAction: "TRIM_REVIEW", score: -0.3, coverage: 0.95 });
     const second = calculateDecisionV2({ ...negative, asOfDate: "2026-12-04", previousDecisions: [previous] });
     expect(second.action).toBe("TRIM_REVIEW");
+  });
+
+  it("requires two consecutive recovered snapshots before de-escalating REDUCE_RISK", () => {
+    const recovery = { ...base, features: { ...featureSet, values: Object.fromEntries(Object.entries(featureSet.values).map(([k,v]) => [k, v === null ? null : -0.2])) } as any };
+    const previous = prior({ action: "REDUCE_RISK", candidateAction: "REDUCE_RISK", score: -0.2, coverage: 0.95, gatesTriggered: [] });
+    const recovered = calculateDecisionV2({ ...recovery, previousDecisions: [previous] });
+    expect(recovered.action).toBe("WATCH");
+    expect(recovered.transition).toBe("de_escalated");
+    const notRecovered = calculateDecisionV2({ ...recovery, previousDecisions: [prior({ action: "REDUCE_RISK", candidateAction: "REDUCE_RISK", score: -0.4, coverage: 0.95, gatesTriggered: [] })] });
+    expect(notRecovered.action).toBe("REDUCE_RISK");
+    expect(notRecovered.transition).toBe("held_by_hysteresis");
   });
 
   it("allows a strong negative score to escalate immediately", () => {
