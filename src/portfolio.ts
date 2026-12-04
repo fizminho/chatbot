@@ -355,7 +355,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const totalStopExposure=riskRowsComplete?riskRows.reduce((sum,row)=>sum+(row.priceToStopExposure??0),0):null;
   const portfolioStopExposurePct=totalStopExposure!==null&&navComplete?totalStopExposure/nav!*100:null;
   const riskRank=new Map<string,number>();
-  const rankedRisk=[...riskRows].filter(row=>row.priceToStopExposure!==null).sort((a,b)=>(b.priceToStopExposure??0)-(a.priceToStopExposure??0));
+  const rankedRisk=[...riskRows].filter(row=>row.priceToStopExposure!==null).sort((a,b)=>(b.priceToStopExposure??0)-(a.priceToStopExposure??0)||a.ticker.localeCompare(b.ticker));
   rankedRisk.forEach((row,index)=>riskRank.set(row.ticker,index+1));
   const exposureByTicker=new Map(riskRows.map(row=>[row.ticker,row.priceToStopExposure]));
   const combinedWeightByTicker=new Map(computedReport.combinedPortfolio.positions.map(row=>[row.ticker,row.weightPct]));
