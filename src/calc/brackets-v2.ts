@@ -124,8 +124,8 @@ export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
   const stopBasis: StopBasisV2 = chosenStop === structureStop ? "structure" : "atr";
   const gapBuffer = input.p95AbsGapPct !== null && input.p95AbsGapPct !== undefined &&
     Number.isFinite(input.p95AbsGapPct) && input.p95AbsGapPct >= 0
-      ? last * input.p95AbsGapPct / 100 * 0.5 : 0;
-  const bufferedStop = chosenStop - gapBuffer;
+      ? last * input.p95AbsGapPct / 100 * 0.5 : null;
+  const bufferedStop = chosenStop - (gapBuffer ?? 0);
   const lossCap = averageCost * (1 - maxLossPct / 100);
   let stopCandidate = bufferedStop;
   let finalStopBasis = stopBasis;
