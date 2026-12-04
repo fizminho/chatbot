@@ -1218,7 +1218,7 @@ async function analyseLoserMarket(market,button=null){
     renderSavedLoserResult(cell,candidate.analysisResult,market);failed++;done++;persistLoserSnapshot();return;
    }
    cell.textContent="Analysing…";
-   const payload={ticker:candidate.ticker,yahooSymbol:candidate.yahooSymbol,assetType:"equity",currency:ccy,volatilityClass:"normal",quantity:null,spend:budget};
+   const payload={ticker:candidate.ticker,yahooSymbol:candidate.yahooSymbol,assetType:"equity",currency:ccy,volatilityClass:"auto",quantity:null,spend:budget};
    try{
     const response=await fetch("/api/opportunities/analyse",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(payload),cache:"no-store"});
     const analysis=await response.json();if(!response.ok)throw new Error(analysis.message||analysis.error||"Analysis unavailable");
