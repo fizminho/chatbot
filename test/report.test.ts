@@ -134,6 +134,7 @@ describe("computeReport deterministic orchestration", () => {
   it("enables SPUS fractional exit sizing for the verified Moomoo sell increment", () => {
     const spus = { ...base.positions[0], ticker: "SPUS", assetType: "etf" as const, qty: 15.0997, instrumentConfig: { ticker: "SPUS", assetType: "etf" as const, sellable: true, lotSize: 0.0001, fractional: true, minOrderValue: 0.01, strategy: "unknown" as const, sector: null, benchmark: null, nextEventDate: null, notes: null } };
     const position = computeReport({ ...base, positions: [spus], usdMyrRate: 4.5 }).positions[0];
+    expect(position.instrumentConfig).toMatchObject({ ticker: "SPUS", fractional: true, lotSize: 0.0001, minOrderValue: 0.01 });
     expect(position.exitPlan?.configured).toBe(true);
     expect(position.exitPlan?.lotSize).toBe(0.0001);
     expect(position.exitPlan?.tp1Quantity).toBeGreaterThan(0);
