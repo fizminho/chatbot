@@ -81,10 +81,16 @@ def calculate_bracket_v2(data):
     tick = _tick(data["currency"], last, data["asset_type"], data.get("bursa_etf_class"))
     tp1 = _up(tp1_raw, tick)
     later = [v + 0.1 * atr for v in candidates if v + 0.1 * atr > tp1 and v + 0.1 * atr >= tp1 + 0.75 * risk]
-    tp2_raw = later[0] if later else data.get("measured_move_target")
-    tp2_method = "structure" if later else "measured_move" if tp2_raw is not None and tp2_raw > tp1 else None
+    tp2_raw = later[0] if later else None
+    tp2_method = "structure" if later else None
+    channel_high, channel_low = data.get("donchian20_high"), data.get("donchian20_low")
+    derived_move = last + (channel_high - channel_low) if data.get("regime") == "TREND_UP" and channel_high is not None and channel_low is not None and channel_high > channel_low and last >= channel_high - 0.5 * atr else None
+    measured_move = data.get("measured_move_target", derived_move)
+    if tp2_raw is None and measured_move is not None and measured_move > tp1:
+        tp2_raw, tp2_method = measured_move, "measured_move"
     if tp2_raw is not None and data.get("high52_week") is not None:
-        tp2_raw = min(tp2_raw, data["high52_week"])
+        capped = min(tp2_raw, data["high52_week"])
+        tp2_raw = capped if capped > tp1 else None
     if tp2_raw is None and method == "volatility_projection":
         tp2_raw, tp2_method = last + 1.6 * atr * sqrt(20), "volatility_projection"
     tp2 = _up(tp2_raw, tick) if tp2_raw is not None else None
