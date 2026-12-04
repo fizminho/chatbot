@@ -16,6 +16,7 @@ import {updateTrailingState, type TrailingState} from "./calc/trailing";
 import {calculateAnchoredTargets} from "./calc/exit-plan";
 import type {ComputedReport} from "./calc/report";
 import {decidePosition,buildDecisionActionQueue,type DecisionHistory,type ActionV2} from "./calc/decision";
+import {formatDecisionV2ShadowPanel} from "./calc/decision/format";
 
 import {getYahooDailyData, yahooCandleDate} from "./data/yahoo";
 import {getBenchmarkDailyData,remainingYahooRefreshSlots} from "./data/benchmarks";
@@ -470,17 +471,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const n=(value:number|null)=>value===null?"N/A":value.toFixed(3);
   lines.push(position.portfolio.ticker+" | "+f.regime+" | "+family("trend")+" | "+family("momentum")+" | "+family("relative_strength")+" | "+family("volume")+" | "+family("risk")+" | "+n(f.researchComposite)+" | "+(f.weightCoverage*100).toFixed(1)+"% | "+n(f.news));
  }
- lines.push("","","### Decision v2 (shadow)","","This deterministic research assessment is experimental and is not a probability of profit. It does not change v1 management, stops, sizing or exit plans. Missing news assessment blocks ADD_CANDIDATE rather than being treated as no risk.","","Ticker | Action | Score | Conviction | Coverage | Regime | Transition | Gates / data flags","--- | --- | ---: | --- | ---: | --- | --- | ---");
- for(const position of computedReport.positions){
-  const d=position.decisionV2;if(!d)continue;
-  lines.push(d.ticker+" | "+d.action+" | "+(d.score===null?"N/A":d.score.toFixed(3))+" | "+d.conviction+" | "+(d.coverage*100).toFixed(1)+"% | "+d.regime+" | "+d.transition+" | "+[...d.gatesTriggered,...d.dataQualityFlags].join(", "));
-  if(d.drivers.length)lines.push("  - Drivers: "+d.drivers.map(item=>item.text).join("; ")+".");
-  if(d.counterEvidence.length)lines.push("  - Counter-evidence: "+d.counterEvidence.map(item=>item.text).join("; ")+".");
-  lines.push("  - Invalidation: "+(d.invalidation.level===null?"N/A":d.invalidation.level.toFixed(4))+" ("+d.invalidation.basis+"). Next review: "+d.nextReview+".");
- }
- lines.push("","","### Portfolio attention queue (shadow)","","Priority is a deterministic attention ranking, not a probability or expected return.","","Rank | Ticker | Action | Priority | Why it needs attention","---: | --- | --- | ---: | ---");
- computedReport.actionQueue.forEach((item,index)=>lines.push((index+1)+" | "+item.ticker+" | "+item.action+" | "+item.priority+" | "+item.reasons.join("; ")));
- if(!computedReport.actionQueue.length)lines.push("No positions currently meet the attention-queue triggers.");
+ lines.push("",formatDecisionV2ShadowPanel(computedReport));
  if(!marketData.size) lines.push("No Yahoo daily price history was available for the current holdings.");
  lines.push("","","### IPO / limited-history analysis","","The standard 20-bar technical model remains unchanged. For shorter histories, the system uses shorter, explicitly labelled lookbacks; these are provisional and lower-confidence, not equivalent to a mature chart.","","Ticker | Bars | Mode / maturity | Confidence | ATR used | Swing range | RSI used | Anchored VWAP | First-session low/high","--- | ---: | --- | --- | --- | --- | --- | ---: | ---:");
  for(const [ticker,data] of marketData){const a=data.indicators.adaptive;lines.push(ticker+" | "+data.indicators.barsAvailable+" | "+a.mode+" / "+a.maturityStage+" | "+a.confidence+" | "+(a.atr===null?"N/A":"ATR("+a.atrPeriod+") "+a.atr.toFixed(4))+" | "+(a.swingLow===null?"N/A":"Low "+a.swingLow.toFixed(4)+" / High "+(a.swingHigh??0).toFixed(4)+" ("+a.swingPeriod+" bars)")+" | "+(a.rsi===null?"N/A":"RSI("+a.rsiPeriod+") "+a.rsi.toFixed(1))+" | "+(a.anchoredVwap===null?"N/A":a.anchoredVwap.toFixed(4))+" | "+(a.listingDayLow===null?"N/A":a.listingDayLow.toFixed(4)+" / "+(a.listingDayHigh??0).toFixed(4)));}
