@@ -3,6 +3,9 @@ import {CommandInputError} from "./commands";
 import type {D1Database} from "./types";
 import {computeReport} from "./calc/report";
 import {calculateIndicators} from "./calc/indicators";
+import {calculateIndicatorsV2, type IndicatorSnapshotV2} from "./calc/indicators-v2";
+import {classifyRegime,regimeInputFromIndicators,type RegimeAssessment} from "./calc/regime";
+import {calculateV2Features} from "./calc/features";
 import {calculateBracket, type BracketResult} from "./calc/brackets";
 import {advisePosition, type ManagementAdvice} from "./calc/management";
 import {compareMonitoringSnapshots, type MonitoringSnapshot} from "./calc/monitoring-history";
@@ -11,6 +14,7 @@ import {calculateAnchoredTargets} from "./calc/exit-plan";
 import type {ComputedReport} from "./calc/report";
 
 import {getYahooDailyData, yahooCandleDate} from "./data/yahoo";
+import {getBenchmarkDailyData,remainingYahooRefreshSlots} from "./data/benchmarks";
 import {resolveBursaYahooSymbol} from "./data/yahoo-symbol";
 import {getUsdMyrRate} from "./data/fx";
 
@@ -31,14 +35,26 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const rows=holdings.results??[];
  const configResult=await db.prepare("SELECT ticker,asset_type,sellable,lot_size,fractional,min_order_value,strategy,sector,benchmark,next_event_date,notes,updated_at FROM instrument_config").all<InstrumentConfigRow>().catch(()=>({results:[]}));
  const configByTicker=new Map((configResult.results??[]).map(row=>[row.ticker.toUpperCase(),fromInstrumentConfigRow(row)]));
- const marketData=new Map<string,{source:string;date:string;exchangeTimezone:string|null;splits:Array<{date:string;ratio:number}>;indicators:ReturnType<typeof calculateIndicators>;bracket:BracketResult}>();
+ const marketData=new Map<string,{source:string;date:string;exchangeTimezone:string|null;splits:Array<{date:string;ratio:number}>;indicators:ReturnType<typeof calculateIndicators>;indicatorsV2:IndicatorSnapshotV2;regime:RegimeAssessment;benchmarkSymbol:string|null;benchmarkAsOf:string|null;bracket:BracketResult}>();
  const trailingByTicker=new Map<string,{state:TrailingState|null;resetReason:"new_position"|"added_shares"|"cost_basis_changed"|"split_adjusted"|null;candidateChandelier:number|null;effectiveStop:number|null;technicalStop:number|null;previousStop:number|null}>();
  const bracketByTicker=new Map<string,BracketResult>();
  const managementByTicker=new Map<string,ManagementAdvice>();
  const priceByTicker=new Map<string,number|null>();
  const failures:string[]=[];
  const yahooEligible=rows.filter(h=>h.asset_type!=="mmf");
- const refreshSymbols=new Set(yahooEligible.slice(0,12).map(h=>h.ticker));
+ const benchmarkCurrencies=Array.from(new Set(yahooEligible.map(h=>h.currency)));
+ const benchmarkDataByCurrency=new Map<string,Awaited<ReturnType<typeof getBenchmarkDailyData>>>();
+ let benchmarkRequestCount=0;
+ await Promise.all(benchmarkCurrencies.map(async currency=>{
+  try{
+   const data=await getBenchmarkDailyData(currency as "USD"|"MYR",cache);
+   if(data.source==="yahoo")benchmarkRequestCount++;
+   benchmarkDataByCurrency.set(currency,data);
+  }catch(error){benchmarkRequestCount++;failures.push("Benchmark "+currency+": "+(error instanceof Error?error.message:"market data unavailable"));}
+ }));
+ // Only cache misses consume a Yahoo request slot; cached benchmarks are free for this invocation.
+ const refreshSlots=remainingYahooRefreshSlots(benchmarkRequestCount);
+ const refreshSymbols=new Set(yahooEligible.slice(0,refreshSlots).map(h=>h.ticker));
  await Promise.all(rows.map(async h=>{
   let price=h.manual_price;
   if(h.asset_type!=="mmf"&&!refreshSymbols.has(h.ticker)){
@@ -60,7 +76,11 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
      const high52Week=data.candles.length>=200?Math.max(...data.candles.map(c=>c.high)):null;
      const bracket=calculateBracket({assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency,last:latest.close,averageCost:h.avg_cost,volatilityClass:h.vol_class,atr14:indicators.atr14,swingLow20:indicators.swing20.low,bollingerUpper20:indicators.bollinger20.upper,sma30:indicators.sma[30],high52Week,adaptive:{...indicators.adaptive,barsAvailable:indicators.barsAvailable}});
      bracketByTicker.set(h.ticker,bracket);
-     marketData.set(h.ticker,{source:data.source,date:yahooCandleDate(latest.timestamp,data.exchangeTimezone),exchangeTimezone:data.exchangeTimezone,splits:data.splits??[],indicators,bracket});
+     const benchmark=benchmarkDataByCurrency.get(h.currency);
+     const indicatorsV2=calculateIndicatorsV2(data.candles,benchmark?.candles??null);
+     const previousIndicatorsV2=data.candles.length>1?calculateIndicatorsV2(data.candles.slice(0,-1),benchmark?.candles.slice(0,-1)??null):null;
+     const regime=classifyRegime(regimeInputFromIndicators(indicatorsV2),previousIndicatorsV2?regimeInputFromIndicators(previousIndicatorsV2):null);
+     marketData.set(h.ticker,{source:data.source,date:yahooCandleDate(latest.timestamp,data.exchangeTimezone),exchangeTimezone:data.exchangeTimezone,splits:data.splits??[],indicators,indicatorsV2,regime,benchmarkSymbol:benchmark?.symbol??null,benchmarkAsOf:benchmark?.asOf??null,bracket});
     }
    }catch(error){
     failures.push(h.ticker+": "+(error instanceof Error?error.message:"market data unavailable"));
@@ -231,6 +251,11 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   usdMyrRate:reportFx?.rate??null,
   positions:rows.map(h=>{
    const market=marketData.get(h.ticker);
+   const finalBracket=bracketByTicker.get(h.ticker)!;
+   const featuresV2=market?calculateV2Features({
+    indicators:market.indicatorsV2,regime:market.regime.regime,
+    stopLoss:finalBracket.stopLoss,riskReward1:finalBracket.riskReward1,
+   }):null;
    return {
     ticker:h.ticker,name:h.name,currency:h.currency as "USD"|"MYR",qty:h.qty,avgCost:h.avg_cost,
     marketPrice:priceByTicker.get(h.ticker)??null,
@@ -238,8 +263,13 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     source:market?(market.source==="cache"?"cache":"yahoo"):priceByTicker.get(h.ticker)!==null?"manual":"unavailable",
     asOf:market?.date??null,
     exchangeTimezone:market?.exchangeTimezone??null,
-    bracket:bracketByTicker.get(h.ticker)!,
+    bracket:finalBracket,
     indicators:market?.indicators??null,
+    indicatorsV2:market?.indicatorsV2??null,
+    regime:market?.regime??null,
+    benchmarkSymbol:market?.benchmarkSymbol??null,
+    benchmarkAsOf:market?.benchmarkAsOf??null,
+    featuresV2,
     trailing:(()=>{const t=trailingByTicker.get(h.ticker);return t?.state?{highestClose:t.state.highestClose,highWatermarkDate:t.state.highWatermarkDate,chandelierCandidate:t.candidateChandelier,effectiveStop:t.effectiveStop,technicalStop:t.technicalStop,previousStop:t.previousStop,atrMultiplier:t.state.atrMultiplier,resetReason:t.resetReason}:null})(),
     volatilityClass:h.vol_class as "low"|"normal"|"high",
     tp1AlreadyFilled:latestTradeByTicker.get(h.ticker.toUpperCase())?.side==="sell",
@@ -301,6 +331,25 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const i=data.indicators;
   const n=(v:number|null)=>v===null?"N/A":v.toFixed(2);
   lines.push(ticker+" | "+data.source+" | "+data.date+" | "+n(i.sma[20])+" | "+n(i.ema[20])+" | "+n(i.rsi14)+" | "+n(i.atr14)+" | "+n(i.atrPct)+" | "+(i.signal.label??"Insufficient data"));
+ }
+ lines.push("","","### Indicators v2 and market regime (shadow only)","","These additional indicators do not change the existing v1 signal, bracket, management status or action label. Regime changes require two consecutive daily classifications; until then the previous confirmed regime is retained, or UNKNOWN is shown.","","Ticker | Benchmark | Benchmark as of | Candidate regime | Confirmed regime | 2-close confirmation | ADX14 | MACD histogram | SMA20 slope / ATR | Dist SMA20 / ATR | Dist SMA60 / ATR | High volatility","--- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---");
+ for(const [ticker,data] of marketData){
+  const v=data.indicatorsV2, r=data.regime;
+  const n=(value:number|null)=>value===null?"N/A":value.toFixed(3);
+  lines.push(ticker+" | "+(data.benchmarkSymbol??"N/A")+" | "+(data.benchmarkAsOf??"N/A")+" | "+r.candidate+" | "+r.regime+" | "+(r.confirmed?"Yes":"Pending")+" | "+n(v.adx14)+" | "+n(v.macd.histogram)+" | "+n(v.sma20SlopeAtr)+" | "+n(v.distanceSma20Atr)+" | "+n(v.distanceSma60Atr)+" | "+(r.highVol===null?"Unknown":r.highVol?"Yes":"No"));
+ }
+ lines.push("","","Ticker | ATR% percentile | BB width percentile | Donchian20 position | Donchian55 position | Volume ratio | Up/down volume ratio | Relative strength 60d | 52-week high | 52-week low | Median / P95 gap %","--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---");
+ for(const [ticker,data] of marketData){
+  const v=data.indicatorsV2;
+  const n=(value:number|null)=>value===null?"N/A":value.toFixed(3);
+  lines.push(ticker+" | "+n(v.atrPctPercentile)+" | "+n(v.bbWidthPercentile)+" | "+n(v.donchian20.position)+" | "+n(v.donchian55.position)+" | "+n(v.volumeRatio)+" | "+n(v.upDownVolumeRatio)+" | "+n(v.relativeStrength60)+" | "+n(v.high52Week)+" | "+n(v.low52Week)+" | "+n(v.medianAbsGapPct)+" / "+n(v.p95AbsGapPct));
+ }
+ lines.push("","","### V2 feature families (shadow only)","","Features are normalised to [-1, 1]. Correlated features are grouped into families; each family contribution is capped at the sum of its regime weights. The research composite and weight coverage are experimental diagnostics only, not a recommendation or trade signal. News remains unavailable unless a separate deterministic headline signal is supplied.","","Ticker | Regime | Trend contribution / weight | Momentum contribution / weight | Relative-strength contribution / weight | Volume contribution / weight | Risk contribution / weight | Research composite | Weight coverage | News feature","--- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---");
+ for(const position of computedReport.positions){
+  const f=position.featuresV2;if(!f)continue;
+  const family=(name:"trend"|"momentum"|"relative_strength"|"volume"|"risk")=>{const item=f.families[name];return item.contribution===null?"N/A":item.contribution.toFixed(3)+" / "+item.weight.toFixed(2);};
+  const n=(value:number|null)=>value===null?"N/A":value.toFixed(3);
+  lines.push(position.portfolio.ticker+" | "+f.regime+" | "+family("trend")+" | "+family("momentum")+" | "+family("relative_strength")+" | "+family("volume")+" | "+family("risk")+" | "+n(f.researchComposite)+" | "+(f.weightCoverage*100).toFixed(1)+"% | "+n(f.news));
  }
  if(!marketData.size) lines.push("No Yahoo daily price history was available for the current holdings.");
  lines.push("","","### IPO / limited-history analysis","","The standard 20-bar technical model remains unchanged. For shorter histories, the system uses shorter, explicitly labelled lookbacks; these are provisional and lower-confidence, not equivalent to a mature chart.","","Ticker | Bars | Mode / maturity | Confidence | ATR used | Swing range | RSI used | Anchored VWAP | First-session low/high","--- | ---: | --- | --- | --- | --- | --- | ---: | ---:");
@@ -432,7 +481,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   }else lines.push("- Combined NAV withheld because a holding valuation or validated USD/MYR rate is missing.");
 if(failures.length) lines.push("","Market-data notes: "+failures.join("; ")+".");
  if(!rows.length) lines.push("","No holdings yet.");
- lines.push("","Technical indicators use daily OHLCV candles ordered oldest to newest. The standard model uses ATR(14), RSI(14), 20-bar swing levels and Bollinger/SMA resistance. With fewer than 20 bars, provisional management uses the explicitly labelled adaptive ATR, RSI and swing periods; fewer than five bars still withholds a bracket. Anchored VWAP is shown only when valid volume exists for every available session. The 52-week high is used only when at least 200 daily bars exist. The indicative gain-lock reference is 50% of current unrealised gain above average cost, rounded down to the instrument tick. It recalculates from the latest close and is not a realised gain, guaranteed protection, persisted stop or high-watermark trailing stop. Stop vs avg cost is signed: a positive value means the stop remains above cost. The simple signal is a rule count, not a buy/sell recommendation. These are educational reference levels, not order instructions.","","Realised P/L is shown only when the stored transaction history reconciles to the current quantity and average cost. Imported positions without a complete trade history are marked incomplete.");
+ lines.push("","Technical indicators use daily OHLCV candles ordered oldest to newest. The standard model uses ATR(14), RSI(14), 20-bar swing levels and Bollinger/SMA resistance. With fewer than 20 bars, provisional management uses the explicitly labelled adaptive ATR, RSI and swing periods; fewer than five bars still withholds a bracket. Anchored VWAP is shown only when valid volume exists for every available session. The legacy bracket 52-week high uses the existing 200-bar threshold. The separate v2 52-week high/low uses a true 252-bar high/low and remains unavailable before 252 daily bars. The indicative gain-lock reference is 50% of current unrealised gain above average cost, rounded down to the instrument tick. It recalculates from the latest close and is not a realised gain, guaranteed protection, persisted stop or high-watermark trailing stop. Stop vs avg cost is signed: a positive value means the stop remains above cost. The simple signal is a rule count, not a buy/sell recommendation. These are educational reference levels, not order instructions.","","Realised P/L is shown only when the stored transaction history reconciles to the current quantity and average cost. Imported positions without a complete trade history are marked incomplete.");
   const fallbackText=lines.join("\n");
   return reportFormatter?reportFormatter(computedReport,fallbackText):fallbackText;
 }
