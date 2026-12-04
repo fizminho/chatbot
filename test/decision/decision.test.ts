@@ -62,7 +62,9 @@ describe("Decision Engine v2 shadow", () => {
   });
   it("applies hard gates before the score", () => {
     expect(decidePosition(base({ quantity: 0 })).action).toBe("WAIT_DATA");
-    expect(decidePosition(base({ managementStatus: "stop_breached" })).action).toBe("REDUCE_RISK");
+    const breached = decidePosition(base({ managementStatus: "stop_breached" }));
+    expect(breached.action).toBe("REDUCE_RISK");
+    expect(breached.legacyNewsDecision).toBe("reduce_risk");
     expect(decidePosition(base({ freshness: "stale" })).action).toBe("WAIT");
     expect(decidePosition(base({ freshness: "stale" })).legacyNewsDecision).toBe("wait");
     expect(decidePosition(base({ freshness: "unknown" })).action).toBe("WAIT");
@@ -113,6 +115,7 @@ describe("Decision Engine v2 shadow", () => {
     const trend = decidePosition(base({ features: severe, previousDecisions: [{ action: "HOLD", score: -0.2, asOfDate: "2026-11-30" }] }));
     expect(trend.action).toBe("EXIT_REVIEW");
     expect(trend.legacyActionLabel).toBe("Exit Review");
+    expect(trend.legacyNewsDecision).toBe("review_thesis");
     const value = decidePosition(base({ strategy: "value", features: severe, previousDecisions: [{ action: "HOLD", score: -0.2, asOfDate: "2026-11-30" }] }));
     expect(value.action).toBe("REDUCE_RISK");
     expect(value.legacyActionLabel).toBe("Reduce Risk");
