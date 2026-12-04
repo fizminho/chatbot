@@ -19,6 +19,7 @@ class TickReferenceTests(unittest.TestCase):
         self.assertEqual(get_tick_size("USD", .99), .0001)
         self.assertEqual(get_tick_size("USD", 1), .01)
         self.assertIsNone(get_tick_size("USD", 10, exchange="US_OTC"))
+        self.assertEqual(get_tick_size("USD", 10, exchange="BURSA"), .02)
 
     def test_directional_rounding(self):
         self.assertEqual(round_to_tick(.12345, .0001, "down"), .1234)
