@@ -786,7 +786,8 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
       ...(liquidity.avgDailyTradedValue20d===null?["20-session average traded value unavailable"]:liquidity.avgDailyTradedValue20d<BURSA_LIQUIDITY_RULES.averageDailyTradedValue20d?["20-session average traded value below RM300,000"]:[]),
       ...(liquidity.activeTradingDays20d<BURSA_LIQUIDITY_RULES.minimumActiveDays?["fewer than 15 active sessions in the last 20"]:[]),
       ...(candidate.tradedValue===null?["today traded value unavailable"]:candidate.tradedValue<BURSA_LIQUIDITY_RULES.todayTradedValue?["today traded value below RM100,000"]:[]),
-      ...(tickToPriceRatioPct===null?["Bursa tick-to-price ratio unavailable"]:tickToPriceRatioPct>BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct?["tick-to-price ratio exceeds 1.5%"]:[])
+      ...(tickToPriceRatioPct===null?["Bursa tick-to-price ratio unavailable"]:tickToPriceRatioPct>BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct?["tick-to-price ratio exceeds 1.5%"]:[]),
+      ...freshnessReasons
      ]:[
       ...(candidate.price<US_LIQUIDITY_RULES.minimumPrice?["price below USD5"]:[]),
       ...(daily.candles.length<US_LIQUIDITY_RULES.minimumCandles?["fewer than 60 daily bars available"]:[]),
