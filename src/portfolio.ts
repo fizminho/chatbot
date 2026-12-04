@@ -15,6 +15,8 @@ import {compareMonitoringSnapshots, type MonitoringSnapshot} from "./calc/monito
 import {updateTrailingState, type TrailingState} from "./calc/trailing";
 import {calculateAnchoredTargets} from "./calc/exit-plan";
 import type {ComputedReport} from "./calc/report";
+import {decidePosition,buildDecisionActionQueue,type DecisionHistory,type ActionV2} from "./calc/decision";
+import {formatDecisionV2AttentionSummary,formatDecisionV2ShadowPanel} from "./calc/decision/format";
 
 import {getYahooDailyData, yahooCandleDate} from "./data/yahoo";
 import {getBenchmarkDailyData,remainingYahooRefreshSlots} from "./data/benchmarks";
@@ -31,7 +33,7 @@ async function one(db:D1Database,ticker:string):Promise<Holding|null>{return db.
 function missing(ticker:string):never{throw new CommandInputError(`${ticker} is not defined. Add it first with /newpos.`)}
 
 export type ReportFormatter=(report:ComputedReport,fallbackText:string)=>Promise<string>;
-export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter):Promise<string>{
+export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter,decisionEngineV2Mode="off"):Promise<string>{
  switch(command.kind){
  case"help":return ["Commands:","/newpos TICKER YAHOO_SYMBOL TYPE CCY NAME","/add TICKER QTY PRICE [FEE]","/sell TICKER QTY PRICE [FEE]","/holdings","/nav TICKER PRICE (money-market funds only)","/cash USD|MYR AMOUNT","/import followed by CSV: ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class","/report (combined MYR portfolio basis; native trading amounts retained)","/instrument TICKER [sellable=true|false lot_size=N fractional=true|false min_order_value=N strategy=trend|pullback|value|income|unknown sector=TEXT benchmark=SYMBOL next_event_date=YYYY-MM-DD notes=TEXT]",].join("\n");
  case"report":{
@@ -323,6 +325,118 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   ],
   trades:transactions.results??[],
  });
+ if(decisionEngineV2Mode==="shadow"){
+ // Calculate Decision Engine v2 independently from v1. This remains shadow-only.
+ const decisionEligiblePositions=computedReport.positions.filter(position=>
+  position.assetType!=="mmf"&&(position.source==="yahoo"||position.source==="cache")&&position.asOf!==null&&position.portfolio.quantity>0);
+ const previousDecisionResults=await Promise.all(decisionEligiblePositions.map(async position=>{
+  const asOf=position.asOf!;
+  const result=await db.prepare("SELECT action,score,as_of_date,features_json,gates_json FROM decision_journal WHERE ticker=? AND policy_version='decision_v2.0' AND as_of_date<? ORDER BY as_of_date DESC LIMIT 2")
+   .bind(position.portfolio.ticker,asOf).all<{action:string;score:number|null;as_of_date:string;features_json:string|null;gates_json:string|null}>();
+  const history:DecisionHistory[]=(result.results??[]).flatMap(row=>{
+   const allowed:ActionV2[]=["ADD_CANDIDATE","HOLD","HOLD_NO_ADD","WATCH","TRIM_REVIEW","REDUCE_RISK","EXIT_REVIEW","WAIT","WAIT_DATA"];
+   if(!allowed.includes(row.action as ActionV2))return [];
+   let entryQualityMet=false;
+   try{entryQualityMet=JSON.parse(row.features_json??"{}").entryQualityMet===true;}catch{/* malformed historical evidence is not trusted */}
+   let hasActiveGate=false;
+   try{const gates=JSON.parse(row.gates_json??"[]");hasActiveGate=Array.isArray(gates)&&gates.length>0;}catch{/* malformed gate history is treated as active */hasActiveGate=true;}
+   return [{action:row.action as ActionV2,score:row.score,asOfDate:row.as_of_date,entryQualityMet,hasActiveGate}];
+  });
+  return [position.portfolio.ticker,history] as const;
+ }));
+ const previousDecisionByTicker=new Map(previousDecisionResults);
+ const combinedWeightByTicker=new Map(computedReport.combinedPortfolio.positions.map(item=>[item.ticker,item.weightPct]));
+ const navMyr=computedReport.combinedPortfolio.totalValueMyr;
+ const combinedNavComplete=computedReport.combinedPortfolio.valuationComplete&&navMyr!==null;
+ const riskExposureRows=computedReport.positions.filter(position=>position.assetType!=="mmf"&&position.portfolio.quantity>0).map(position=>{
+  const price=position.portfolio.marketPrice,stop=position.bracket.stopLoss;
+  const fx=position.portfolio.currency==="MYR"?1:computedReport.combinedPortfolio.usdMyrRate;
+  if(position.freshness.status!=="fresh"||price===null||stop===null||!Number.isFinite(price)||!Number.isFinite(stop)||price<=stop||
+     fx===null||!Number.isFinite(fx)||fx<=0)return {ticker:position.portfolio.ticker,exposureMyr:null as number|null};
+  return {ticker:position.portfolio.ticker,exposureMyr:(price-stop)*position.portfolio.quantity*fx};
+ });
+ const aggregateStopExposureComplete=combinedNavComplete&&riskExposureRows.every(item=>item.exposureMyr!==null);
+ const aggregateStopExposureMyr=aggregateStopExposureComplete
+  ?riskExposureRows.reduce((sum,item)=>sum+(item.exposureMyr??0),0):null;
+ const aggregateStopExposurePct=aggregateStopExposureMyr!==null&&navMyr!==null&&navMyr>0
+  ?aggregateStopExposureMyr/navMyr*100:null;
+ const rankedStopRisk=riskExposureRows.filter(item=>item.exposureMyr!==null&&item.exposureMyr>0)
+  .slice().sort((a,b)=>(b.exposureMyr??0)-(a.exposureMyr??0));
+ const riskRankByTicker=new Map(rankedStopRisk.map((item,index)=>[item.ticker,index+1]));
+ const decisionFeaturesByTicker=new Map<string,ReturnType<typeof calculateV2Features>|null>();
+ for(const position of computedReport.positions){
+  if(position.assetType==="mmf"||!position.asOf||(position.source!=="yahoo"&&position.source!=="cache")||position.portfolio.quantity<=0){
+   position.decisionV2=null;
+   continue;
+  }
+  const currentWeight=combinedWeightByTicker.get(position.portfolio.ticker)??null;
+  const currentValueMyr=navMyr!==null&&currentWeight!==null?navMyr*currentWeight/100:null;
+  const fxToMyr=position.portfolio.currency==="MYR"?1:computedReport.combinedPortfolio.usdMyrRate;
+  const priceMyr=position.portfolio.marketPrice!==null&&fxToMyr!==null?position.portfolio.marketPrice*fxToMyr:null;
+  const additionalQuantity=position.sizing?.status==="ready"?position.sizing.recommendedAdditionalQuantity:null;
+  const projectedCombinedWeightPct=navMyr!==null&&navMyr>0&&currentValueMyr!==null&&priceMyr!==null&&
+   additionalQuantity!==null&&additionalQuantity>0?((currentValueMyr+priceMyr*additionalQuantity)/navMyr)*100:null;
+  const v2Stop=position.bracketV2?.stopLoss??null;
+  const additionalStopLossMyr=position.portfolio.marketPrice!==null&&v2Stop!==null&&
+   additionalQuantity!==null&&additionalQuantity>0&&fxToMyr!==null
+    ?Math.max(0,position.portfolio.marketPrice-v2Stop)*additionalQuantity*fxToMyr:null;
+  const projectedStopExposurePct=navMyr!==null&&navMyr>0&&aggregateStopExposureMyr!==null&&additionalStopLossMyr!==null
+   ?((aggregateStopExposureMyr+additionalStopLossMyr)/navMyr)*100:null;
+  const decisionFeatures=position.indicatorsV2?calculateV2Features({indicators:position.indicatorsV2,regime:position.regime?.regime??"UNKNOWN",stopLoss:position.bracketV2?.stopLoss??null,riskReward1:position.bracketV2?.riskReward1??null}):null;
+  decisionFeaturesByTicker.set(position.portfolio.ticker,decisionFeatures);
+  position.decisionV2=decidePosition({
+   ticker:position.portfolio.ticker,asOfDate:position.asOf,quantity:position.portfolio.quantity,
+   close:position.portfolio.marketPrice,stopLoss:position.bracket.stopLoss,
+   freshness:position.freshness.status==="fresh"?"fresh":position.freshness.status==="stale"?"stale":"unknown",
+   managementStatus:position.management.status,
+   analysisMode:position.indicators?.adaptive.mode??position.bracket.analysisMode,
+   barsAvailable:position.indicatorsV2?.barsAvailable??position.indicators?.barsAvailable??0,
+   strategy:position.instrumentConfig.strategy,
+   regime:position.regime?.regime??"UNKNOWN",
+   indicators:position.indicatorsV2,features:decisionFeatures,bracketV2:position.bracketV2,
+   combinedNavComplete,combinedWeightPct:currentWeight,
+   aggregateStopExposurePct,
+   projectedAddQuantity:additionalQuantity,
+   projectedCombinedWeightPct,
+   projectedStopExposurePct,
+   riskContributionRank:riskRankByTicker.get(position.portfolio.ticker)??null,
+   nextEventDate:position.instrumentConfig.nextEventDate,
+   // News is not yet wired into the deterministic portfolio calculation. Unknown is not treated as safe.
+   negativeMaterialNews:null,
+   previousDecisions:previousDecisionByTicker.get(position.portfolio.ticker)??[],
+  });
+ }
+ computedReport.actionQueue=buildDecisionActionQueue(computedReport.positions.flatMap(position=>{
+  const decision=position.decisionV2;
+  if(!decision)return [];
+  const close=position.portfolio.marketPrice,stop=position.bracket.stopLoss,atr=position.indicatorsV2?.atr14;
+  return [{
+   ticker:position.portfolio.ticker,decision,
+   stopBreached:position.management.status==="stop_breached",
+   stopWithinHalfAtr:close!==null&&stop!==null&&atr!==null&&atr!==undefined&&atr>0&&close>stop&&close-stop<=0.5*atr,
+   concentrationOver25:(combinedWeightByTicker.get(position.portfolio.ticker)??0)>25,
+   tpPlanPending:position.management.status==="tp1_reached"||position.management.status==="tp2_reached",
+   riskContributionRank:riskRankByTicker.get(position.portfolio.ticker)??null,
+   staleData:position.freshness.status!=="fresh",
+  }];
+ }));
+ const v2JournalPositions=computedReport.positions.filter(position=>position.decisionV2&&
+  (position.source==="yahoo"||position.source==="cache")&&position.asOf!==null&&
+  position.portfolio.marketPrice!==null&&Number.isFinite(position.portfolio.marketPrice)&&position.portfolio.marketPrice>0);
+ if(v2JournalPositions.length)await db.batch(v2JournalPositions.map(position=>{
+  const decision=position.decisionV2!;
+  return db.prepare("INSERT INTO decision_journal (id,ticker,as_of_date,policy_version,action,legacy_action,news_decision,score,conviction,coverage,regime,close,stop,tp1,tp2,atr,features_json,gates_json,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(ticker,as_of_date,policy_version) DO UPDATE SET action=excluded.action,legacy_action=excluded.legacy_action,news_decision=excluded.news_decision,score=excluded.score,conviction=excluded.conviction,coverage=excluded.coverage,regime=excluded.regime,close=excluded.close,stop=excluded.stop,tp1=excluded.tp1,tp2=excluded.tp2,atr=excluded.atr,features_json=excluded.features_json,gates_json=excluded.gates_json")
+   .bind("decision_v2.0:"+position.portfolio.ticker+":"+position.asOf,position.portfolio.ticker,position.asOf,
+    "decision_v2.0",decision.action,decision.legacyActionLabel,decision.legacyNewsDecision,decision.score,decision.conviction,decision.coverage,
+    decision.regime,position.portfolio.marketPrice,position.bracketV2?.stopLoss??position.bracket.stopLoss,
+    position.bracketV2?.takeProfit1??position.bracket.takeProfit1,position.bracketV2?.takeProfit2??position.bracket.takeProfit2,
+    position.indicatorsV2?.atr14??null,
+    JSON.stringify({features:decisionFeaturesByTicker.get(position.portfolio.ticker)?.values??null,families:decisionFeaturesByTicker.get(position.portfolio.ticker)?.families??null,researchComposite:decisionFeaturesByTicker.get(position.portfolio.ticker)?.researchComposite??null,
+     entryQualityMet:decision.entryQualityMet,transition:decision.transition,dataQualityFlags:decision.dataQualityFlags,
+     drivers:decision.drivers,counterEvidence:decision.counterEvidence}),
+    JSON.stringify(decision.gatesTriggered),recordedAt);
+ }));
+ }
  // Record the existing v1 position decision once per dated candle. This is measurement only:
  // no score is inferred, and repeat /report or cron runs update the same unique row.
  const journalPositions=computedReport.positions.filter(position=>
@@ -359,7 +473,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  for(const position of computedReport.positions) managementByTicker.set(position.portfolio.ticker,position.management);
  const freshnessLabel=computedReport.freshness.status==="stale"?"STALE DATA":computedReport.freshness.status==="fresh"?"Fresh market data":"Freshness unknown";
  const freshnessDetails=computedReport.positions.filter(p=>p.assetType!=="mmf").map(p=>p.portfolio.ticker+": "+p.freshness.status+(p.asOf?" (as of "+p.asOf+", "+p.freshness.ageCalendarDays+" calendar days, "+p.freshness.missedTradingSessions+" completed weekday sessions missed)":" (no dated Yahoo candle)")).join("; ");
- const lines=["## Portfolio calculation (combined MYR basis)","","**Market-data freshness: "+freshnessLabel+".** "+freshnessDetails,"","Prices use the latest available Yahoo Finance daily close, cached for 15 minutes. Manual prices are used when available if Yahoo data cannot be retrieved, but manual fallback values are undated and are not treated as dated market observations for history. Freshness is assessed in each exchange timezone; two or more completed weekday sessions without a newer candle trigger a stale flag. Weekends are excluded and the threshold tolerates one weekday holiday, but the feed does not include an authoritative exchange-holiday calendar. Portfolio-wide NAV, position weights, concentration, stop-risk and sizing use a combined MYR basis across USD and MYR holdings and cash. Individual prices, brackets, quantities, fees and wallet balances remain in their native trading currencies.","","### Market-data freshness","","Ticker | Source | As of | Exchange timezone | Age (calendar days) | Missed weekday sessions | Status","--- | --- | --- | --- | ---: | ---: | ---"];
+ const attentionSummary=formatDecisionV2AttentionSummary(computedReport),decisionPanel=formatDecisionV2ShadowPanel(computedReport);const lines:string[]=[];if(attentionSummary)lines.push(attentionSummary,"");if(decisionPanel)lines.push(decisionPanel,"");lines.push("## Portfolio calculation (combined MYR basis)","","**Market-data freshness: "+freshnessLabel+".** "+freshnessDetails,"","Prices use the latest available Yahoo Finance daily close, cached for 15 minutes. Manual prices are used when available if Yahoo data cannot be retrieved, but manual fallback values are undated and are not treated as dated market observations for history. Freshness is assessed in each exchange timezone; two or more completed weekday sessions without a newer candle trigger a stale flag. Weekends are excluded and the threshold tolerates one weekday holiday, but the feed does not include an authoritative exchange-holiday calendar. Portfolio-wide NAV, position weights, concentration, stop-risk and sizing use a combined MYR basis across USD and MYR holdings and cash. Individual prices, brackets, quantities, fees and wallet balances remain in their native trading currencies.","","### Market-data freshness","","Ticker | Source | As of | Exchange timezone | Age (calendar days) | Missed weekday sessions | Status","--- | --- | --- | --- | ---: | ---: | ---");
  for(const p of computedReport.positions){if(p.assetType==="mmf")continue;lines.push(p.portfolio.ticker+" | "+p.source+" | "+(p.asOf??"N/A")+" | "+(p.freshness.exchangeTimezone??"Unknown")+" | "+(p.freshness.ageCalendarDays??"N/A")+" | "+(p.freshness.missedTradingSessions??"N/A")+" | "+p.freshness.status);}
  if(computedReport.positions.some(p=>p.assetType!=="mmf"&&p.freshness.status==="unknown"))lines.push("- Undated or unavailable market observations cannot be confirmed fresh; manual fallback prices are shown as undated.");
  lines.push("","","### Positions","","Ticker | Sellability | CCY | Qty | Avg cost | Cost basis | Price | Market value | Unrealised P/L | Realised P/L | Weight of combined MYR portfolio","--- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---:");

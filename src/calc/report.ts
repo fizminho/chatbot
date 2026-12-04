@@ -15,6 +15,7 @@ import { defaultInstrumentConfig, type InstrumentConfig } from "./instrument-con
 import type { IndicatorSnapshotV2 } from "./indicators-v2";
 import type { RegimeAssessment } from "./regime";
 import type { V2FeatureSet } from "./features";
+import type { DecisionV2, DecisionQueueItem } from "./decision/types";
 
 export interface TrailingReportData {
   highestClose: number;
@@ -84,6 +85,7 @@ export interface ComputedReportPosition {
   benchmarkSymbol: string | null;
   benchmarkAsOf: string | null;
   featuresV2: V2FeatureSet | null;
+  decisionV2: DecisionV2 | null;
   source: ComputeReportPosition["source"];
   asOf: string | null;
   freshness: MarketFreshness;
@@ -111,6 +113,7 @@ export interface ComputedReport {
   generatedAt: string;
   freshness: { status: "fresh" | "stale" | "unknown"; staleTickers: string[]; undatedTickers: string[] };
   positions: ComputedReportPosition[];
+  actionQueue: DecisionQueueItem[];
   currencies: PortfolioCalculation["currencies"];
   combinedPortfolio: CombinedPortfolioSummary;
   combinedPerformance: CombinedPortfolioPerformance | null;
@@ -235,6 +238,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       benchmarkSymbol: source.benchmarkSymbol ?? null,
       benchmarkAsOf: source.benchmarkAsOf ?? null,
       featuresV2: source.featuresV2 ?? null,
+      decisionV2: null,
       source: source.source,
       asOf: source.asOf,
       freshness,
@@ -394,6 +398,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       undatedTickers: positions.filter(p => p.assetType !== "mmf" && p.freshness.status === "unknown").map(p => p.portfolio.ticker),
     },
     positions: sizedPositions,
+    actionQueue: [],
     currencies: portfolio.currencies,
     combinedPortfolio,
     combinedPerformance,

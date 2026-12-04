@@ -37,6 +37,12 @@ describe("v2 UX additions", () => {
     expect(appJs).not.toMatch(/news[\s\S]{0,200}innerHTML/);
   });
 
+  it("renders collapsed decision panels with text nodes rather than HTML", () => {
+    expect(appJs).toContain('trim.startsWith(":::details ")');
+    expect(appJs).toContain('el("summary","",trim.slice(11))');
+    expect(appJs).toContain('body.append(renderMarkdown(inner.join("\\n")))');
+    expect(appJs).not.toMatch(/decision.*innerHTML/i);
+  });
   it("supports deep links via the URL hash", () => {
     expect(appJs).toContain("popstate");
     expect(appJs).toContain("routeFromLocation");
