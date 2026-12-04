@@ -5,7 +5,7 @@
 ## Delivered
 
 - Offline Node 22 runner in `scripts/backtest/`, excluded from the Worker bundle.
-- Explicit Yahoo history download; no network fetch in CI.
+- Explicit Yahoo history download; current exchange-local daily candles are excluded; no network fetch in CI.
 - Production TypeScript V1/V2 calculations loaded by the runner, not reimplemented.
 - Chronological 60/20/20 calibration, validation and untouched hold-out split.
 - Calibration restricted to max-loss caps 15%, 20% and 25%, selected on A only.
