@@ -32,7 +32,7 @@ export function classifyRegime(current: RegimeInput, previous?: RegimeInput | nu
   const candidate = rawRegime(current);
   const previousCandidate = previous ? rawRegime(previous) : null;
   const confirmed = candidate !== "UNKNOWN" && previousCandidate === candidate;
-  const regime: MarketRegime = confirmed ? candidate
+  const regime: MarketRegime = candidate === "UNKNOWN" ? "UNKNOWN" : confirmed ? candidate
     : previousCandidate !== null && previousCandidate !== "UNKNOWN" ? previousCandidate : "UNKNOWN";
   return {
     regime,
