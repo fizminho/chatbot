@@ -95,6 +95,12 @@ export function decidePosition(input: DecisionInput): DecisionV2 {
   const explanation = explainDecision(input.features, input.regime, scored.score);
   const reviewTriggers: DecisionV2["reviewTriggers"] = [];
   for (const gate of gates.gatesTriggered) reviewTriggers.push({ condition: gate, level: gate === "stop_breached" ? input.stopLoss : null });
+  if (gates.gatesTriggered.includes("concentration_over_25")) {
+    reviewTriggers.push({ condition: "trim review: consider reducing combined concentration to 25% or below", level: null });
+  }
+  if (gates.gatesTriggered.includes("portfolio_stop_exposure_over_5_top_contributor")) {
+    reviewTriggers.push({ condition: "review this top stop-risk contributor to bring aggregate exposure within 5% of NAV", level: null });
+  }
   if (input.nextEventDate) reviewTriggers.push({ condition: "review after known event date " + input.nextEventDate, level: null });
   if (input.negativeMaterialNews === true) reviewTriggers.push({ condition: "reassess thesis after negative material news", level: null });
   if (transition.transition === "held_by_hysteresis") reviewTriggers.push({ condition: "score must confirm across another daily snapshot before changing the action", level: null });
