@@ -34,11 +34,10 @@ def evaluate_data_freshness(
     provider_as_of: str | None,
     latest_candle_date: str | None,
     timezone_name: str | None,
-    maximum_skew_sessions: int = 2,
 ) -> dict[str, str | int | None]:
     provider_date = _session_date(provider_as_of, timezone_name)
     latest_date = _session_date(latest_candle_date, timezone_name)
-    if provider_date is None or latest_date is None or maximum_skew_sessions < 0:
+    if provider_date is None or latest_date is None:
         return {
             "status": "unavailable",
             "session_skew": None,
@@ -47,7 +46,7 @@ def evaluate_data_freshness(
         }
     skew = weekday_session_distance(provider_date, latest_date)
     return {
-        "status": "pass" if skew <= maximum_skew_sessions else "stale",
+        "status": "pass" if provider_date == latest_date else "stale",
         "session_skew": skew,
         "provider_session_date": provider_date.isoformat(),
         "latest_session_date": latest_date.isoformat(),

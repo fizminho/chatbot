@@ -9,7 +9,11 @@ export interface DataFreshnessResult {
 
 function sessionDate(value: string | null | undefined, timezone: string | null): string | null {
   if (!value) return null;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const [year, month, day] = value.split("-").map(Number);
+    const parsed = new Date(Date.UTC(year, month - 1, day));
+    return parsed.toISOString().slice(0, 10) === value ? value : null;
+  }
   const timestamp = Date.parse(value);
   if (!Number.isFinite(timestamp)) return null;
   try {
@@ -47,18 +51,17 @@ function weekdaySessionDistance(left: string, right: string): number | null {
 
 /**
  * Compares the provider quote session with the latest Yahoo daily candle.
- * Weekdays approximate exchange sessions; exchange holidays are not modelled.
+ * Exact session-date equality is required. Weekday distance is diagnostic only;
+ * exchange holidays are not needed to decide the gate.
  */
 export function evaluateDataFreshness(
   providerAsOf: string | null | undefined,
   latestCandleDate: string | null | undefined,
   timezone: string | null,
-  maximumSkewSessions = 2,
 ): DataFreshnessResult {
   const providerSessionDate = sessionDate(providerAsOf, timezone);
   const latestSessionDate = latestCandleDate ? sessionDate(latestCandleDate, timezone) : null;
-  if (!providerSessionDate || !latestSessionDate ||
-      !Number.isFinite(maximumSkewSessions) || maximumSkewSessions < 0) {
+  if (!providerSessionDate || !latestSessionDate) {
     return { status: "unavailable", sessionSkew: null, providerSessionDate, latestSessionDate };
   }
   const sessionSkew = weekdaySessionDistance(providerSessionDate, latestSessionDate);
@@ -66,7 +69,7 @@ export function evaluateDataFreshness(
     return { status: "unavailable", sessionSkew: null, providerSessionDate, latestSessionDate };
   }
   return {
-    status: sessionSkew <= maximumSkewSessions ? "pass" : "stale",
+    status: providerSessionDate === latestSessionDate ? "pass" : "stale",
     sessionSkew,
     providerSessionDate,
     latestSessionDate,

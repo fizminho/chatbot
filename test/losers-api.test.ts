@@ -118,7 +118,7 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
   expect(candidate.liquidityStatus).toBe("insufficient_data");
   expect(candidate.dataFreshnessStatus).toBe("stale");
   expect(candidate.dataSkewSessions).toBe(7);
-  expect(candidate.liquidityReasons).toContain("Yahoo daily data is 7 trading sessions out of sync with provider data (maximum 2)");
+  expect(candidate.liquidityReasons).toContain("Yahoo session date 2026-12-04 does not match provider session date 2026-11-25");
  });
 
 
@@ -145,7 +145,7 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
   expect(candidate.liquidityStatus).toBe("insufficient_data");
   expect(candidate.dataFreshnessStatus).toBe("stale");
   expect(candidate.dataSkewSessions).toBe(7);
-  expect(candidate.liquidityReasons).toContain("Yahoo daily data is 7 trading sessions out of sync with provider data (maximum 2)");
+  expect(candidate.liquidityReasons).toContain("Yahoo session date 2026-12-04 does not match provider session date 2026-11-25");
  });
 
 
