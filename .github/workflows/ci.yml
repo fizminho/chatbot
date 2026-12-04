@@ -39,5 +39,7 @@ jobs:
 
       - name: Check offline backtest runner syntax
         run: node --check scripts/backtest/run.mjs
+      - name: Smoke-test offline backtest module loader
+        run: node scripts/backtest/run.mjs --help
       - name: Cloudflare deployment dry run
         run: npx wrangler --config ./wrangler.toml deploy --dry-run
