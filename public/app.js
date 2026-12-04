@@ -1179,8 +1179,13 @@ function renderLoserShadowResult(cell,assessment,market){
  const value=(amount)=>amount===null||amount===undefined||!Number.isFinite(amount)?"N/A":number(amount,digits);
  const cause=assessment.drop?.dropCause||"unknown",trend=assessment.trend?.trendContext||"unknown";
  const stable=assessment.trend?assessment.trend.stabilisationCount+"/"+assessment.trend.requiredStabilisationCount:"N/A";
+ const signals=assessment.trend?.stabilisation||{};
+ const checklist=["higherLow","volumeContractionAfterSpike","rsiTurnedUp","reclaim"].map(key=>(signals[key]===true?"✓ ":"✗ ")+key.replace(/[A-Z]/g,letter=>" "+letter.toLowerCase())).join(" · ");
  const news=assessment.news?.status||"not checked";
- const detail=el("small","loser-detail","Cause "+cause.replaceAll("_"," ")+" · "+trend.replaceAll("_"," ")+" · Stable "+stable+" · News "+news.replaceAll("_"," ")+" · Trigger "+value(plan.trigger)+" · SL "+value(plan.stopLoss)+" · TP "+value(plan.target)+" · R "+(Number.isFinite(plan.riskReward)?number(plan.riskReward,2):"N/A"));
+ const levels=verdict==="candidate_stabilising"
+  ?"Trigger "+value(plan.trigger)+" · SL "+value(plan.stopLoss)+" · TP "+value(plan.target)+" · R "+(Number.isFinite(plan.riskReward)?number(plan.riskReward,2):"N/A")
+  :"Trigger "+value(plan.trigger)+" · Plan pending trigger";
+ const detail=el("small","loser-detail","Cause "+cause.replaceAll("_"," ")+" · "+trend.replaceAll("_"," ")+" · Stable "+stable+" ("+checklist+") · News "+news.replaceAll("_"," ")+" · "+levels);
  cell.replaceChildren(badge,detail);
  cell.title=[...(plan.reasons||[]),...(assessment.notes||[])].join(" ");
 }
