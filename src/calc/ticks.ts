@@ -74,3 +74,15 @@ export function roundUpToTick(value: number, tick: number | null): number {
   if (tick === null) return value;
   return Number((Math.ceil((value - tick * 1e-9) / tick) * tick).toFixed(8));
 }
+
+
+/** Percentage of the quoted price represented by one valid exchange tick. */
+export function getTickToPriceRatioPct(input: TickInput): number | null {
+  const tick = getPriceTick(input).size;
+  return tick === null ? null : (tick / input.price) * 100;
+}
+
+/** Bursa ordinary-equity tick ratio used by the Daily Losers hard gate. */
+export function getBursaEquityTickToPriceRatioPct(price: number): number | null {
+  return getTickToPriceRatioPct({ currency: "MYR", price, assetType: "equity", market: "BURSA" });
+}
