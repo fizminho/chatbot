@@ -895,7 +895,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
       features:{shortlisted:true,hardFiltersPassed:true,source:"provider_ranked_decliner",liquidityStatus:candidate.liquidityStatus,
        benchmarkStatus:benchmarkStatus,benchmarkAvailable:shadow.drop.benchmarkAvailable,regime:shadow.regime,
        regimeCandidate:shadow.regimeCandidate,relativeStrength60:shadow.relativeStrength60,highVol:shadow.highVol,
-       newsStatus:"news" in shadow?shadow.news?.status??"not_checked":"not_checked",
+       newsStatus:(shadow as typeof shadow & {news?:{status?:string}}).news?.status??"not_checked",
        planReasons:shadow.plan.reasons},
      });
      journalKeys.add(candidate.ticker);
@@ -923,7 +923,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
       const suspensionBlocked=suspensionStatus==="suspended"||suspensionStatus==="halted";
       const suspensionUnknown=market==="MY"&&suspensionStatus==="unknown";
       const hardPass=market==="US"
-       ?candidate.price>=5&&liquidity.liquidityStatus==="liquid"&&freshness.status==="pass"
+       ?candidate.price>=US_LIQUIDITY_RULES.minimumPrice&&daily.candles.length>=US_LIQUIDITY_RULES.minimumCandles&&liquidity.tradingSessions20d>=US_LIQUIDITY_RULES.lookbackSessions&&liquidity.activeTradingDays20d>=US_LIQUIDITY_RULES.minimumActiveDays&&liquidity.avgDailyTradedValue20d!==null&&liquidity.avgDailyTradedValue20d>=US_LIQUIDITY_RULES.averageDailyTradedValue20d&&freshness.status==="pass"
        :liquidity.liquidityStatus==="liquid"&&freshness.status==="pass"&&
         (candidate.tradedValue??0)>=BURSA_LIQUIDITY_RULES.todayTradedValue&&
         tickToPriceRatioPct!==null&&tickToPriceRatioPct<=BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct&&
