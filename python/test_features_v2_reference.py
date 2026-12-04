@@ -7,7 +7,7 @@ def indicators(rsi):
         "close": 100, "atr14": 2, "rsi14": rsi,
         "distance_sma60_atr": 1, "sma20_slope_atr": .15,
         "donchian20": {"position": 1}, "macd": {"histogram": 1, "histogram_slope": .2},
-        "relative_strength60": .05, "up_down_volume_ratio": 3,
+        "relative_strength60": .05, "volume_available": True, "up_volume20": 30, "down_volume20": 10, "up_down_volume_ratio": 3,
     }
 
 
@@ -39,11 +39,12 @@ class V2FeatureReferenceTests(unittest.TestCase):
             "close": None, "atr14": None, "rsi14": None,
             "distance_sma60_atr": None, "sma20_slope_atr": None,
             "donchian20": {"position": None}, "macd": {},
-            "relative_strength60": None, "up_down_volume_ratio": None,
+            "relative_strength60": None, "volume_available": False, "up_volume20": None, "down_volume20": None, "up_down_volume_ratio": None,
         }, "UNKNOWN", None, None)
         self.assertIsNone(missing["research_composite"])
         self.assertEqual(missing["weight_coverage"], 0)
         self.assertIsNone(missing["values"]["risk_room"])
+        self.assertEqual(missing["values"]["volume_conf"], 0)
 
 
 if __name__ == "__main__":
