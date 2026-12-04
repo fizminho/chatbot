@@ -361,9 +361,38 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
     },
   );
   const sizingByTicker = new Map(sizing.map(item => [item.ticker, item]));
+  const sizingV2 = calculatePositionSizing(
+    positions.map(position => ({
+      ticker: position.portfolio.ticker,
+      currency: position.portfolio.currency,
+      assetType: position.assetType,
+      quantity: position.portfolio.quantity,
+      currentPrice: position.portfolio.marketPrice,
+      stopLoss: position.bracketV2?.stopLoss ?? null,
+      marketDataFresh: position.freshness.status === "fresh",
+      analysisMode: position.indicators?.adaptive.mode ?? position.bracket.analysisMode,
+      confidence: position.indicators?.adaptive.confidence ?? position.bracket.confidence,
+      volatilityClassV2: position.volatilityClassV2 ?? undefined,
+    })),
+    portfolio.currencies.map(currency => ({
+      currency: currency.currency,
+      totalValue: currency.totalValue,
+      availableCash: currency.cash,
+    })),
+    {
+      lotSize: position => position.currency === "MYR" ? 100 : 1,
+      combinedPortfolio: {
+        totalValueMyr: combinedPortfolio.totalValueMyr,
+        usdMyrRate: combinedPortfolio.usdMyrRate,
+        valuationComplete: combinedPortfolio.valuationComplete,
+      },
+    },
+  );
+  const sizingV2ByTicker = new Map(sizingV2.map(item => [item.ticker, item]));
   const sizedPositions = positions.map(position => ({
     ...position,
     sizing: sizingByTicker.get(position.portfolio.ticker) ?? null,
+    sizingV2: sizingV2ByTicker.get(position.portfolio.ticker) ?? null,
   }));
   const concentration = positions.flatMap(position => {
     const weightPct = position.portfolio.weightPct;
