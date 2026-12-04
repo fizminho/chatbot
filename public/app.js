@@ -1172,7 +1172,7 @@ function renderSavedLoserResult(cell,result,market){
 function renderLoserShadowResult(cell,assessment,market){
  if(!assessment){cell.textContent="Not computed";return}
  const plan=assessment.plan||{},verdict=plan.losersVerdict||"insufficient_data";
- const labels={candidate_stabilising:"Candidate · shadow",watch_trigger_pending:"Trigger pending",watch_only:"Watch only",avoid_falling_knife:"Avoid falling knife",avoid_news_driven:"News wait",blocked_liquidity:"Blocked",insufficient_data:"Insufficient data"};
+ const labels={candidate_stabilising:"Candidate (research) · shadow",watch_trigger_pending:"Trigger pending",watch_only:"Watch only",avoid_falling_knife:"Avoid falling knife",avoid_news_driven:"News wait",blocked_liquidity:"Blocked",insufficient_data:"Insufficient data"};
  const tone=verdict==="candidate_stabilising"?"positive":verdict==="avoid_falling_knife"||verdict==="avoid_news_driven"||verdict==="blocked_liquidity"?"warning":"neutral";
  const badge=el("span","status-chip "+tone,labels[verdict]||verdict.replaceAll("_"," "));
  const digits=market.market==="MY"?3:2;
@@ -1185,7 +1185,7 @@ function renderLoserShadowResult(cell,assessment,market){
  const levels=verdict==="candidate_stabilising"
   ?"Trigger "+value(plan.trigger)+" · SL "+value(plan.stopLoss)+" · TP "+value(plan.target)+" · R "+(Number.isFinite(plan.riskReward)?number(plan.riskReward,2):"N/A")
   :"Trigger "+value(plan.trigger)+" · Plan pending trigger";
- const detail=el("small","loser-detail","Cause "+cause.replaceAll("_"," ")+" · "+trend.replaceAll("_"," ")+" · Stable "+stable+" ("+checklist+") · News "+news.replaceAll("_"," ")+" · "+levels);
+ const detail=el("small","loser-detail","Cause "+cause.replaceAll("_"," ")+" · "+trend.replaceAll("_"," ")+" · Stable "+stable+" ("+checklist+") · News "+news.replaceAll("_"," ")+" · "+levels+" · Legacy map "+String(plan.legacyVerdict||"unavailable").replaceAll("_"," "));
  cell.replaceChildren(badge,detail);
  cell.title=[...(plan.reasons||[]),...(assessment.notes||[])].join(" ");
 }
@@ -1202,7 +1202,7 @@ function renderLoserMarkets(markets){
   actions.append(refresh);heading.append(title,actions);section.append(heading);
   if(market.error){section.append(el("p","form-warning",market.error));root.append(section);continue}
   const selection=market.selection||{};
-  const meta=el("p","muted","Fetched "+new Date(market.fetchedAt).toLocaleString("en-MY")+(market.asOf?" · Provider timestamp "+market.asOf:"")+" · Retrieved "+(selection.poolSize??market.candidates.length)+" · Eligible "+(selection.eligibleCount??"N/A")+" · Shortlisted "+(selection.selectedCount??market.candidates.length)+" · Ranked by "+(selection.provider?selection.provider+" AI":"traded value fallback")+(market.historyBudget?" · Yahoo history budget "+market.historyBudget.used+"/"+market.historyBudget.limit+(market.historyBudget.deferred?" · "+market.historyBudget.deferred+" deferred":""):"")+(market.analysisBudget?" · Last analysis budget "+money(market.analysisBudget,loserCurrency(market)):""));
+  const meta=el("p","muted","Fetched "+new Date(market.fetchedAt).toLocaleString("en-MY")+(market.asOf?" · Provider timestamp "+market.asOf:"")+" · Retrieved "+(selection.poolSize??market.candidates.length)+" · Eligible "+(selection.eligibleCount??"N/A")+" · Shortlisted "+(selection.selectedCount??market.candidates.length)+" · Ranked by "+(selection.provider?selection.provider+" AI":"traded value (deterministic)")+(market.historyBudget?" · Yahoo history budget "+market.historyBudget.used+"/"+market.historyBudget.limit+(market.historyBudget.deferred?" · "+market.historyBudget.deferred+" deferred":""):"")+(market.analysisBudget?" · Last analysis budget "+money(market.analysisBudget,loserCurrency(market)):""));
   section.append(meta);if(market.losersV2Enabled)section.append(el("p","loser-shadow-note","V2 shadow research only. Legacy v1 remains authoritative. Benchmark: "+(market.benchmark?.symbol||"N/A")+" · "+(market.benchmark?.status||"unavailable")+(market.newsBudget?" · News checks "+market.newsBudget.checked+"/"+market.newsBudget.requested:"")));
   const status=el("p","muted",market.analysisAt?"Legacy v1 saved analysis · "+new Date(market.analysisAt).toLocaleString("en-MY"):"Legacy v1 analysis not run yet.");status.className="loser-market-status";section.append(status);
   const table=el("div","loser-table"+(market.losersV2Enabled?" loser-table-shadow":""));
