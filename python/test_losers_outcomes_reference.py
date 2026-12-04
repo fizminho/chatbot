@@ -12,7 +12,7 @@ class LoserOutcomeTests(unittest.TestCase):
         self.assertEqual(result[0]["fwd_return_pct"],1)
         self.assertFalse(result[0]["stop_hit"])
     def test_horizons_excess_mae_mfe_stop(self):
-        data=fixture();data["stop"]=103
+        data=fixture();data["stop"]=99
         result=calculate_loser_outcomes(data)
         self.assertEqual([row["horizon_days"] for row in result],[1,5,10,20])
         self.assertAlmostEqual(result[0]["fwd_excess_vs_benchmark_pct"],.8)
