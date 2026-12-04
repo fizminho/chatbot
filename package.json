@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "wrangler --config ./wrangler.toml dev",
     "build": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --maxWorkers=4",
     "cf:migrate:local": "wrangler --config ./wrangler.toml d1 migrations apply DB --local",
     "cf:migrate:remote": "wrangler --config ./wrangler.toml d1 migrations apply DB --remote",
     "cf:deploy": "npm run build && npm test && npm run cf:migrate:remote && wrangler --config ./wrangler.toml deploy",
