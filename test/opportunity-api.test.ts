@@ -50,6 +50,16 @@ describe("POST /api/opportunities/analyse",()=>{
   expect(body.freshness.status).toBe("fresh");
   expect(state.writes()).toBe(0);
  });
+ it("computes volatility class server-side when auto is requested",async()=>{
+  const state=database();
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/analyse",{method:"POST",headers:{"Origin":"https://sembang.example","Content-Type":"application/json"},body:JSON.stringify({ticker:"TEST",yahooSymbol:"TEST",assetType:"equity",currency:"USD",volatilityClass:"auto",quantity:2,spend:null,fee:1})}),{DB:state.db,ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud"} as Env);
+  expect(response.status).toBe(200);
+  const body=await response.json() as {volatilityClass:string;volatilityClassSource:string;volatilityAtrPct:number|null};
+  expect(body.volatilityClass).toBe("normal");
+  expect(body.volatilityClassSource).toBe("auto_atr_pct");
+  expect(body.volatilityAtrPct).not.toBeNull();
+  expect(state.writes()).toBe(0);
+ });
  it("automatically replaces the guessed PCHEM.KL symbol with the resolved Bursa code",async()=>{
   const state=database();
   const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/analyse",{method:"POST",headers:{"Origin":"https://sembang.example","Content-Type":"application/json"},body:JSON.stringify({ticker:"PCHEM",assetType:"equity",currency:"MYR",volatilityClass:"normal",quantity:2,spend:null,fee:1})}),{DB:state.db,ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud"} as Env);
