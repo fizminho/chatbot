@@ -734,7 +734,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
      return {...candidate,yahooSymbol:"",symbolResolutionError:error instanceof Error?error.message:"Yahoo Finance symbol lookup failed."};
     }
    }));
-   return {...source,candidates,selection:{method:selection.provider??"deterministic_traded_value",provider:selection.provider??null,model:selection.model??null,reason:selection.reason??"Ranked by verified traded value (close × volume).",poolSize:source.candidates.length}};
+   return {...source,candidates,selection:{method:selection.provider??"deterministic_traded_value",provider:selection.provider??null,model:selection.model??null,reason:selection.reason??"Ranked by verified traded value (close × volume).",poolSize:selection.candidateCount,eligibleCount:selection.eligibleCount,selectedCount:selected.length}};
   }catch(error){return {market,source:market==="US"?"Yahoo Finance Day Losers":"Oanor Bursa Malaysia Screener",fetchedAt:new Date().toISOString(),asOf:null,candidates:[],error:error instanceof Error?error.message:"Provider unavailable"};}
  }));
  const payload={fetchedAt:new Date().toISOString(),selectionBasis:"Highest traded value among declining ordinary shares (close × volume); AI can rank only supplied verified candidates.",markets:results};
