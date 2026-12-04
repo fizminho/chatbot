@@ -59,7 +59,7 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
  it("passes a US counter only when price, 60-bar history and 20-session liquidity pass",async()=>{
   const dailyCandles=Array.from({length:60},(_,i)=>({timestamp:Math.floor(Date.now()/1000)-(59-i)*86400,high:10.5,low:9.5,close:10,volume:500000}));
   vi.mocked(getDailyLosers).mockResolvedValueOnce(usSource([{ticker:"GOOD",price:10,volume:500000,tradedValue:5000000}]));
-  vi.mocked(getYahooDailyData).mockResolvedValueOnce({symbol:"GOOD",currency:"USD",exchangeTimezone:"America/New_York",regularMarketPrice:null,regularMarketTime:null,candles:dailyCandles,source:"cache",fetchedAt:new Date().toISOString(),splits:[]});
+  vi.mocked(getYahooDailyData).mockResolvedValueOnce({symbol:"GOOD",currency:"USD",exchangeTimezone:"America/New_York",exchangeName:"NMS",fullExchangeName:"NasdaqGS",regularMarketPrice:null,regularMarketTime:null,candles:dailyCandles,source:"cache",fetchedAt:new Date().toISOString(),splits:[]});
   const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers?market=US"),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud"} as Env);
   expect(response.status).toBe(200);
   const body=await response.json() as {markets:Array<{candidates:Array<{liquidityStatus:string;avgDailyTradedValue20d:number;tradingSessions20d:number;activeTradingDays20d:number;liquidityReasons:string[]}>}>};
