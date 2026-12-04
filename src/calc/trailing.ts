@@ -250,7 +250,7 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
   const highestHigh = previous ? Math.max(adjustedHigh, input.high) : input.high;
   const highWatermarkDate = !previous || input.high >= adjustedHigh ? input.asOf : previous.highWatermarkDate;
   const initialEntryPrice = previous ? adjustedInitialEntry : input.averageCost;
-  const initialRiskPerShare = adjustedInitialRisk !== null ? adjustedInitialRisk
+  const initialRiskPerShare = adjustedInitialRisk !== null && adjustedInitialRisk > 0 ? adjustedInitialRisk
     : input.initialStop !== null && input.averageCost > input.initialStop
       ? input.averageCost - input.initialStop
       : (input.atr14 ?? 0) * 2.5;
