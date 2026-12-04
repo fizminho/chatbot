@@ -222,8 +222,10 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  await db.prepare("DELETE FROM settings WHERE key GLOB 'exit_policy_*'").run();
  const latestTradeByTicker=new Map<string,{side:"buy"|"sell";ts:string}>();
  for(const trade of transactions.results??[])latestTradeByTicker.set(trade.ticker.toUpperCase(),{side:trade.side,ts:trade.ts});
+ const reportFx=await getUsdMyrRate(cache).catch(()=>null);
  const computedReport=computeReport({
   generatedAt:recordedAt,
+  usdMyrRate:reportFx?.rate??null,
   positions:rows.map(h=>{
    const market=marketData.get(h.ticker);
    return {
@@ -389,7 +391,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  lines.push("","","### Indicative combined portfolio value (MYR)","","This is a display-only conversion using Yahoo Finance USD/MYR daily close. It does not change native-currency positions, cost basis, P/L, brackets, concentration or risk calculations.");
  if(usdSummary&&myrSummary&&usdSummary.totalValue!==null&&myrSummary.totalValue!==null){
   try{
-   const fx=await getUsdMyrRate(cache);
+   const fx=reportFx??await getUsdMyrRate(cache);
    const combined=calculateCombinedMyrDisplay(usdSummary.totalValue,myrSummary.totalValue,fx.rate);
    if(combined){
     lines.push("- USD portfolio: USD "+combined.usdTotal.toFixed(2)+" × "+combined.usdMyrRate.toFixed(4)+" = MYR "+combined.usdConvertedMyr.toFixed(2));
