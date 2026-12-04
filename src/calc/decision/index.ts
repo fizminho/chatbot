@@ -22,7 +22,7 @@ const LEGACY: Record<ActionV2, DecisionV2["legacyActionLabel"]> = {
   WAIT_DATA: "Wait",
 };
 
-function entryQuality(input: DecisionInput, score: number | null, coverage: number, blockAdd: boolean): boolean {
+function entryQuality(input: DecisionInput, score: number | null, coverage: number, blockAdd: boolean, eventWithinThreeSessions: boolean): boolean {
   const indicators = input.indicators;
   const bracket = input.bracketV2;
   if (blockAdd || score === null || score < 0.45 || coverage < 0.7 || !indicators || !bracket ||
@@ -49,7 +49,7 @@ function entryQuality(input: DecisionInput, score: number | null, coverage: numb
   }
   return input.combinedNavComplete && input.combinedWeightPct !== null && input.combinedWeightPct <= 25 &&
     input.aggregateStopExposurePct !== null && input.aggregateStopExposurePct <= 5 &&
-    input.negativeMaterialNews === false && !input.nextEventDate;
+    input.negativeMaterialNews === false && !eventWithinThreeSessions;
 }
 
 function actionForScore(score: number | null, input: DecisionInput, eligible: boolean): ActionV2 {
@@ -70,7 +70,7 @@ function invalidationLevel(input: DecisionInput): { level: number | null; basis:
 export function decidePosition(input: DecisionInput): DecisionV2 {
   const gates = evaluateDecisionGates(input);
   const scored = calculateDecisionScore(input.features, input.negativeMaterialNews);
-  const entryQualityMet = entryQuality(input, scored.score, scored.coverage, gates.blockAdd);
+  const entryQualityMet = entryQuality(input, scored.score, scored.coverage, gates.blockAdd, gates.eventWithinThreeSessions);
   const candidate = gates.forcedAction ?? actionForScore(scored.score, input, entryQualityMet);
   const transition = applyDecisionHysteresis({
     candidate,
