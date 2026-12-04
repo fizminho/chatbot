@@ -2,7 +2,7 @@ import unittest
 from trailing_v2_reference import update_trailing_v2
 
 PREVIOUS={"ticker":"AAPL","quantity":10,"average_cost":100,"highest_close":120,"high_watermark_date":"2026-11-30",
-          "highest_high":123,"high_watermark_high_date":"2026-11-30","trailing_stop":110,"last_close":118,
+          "highest_high":123,"high_watermark_high_date":"2026-11-30","highest_close_v2":120,"high_watermark_close_date":"2026-11-30","watermark_mode":"high","trailing_stop":110,"last_close":118,
           "last_candle_date":"2026-11-30","atr_multiplier":3,"updated_at":"yesterday"}
 def run(**overrides):
     data={"ticker":"AAPL","quantity":10,"average_cost":100,"close":119,"high":121,"atr14":3,"technical_stop":108,
@@ -25,6 +25,14 @@ class TrailingV2ReferenceTests(unittest.TestCase):
         r=run(high=140,close=138,atr14=2,tp1_filled=True,initial_risk_per_share=20)
         self.assertEqual(r["atr_multiplier"],2)
         self.assertGreaterEqual(r["effective_stop"],100)
+    def test_close_watermark_mode_uses_closes_not_intraday_highs(self):
+        data={"ticker":"AAPL","quantity":10,"average_cost":100,"close":119,"high":126,"atr14":3,
+              "technical_stop":108,"as_of":"2026-12-01","initial_risk_per_share":100,"tp1_filled":False,"watermark":"close"}
+        result=update_trailing_v2(data)
+        self.assertEqual(result["watermark_mode"],"close")
+        self.assertEqual(result["watermark_value"],119)
+        self.assertEqual(result["candidate_chandelier"],110)
+
     def test_historical_lifecycle_high_seeds_watermark(self):
         data={"ticker":"AAPL","quantity":10,"average_cost":100,"close":120,"high":122,"atr14":2,
               "technical_stop":108,"as_of":"2026-12-01","historical_highest_high":150,
