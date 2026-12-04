@@ -759,9 +759,6 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
      const suspensionUnknown=market==="MY"&&suspensionStatus==="unknown";
      const tickToPriceRatioPct=market==="MY"?getBursaEquityTickToPriceRatioPct(candidate.price):null;
      const tickRatioStatus=market!=="MY"?"not_applicable":tickToPriceRatioPct===null?"unavailable":tickToPriceRatioPct<=BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct?"pass":"fail";
-     const suspensionStatus=market==="MY"?(candidate.tradingStatus??"unknown"):"not_applicable";
-     const suspensionBlocked=suspensionStatus==="suspended"||suspensionStatus==="halted";
-     const suspensionUnknown=market==="MY"&&suspensionStatus==="unknown";
      const deferredReasons=market==="MY"?[
       ...(candidate.tradedValue===null||candidate.tradedValue<BURSA_LIQUIDITY_RULES.todayTradedValue?["today traded value below RM100,000"]:[]),
       ...(tickToPriceRatioPct===null?["Bursa tick-to-price ratio unavailable"]:tickToPriceRatioPct>BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct?["tick-to-price ratio exceeds 1.5%"]:[]),
@@ -786,6 +783,9 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
      const providerAsOf=candidate.providerAsOf??(market==="MY"?source.asOf:null);
      const freshness=evaluateDataFreshness(providerAsOf,liquidityDataAsOf,daily.exchangeTimezone,2);
      const freshnessReasons=freshness.status==="stale"?["Yahoo daily data is "+freshness.sessionSkew+" trading sessions out of sync with provider data (maximum 2)"]:freshness.status==="unavailable"?["Provider timestamp or latest Yahoo session date unavailable"]:[];
+     const suspensionStatus=market==="MY"?(candidate.tradingStatus??"unknown"):"not_applicable";
+     const suspensionBlocked=suspensionStatus==="suspended"||suspensionStatus==="halted";
+     const suspensionUnknown=market==="MY"&&suspensionStatus==="unknown";
      const tickToPriceRatioPct=market==="MY"?getBursaEquityTickToPriceRatioPct(candidate.price):null;
      const tickRatioStatus=market!=="MY"?"not_applicable":tickToPriceRatioPct===null?"unavailable":tickToPriceRatioPct<=BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct?"pass":"fail";
      const liquidityReasons=market==="MY"?[
