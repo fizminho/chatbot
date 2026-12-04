@@ -61,8 +61,10 @@ describe("Decision Engine v2 shadow", () => {
     expect(result.policyVersion).toBe("decision_v2.0");
   });
   it("applies hard gates before the score", () => {
+    expect(decidePosition(base({ quantity: 0 })).action).toBe("WAIT_DATA");
     expect(decidePosition(base({ managementStatus: "stop_breached" })).action).toBe("REDUCE_RISK");
     expect(decidePosition(base({ freshness: "stale" })).action).toBe("WAIT");
+    expect(decidePosition(base({ freshness: "unknown" })).action).toBe("WAIT");
     expect(decidePosition(base({ barsAvailable: 30 })).action).toBe("WAIT");
     expect(decidePosition(base({ combinedWeightPct: 26 })).action).toBe("HOLD_NO_ADD");
     expect(decidePosition(base({ aggregateStopExposurePct: 6, riskContributionRank: 1 })).action).toBe("REDUCE_RISK");
@@ -85,6 +87,32 @@ describe("Decision Engine v2 shadow", () => {
     expect(result.conviction).toBe("low");
     expect(result.gatesTriggered).toContain("known_event_within_3_trading_days");
     expect(result.entryQualityMet).toBe(false);
+  });
+  it("blocks TRANSITION and UNKNOWN regimes from add qualification", () => {
+    expect(decidePosition(base({ regime: "TRANSITION" })).entryQualityMet).toBe(false);
+    const unknown = decidePosition(base({ regime: "UNKNOWN" }));
+    expect(unknown.entryQualityMet).toBe(false);
+    expect(unknown.dataQualityFlags).toContain("market_regime_unknown");
+  });
+  it("applies negative material news as a thesis-review gate", () => {
+    const result = decidePosition(base({ negativeMaterialNews: true }));
+    expect(result.action).toBe("TRIM_REVIEW");
+    expect(result.gatesTriggered).toContain("negative_material_news");
+  });
+  it("maps severe trend deterioration to exit review but preserves value thesis", () => {
+    const severe = { ...features, researchComposite: -0.8 };
+    const trend = decidePosition(base({ features: severe, previousDecisions: [{ action: "HOLD", score: -0.2, asOfDate: "2026-11-30" }] }));
+    expect(trend.action).toBe("EXIT_REVIEW");
+    expect(trend.legacyActionLabel).toBe("Exit Review");
+    const value = decidePosition(base({ strategy: "value", features: severe, previousDecisions: [{ action: "HOLD", score: -0.2, asOfDate: "2026-11-30" }] }));
+    expect(value.action).toBe("REDUCE_RISK");
+    expect(value.legacyActionLabel).toBe("Reduce Risk");
+  });
+  it("allows a confirmed range support setup only above a recent higher low", () => {
+    const rangeFeatures = { ...features, regime: "RANGE" as const };
+    const previous = [{ action: "WATCH" as const, score: 0.5, asOfDate: "2026-11-30", entryQualityMet: true }];
+    expect(decidePosition(base({ regime: "RANGE", features: rangeFeatures, previousDecisions: previous })).action).toBe("ADD_CANDIDATE");
+    expect(decidePosition(base({ regime: "RANGE", close: 97, features: rangeFeatures, previousDecisions: previous })).entryQualityMet).toBe(false);
   });
   it("does not turn a downtrend value holding into an exit solely on trend", () => {
     const result = decidePosition(base({ strategy: "value", regime: "TREND_DOWN", features: { ...features, regime: "TREND_DOWN", researchComposite: -0.3 } }));
