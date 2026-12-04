@@ -39,7 +39,7 @@ const ALLOCATION_PCT = 10;
 const BASE_SLIPPAGE_BPS = 5;
 
 function args(argv) {
-  const out = { input: "data/backtest/dataset.json", download: false, years: 5 };
+  const out = { input: "data/backtest/dataset.json", download: false, years: 8 };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--download") out.download = true;
     else if (argv[i] === "--input") out.input = argv[++i];
@@ -47,12 +47,12 @@ function args(argv) {
     else if (argv[i] === "--help") out.help = true;
     else throw new Error("Unknown argument: " + argv[i]);
   }
-  if (!Number.isInteger(out.years) || out.years < 4 || out.years > 10) throw new Error("--years must be an integer from 4 to 10.");
+  if (!Number.isInteger(out.years) || out.years < 8 || out.years > 10) throw new Error("--years must be an integer from 4 to 10.");
   return out;
 }
 
 function usage() {
-  console.log("Offline V1/V2 backtest (Node 22)\n  node scripts/backtest/run.mjs --download --years 5\n  node scripts/backtest/run.mjs --input data/backtest/dataset.json\nNetwork access is used only with the explicit --download flag. No data is fetched in CI.");
+  console.log("Offline V1/V2 backtest (Node 22)\n  node scripts/backtest/run.mjs --download --years 8\n  node scripts/backtest/run.mjs --input data/backtest/dataset.json\nNetwork access is used only with the explicit --download flag. No data is fetched in CI.");
 }
 
 async function loadJson(path) { return JSON.parse(await readFile(path, "utf8")); }
@@ -519,6 +519,7 @@ function markdownReport(report) {
     "- Symbols: " + report.symbolCount + " | Source: " + report.source,
     "- Windows: A " + report.windows[0].start + " to " + report.windows[0].end + "; B " + report.windows[1].start + " to " + report.windows[1].end + "; hold-out " + report.windows[2].start + " to " + report.windows[2].end,
     "- Fixed max-loss cap: " + DEFAULT_MAX_LOSS + "%; relative-strength weight scale: " + report.selectedRelStrengthScale + " (selected on A only)",
+    "- Stress-year slices: 2020 and 2022 (diagnostic only; they overlap calibration A)",
     "- Slippage: 5 bps + 10% of overnight gap, capped at 50 bps",
     "- Missing historical news remains unknown and blocks V2 candidate qualification.",
     "",
@@ -549,6 +550,10 @@ async function main() {
   const dataset = await loadJson(inputPath);
   if (dataset.schemaVersion !== 1 || !Array.isArray(dataset.universe) || !dataset.series || dataset.completedBarsOnly !== true) throw new Error("Unsupported dataset schema or completedBarsOnly must be true.");
   if (dataset.universe.length < 30 || dataset.universe.length > 60) throw new Error("Backtest requires a fixed universe of 30–60 symbols.");
+  const yearCoverage = new Set(dataset.universe.flatMap(item => (dataset.series[item.symbol] ?? []).map(bar => bar.date.slice(0, 4))));
+  for (const requiredYear of ["2020", "2022"]) {
+    if (!yearCoverage.has(requiredYear)) throw new Error("The historical sample must include " + requiredYear + " to cover the brief's stress-regime requirement. Download at least eight years.");
+  }
   const missing = dataset.universe.filter(item => !Array.isArray(dataset.series[item.symbol]) || dataset.series[item.symbol].length < 800);
   if (missing.length) throw new Error("Missing at least 800 daily bars for: " + missing.map(item => item.symbol).join(", "));
   for (const instrument of dataset.universe) {
@@ -595,6 +600,18 @@ async function main() {
     }
     results.push({ name: window.name, start: window.start, end: window.end, summary: summarizeWindow(rows), perSymbol: rows });
   }
+  const stressTests = [];
+  for (const stressYear of ["2020", "2022"]) {
+    const stressStart = stressYear + "-01-01", stressEnd = stressYear + "-12-31";
+    const rows = [];
+    for (const instrument of dataset.universe) {
+      rows.push(simulate(instrument, dataset, stressStart, stressEnd, "v1", 1));
+      rows.push(simulate(instrument, dataset, stressStart, stressEnd, "v2", selectedRelStrengthScale));
+      rows.push(...simulateBaselines(instrument, dataset, stressStart, stressEnd));
+    }
+    stressTests.push({ name: stressYear + "_stress_slice", start: stressStart, end: stressEnd,
+      overlapsCalibration: true, summary: summarizeWindow(rows), perSymbol: rows });
+  }
   const holdout = results[2].summary;
   const v1AllTrades = results[2].perSymbol.filter(row => row.engine === "v1").flatMap(row => row.trades ?? []);
   const v2AllTrades = results[2].perSymbol.filter(row => row.engine === "v2").flatMap(row => row.trades ?? []);
@@ -639,7 +656,7 @@ async function main() {
   const report = {
     generatedAt: new Date().toISOString(), source: dataset.source, datasetSha256: createHash("sha256").update(datasetText).digest("hex"),
     universeSelectionDate: dataset.universeSelectionDate ?? null, symbolCount: dataset.universe.length,
-    windows, selectedRelStrengthScale, calibration: { parameter: "rel_strength global weight multiplier from §4.5", candidates: REL_STRENGTH_SCALE_GRID, selectedOnA: bestA, minimumTrades: 30, fixedMaxLossPct: DEFAULT_MAX_LOSS },
+    windows, stressTests, selectedRelStrengthScale, calibration: { parameter: "rel_strength global weight multiplier from §4.5", candidates: REL_STRENGTH_SCALE_GRID, selectedOnA: bestA, minimumTrades: 30, fixedMaxLossPct: DEFAULT_MAX_LOSS },
     assumptions: { startingCapitalPerSymbol: STARTING_CAPITAL, allocationPct: ALLOCATION_PCT, baseSlippageBps: BASE_SLIPPAGE_BPS,
       overnightGapSlippage: "10% of absolute gap, capped at 50 bps", feeProfile: "Current Moomoo MY fee profile applied across all years",
       calibrationParameter: "rel_strength global multiplier, one free parameter from §4.5; all other weights fixed", missingNews: "null; blocks V2 ADD_CANDIDATE", probePosition: "one lot when flat; production decision function is position-based",
