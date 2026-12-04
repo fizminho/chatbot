@@ -618,7 +618,7 @@ async function positionChart(request:Request,env:Env,ticker:string):Promise<Resp
   }
   if(!yahooSymbol)return json({error:"market_symbol_unavailable"},422);
   const reportResult:{report:ComputedReport|null}={report:null};
-  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{reportResult.report=report;return "";});
+  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{reportResult.report=report;return "";},env.DECISION_ENGINE_V2);
   const position=reportResult.report?.positions.find(item=>item.portfolio.ticker===normalized);
   if(!position)return json({error:"position_report_unavailable"},502);
   const market=await getYahooDailyData(yahooSymbol,env.CACHE);
