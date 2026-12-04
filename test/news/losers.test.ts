@@ -30,7 +30,8 @@ describe("Daily Losers budgeted news overlay", () => {
     expect(result.checked).toBe(20);
     expect(result.skippedMarketWide).toBe(1);
     expect(result.deferredByBudget).toBe(0);
-    expect(fetcher).toHaveBeenCalledTimes(40);
+    expect(result.providerCallsPerTickerMax).toBe(1);
+    expect(fetcher).toHaveBeenCalledTimes(20);
   });
 
   it("marks a large unexplained gap as a five-session wait when no articles are found", async () => {
@@ -58,6 +59,15 @@ describe("Daily Losers budgeted news overlay", () => {
     expect(result.assessments[0]).toMatchObject({
       status: "unavailable", materialNegative: null, unexplainedGap: true, requiredWaitSessions: 5,
     });
+  });
+
+  it("cools down a failing Google feed and keeps one provider request per remaining ticker", async () => {
+    const kv = cache();
+    const fetcher = vi.fn(async () => new Response("provider error", { status: 503 }));
+    const result = await loadLoserNews([candidate("FAIL1", "US"), candidate("FAIL2", "US")], kv, fetcher as typeof fetch, new Date("2026-12-04T12:00:00.000Z"));
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(result.providerCallsPerTickerMax).toBe(1);
+    expect(await kv.get("loser-news:google-cooldown:v2")).not.toBeNull();
   });
 
   it("reuses cached evidence without additional provider calls", async () => {
