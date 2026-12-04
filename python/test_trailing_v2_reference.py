@@ -52,6 +52,12 @@ class TrailingV2ReferenceTests(unittest.TestCase):
         self.assertEqual(result["breakeven_floor"], 100.02)
         self.assertEqual(result["effective_stop"], 100.02)
 
+    def test_unknown_exchange_withholds_actionable_stops(self):
+        result = update_trailing_state_v2(dict(BASE, currency="USD", exchange="UNKNOWN"))
+        self.assertEqual(result["state"]["highest_high"], 105)
+        self.assertIsNone(result["effective_stop"])
+        self.assertIsNone(result["state"]["lot_protective_stop"])
+
     def test_split_adjustment_and_time_stop(self):
         first = update_trailing_state_v2(BASE)
         split = update_trailing_state_v2(dict(BASE, quantity=400, close=29, high=31, average_cost=25,
