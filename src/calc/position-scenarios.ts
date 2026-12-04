@@ -179,14 +179,14 @@ export function buildReportPositionScenarioContext(report: ComputedReport, usdMy
       if (position.assetType === "mmf" || !position.sellable) {
         return {
           ticker, currency, current, addMoreAssessment: "not_assessed_without_purchase_size" as const,
-          weightBasis: combinedBasisAvailable ? "combined_myr_including_cash" as const : "native_currency_sleeve_including_cash" as const, quantityIncrement: null, feeProfile: "moomoo-my-2026-12",
+          weightBasis: combinedBasisRequested ? "combined_myr_including_cash" as const : "native_currency_sleeve_including_cash" as const, quantityIncrement: null, feeProfile: "moomoo-my-2026-12",
           scenarios: [], limitation: "This holding is not eligible for equity-style trim or add scenarios.",
         };
       }
       if (current.marketPrice === null || !Number.isFinite(current.marketPrice) || current.marketPrice <= 0) {
         return {
           ticker, currency, current, addMoreAssessment: "not_assessed_without_purchase_size" as const,
-          weightBasis: combinedBasisAvailable ? "combined_myr_including_cash" as const : "native_currency_sleeve_including_cash" as const, quantityIncrement: null,
+          weightBasis: combinedBasisRequested ? "combined_myr_including_cash" as const : "native_currency_sleeve_including_cash" as const, quantityIncrement: null,
           scenarios: [], limitation: "A valid current market price is unavailable; scenario values are withheld.",
         };
       }
@@ -204,7 +204,7 @@ export function buildReportPositionScenarioContext(report: ComputedReport, usdMy
         cashAvailable: sleeve?.cash ?? 0,
         cashAfterProposedAdd: null,
         currencyPortfolioValue: sleeve?.totalValue ?? null,
-        combinedPortfolioValueMyr: combinedBasisAvailable ? report.combinedPortfolio.totalValueMyr : undefined,
+        combinedPortfolioValueMyr: combinedBasisRequested ? report.combinedPortfolio.totalValueMyr : undefined,
         quantityIncrement,
         currentGrossLossAtStop: risk?.grossLoss ?? null,
         currentGainAtStop: risk?.gainAtStop ?? null,
@@ -221,7 +221,7 @@ export function buildReportPositionScenarioContext(report: ComputedReport, usdMy
       if (risk && risk.grossLoss === null) limitations.push("Cost-basis stop-risk values are unavailable because the report risk calculation is incomplete.");
       return {
         ticker, currency, current, addMoreAssessment: "not_assessed_without_purchase_size" as const,
-        weightBasis: combinedBasisAvailable ? "combined_myr_including_cash" as const : "native_currency_sleeve_including_cash" as const, quantityIncrement, feeProfile: "moomoo-my-2026-12",
+        weightBasis: combinedBasisRequested ? "combined_myr_including_cash" as const : "native_currency_sleeve_including_cash" as const, quantityIncrement, feeProfile: "moomoo-my-2026-12",
         scenarios: comparison.scenarios, limitation: limitations.join(" "),
       };
     });
