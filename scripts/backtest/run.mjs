@@ -47,7 +47,7 @@ function args(argv) {
     else if (argv[i] === "--help") out.help = true;
     else throw new Error("Unknown argument: " + argv[i]);
   }
-  if (!Number.isInteger(out.years) || out.years < 8 || out.years > 10) throw new Error("--years must be an integer from 4 to 10.");
+  if (!Number.isInteger(out.years) || out.years < 8 || out.years > 10) throw new Error("--years must be an integer from 8 to 10.");
   return out;
 }
 
@@ -534,6 +534,15 @@ function markdownReport(report) {
       f(value.tradeSummary.expectancyR) + " | " + f(value.tradeSummary.bootstrapLower90R) + " | " +
       f(value.meanReturnPct) + "% | " + f(value.meanCagrPct) + "% | " + f(value.meanMaxDrawdownPct) + "% | " +
       f(value.meanFlipsPer20Bars) + " |");
+  }
+  lines.push("", "## 2020 and 2022 stress-year slices", "",
+    "These diagnostic slices overlap calibration A and are not independent hold-out evidence.",
+    "", "| Stress slice | Market/engine | Trades | Expectancy R | Mean CAGR | Mean max DD |",
+    "|---|---|---:|---:|---:|---:|");
+  for (const stress of report.stressTests) for (const [key, value] of Object.entries(stress.summary)) {
+    const f = n => n === null || n === undefined ? "n/a" : Number(n).toFixed(2);
+    lines.push("| " + stress.name + " | " + key + " | " + value.tradeSummary.count + " | " +
+      f(value.tradeSummary.expectancyR) + " | " + f(value.meanCagrPct) + "% | " + f(value.meanMaxDrawdownPct) + "% |");
   }
   lines.push("", "## Acceptance gate", "", report.acceptance.recommendation, "",
     "- Hold-out V2 expectancy lower bound: " + (report.acceptance.v2Lower90R ?? "not measurable"),
