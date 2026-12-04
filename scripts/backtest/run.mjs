@@ -85,7 +85,16 @@ async function yahooSeries(symbol, start, end) {
     if (Number.isFinite(volume) && volume >= 0) candle.volume = volume;
     candles.push(candle);
   }
-  return { candles, exchangeName: result.meta?.exchangeName ?? null, fullExchangeName: result.meta?.fullExchangeName ?? null, currency: result.meta?.currency ?? null };
+  const timezone = result.meta?.exchangeTimezoneName ?? "UTC";
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(new Date()).map(part => [part.type, part.value]));
+  const exchangeToday = parts.year + "-" + parts.month + "-" + parts.day;
+  // Exclude the exchange-local current date so a still-forming daily candle never enters the test.
+  const completedCandles = candles.filter(candle => candle.date < exchangeToday);
+  return { candles: completedCandles, exchangeName: result.meta?.exchangeName ?? null,
+    fullExchangeName: result.meta?.fullExchangeName ?? null, currency: result.meta?.currency ?? null,
+    exchangeTimezoneName: timezone };
 }
 
 async function downloadDataset(years) {
@@ -103,10 +112,10 @@ async function downloadDataset(years) {
     console.log("Downloading " + symbol);
     const result = await yahooSeries(symbol, start, end);
     series[symbol] = result.candles;
-    metadata[symbol] = { exchangeName: result.exchangeName, fullExchangeName: result.fullExchangeName, currency: result.currency };
+    metadata[symbol] = { exchangeName: result.exchangeName, fullExchangeName: result.fullExchangeName, currency: result.currency, exchangeTimezoneName: result.exchangeTimezoneName };
     await new Promise(resolve => setTimeout(resolve, 250));
   }
-  const dataset = { schemaVersion: 1, source: "Yahoo Finance chart API", generatedAt: new Date().toISOString(),
+  const dataset = { schemaVersion: 1, source: "Yahoo Finance chart API", generatedAt: new Date().toISOString(), completedBarsOnly: true,
     universe: config.universe, metadata, series, newsEvidence: [], universeSelectionDate: config.universeSelectionDate ?? new Date().toISOString().slice(0, 10) };
   await saveJson(resolve(DATA_DIR, "dataset.json"), dataset);
   console.log("Saved " + symbols.length + " series to data/backtest/dataset.json");
@@ -517,7 +526,7 @@ async function main() {
   if (options.download) { await downloadDataset(options.years); return; }
   const inputPath = resolve(ROOT, options.input);
   const dataset = await loadJson(inputPath);
-  if (dataset.schemaVersion !== 1 || !Array.isArray(dataset.universe) || !dataset.series) throw new Error("Unsupported dataset schema.");
+  if (dataset.schemaVersion !== 1 || !Array.isArray(dataset.universe) || !dataset.series || dataset.completedBarsOnly !== true) throw new Error("Unsupported dataset schema or completedBarsOnly must be true.");
   if (dataset.universe.length < 30 || dataset.universe.length > 60) throw new Error("Backtest requires a fixed universe of 30–60 symbols.");
   const missing = dataset.universe.filter(item => !Array.isArray(dataset.series[item.symbol]) || dataset.series[item.symbol].length < 800);
   if (missing.length) throw new Error("Missing at least 800 daily bars for: " + missing.map(item => item.symbol).join(", "));
