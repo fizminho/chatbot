@@ -1,6 +1,7 @@
 import {describe,it,expect,vi} from "vitest";
 import worker from "../src/index";
 import {getDailyLosers} from "../src/data/movers";
+import {getYahooDailyData} from "../src/data/yahoo";
 import type {Env} from "../src/types";
 
 vi.mock("../src/auth",()=>({isAccessConfigured:()=>true,authenticateAccess:vi.fn(async()=>({subject:"owner"}))}));
@@ -22,6 +23,12 @@ vi.mock("../src/data/yahoo-symbol",()=>({resolveBursaYahooSymbol:vi.fn(async()=>
 const source=(price:number)=>({
  market:"MY" as const,source:"Oanor Bursa Malaysia Screener",fetchedAt:new Date().toISOString(),asOf:"2026-12-04T08:00:00Z",
  candidates:[{ticker:"TEST",yahooSymbol:"TEST.KL",name:"Test Berhad",price,changePercent:-5,volume:500000,tradedValue:price*500000,market:"MY" as const}]
+});
+
+
+const usSource=(candidates:Array<{ticker:string;price:number;volume:number;tradedValue:number}>)=>({
+ market:"US" as const,source:"Yahoo Finance Day Losers",fetchedAt:new Date().toISOString(),asOf:null,
+ candidates:candidates.map(candidate=>({...candidate,yahooSymbol:candidate.ticker,name:candidate.ticker,changePercent:-5,market:"US" as const}))
 });
 
 describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
