@@ -26,6 +26,7 @@ $("#opportunity-cash-refresh").addEventListener("click",()=>void loadOpportunity
 $("#losers-us-refresh").addEventListener("click",()=>void refreshLoserList("US"));
 $("#losers-my-refresh").addEventListener("click",()=>void refreshLoserList("MY"));
 $("#losers-basket-plan").addEventListener("click",()=>void submitLoserBasket());
+$("#losers-evaluation-load").addEventListener("click",()=>void loadLoserEvaluation());
 $("#opportunity-add-cash").addEventListener("click",()=>openAction("cash"));
 $("#currency-filter").addEventListener("change",renderHoldings);
 $("#holding-status").addEventListener("change",renderHoldings);
@@ -1315,6 +1316,37 @@ async function submitLoserBasket(){
   renderLoserBasketPlan(data);
  }catch(error){if(root)root.textContent=error instanceof Error?error.message:"Basket planning is unavailable."}
  finally{button.disabled=false;button.textContent="Plan basket"}
+}
+function renderLoserEvaluation(data){
+ const root=$("#losers-evaluation-result");if(!root)return;
+ root.replaceChildren();
+ const buckets=data?.buckets||[];
+ if(!buckets.length){root.textContent="No completed benchmark outcomes are available yet.";return}
+ for(const bucket of buckets){
+  const group=el("div","loser-evaluation-row");
+  group.append(el("strong","",bucket.market+" · "+bucket.horizonDays+" sessions · "+bucket.verdict.replaceAll("_"," ")+" · "+String(bucket.dropCause||"unknown").replaceAll("_"," ")));
+  if(bucket.status!=="ready"){
+   group.append(el("small","muted","Insufficient sample · "+bucket.n+"/30 completed benchmark outcomes · no performance metrics shown"));
+  }else{
+   const pct=value=>value===null||value===undefined?"N/A":number(value,2)+"%";
+   group.append(el("small","muted","n "+bucket.n+" · Mean excess "+pct(bucket.meanExcessPct)+" · Median "+pct(bucket.medianExcessPct)+" · Hit rate "+pct(bucket.hitRatePct)));
+   group.append(el("small","muted","Mean MAE "+pct(bucket.meanMaePct)+" · MAE vs stop "+pct(bucket.meanMaeVsStopPct)+" · Stop-hit rate "+pct(bucket.stopHitRatePct)));
+   group.append(el("small","muted","Provider-decliner baseline n "+bucket.baselineN+" · Mean excess "+pct(bucket.baselineMeanExcessPct)+" · Difference "+pct(bucket.excessVsBaselinePct)));
+  }
+  root.append(group);
+ }
+ root.append(el("small","muted",data.note||"Live journal evaluation only; no backtested edge is implied."));
+}
+async function loadLoserEvaluation(){
+ const button=$("#losers-evaluation-load"),root=$("#losers-evaluation-result");
+ button.disabled=true;button.textContent="Loading…";
+ try{
+  const response=await fetch("/api/opportunities/losers/evaluation",{headers:{"Accept":"application/json"},cache:"no-store"});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.message||data.error||"Live evaluation unavailable.");
+  renderLoserEvaluation(data);
+ }catch(error){if(root)root.textContent=error instanceof Error?error.message:"Live evaluation unavailable."}
+ finally{button.disabled=false;button.textContent="Load evaluation"}
 }
 function showLoserFailure(cell,label,message){cell.replaceChildren(el("span","status-chip warning",label),el("small","loser-detail",message));cell.title=message}
 async function analyseLoserMarket(market,button=null){
