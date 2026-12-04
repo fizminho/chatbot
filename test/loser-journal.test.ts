@@ -39,6 +39,7 @@ describe("Daily Losers journal persistence",()=>{
     expect(query.sql).toContain("in_pool=1");
     expect(query.values).toContain("TEST");
     expect(query.sql).toContain("'losers_v2.0'");
+    expect((query.sql.match(/\\?/g) ?? []).length).toBe(query.values.length);
   });
   it("stores a ten-weekday watchlist expiry and preserves an unexpired add date",async()=>{
     const state=fakeDb();
@@ -57,6 +58,7 @@ describe("Daily Losers journal persistence",()=>{
   it("rejects invalid ticker, dates and oversized features before writing",async()=>{
     const state=fakeDb();
     await expect(upsertLoserJournal(state.db,[{...journalRow,ticker:"bad ticker"}])).rejects.toThrow(/Invalid Daily Losers journal/);
+    await expect(upsertLoserJournal(state.db,[{...journalRow,asOfDate:"2026-02-31"}])).rejects.toThrow(/Invalid Daily Losers journal/);
     await expect(upsertLoserJournal(state.db,[{...journalRow,features:{payload:"x".repeat(21000)}}])).rejects.toThrow(/Invalid Daily Losers journal/);
     expect(state.batches).toHaveLength(0);
   });
