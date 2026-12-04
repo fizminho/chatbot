@@ -139,8 +139,10 @@ export function calculateDecisionV2(input: DecisionV2Input): DecisionV2 {
   if (input.newsSignal === null || input.newsSignal === undefined) dataQualityFlags.push("news_not_supplied_to_decision_snapshot");
 
   const gates: DecisionGateV2[] = [];
-  const invalid = (last === null || !Number.isFinite(last) || last <= 0 || input.quantity <= 0 || input.averageCost <= 0) && input.managementStatus !== "stop_breached" ||
-    !input.features || input.barsAvailable < 40 || !bracket || bracket.status === "insufficient_data" || bracket.status === "no_valid_bracket";
+  const invalid = input.managementStatus !== "stop_breached" && (
+    last === null || !Number.isFinite(last) || last <= 0 || input.quantity <= 0 || input.averageCost <= 0 ||
+    !input.features || input.barsAvailable < 40 || !bracket || bracket.status === "insufficient_data" || bracket.status === "no_valid_bracket"
+  );
   if (invalid) gates.push({ code: "G1_DATA_INVALID", reason: "Position, price, indicators or minimum 40-bar history are missing or invalid.", action: "WAIT_DATA" });
   if (input.managementStatus === "stop_breached" || (last !== null && stop !== null && last <= stop)) gates.push({ code: "G2_STOP_BREACH", reason: "The latest daily close is at or below the v2 invalidation stop.", action: "REDUCE_RISK" });
   if (input.freshnessStatus === "stale" || input.freshnessStatus === "unknown") gates.push({ code: "G3_STALE", reason: "Market data freshness is stale or unknown; new decisions are withheld.", action: "WAIT" });
