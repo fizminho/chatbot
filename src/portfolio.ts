@@ -354,6 +354,21 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    position.decisionV2=null;
    continue;
   }
+  const navMyr=computedReport.combinedPortfolio.totalValueMyr;
+  const currentWeight=combinedWeightByTicker.get(position.portfolio.ticker)??null;
+  const currentValueMyr=navMyr!==null&&currentWeight!==null?navMyr*currentWeight/100:null;
+  const fxToMyr=position.portfolio.currency==="MYR"?1:computedReport.combinedPortfolio.usdMyrRate;
+  const priceMyr=position.portfolio.marketPrice!==null&&fxToMyr!==null?position.portfolio.marketPrice*fxToMyr:null;
+  const additionalQuantity=position.sizing?.status==="ready"?position.sizing.recommendedAdditionalQuantity:null;
+  const projectedCombinedWeightPct=navMyr!==null&&navMyr>0&&currentValueMyr!==null&&priceMyr!==null&&
+   additionalQuantity!==null&&additionalQuantity>0?((currentValueMyr+priceMyr*additionalQuantity)/navMyr)*100:null;
+  const currentWorstCaseLoss=computedReport.combinedRisk?.worstCaseLoss??null;
+  const v2Stop=position.bracketV2?.stopLoss??null;
+  const additionalStopLossMyr=position.portfolio.marketPrice!==null&&v2Stop!==null&&
+   additionalQuantity!==null&&additionalQuantity>0&&fxToMyr!==null
+    ?Math.max(0,position.portfolio.marketPrice-v2Stop)*additionalQuantity*fxToMyr:null;
+  const projectedStopExposurePct=navMyr!==null&&navMyr>0&&currentWorstCaseLoss!==null&&additionalStopLossMyr!==null
+   ?((currentWorstCaseLoss+additionalStopLossMyr)/navMyr)*100:null;
   position.decisionV2=decidePosition({
    ticker:position.portfolio.ticker,asOfDate:position.asOf,quantity:position.portfolio.quantity,
    close:position.portfolio.marketPrice,stopLoss:position.bracket.stopLoss,
@@ -364,8 +379,11 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    strategy:position.instrumentConfig.strategy,
    regime:position.regime?.regime??"UNKNOWN",
    indicators:position.indicatorsV2,features:position.featuresV2,bracketV2:position.bracketV2,
-   combinedNavComplete,combinedWeightPct:combinedWeightByTicker.get(position.portfolio.ticker)??null,
+   combinedNavComplete,combinedWeightPct:currentWeight,
    aggregateStopExposurePct:computedReport.combinedRisk?.worstCaseLossPct??null,
+   projectedAddQuantity:additionalQuantity,
+   projectedCombinedWeightPct,
+   projectedStopExposurePct,
    riskContributionRank:riskRankByTicker.get(position.portfolio.ticker)??null,
    nextEventDate:position.instrumentConfig.nextEventDate,
    // News is not yet wired into the deterministic portfolio calculation. Unknown is not treated as safe.
