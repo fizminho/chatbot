@@ -39,11 +39,10 @@ const ERROR_TTL = 2 * 60;
 const CACHE_PREFIX = "loser-news:v1:";
 
 function materialNegative(articles: NewsArticle[]): boolean {
-  return articles.some(article => {
-    const title = article.title.toLowerCase();
-    return /private placement|rights issue|share placement|fund.?raising|dilution|convertible notes?|debt|loan|borrowing|liquidity|default|restructur|impairment|lawsuit|court|regulator|regulatory|investigation|fine|penalty|suspension|delist/.test(title) &&
-      /loss|falls?|declines?|cuts? guidance|downgrade|lawsuit|investigation|fine|penalty|default|dilution|placement|suspension|delist|impairment|miss(?:es|ed) estimates?|profit drops?|revenue drops?/.test(title);
-  });
+  // These are hard-risk event categories even when a headline is written neutrally.
+  return articles.some(article =>
+    /private placement|rights issue|share placement|fund.?raising|dilution|convertible notes?|debt|loan|borrowing|liquidity|default|restructur|impairment|lawsuit|court|regulator|regulatory|investigation|fine|penalty|suspension|delist/i.test(article.title)
+  );
 }
 
 function earningsRelated(articles: NewsArticle[]): boolean {
