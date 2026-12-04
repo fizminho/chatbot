@@ -136,6 +136,7 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
   const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers?market=US"),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud",LOSERS_PIPELINE_V2:"shadow",DB:state.db,CACHE:cache} as unknown as Env);
   expect(response.status).toBe(200);
   const body=await response.json() as {markets:Array<{journal:{rowsUpserted:number;baselineRows:number};historyBudget:{used:number;deferred:number}} >};
+  console.log("baseline journal debug",body.markets[0].selection,body.markets[0].historyBudget,body.markets[0].journal);
   expect(body.markets[0].journal.baselineRows).toBe(1);
   expect(body.markets[0].journal.rowsUpserted).toBe(13);
   expect(body.markets[0].historyBudget).toMatchObject({used:12,deferred:8});
