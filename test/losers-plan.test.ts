@@ -84,8 +84,8 @@ describe("Daily Losers plan and verdict", () => {
   });
   it("never upgrades when the trigger is met unless every other gate passes", () => {
     const data=input("market_wide");
-    data.candles[data.candles.length-1].close=150;
-    data.candles[data.candles.length-1].high=151;
+    data.candles[data.candles.length-1].close=117;
+    data.candles[data.candles.length-1].high=118;
     const result=buildLosersPlan(data);
     expect(result.losersVerdict).toBe("candidate_stabilising");
   });
