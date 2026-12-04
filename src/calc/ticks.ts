@@ -35,7 +35,7 @@ export function getTickSize(input: TickSizeInput): TickSizeResult {
       tickSize, market: "US_NMS", source: "sec_rule_612",
       note: input.price < 1
         ? "SEC Rule 612 NMS-stock minimum increment below USD 1.00 is USD 0.0001; an exchange or broker may require a coarser increment."
-        : "SEC Rule 612 NMS-stock minimum increment is USD 0.01 at or above USD 1.00. The amended USD 0.005 tier remains under exemptive relief until November 2027.",
+        : "SEC Rule 612 NMS-stock minimum increment is USD 0.01 at or above USD 1.00. Some NMS stocks at or above USD 1.00 may have an assigned USD 0.005 increment under amended Rule 612. This general fallback uses USD 0.01 conservatively; it does not identify the security-specific assigned tier or broker venue increment.",
     };
   }
   const minorUnit = input.currency === "MYR" ? "sen" : "cent";
