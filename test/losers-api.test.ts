@@ -20,8 +20,8 @@ vi.mock("../src/data/yahoo",()=>({
 }));
 vi.mock("../src/data/yahoo-symbol",()=>({resolveBursaYahooSymbol:vi.fn(async()=> "TEST.KL")}));
 
-const source=(price:number)=>({
- market:"MY" as const,source:"Oanor Bursa Malaysia Screener",fetchedAt:new Date().toISOString(),asOf:"2026-12-04T08:00:00Z",
+const source=(price:number,asOf="2026-12-04T08:00:00Z")=>({
+ market:"MY" as const,source:"Oanor Bursa Malaysia Screener",fetchedAt:new Date().toISOString(),asOf,
  candidates:[{ticker:"TEST",yahooSymbol:"TEST.KL",name:"Test Berhad",price,changePercent:-5,volume:500000,tradedValue:price*500000,market:"MY" as const}]
 });
 
@@ -133,6 +133,19 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
   expect(candidate.liquidityStatus).toBe("insufficient_data");
   expect(candidate.dataFreshnessStatus).toBe("unavailable");
   expect(candidate.liquidityReasons).toContain("Provider timestamp or latest Yahoo session date unavailable");
+ });
+
+
+ it("blocks Bursa candidates when Oanor and Yahoo sessions are more than two apart",async()=>{
+  vi.mocked(getDailyLosers).mockResolvedValueOnce(source(0.34,"2026-11-25T08:00:00Z"));
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers?market=MY"),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud"} as Env);
+  expect(response.status).toBe(200);
+  const body=await response.json() as {markets:Array<{candidates:Array<{liquidityStatus:string;dataFreshnessStatus:string;dataSkewSessions:number;liquidityReasons:string[]}>}>};
+  const candidate=body.markets[0].candidates[0];
+  expect(candidate.liquidityStatus).toBe("insufficient_data");
+  expect(candidate.dataFreshnessStatus).toBe("stale");
+  expect(candidate.dataSkewSessions).toBe(7);
+  expect(candidate.liquidityReasons).toContain("Yahoo daily data is 7 trading sessions out of sync with provider data (maximum 2)");
  });
 
 });
