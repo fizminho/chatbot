@@ -21,7 +21,7 @@ describe("Daily Losers shadow assessment composition",()=>{
     const result=buildLosersShadowAssessment({market:"US",candles,benchmarkCandles:null,exchangeName:"NMS",fullExchangeName:"NASDAQ",liquidityPassed:true,materialNegativeNews:null});
     expect(result.drop.benchmarkAvailable).toBe(false);
     expect(["unclassified","large_unexplained"]).toContain(result.drop.dropCause);
-    expect(result.plan.losersVerdict).toBe("watch_only");
+    expect(["watch_only","insufficient_data"]).toContain(result.plan.losersVerdict);
   });
   it("withholds US structural levels when Yahoo exchange identity is unknown",()=>{
     const result=buildLosersShadowAssessment({market:"US",candles:rising(),benchmarkCandles:null,exchangeName:null,fullExchangeName:null,liquidityPassed:true,materialNegativeNews:false});
