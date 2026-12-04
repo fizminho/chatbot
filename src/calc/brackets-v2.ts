@@ -114,7 +114,7 @@ export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
   const higherCandidate = Math.max(atrStop, structureStop);
   const chosenBasis: "structure" | "atr" = higherCandidate === atrStop ? "atr" : "structure";
   let rawStop = last - higherCandidate >= atr14 ? higherCandidate : structureStop;
-  let stopBasis: "structure" | "atr" = last - higherCandidate >= atr14 ? chosenBasis : "structure";
+  let stopBasis: "structure" | "atr" | "loss_cap" = last - higherCandidate >= atr14 ? chosenBasis : "structure";
   if (finitePositive(input.p95AbsGapPct)) rawStop -= rawStop * (0.5 * input.p95AbsGapPct / 100);
   const lossCap = last * (1 - maxLossPct / 100);
   const lossCapBinding = lossCap > rawStop;
