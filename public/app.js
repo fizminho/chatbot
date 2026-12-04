@@ -1082,7 +1082,7 @@ $("#confirm-import").addEventListener("click",async()=>{
 let loserMarkets=[];
 function loserCurrency(market){return market.market==="US"?"USD":"MYR"}
 function loserBudget(market){return Number($(market.market==="US"?"#losers-us-budget":"#losers-my-budget").value)}
-const LOSER_SNAPSHOT_KEY="sembang-losers-snapshot-v1";
+const LOSER_SNAPSHOT_KEY="sembang-losers-snapshot-v2";
 function persistLoserSnapshot(){
  try{
   const snapshot={version:1,savedAt:new Date().toISOString(),markets:loserMarkets.map(market=>({...market,candidates:(market.candidates||[]).map(({_row,...candidate})=>candidate)}))};
@@ -1123,7 +1123,7 @@ function renderLoserMarkets(markets){
   actions.append(refresh);heading.append(title,actions);section.append(heading);
   if(market.error){section.append(el("p","form-warning",market.error));root.append(section);continue}
   const selection=market.selection||{};
-  const meta=el("p","muted","Fetched "+new Date(market.fetchedAt).toLocaleString("en-MY")+(market.asOf?" · Provider timestamp "+market.asOf:"")+" · Pool "+(selection.poolSize??market.candidates.length)+" · Ranked by "+(selection.provider?selection.provider+" AI":"traded value fallback")+(market.analysisBudget?" · Last analysis budget "+money(market.analysisBudget,loserCurrency(market)):""));
+  const meta=el("p","muted","Fetched "+new Date(market.fetchedAt).toLocaleString("en-MY")+(market.asOf?" · Provider timestamp "+market.asOf:"")+" · Retrieved "+(selection.poolSize??market.candidates.length)+" · Eligible "+(selection.eligibleCount??"N/A")+" · Shortlisted "+(selection.selectedCount??market.candidates.length)+" · Ranked by "+(selection.provider?selection.provider+" AI":"traded value fallback")+(market.analysisBudget?" · Last analysis budget "+money(market.analysisBudget,loserCurrency(market)):""));
   section.append(meta);
   const status=el("p","muted",market.analysisAt?"Saved analysis · "+new Date(market.analysisAt).toLocaleString("en-MY"):"Analysis not run yet.");status.className="loser-market-status";section.append(status);
   const table=el("div","loser-table");
@@ -1168,8 +1168,12 @@ async function analyseLoserMarket(market,button=null){
   if(marketStatus)marketStatus.textContent="Potential Buy analysis "+done+"/"+candidates.length+" completed · "+failed+" unavailable.";
  }
  market.analysisAt=new Date().toISOString();persistLoserSnapshot();
- if(marketStatus)marketStatus.textContent="Completed "+done+" analyses · "+failed+" unavailable · "+new Date().toLocaleString("en-MY")+". Saved on this device until you refresh."
- status.textContent=market.market+" analysis refreshed for the same "+candidates.length+" tickers. No new shortlist or AI selection was requested.";
+ const counts={potential:0,wait:0,avoid:0,other:0};
+ for(const candidate of candidates){const result=candidate.analysisResult;if(result?.status!=="success")continue;if(result.verdict==="potential_setup")counts.potential++;else if(result.verdict==="wait_for_better_entry")counts.wait++;else if(result.verdict==="avoid_adding_risk")counts.avoid++;else counts.other++}
+ const breakdown="Screening: "+counts.potential+" potential setup · "+counts.wait+" wait for entry · "+counts.avoid+" avoid adding risk · "+counts.other+" other/incomplete · "+failed+" unavailable.";
+ if(marketStatus)marketStatus.textContent="Completed "+done+"/"+candidates.length+" analyses. "+breakdown+" Saved on this device until you refresh.";
+ if(marketStatus)marketStatus.title=breakdown;
+ status.textContent=market.market+" analysis refreshed for "+candidates.length+" tickers. "+breakdown+" No new shortlist or AI selection was requested.";
  if(button){button.disabled=false;button.textContent="Refresh analysis"}
 }
 async function refreshLoserList(market){

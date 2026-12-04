@@ -13,6 +13,7 @@ describe("AI traded-value shortlist",()=>{
   const result=await selectTradedValueShortlist(candidates,"MY",{geminiApiKey:"test",ilmuApiKey:"test"},fetcher as typeof fetch);
   expect(result.provider).toBe("ilmu");expect(result.model).toBe("ilmu-nemo-nano");expect(result.tickers).toEqual(["T3","T1"]);
  });
+ it("returns up to 20 candidates when the supplied pool is larger",async()=>{ const pool:MarketLoser[]=Array.from({length:25},(_,i)=>({...candidates[i%candidates.length],ticker:"L"+i,tradedValue:1000-i})); const result=await selectTradedValueShortlist(pool,"US"); expect(result.tickers).toHaveLength(20); expect(result.tickers[0]).toBe("L0"); });
  it("uses deterministic traded-value ranking if both AI providers are unavailable",async()=>{
   const result=await selectTradedValueShortlist(candidates,"US");
   expect(result.provider).toBeUndefined();expect(result.tickers[0]).toBe("T11");
