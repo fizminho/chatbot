@@ -31,15 +31,15 @@ Workers Builds: production branch `main`, root directory repository root, build 
 - [x] Bursa .BMS to Yahoo .KL symbol mapping
 - [x] GitHub Actions typecheck, tests, dependency audit and Wrangler dry-run
 - [x] Wrangler migration-before-deploy command\n- [x] Phase 0 deterministic report regression goldens\n- [x] Phase 1 instrument configuration and idempotent v1 decision journal
+- [x] Phase 2 indicators v2 and market-regime detection (shadow/additive only)
+- [x] Phase 3 structural brackets v2 and high-watermark trailing v2 (shadow/additive only)
 
 ## Next phases
 
-1. Indicators v2 and market-regime detection (shadow/additive only).
-2. Brackets v2 and trailing-stop improvements (shadow comparison).
-3. Decision Engine v2 in shadow mode, preserving v1 outputs.
-4. Daily Losers pipeline overhaul with deterministic gates and journal baseline.
-5. Backtesting and calibration before any switch-over decision.
-6. Portfolio risk analytics, accounting upgrades, AI improvements and separate engineering hygiene work.
+1. Decision Engine v2 in shadow mode, preserving v1 outputs.
+2. Daily Losers pipeline overhaul with deterministic gates and journal baseline.
+3. Backtesting and calibration before any switch-over decision.
+4. Portfolio risk analytics, accounting upgrades, AI improvements and separate engineering hygiene work.
 
 See `AGENT_IMPROVEMENT_BRIEF.md` and the phase-specific implementation notes for acceptance criteria and rollout constraints.
 
@@ -53,7 +53,9 @@ Create D1 database `chatbot-db` and KV namespace `CACHE`; add IDs to Wrangler co
 - `calculateBracketV2` and `updateTrailingStateV2` are additive research calculations. The existing v1 bracket and persisted trailing-stop path remain the only source for management, sizing, exit plans and action labels.
 - V2 trailing state stores `highest_high` and `high_watermark_high_date` in migration `0013_position_trailing_high.sql`. This uses migration 0013 before the later Daily Losers journal work; that future migration must therefore take the next unused prefix (0014), not reuse 0013.
 - Bursa ordinary-security ticks follow the Bursa Malaysia Participating Organisations' Trading Manual: RM0.005 below RM1, RM0.01 from RM1 to RM9.99, RM0.02 from RM10 to RM99.98, and RM0.10 from RM100. Equity-based and commodity-based ETF ticks share the price-banded schedule; bond-based ETFs use RM0.001 at any price. The ETF subtype is not currently captured in instrument configuration, so v2 deliberately withholds tick rounding for Bursa ETFs until it is known.
-- For US NMS stocks, v2 uses a conservative $0.01 display grid at or above $1 (valid for both the $0.01 and assigned $0.005 increments), and $0.0001 below $1. This is advisory rounding, not order validation.
+- Yahoo exchangeName/fullExchangeName metadata now routes USD securities to Bursa, US NMS, US OTC or unknown-market handling. Bursa-listed USD securities use Bursa tick bands. US OTC and unknown USD listings withhold v2 bracket generation rather than inheriting NMS ticks. US NMS uses a conservative $0.01 display grid at or above $1 and $0.0001 below $1; this is advisory rounding, not order validation.
+- The stock cache schema is versioned separately from benchmark/FX cache keys so pre-exchange-metadata records cannot be mistaken for known US listings.
+- V2 trailing and informational lot stops use the exchange-aware tick helper when the schedule is known. The lot entry uses the latest buy price adjusted for known split events, or average cost for imported holdings without a buy record.
 - Resistance candidates include confirmed swing highs, Donchian55, the 52-week high, Bollinger upper only in RANGE, and a measured-move projection only after a confirmed 20-bar breakout. TP1 requires at least 0.75R; TP2 is the next candidate and is capped by the 52-week high.
 - The structural stop also considers the most recent confirmed higher low. The ATR stop is selected only when the higher candidate leaves at least 1.0 ATR of room; otherwise the structural stop is retained.
 - Net breakeven is withheld whenever the configured Moomoo fee estimate is incomplete, including US estimates without a valid USD/MYR rate for Malaysian stamp duty.
