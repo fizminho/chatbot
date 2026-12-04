@@ -54,7 +54,7 @@ describe("six-hour cached market benchmarks", () => {
     expect(first.candles[0].open).toBe(1600);
     expect(first.candles[1].close).toBe(1608);
     expect(first.source).toBe("yahoo");
-    const cacheKey = "market:yahoo:daily:v3:^KLSE:ttl21600";
+    const cacheKey = "market:yahoo:daily:v4:^KLSE:ttl21600";
     expect(values.has(cacheKey)).toBe(true);
     expect(cache.put).toHaveBeenCalledWith(cacheKey, expect.any(String), { expirationTtl: 21600 });
 
