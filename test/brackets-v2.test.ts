@@ -31,6 +31,15 @@ describe("brackets v2 shadow",()=>{
     expect(result.takeProfit1!).toBeGreaterThan(115);
     expect(result.targetMethod).toBe("structure");
   });
+  it("projects a measured-move TP2 in an uptrend and caps it at the 52-week high",()=>{
+    const flat=candles().map(c=>({...c,high:100,low:90,close:95}));
+    const indicators={donchian20:{high:109,low:90,position:1},high52Week:125} as any;
+    const result=calculateBracketV2({...base,last:110,averageCost:100,atr14:2,swingLow20:95,candles:flat,indicatorsV2:indicators,high52Week:125});
+    expect(result.targetMethod).toBe("volatility_projection");
+    expect(result.target2Method).toBe("measured_move");
+    expect(result.takeProfit2).toBeLessThanOrEqual(125);
+    expect(result.takeProfit2).toBeGreaterThan(result.takeProfit1!);
+  });
   it("returns no-clean-target when resistance exists but is too close",()=>{
     const data=candles();
     data[65]={...data[65],high:116};
