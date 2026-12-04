@@ -273,6 +273,7 @@ function buyPosition(state, instrument, bar, previousClose, levels, fx, trades) 
   state.tp1 = levels.tp1;
   state.tp2 = levels.tp2;
   state.initialRisk = (price - stop) * quantity + fee.totalKnownFees;
+  state.atr = levels.atr ?? null;
   state.realisedPnl = 0;
   state.entryDate = bar.date;
   state.tp1Done = false;
@@ -299,7 +300,7 @@ function simulate(instrument, dataset, startDate, endDate, engine, maxLossPct) {
   const startIndex = dateIndex(candles, startDate);
   const endIndex = dateIndex(candles, endDate);
   const state = { cash: STARTING_CAPITAL, qty: 0, averageCost: 0, stop: null, tp1: null, tp2: null,
-    initialRisk: 0, realisedPnl: 0, entryDate: null, tp1Done: false, history: [], pendingEntry: null, pendingExit: false };
+    initialRisk: 0, realisedPnl: 0, entryDate: null, tp1Done: false, history: [], pendingEntry: null, pendingExit: false, atr: null };
   const trades = [], equity = [], actions = [], defensiveEvents = [], convictionForward = [];
   let investedBars = 0;
   for (let i = Math.max(260, startIndex + 1); i <= endIndex && i < candles.length; i++) {
@@ -316,6 +317,10 @@ function simulate(instrument, dataset, startDate, endDate, engine, maxLossPct) {
     if (state.qty === 0 && state.pendingEntry) {
       buyPosition(state, instrument, bar, previous.close, state.pendingEntry, fx, trades);
       state.pendingEntry = null;
+      if (state.qty > 0 && state.stop !== null && bar.low <= state.stop) {
+        const raw = Math.min(bar.open, state.stop);
+        closePosition(state, instrument, raw * (1 - slipRate(bar.open, previous.close)), bar.date, "stop", fx, trades);
+      }
     }
     if (state.qty > 0 && !state.tp1Done) trimAtTarget(state, instrument, bar, state.tp1, fx);
 
@@ -330,6 +335,7 @@ function simulate(instrument, dataset, startDate, endDate, engine, maxLossPct) {
       convictionForward.push({ conviction: signal.conviction, returnPct: (candles[i + 20].close / bar.close - 1) * 100 });
     }
     if (state.qty > 0) {
+      state.atr = signal.atr;
       if (signal.stop !== null) state.stop = state.stop === null ? signal.stop : Math.max(state.stop, signal.stop);
       if (state.tp1 === null && !state.tp1Done && signal.tp1 !== null) state.tp1 = signal.tp1;
       if (action === "EXIT_REVIEW") state.pendingExit = true;
@@ -347,13 +353,22 @@ function simulate(instrument, dataset, startDate, endDate, engine, maxLossPct) {
   let stopRegret = 0;
   for (const trade of stopTrades) {
     const exitIndex = dateIndex(candles, trade.exitDate);
-    const future = candles.slice(exitIndex + 1, exitIndex + 6);
-    if (future.some(item => item.close >= (candles[exitIndex]?.close ?? 0) * 1.01)) stopRegret++;
+    const future = candles.slice(exitIndex + 1, Math.min(endIndex + 1, exitIndex + 6));
+    if (future.some(item => item.close >= trade.exitPrice + (trade.atrAtExit ?? 0))) stopRegret++;
   }
   let defensiveFollow = 0;
   for (const event of defensiveEvents) {
-    const future = candles.slice(event.index + 1, event.index + 6);
+    const future = candles.slice(event.index + 1, Math.min(endIndex + 1, event.index + 6));
     if (future.some(item => item.close <= event.close - event.atr)) defensiveFollow++;
+  }
+  let baselineDown1Atr = 0, baselineCount = 0;
+  for (let i = Math.max(260, startIndex + 1); i < endIndex; i++) {
+    const atr = calculateIndicators(candles.slice(0, i + 1)).atr14;
+    if (atr === null) continue;
+    const future = candles.slice(i + 1, Math.min(endIndex + 1, i + 6));
+    if (!future.length) continue;
+    baselineCount++;
+    if (future.some(item => item.close <= candles[i].close - atr)) baselineDown1Atr++;
   }
   return {
     symbol: instrument.symbol, market: instrument.market, engine, maxLossPct,
@@ -363,6 +378,7 @@ function simulate(instrument, dataset, startDate, endDate, engine, maxLossPct) {
     flipsPer20Bars: decisionFlipsPer20Bars(actions),
     stopOutRegretPct: stopTrades.length ? stopRegret / stopTrades.length * 100 : null,
     defensiveFollowThroughPct: defensiveEvents.length ? defensiveFollow / defensiveEvents.length * 100 : null,
+    baselineDown1AtrPct: baselineCount ? baselineDown1Atr / baselineCount * 100 : null,
     defensiveEventCount: defensiveEvents.length, stopTradeCount: stopTrades.length,
     convictionForward: ["high", "low"].map(level => {
       const rows = convictionForward.filter(item => item.conviction === level);
@@ -514,17 +530,43 @@ async function main() {
     results.push({ name: window.name, start: window.start, end: window.end, summary: summarizeWindow(rows), perSymbol: rows });
   }
   const holdout = results[2].summary;
-  const v1Trades = holdout["US/v1"]?.tradeSummary.count + holdout["MY/v1"]?.tradeSummary.count || 0;
-  const v2Trades = holdout["US/v2"]?.tradeSummary.count + holdout["MY/v2"]?.tradeSummary.count || 0;
-  const v2Lower90R = (holdout["US/v2"]?.tradeSummary.count ?? 0) + (holdout["MY/v2"]?.tradeSummary.count ?? 0) >= 30
-    ? Math.min(holdout["US/v2"]?.tradeSummary.bootstrapLower90R ?? Infinity, holdout["MY/v2"]?.tradeSummary.bootstrapLower90R ?? Infinity) : null;
-  const v1Flips = (holdout["US/v1"]?.meanFlipsPer20Bars ?? 0) + (holdout["MY/v1"]?.meanFlipsPer20Bars ?? 0);
-  const v2Flips = (holdout["US/v2"]?.meanFlipsPer20Bars ?? 0) + (holdout["MY/v2"]?.meanFlipsPer20Bars ?? 0);
+  const v1AllTrades = results[2].perSymbol.filter(row => row.engine === "v1").flatMap(row => row.trades ?? []);
+  const v2AllTrades = results[2].perSymbol.filter(row => row.engine === "v2").flatMap(row => row.trades ?? []);
+  const v1Aggregate = summarizeTrades(v1AllTrades);
+  const v2Aggregate = summarizeTrades(v2AllTrades);
+  const v1Trades = v1Aggregate.count, v2Trades = v2Aggregate.count;
+  const v2Lower90R = v2Trades >= 30 ? v2Aggregate.bootstrapLower90R : null;
+  const meanFor = (engine, field) => {
+    const rows = results[2].perSymbol.filter(row => row.engine === engine && row[field] !== null && row[field] !== undefined);
+    return rows.length ? rows.reduce((sum, row) => sum + row[field], 0) / rows.length : null;
+  };
+  const v1Flips = meanFor("v1", "flipsPer20Bars");
+  const v2Flips = meanFor("v2", "flipsPer20Bars");
+  const v1Drawdown = meanFor("v1", "maxDrawdownPct");
+  const v2Drawdown = meanFor("v2", "maxDrawdownPct");
+  const v2DefensiveRows = results[2].perSymbol.filter(row => row.engine === "v2" && row.defensiveEventCount > 0);
+  const defensiveCount = v2DefensiveRows.reduce((sum, row) => sum + row.defensiveEventCount, 0);
+  const defensiveRate = defensiveCount ? v2DefensiveRows.reduce((sum, row) => sum + row.defensiveFollowThroughPct * row.defensiveEventCount, 0) / defensiveCount : null;
+  const baselineRows = results[2].perSymbol.filter(row => row.engine === "v2" && row.baselineDown1AtrPct !== null);
+  const baselineRate = baselineRows.length ? baselineRows.reduce((sum, row) => sum + row.baselineDown1AtrPct, 0) / baselineRows.length : null;
   const newsCoverage = (dataset.newsEvidence ?? []).length;
+  const criteria = {
+    candidateExpectancyPositive: v2Aggregate.expectancyR !== null && v2Aggregate.expectancyR > 0,
+    candidateLower90AtLeastMinusPointOneR: v2Lower90R !== null && v2Lower90R >= -0.1,
+    expectancyAboveV1: v2Aggregate.expectancyR !== null && v1Aggregate.expectancyR !== null && v2Aggregate.expectancyR > v1Aggregate.expectancyR,
+    flipRateReducedAtLeast40Pct: v1Flips !== null && v1Flips > 0 && v2Flips !== null && v2Flips <= v1Flips * 0.6,
+    noWorseMeanMaxDrawdown: v1Drawdown !== null && v2Drawdown !== null && v2Drawdown >= v1Drawdown,
+    defensiveFollowThroughBeatsUnconditional: defensiveRate !== null && baselineRate !== null && defensiveRate >= baselineRate,
+    atLeast30V2HoldoutTrades: v2Trades >= 30,
+    historicalNewsCoveragePresent: newsCoverage > 0,
+  };
   const acceptance = {
-    status: v2Trades >= 30 && v2Lower90R !== null && v2Lower90R >= -0.1 && v1Flips > 0 && v2Flips <= v1Flips * 0.6 ? "review_required" : "stay_shadow",
-    recommendation: "No automatic authority switch. A human review must verify all §10.3 criteria and the defensive-action comparison.",
-    v1Trades, v2Trades, v2Lower90R, v1FlipRate: v1Flips, v2FlipRate: v2Flips, historicalNewsRows: newsCoverage,
+    status: Object.values(criteria).every(Boolean) ? "review_required" : "stay_shadow",
+    recommendation: "No automatic authority switch. Even if every numeric gate passes, review data quality, universe bias and the full §10.3 evidence before any separate Phase 6 change.",
+    v1Trades, v2Trades, v1ExpectancyR: v1Aggregate.expectancyR, v2ExpectancyR: v2Aggregate.expectancyR,
+    v2Lower90R, v1FlipRate: v1Flips, v2FlipRate: v2Flips, v1MeanMaxDrawdownPct: v1Drawdown,
+    v2MeanMaxDrawdownPct: v2Drawdown, defensiveFollowThroughPct: defensiveRate,
+    unconditionalDown1AtrPct: baselineRate, historicalNewsRows: newsCoverage, criteria,
   };
   if (newsCoverage === 0 || v2Trades === 0) acceptance.status = "stay_shadow";
   const datasetText = await readFile(inputPath);
