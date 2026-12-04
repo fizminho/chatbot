@@ -26,9 +26,9 @@ const source=(price:number)=>({
 });
 
 
-const usSource=(candidates:Array<{ticker:string;price:number;volume:number;tradedValue:number}>)=>({
- market:"US" as const,source:"Yahoo Finance Day Losers",fetchedAt:new Date().toISOString(),asOf:null,
- candidates:candidates.map(candidate=>({...candidate,yahooSymbol:candidate.ticker,name:candidate.ticker,changePercent:-5,market:"US" as const}))
+const usSource=(candidates:Array<{ticker:string;price:number;volume:number;tradedValue:number;providerAsOf?:string|null}>)=>({
+ market:"US" as const,source:"Yahoo Finance Day Losers",fetchedAt:new Date().toISOString(),asOf:"2026-12-04T12:00:00Z",
+ candidates:candidates.map(candidate=>({...candidate,providerAsOf:candidate.providerAsOf??"2026-12-04T12:00:00Z",yahooSymbol:candidate.ticker,name:candidate.ticker,changePercent:-5,market:"US" as const}))
 });
 
 describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
@@ -104,6 +104,21 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
   const body=await response.json() as {markets:Array<{candidates:Array<{liquidityStatus:string;liquidityReasons:string[]}>}>};
   expect(body.markets[0].candidates[0].liquidityStatus).toBe("insufficient_data");
   expect(body.markets[0].candidates[0].liquidityReasons).toContain("fewer than 60 daily bars available");
+ });
+
+
+ it("blocks US candidates when provider and Yahoo data are more than two sessions apart",async()=>{
+  const dailyCandles=Array.from({length:60},(_,i)=>({timestamp:Math.floor(Date.now()/1000)-(59-i)*86400,high:10.5,low:9.5,close:10,volume:500000}));
+  vi.mocked(getDailyLosers).mockResolvedValueOnce(usSource([{ticker:"STALE",price:10,volume:500000,tradedValue:5000000,providerAsOf:"2026-11-25T12:00:00Z"}]));
+  vi.mocked(getYahooDailyData).mockResolvedValueOnce({symbol:"STALE",currency:"USD",exchangeTimezone:"America/New_York",exchangeName:"NMS",fullExchangeName:"NasdaqGS",regularMarketPrice:null,regularMarketTime:null,candles:dailyCandles,source:"cache",fetchedAt:new Date().toISOString(),splits:[]});
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers?market=US"),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud"} as Env);
+  expect(response.status).toBe(200);
+  const body=await response.json() as {markets:Array<{candidates:Array<{liquidityStatus:string;dataFreshnessStatus:string;dataSkewSessions:number;liquidityReasons:string[]}>}>};
+  const candidate=body.markets[0].candidates[0];
+  expect(candidate.liquidityStatus).toBe("insufficient_data");
+  expect(candidate.dataFreshnessStatus).toBe("stale");
+  expect(candidate.dataSkewSessions).toBe(7);
+  expect(candidate.liquidityReasons).toContain("Yahoo daily data is 7 trading sessions out of sync with provider data (maximum 2)");
  });
 
 });
