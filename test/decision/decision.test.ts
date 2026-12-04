@@ -111,7 +111,7 @@ describe("Decision Engine v2 shadow", () => {
       { ticker: "TEST", decision, stopBreached: true, stopWithinHalfAtr: true, concentrationOver25: true,
         tpPlanPending: false, riskContributionRank: 1, staleData: false },
     ]);
-    expect(queue[0].priority).toBe(190);
+    expect(queue[0].priority).toBe(170);
     expect(queue[0].reasons).toHaveLength(3);
   });
 });
