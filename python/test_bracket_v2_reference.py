@@ -29,9 +29,9 @@ class BracketV2ReferenceTests(unittest.TestCase):
         self.assertTrue(r["loss_cap_binding"])
         self.assertEqual(r["stop_basis"],"loss_cap")
     def test_measured_move_is_next_resistance_target(self):
-        data=dict(BASE,last=110,average_cost=100,atr14=2,swing_low20=95,high52_week=140,
-                  donchian20_high=109,donchian20_low=90)
-        data["candles"]=[{"high":115 if i==65 else 100,"low":90,"close":95} for i in range(80)]
+        data=dict(BASE,last=110,average_cost=100,atr14=2,swing_low20=95,high52_week=140)
+        data["candles"]=[{"high":115 if i==40 else 111 if i==79 else 100,
+                          "low":108 if i==79 else 90,"close":110 if i==79 else 95} for i in range(80)]
         result=calculate_bracket_v2(data)
         self.assertEqual(result["target_method"],"structure")
         self.assertEqual(result["target2_method"],"measured_move")
