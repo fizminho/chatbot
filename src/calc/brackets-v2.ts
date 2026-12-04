@@ -139,7 +139,7 @@ export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
   rawStop = Math.max(rawStop, lossCap);
   const tick = getPriceTick({ currency: input.currency, price: last, assetType: input.assetType, bursaEtfClass: input.bursaEtfClass });
   const stop = roundDownToTick(rawStop, tick.size);
-  if (!finitePositive(stop) || stop >= last) return { ...empty("no_valid_bracket", "The v2 stop inputs do not produce a valid stop below the latest close."), volatilityClass, atrMultiplier: multiplier, tickSize: tick.size, tickSource: tick.source, tickNote: tick.note };
+  if (!finitePositive(stop) || stop >= last) return { ...empty("no_valid_bracket", "The v2 stop inputs do not produce a valid stop below the latest close."), volatilityClass, atrMultiplier: multiplier, tickSize: tick.size, tickSource: tick.source, tickNote: tick.note, recentHigherLow };
 
   const risk = last - stop;
   const prior20 = input.candles.slice(-21, -1);
@@ -203,7 +203,7 @@ export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
     stopLoss: stop, stopBasis, lossCapBinding, volatilityClass, atrMultiplier: multiplier,
     tickSize: tick.size, tickSource: tick.source, tickNote: tick.note,
     takeProfit1: tp1, takeProfit2: tp2, riskReward1: rr1, riskReward2: rr2,
-    targetMethod, target2Method, resistanceCandidates: candidates,
+    targetMethod, target2Method, resistanceCandidates, recentHigherLow,
     breakevenWinRateGross: beGross, breakevenWinRateNet: net.rate,
     feeEstimateComplete: net.complete, feeNote: net.note,
     note: (lossCapBinding ? "The 20% maximum-loss cap is binding. " : "") +
