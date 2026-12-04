@@ -28,6 +28,16 @@ class BracketV2ReferenceTests(unittest.TestCase):
         r=calculate_bracket_v2(dict(BASE,last=100,atr14=10,swing_low20=50,max_loss_pct=10,p95_abs_gap_pct=5))
         self.assertTrue(r["loss_cap_binding"])
         self.assertEqual(r["stop_basis"],"loss_cap")
+    def test_measured_move_tp2_is_capped_by_52_week_high(self):
+        data=dict(BASE,last=110,average_cost=100,atr14=2,swing_low20=95,high52_week=125,
+                  donchian20_high=109,donchian20_low=90)
+        data["candles"]=[{"high":100,"low":90,"close":95} for _ in range(80)]
+        result=calculate_bracket_v2(data)
+        self.assertEqual(result["target_method"],"volatility_projection")
+        self.assertEqual(result["target2_method"],"measured_move")
+        self.assertLessEqual(result["take_profit2"],125)
+        self.assertGreater(result["take_profit2"],result["take_profit1"])
+
     def test_too_close_structure_has_no_clean_target(self):
         data=dict(BASE,last=115.8,atr14=2,swing_low20=115.2)
         data["candles"]=candles()
