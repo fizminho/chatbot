@@ -23,7 +23,7 @@ This phase adds a deterministic, side-effect-free decision layer using the exist
 - The decision score is a deterministic research score in [-1, +1], **not a probability of profit**.
 - Hard gates take precedence over score and cannot be overridden by the AI layer.
 - Gate-driven defensive escalation is immediate. Score-driven defensive escalation requires two snapshots at or below -0.25, or one at or below -0.45. De-escalation requires two snapshots at or above +0.10 and no active gate.
-- `ADD_CANDIDATE` is a research label, not a buy instruction. It requires structural reward/risk, fee-adjusted break-even context, pullback/breakout quality, relative strength, stop distance, portfolio limits and two consecutive qualifying snapshots.
+- `ADD_CANDIDATE` is a research label, not a buy instruction. It requires structural reward/risk, fee-adjusted break-even context, pullback/breakout quality, relative strength, stop distance, a positive sizing-derived additional quantity, projected combined weight ≤ 25%, projected aggregate stop exposure ≤ 5% and two consecutive qualifying snapshots.
 - The report currently has no deterministic news classifier wired into the portfolio calculation. Missing news is therefore explicitly flagged and blocks `ADD_CANDIDATE`; it is never treated as a clean news check.
 - Event dates are manual instrument configuration. The current trading-session window counts weekdays and is an approximation, not an exchange-holiday calendar.
 - Missing combined MYR NAV or stop-exposure data withholds portfolio-wide qualification and blocks add-candidate assessment.
