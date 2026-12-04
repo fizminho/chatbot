@@ -29,13 +29,17 @@ function isConsecutiveSnapshot(previousDate: string, currentDate: string): boole
 }
 
 function previousHasNoGates(previous: PreviousDecisionV2 | undefined): boolean {
-  return !!previous && previous.gatesTriggered.length === 0;
+  return !!previous && previous.gatesTriggered.every(code => code === "G_ADD_HYSTERESIS" || code === "G_TRIM_HYSTERESIS");
 }
 
 function deEscalationThreshold(action: DecisionActionV2): number | null {
   if (action === "EXIT_REVIEW") return -0.55;
   if (action === "REDUCE_RISK") return -0.35;
   if (action === "TRIM_REVIEW") return -0.15;
+  if (action === "HOLD_NO_ADD") return 0.25;
+  if (action === "WAIT" || action === "WAIT_DATA") return 0.1;
+  if (action === "WATCH") return 0.1;
+  if (action === "HOLD") return 0.05;
   return null;
 }
 
@@ -87,7 +91,7 @@ function chooseTransition(
   if (candidateRank < previousRank) {
     const threshold = deEscalationThreshold(previousAction);
     const recovered = threshold !== null && consecutive && score !== null && previous.score !== null &&
-      score >= threshold && previous.score >= threshold && !hardGate;
+      score >= threshold && previous.score >= threshold && coverage >= 0.7 && (previous.coverage ?? 0) >= 0.7 && !hardGate;
     if (!recovered) {
       return { action: previousAction, transition: "held_by_hysteresis", previousAction,
         hysteresisGate: { code: "G_TRIM_HYSTERESIS", reason: "De-escalation requires two consecutive snapshots above the prior action threshold plus a 0.10 recovery buffer, with no active gates.", action: previousAction } };
@@ -158,7 +162,7 @@ export function calculateDecisionV2(input: DecisionV2Input): DecisionV2 {
   if (gates.length) {
     const first = gates[0];
     candidateAction = first.action;
-    hardGate = first.code !== "G_NEWS_MATERIAL_NEGATIVE";
+    hardGate = true;
   } else if (score !== null) {
     if (score <= -0.65) candidateAction = "EXIT_REVIEW";
     else if (score <= -0.45) candidateAction = "REDUCE_RISK";
