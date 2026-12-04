@@ -1161,3 +1161,11 @@ Validation status: PR #17 merged to main as `0d2ec5ff2d5832701dc6209f236607e035e
 - [x] Historical realised P/L is labelled unavailable when the existing transaction history cannot be reconciled. Missing market prices withhold projected market value and unrealised P/L.
 - [x] USD and MYR amounts remain in each holding's native currency. Combined wallet buying power remains an affordability indicator only and does not merge accounting balances or transfer funds.
 - [ ] Production deployment and iPhone Safari visual acceptance remain pending.
+
+
+## AI commentary numeric-validation change — 4 December 2026
+
+- Removed the post-generation numeric-claim rejection from both ILMU and Gemini portfolio commentary. Explanatory or derived figures no longer cause an otherwise valid response to be discarded solely because they are not exact numeric tokens in the deterministic report JSON.
+- Kept response-shape/size checks, deterministic report calculations and decision/risk logic, ILMU spend reservations and the RM20 cumulative budget, provider routing, and deterministic fallback for genuinely unusable provider responses.
+- Prompts continue to instruct providers to ground financial figures in supplied evidence and not perform financial arithmetic. This is an instruction, not a hard numeric-token validator.
+- Automated tests cover explanatory numeric figures for both providers. Production deployment and iPhone Safari visual acceptance remain separate validation items.

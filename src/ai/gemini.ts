@@ -138,50 +138,6 @@ function describeInvalidInteraction(data: unknown): string {
   ].filter(Boolean).join("; ").slice(0, 500);
 }
 
-function numericTokens(value: string): Set<string> {
-  const out = new Set<string>();
-  const pattern = /(?<![A-Za-z])[-+]?\d[\d,]*(?:\.\d+)?%?/g;
-  for (const match of value.matchAll(pattern)) {
-    const token = match[0].replace(/,/g, "").replace(/%$/, "");
-    const number = Number(token);
-    if (!Number.isFinite(number)) continue;
-    out.add(String(number));
-    for (const decimals of [0, 1, 2, 3, 4]) out.add(String(Number(number.toFixed(decimals))));
-  }
-  return out;
-}
-
-/** Returns numeric claims in model prose that cannot be found in the computed report JSON. */
-export function unsupportedNumericClaims(text: string, report: ComputedReport, additionalEvidence: unknown = null): string[] {
-  const allowed = numericTokens(JSON.stringify({ report, additionalEvidence }));
-  // Allow only the exact integer trim derived from deterministic HOLD and REDUCE_25 rows.
-  if (additionalEvidence && typeof additionalEvidence === "object") {
-    const evidence = additionalEvidence as { positionScenarios?: Array<{ scenarios?: Array<{ action?: string; quantity?: number }> }> };
-    for (const position of evidence.positionScenarios ?? []) {
-      const hold = position.scenarios?.find(scenario => scenario.action === "HOLD")?.quantity;
-      const reduced = position.scenarios?.find(scenario => scenario.action === "REDUCE_25")?.quantity;
-      if (typeof hold === "number" && Number.isFinite(hold) &&
-          typeof reduced === "number" && Number.isFinite(reduced) && hold > reduced) {
-        const trimmed = hold - reduced;
-        if (Number.isSafeInteger(trimmed)) allowed.add(String(trimmed));
-      }
-    }
-  }
-  return [...new Set([...text.matchAll(/(?<![A-Za-z])[-+]?\d[\d,]*(?:\.\d+)?%?/g)]
-    .filter(match => {
-      // Markdown ordered-list markers are formatting, not financial claims.
-      const lineStart = text.lastIndexOf("\n", match.index) + 1;
-      const prefix = text.slice(lineStart, match.index);
-      return !/^\s*\d+[.)]\s*$/.test(prefix);
-    })
-    .map(match => match[0])
-    .filter(raw => {
-      const normalized = raw.replace(/,/g, "").replace(/%$/, "");
-      const n = Number(normalized);
-      return Number.isFinite(n) && !allowed.has(String(n));
-    }))].slice(0, 20);
-}
-
 function parseRetryAfterMs(response: Response, body: string): number {
   const header = response.headers.get("retry-after");
   if (header) {
@@ -308,13 +264,6 @@ export async function generatePortfolioAdvice(
         sawInvalid = true;
         lastProviderMessage = describeInvalidInteraction(data);
         console.warn("[gemini] empty or oversized model output", { model, diagnostic: lastProviderMessage });
-        break;
-      }
-      const unsupported = unsupportedNumericClaims(text, report, { newsContext: options.newsContext ?? null, newsDecision: options.newsDecision ?? null, positionScenarios: options.positionScenarios ?? null, question });
-      if (unsupported.length) {
-        sawInvalid = true;
-        lastProviderMessage = "Gemini response contained numeric claims not present in supplied evidence: " + unsupported.join(", ");
-        console.warn("[gemini] rejected unsupported numeric claims", { model, numbers: unsupported });
         break;
       }
       const usage = root.usage && typeof root.usage === "object" ? root.usage as Record<string, unknown> : {};

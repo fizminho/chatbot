@@ -108,21 +108,20 @@ describe("ILMU portfolio provider", () => {
     expect(result).toMatchObject({ ok: false, reason: "model_unavailable" });
   });
 
-  it("rejects unsupported numeric claims without fanning out and still charges actual paid usage", async () => {
+  it("accepts explanatory numeric figures and settles actual paid usage", async () => {
     const calls: string[] = [];
     const db = mockDb();
     const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       calls.push(JSON.parse(String(init?.body)).model);
-      return success("AAPL will reach 999.99.");
+      return success("The daily move was -10.73%, with an FX reference of 3.7749.");
     });
     const result = await generateIlmuPortfolioAdvice("Review AAPL", report, "test-secret", db, fetcher);
     expect(calls).toEqual(["ilmu-v3.1"]);
-    expect(result).toMatchObject({ ok: false, reason: "invalid_response" });
+    expect(result).toMatchObject({ ok: true, model: "ilmu-v3.1" });
     const statements = (db as unknown as { __statements: Array<{ sql: string; values: unknown[] }> }).__statements;
     const settlement = statements.find(statement => statement.sql.startsWith("UPDATE ai_provider_usage"));
-    expect(settlement?.values[0]).toBe("failed");
+    expect(settlement?.values[0]).toBe("success");
     expect(Number(settlement?.values[4])).toBeGreaterThan(0);
-    expect(statements.find(statement => statement.sql.includes("INSERT INTO ai_provider_usage") && statement.sql.includes("SELECT ?, 'ilmu'"))?.sql).toContain("'failed'");
   });
 
   it("accepts numeric facts already present in the supplied conversation context", async () => {
@@ -162,16 +161,16 @@ describe("ILMU portfolio provider", () => {
     expect(result).toMatchObject({ ok: true, model: "ilmu-nemo-nano" });
   });
 
-  it("does not call the next Claw model when the first free response fails evidence validation", async () => {
+  it("accepts explanatory numeric figures from the first available free model", async () => {
     const calls: string[] = [];
     const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const model = JSON.parse(String(init?.body)).model;
       calls.push(model);
       if (model === "ilmu-v3.1") return new Response(JSON.stringify({ error: { code: "insufficient_quota" } }), { status: 402 });
-      return success("AAPL will reach 999.99.");
+      return success("The daily move was -10.73%, with an FX reference of 3.7749.");
     });
     const result = await generateIlmuPortfolioAdvice("Review AAPL", report, "test-secret", mockDb(), fetcher);
     expect(calls).toEqual(["ilmu-v3.1", "nemo-super"]);
-    expect(result).toMatchObject({ ok: false, reason: "invalid_response" });
+    expect(result).toMatchObject({ ok: true, model: "nemo-super" });
   });
 });
