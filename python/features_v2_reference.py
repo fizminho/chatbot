@@ -99,7 +99,7 @@ def calculate_v2_features(indicators, regime, stop_loss, risk_reward1, news_sign
                 continue
             contribution += value * weight
             available_weight += weight
-        capped = _clamp(contribution, -family_weight, family_weight) if family_weight > 0 else None
+        capped = _clamp(contribution, -family_weight, family_weight) if family_weight > 0 and available_weight > 0 else None
         families[family] = {
             "contribution": capped,
             "weight": family_weight,
