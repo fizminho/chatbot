@@ -33,6 +33,7 @@ describe("daily losers providers",()=>{
   const result=await getDailyLosers("MY","secret",fetcher as typeof fetch);
   expect(result.candidates.map(item=>item.ticker)).toEqual(["0480","MAYBANK"]);
   expect(result.candidates[0].yahooSymbol).toBe("0480.KL");
+  expect(result.candidates[0].providerAsOf).toBe("2026-12-03T08:00:00Z");
   expect(result.asOf).toBe("2026-12-03T08:00:00Z");
   expect(String(fetcher.mock.calls[0][0])).toContain("by=losers&limit=100");
  });
