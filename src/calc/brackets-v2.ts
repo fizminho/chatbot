@@ -125,46 +125,55 @@ export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
   if (!finitePositive(stop) || stop >= last) return { ...empty("no_valid_bracket", "The v2 stop inputs do not produce a valid stop below the latest close."), volatilityClass, atrMultiplier: multiplier, tickSize: tick.size, tickSource: tick.source, tickNote: tick.note };
 
   const risk = last - stop;
-  const highs = pivotHighs(input.candles);
-  const rawCandidates = [
-    ...highs,
-    input.indicatorsV2?.donchian55.high ?? null,
-    input.regime === "RANGE" ? input.bollingerUpper20 ?? null : null,
-  ].filter((value): value is number => finitePositive(value) && value > last);
-  const candidates = [...new Set(rawCandidates.map(value => Number(value.toFixed(8))))].sort((a, b) => a - b);
-  const minimumTarget = last + 0.75 * risk;
-  const eligible = candidates.map(value => value + 0.1 * atr14).filter(value => value >= minimumTarget);
-  let tp1Raw: number | null = eligible[0] ?? null;
-  let targetMethod: BracketV2TargetMethod | null = tp1Raw === null ? null : "structure";
-  if (tp1Raw === null && candidates.length === 0) {
-    tp1Raw = last + 1.0 * atr14 * Math.sqrt(20);
-    targetMethod = "volatility_projection";
-  }
-  if (tp1Raw === null) {
-    return { ...empty("no_clean_target", "Nearby structure does not offer at least 0.75R; no clean TP1 is assigned."), stopLoss: stop, stopBasis, lossCapBinding, volatilityClass, atrMultiplier: multiplier, tickSize: tick.size, tickSource: tick.source, tickNote: tick.note, resistanceCandidates: candidates };
-  }
-  const tp1 = roundUpToTick(tp1Raw, tick.size);
-  const remaining = candidates.map(value => value + 0.1 * atr14).filter(value => value > tp1 && value >= tp1 + 0.75 * risk);
-  let tp2Raw: number | null = remaining[0] ?? null;
-  let target2Method: BracketV2TargetMethod | null = tp2Raw === null ? null : "structure";
   const channelHigh = input.indicatorsV2?.donchian20.high ?? null;
   const channelLow = input.indicatorsV2?.donchian20.low ?? null;
   const derivedMeasuredMove = input.regime === "TREND_UP" && finitePositive(channelHigh) && finitePositive(channelLow) &&
     channelHigh > channelLow && last >= channelHigh - 0.5 * atr14
       ? last + (channelHigh - channelLow) : null;
   const measuredMove = input.measuredMoveTarget ?? derivedMeasuredMove;
-  if (tp2Raw === null && finitePositive(measuredMove) && measuredMove > tp1) {
-    tp2Raw = measuredMove;
-    target2Method = "measured_move";
-  }
   const high52 = input.high52Week ?? input.indicatorsV2?.high52Week ?? null;
-  if (tp2Raw !== null && finitePositive(high52)) {
-    const capped = Math.min(tp2Raw, high52);
-    tp2Raw = capped > tp1 ? capped : null;
+  const candidateRecords: Array<{ price: number; method: "structure" | "measured_move" }> = [
+    ...pivotHighs(input.candles).map(price => ({ price, method: "structure" as const })),
+    ...(input.indicatorsV2?.donchian55.high !== null && input.indicatorsV2?.donchian55.high !== undefined
+      ? [{ price: input.indicatorsV2.donchian55.high, method: "structure" as const }] : []),
+    ...(finitePositive(high52) ? [{ price: high52, method: "structure" as const }] : []),
+    ...(input.regime === "RANGE" && finitePositive(input.bollingerUpper20)
+      ? [{ price: input.bollingerUpper20, method: "structure" as const }] : []),
+    ...(finitePositive(measuredMove) ? [{ price: measuredMove, method: "measured_move" as const }] : []),
+  ].filter(item => item.price > last);
+  const byPrice = new Map<number, { price: number; method: "structure" | "measured_move" }>();
+  for (const item of candidateRecords) {
+    const key = Number(item.price.toFixed(8));
+    const existing = byPrice.get(key);
+    if (!existing || item.method === "structure") byPrice.set(key, { price: key, method: item.method });
   }
+  const candidates = [...byPrice.values()].sort((a, b) => a.price - b.price);
+  const resistanceCandidates = candidates.map(item => item.price);
+  const minimumTarget = last + 0.75 * risk;
+  const eligible = candidates.map(item => ({ ...item, target: item.price + 0.1 * atr14 }))
+    .filter(item => item.target >= minimumTarget).sort((a, b) => a.target - b.target);
+  const firstTarget = eligible[0] ?? null;
+  let tp1Raw: number | null = firstTarget?.target ?? null;
+  let targetMethod: BracketV2TargetMethod | null = firstTarget?.method ?? null;
+  if (tp1Raw === null && candidates.length === 0) {
+    tp1Raw = last + 1.0 * atr14 * Math.sqrt(20);
+    targetMethod = "volatility_projection";
+  }
+  if (tp1Raw === null) {
+    return { ...empty("no_clean_target", "Nearby structure does not offer at least 0.75R; no clean TP1 is assigned."), stopLoss: stop, stopBasis, lossCapBinding, volatilityClass, atrMultiplier: multiplier, tickSize: tick.size, tickSource: tick.source, tickNote: tick.note, resistanceCandidates };
+  }
+  const tp1 = roundUpToTick(tp1Raw, tick.size);
+  const nextTarget = candidates.map(item => ({ ...item, target: item.price + 0.1 * atr14 }))
+    .filter(item => item.target > tp1).sort((a, b) => a.target - b.target)[0] ?? null;
+  let tp2Raw: number | null = nextTarget?.target ?? null;
+  let target2Method: BracketV2TargetMethod | null = nextTarget?.method ?? null;
   if (tp2Raw === null && targetMethod === "volatility_projection") {
     tp2Raw = last + 1.6 * atr14 * Math.sqrt(20);
     target2Method = "volatility_projection";
+  }
+  if (tp2Raw !== null && finitePositive(high52)) {
+    const capped = Math.min(tp2Raw, high52);
+    tp2Raw = capped > tp1 ? capped : null;
   }
   const tp2 = tp2Raw !== null ? roundUpToTick(tp2Raw, tick.size) : null;
   const rr1 = tp1 > last && risk > 0 ? (tp1 - last) / risk : null;
