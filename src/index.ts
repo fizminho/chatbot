@@ -6,7 +6,7 @@ import {enrichPortfolioValueHistory} from "./calc/portfolio-history";
 import {getUsdMyrRate} from "./data/fx";
 import {calculateCombinedMyrDisplay,calculateCombinedBuyingPower} from "./calc/fx";
 import {getYahooDailyData,yahooCandleDate} from "./data/yahoo";
-import {getDailyLosers,calculateLiquidityMetrics,BURSA_LIQUIDITY_RULES} from "./data/movers";
+import {getDailyLosers,calculateLiquidityMetrics,BURSA_LIQUIDITY_RULES,US_LIQUIDITY_RULES} from "./data/movers";
 import {resolveBursaYahooSymbol} from "./data/yahoo-symbol";
 import {selectTradedValueShortlist} from "./ai/shortlist";
 import {calculateIndicators} from "./calc/indicators";
@@ -727,7 +727,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
  const markets=requestedMarket?([requestedMarket] as const):(["US","MY"] as const);
  let yahooSymbolsUsed=0;
  const results=await Promise.all(markets.map(async market=>{
-  const cacheKey="market:traded-value-shortlist:v6:"+market;
+  const cacheKey="market:traded-value-shortlist:v7:"+market;
   if(!forceRefresh&&env.CACHE){const cached=await env.CACHE.get(cacheKey);if(cached){try{const parsed=JSON.parse(cached) as {fetchedAt:string};if(Date.now()-Date.parse(parsed.fetchedAt)<30*60*1000)return JSON.parse(cached) as any;}catch{/* refresh malformed cache */}}}
   try{
    const source=await getDailyLosers(market,env.OANOR_API_KEY);
@@ -789,7 +789,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
       ...(liquidity.activeTradingDays20d<US_LIQUIDITY_RULES.minimumActiveDays?["fewer than 15 active sessions in the last 20"]:[])
      ];
      const hardLiquidityFailure=market==="MY"&&(liquidity.liquidityStatus==="illiquid"||(candidate.tradedValue??0)<BURSA_LIQUIDITY_RULES.todayTradedValue||(tickToPriceRatioPct!==null&&tickToPriceRatioPct>BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct));
-     const usHardFailure=market==="US"&&(candidate.price<US_LIQUIDITY_RULES.minimumPrice||liquidity.activeTradingDays20d<US_LIQUIDITY_RULES.minimumActiveDays||(liquidity.avgDailyTradedValue20d!==null&&liquidity.avgDailyTradedValue20d<US_LIQUIDITY_RULES.averageDailyTradedValue20d));
+     const usHardFailure=market==="US"&&(candidate.price<US_LIQUIDITY_RULES.minimumPrice||(liquidity.tradingSessions20d>=US_LIQUIDITY_RULES.lookbackSessions&&liquidity.activeTradingDays20d<US_LIQUIDITY_RULES.minimumActiveDays)||(liquidity.avgDailyTradedValue20d!==null&&liquidity.avgDailyTradedValue20d<US_LIQUIDITY_RULES.averageDailyTradedValue20d));
      const usInsufficient=market==="US"&&(daily.candles.length<US_LIQUIDITY_RULES.minimumCandles||liquidity.tradingSessions20d<US_LIQUIDITY_RULES.lookbackSessions||liquidity.avgDailyTradedValue20d===null);
      const liquidityStatus=market==="MY"?(hardLiquidityFailure?"illiquid":tickToPriceRatioPct===null?"insufficient_data":liquidity.liquidityStatus):usHardFailure?"illiquid":usInsufficient?"insufficient_data":"liquid";
      return {...candidate,yahooSymbol,...liquidity,liquidityStatus,tickToPriceRatioPct,tickRatioStatus,liquidityReasons,historyStatus:"loaded" as const,liquidityDataAsOf:daily.candles.length?yahooCandleDate(daily.candles[daily.candles.length-1].timestamp,daily.exchangeTimezone):null};
@@ -801,7 +801,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
   }catch(error){return {market,source:market==="US"?"Yahoo Finance Day Losers":"Oanor Bursa Malaysia Screener",fetchedAt:new Date().toISOString(),asOf:null,candidates:[],error:error instanceof Error?error.message:"Provider unavailable"};}
  }));
  const payload={fetchedAt:new Date().toISOString(),selectionBasis:"Deterministic highest traded value among eligible declining ordinary shares (close × volume).",markets:results};
- if(env.CACHE)for(const result of results)if(!result.error)await env.CACHE.put("market:traded-value-shortlist:v6:"+result.market,JSON.stringify(result),{expirationTtl:1800});return json(payload);
+ if(env.CACHE)for(const result of results)if(!result.error)await env.CACHE.put("market:traded-value-shortlist:v7:"+result.market,JSON.stringify(result),{expirationTtl:1800});return json(payload);
 }
 
 async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
