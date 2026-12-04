@@ -109,7 +109,7 @@ export function buildLosersPlan(input: LosersPlanInput): LosersPlanResult {
   const averageVolume = input.candles.slice(-21, -1).map(candle => candle.volume);
   const hasVolume = averageVolume.length === 20 && averageVolume.every(value => typeof value === "number" && Number.isFinite(value) && value >= 0) &&
     typeof latest.volume === "number" && Number.isFinite(latest.volume);
-  const average = hasVolume ? averageVolume.reduce((sum, value) => sum + value!, 0) / 20 : null;
+  const average = hasVolume ? averageVolume.reduce<number>((sum, value) => sum + (value ?? 0), 0) / 20 : null;
   if (average === null || average <= 0) return result("insufficient_data", "A complete 20-session volume baseline is required for trigger confirmation.");
   const volumeConfirmed = latest.volume! >= average;
   const triggerMet = latest.close > trigger && volumeConfirmed;
