@@ -64,6 +64,7 @@ describe("Decision Engine v2 shadow", () => {
     expect(decidePosition(base({ quantity: 0 })).action).toBe("WAIT_DATA");
     expect(decidePosition(base({ managementStatus: "stop_breached" })).action).toBe("REDUCE_RISK");
     expect(decidePosition(base({ freshness: "stale" })).action).toBe("WAIT");
+    expect(decidePosition(base({ freshness: "stale" })).legacyNewsDecision).toBe("wait");
     expect(decidePosition(base({ freshness: "unknown" })).action).toBe("WAIT");
     expect(decidePosition(base({ barsAvailable: 30 })).action).toBe("WAIT");
     expect(decidePosition(base({ combinedWeightPct: 26 })).action).toBe("HOLD_NO_ADD");
@@ -98,6 +99,8 @@ describe("Decision Engine v2 shadow", () => {
     const result = decidePosition(base({ negativeMaterialNews: true }));
     expect(result.action).toBe("TRIM_REVIEW");
     expect(result.gatesTriggered).toContain("negative_material_news");
+    expect(result.legacyActionLabel).toBe("Reduce Risk");
+    expect(result.legacyNewsDecision).toBe("review_thesis");
   });
   it("maps severe trend deterioration to exit review but preserves value thesis", () => {
     const severe = { ...features, researchComposite: -0.8 };
@@ -122,6 +125,8 @@ describe("Decision Engine v2 shadow", () => {
     const result = decidePosition(base({ previousDecisions: [{ action: "WATCH", score: 0.5, asOfDate: "2026-11-30", entryQualityMet: true }] }));
     expect(result.entryQualityMet).toBe(true);
     expect(result.action).toBe("ADD_CANDIDATE");
+    expect(result.legacyActionLabel).toBe("Add Candidate");
+    expect(result.legacyNewsDecision).toBe("hold");
   });
   it("requires two qualifying snapshots for add-candidate and defensive escalation", () => {
     const noHistory = applyDecisionHysteresis({ candidate: "ADD_CANDIDATE", score: 0.6, entryQualityMet: true, forcedByGate: false, previousDecisions: [] });
