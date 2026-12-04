@@ -249,7 +249,7 @@ function closePosition(state, instrument, price, date, reason, fx, trades) {
   const netR = state.initialRisk > 0 ? pnl / state.initialRisk : null;
   if (netR !== null && Number.isFinite(netR)) trades.push({
     symbol: instrument.symbol, market: instrument.market, entryDate: state.entryDate, exitDate: date,
-    exitReason: reason, netPnl: pnl, netR,
+    exitReason: reason, exitPrice: price, atrAtExit: state.atr ?? null, netPnl: pnl, netR,
   });
   state.cash += state.qty * price - fee;
   state.qty = 0; state.averageCost = 0; state.stop = null; state.tp1 = null; state.tp2 = null;
@@ -326,7 +326,7 @@ function simulate(instrument, dataset, startDate, endDate, engine, maxLossPct) {
     if (engine === "v2" && ["TRIM_REVIEW", "REDUCE_RISK", "EXIT_REVIEW"].includes(action) && signal.atr) {
       defensiveEvents.push({ index: i, close: bar.close, atr: signal.atr });
     }
-    if (engine === "v2" && (signal.conviction === "high" || signal.conviction === "low") && i + 20 < candles.length) {
+    if (engine === "v2" && (signal.conviction === "high" || signal.conviction === "low") && i + 20 <= endIndex) {
       convictionForward.push({ conviction: signal.conviction, returnPct: (candles[i + 20].close / bar.close - 1) * 100 });
     }
     if (state.qty > 0) {
@@ -334,7 +334,7 @@ function simulate(instrument, dataset, startDate, endDate, engine, maxLossPct) {
       if (state.tp1 === null && !state.tp1Done && signal.tp1 !== null) state.tp1 = signal.tp1;
       if (action === "EXIT_REVIEW") state.pendingExit = true;
     } else if (action === "ADD_CANDIDATE" && signal.stop !== null && signal.tp1 !== null) {
-      state.pendingEntry = { stop: signal.stop, tp1: signal.tp1, tp2: signal.tp2 };
+      state.pendingEntry = { stop: signal.stop, tp1: signal.tp1, tp2: signal.tp2, atr: signal.atr };
     }
     equity.push({ date: bar.date, value: state.cash + state.qty * bar.close });
   }
