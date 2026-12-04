@@ -1,0 +1,48 @@
+"""Reference implementation of the shadow high-watermark trailing state machine."""
+def update_trailing_v2(data, previous=None):
+    qty=float(data["quantity"]); close=float(data["close"]); high=float(data["high"])
+    cost=float(data["average_cost"]); atr=data.get("atr14"); technical=data.get("technical_stop")
+    as_of=data["as_of"]; ratio=float(data.get("split_ratio_since_previous",1) or 1)
+    if not data.get("ticker") or len(as_of)!=10 or qty<0 or close<=0 or high<close or cost<0 or ratio<=0:
+        raise ValueError("Invalid v2 trailing input")
+    if atr is not None and atr<=0: raise ValueError("ATR must be positive")
+    if qty==0:
+        return {"state":None,"effective_stop":None,"candidate_chandelier":None,"changed":previous is not None}
+    if previous and as_of<previous["last_candle_date"]:
+        return {"state":previous,"effective_stop":previous["trailing_stop"],"candidate_chandelier":None,"changed":False}
+    reason="new_position" if previous is None else None
+    highest=high; high_date=as_of; prior_stop=None
+    if previous:
+        adjusted=previous.get("highest_high",previous["highest_close"])/ratio
+        prior_stop=previous["trailing_stop"]/ratio if previous["trailing_stop"] is not None else None
+        added=qty>previous["quantity"]*ratio+1e-9
+        cost_changed=abs(previous["average_cost"]/ratio-cost)>max(1,abs(cost))*1e-8
+        if previous["quantity"]<=0: reason="new_position"
+        elif added: reason="added_shares"
+        elif cost_changed: reason="cost_basis_changed"
+        elif ratio!=1: reason="split_adjusted"
+        highest=max(adjusted,high)
+        high_date=as_of if high>=adjusted else previous.get("high_watermark_high_date",previous["high_watermark_date"])
+    initial=data.get("initial_risk_per_share")
+    tp1=data.get("tp1_filled",False)
+    r=(highest-cost)/initial if initial and initial>0 else None
+    multiplier=2 if tp1 else 2.5 if r is not None and r>=1 else 3
+    candidate=highest-multiplier*atr if atr is not None else None
+    lot_entry=data.get("new_lot_entry_price")
+    lot_stop=lot_entry-multiplier*atr if lot_entry is not None and atr is not None else None
+    floor=cost if tp1 and r is not None and r>=1.5 else None
+    stops=[v for v in (prior_stop,candidate,technical,floor) if v is not None and v>0]
+    effective=max(stops) if stops else None
+    state={"ticker":data["ticker"],"quantity":qty,"average_cost":cost,"highest_close":previous.get("highest_close",close) if previous else close,
+           "high_watermark_date":previous.get("high_watermark_date",as_of) if previous else as_of,
+           "highest_high":highest,"high_watermark_high_date":high_date,"trailing_stop":effective,"last_close":close,
+           "last_candle_date":as_of,"atr_multiplier":multiplier,"updated_at":data.get("updated_at","")}
+    changed=previous is None or any(previous.get(k)!=state[k] for k in ("quantity","average_cost","highest_high","high_watermark_high_date","trailing_stop","last_candle_date","last_close","atr_multiplier"))
+    now=data.get("now_epoch_ms"); market_time=data.get("regular_market_time"); price=data.get("regular_market_price")
+    elapsed=now-market_time*1000 if now is not None and market_time is not None else float("inf")
+    intraday=price is not None and 0<=elapsed<20*60*1000 and effective is not None and price<effective
+    ret_atr=(close-cost)/atr if atr else None
+    time_stop=data.get("bars_held",0)>=30 and ret_atr is not None and abs(ret_atr)<0.5 and data.get("decision_score") is not None and data["decision_score"]<=0
+    return {"state":state,"effective_stop":effective,"candidate_chandelier":candidate,"highest_high":highest,
+            "atr_multiplier":multiplier,"lot_protective_stop":lot_stop,"time_stop_advisory":time_stop,
+            "intraday_stop_breach_possible":intraday,"reset_reason":reason,"changed":changed}
