@@ -13,7 +13,7 @@ import {calculateAnchoredTargets} from "./calc/exit-plan";
 import type {ComputedReport} from "./calc/report";
 
 import {getYahooDailyData, yahooCandleDate} from "./data/yahoo";
-import {getBenchmarkDailyData} from "./data/benchmarks";
+import {getBenchmarkDailyData,remainingYahooRefreshSlots} from "./data/benchmarks";
 import {resolveBursaYahooSymbol} from "./data/yahoo-symbol";
 import {getUsdMyrRate} from "./data/fx";
 
@@ -50,7 +50,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   }catch(error){failures.push("Benchmark "+currency+": "+(error instanceof Error?error.message:"market data unavailable"));}
  }));
  // Reserve one of the 12 Yahoo request slots for each benchmark that this report needs.
- const refreshSlots=Math.max(0,12-benchmarkCurrencies.length);
+ const refreshSlots=remainingYahooRefreshSlots(benchmarkCurrencies.length);
  const refreshSymbols=new Set(yahooEligible.slice(0,refreshSlots).map(h=>h.ticker));
  await Promise.all(rows.map(async h=>{
   let price=h.manual_price;
