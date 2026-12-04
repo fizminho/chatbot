@@ -80,6 +80,10 @@ export function evaluateDecisionGates(input: DecisionInput): GateAssessment {
   const sessionsToEvent = input.nextEventDate && input.asOfDate
     ? tradingDaysBetween(input.asOfDate, input.nextEventDate) : null;
   const eventWithinThreeSessions = sessionsToEvent !== null && sessionsToEvent <= 3;
+  if (input.nextEventDate && sessionsToEvent === null) {
+    dataQualityFlags.push("next_event_date_invalid_or_expired");
+    blockAdd = true;
+  }
   if (eventWithinThreeSessions) {
     gatesTriggered.push("known_event_within_3_trading_days");
     convictionCap = "low";
