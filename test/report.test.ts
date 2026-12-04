@@ -317,7 +317,7 @@ describe("computeReport deterministic orchestration", () => {
       feeNote: "withheld", note: "shadow only",
     };
     const shadowTrailing = {
-      highestHigh: 125, highWatermarkHighDate: "2026-11-30", candidateChandelier: 117.5,
+      highestHigh: 125, highWatermarkHighDate: "2026-11-30", watermarkMode: "high" as const, watermarkValue: 125, candidateChandelier: 117.5,
       effectiveStop: 117.5, previousStop: 110, atrMultiplier: 2, lotProtectiveStop: null,
       timeStopAdvisory: false, intradayStopBreachPossible: false, resetReason: null,
     };
