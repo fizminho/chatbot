@@ -497,19 +497,32 @@ function summarizeWindow(results) {
   return Object.fromEntries(Object.entries(groups).map(([key, rows]) => {
     const tradeRows = rows.flatMap(row => row.trades ?? []);
     const summaries = rows.filter(row => row.cagrPct !== null);
+    const high = rows.flatMap(row => row.convictionForward ?? []).filter(item => item.conviction === "high");
+    const low = rows.flatMap(row => row.convictionForward ?? []).filter(item => item.conviction === "low");
+    const stopCount = rows.reduce((sum, row) => sum + (row.stopTradeCount ?? 0), 0);
+    const stopRegretCount = rows.reduce((sum, row) => sum + (row.stopOutRegretPct ?? 0) * (row.stopTradeCount ?? 0) / 100, 0);
+    const defensiveCount = rows.reduce((sum, row) => sum + (row.defensiveEventCount ?? 0), 0);
+    const defensiveSuccessCount = rows.reduce((sum, row) => sum + (row.defensiveFollowThroughPct ?? 0) * (row.defensiveEventCount ?? 0) / 100, 0);
     return [key, {
       symbols: rows.length, tradeSummary: summarizeTrades(tradeRows),
       meanReturnPct: rows.length ? rows.reduce((sum, row) => sum + row.returnPct, 0) / rows.length : null,
       meanCagrPct: summaries.length ? summaries.reduce((sum, row) => sum + row.cagrPct, 0) / summaries.length : null,
       meanMaxDrawdownPct: summaries.length ? summaries.reduce((sum, row) => sum + (row.maxDrawdownPct ?? 0), 0) / summaries.length : null,
+      worstMaxDrawdownPct: summaries.length ? Math.min(...summaries.map(row => row.maxDrawdownPct ?? 0)) : null,
       meanMar: summaries.length ? summaries.reduce((sum, row) => sum + (row.mar ?? 0), 0) / summaries.length : null,
       meanTimeInMarketPct: rows.length ? rows.reduce((sum, row) => sum + row.timeInMarketPct, 0) / rows.length : null,
       meanFlipsPer20Bars: rows.some(row => row.flipsPer20Bars !== null) ? rows.reduce((sum, row) => sum + (row.flipsPer20Bars ?? 0), 0) / rows.length : null,
-      defensiveEventCount: rows.reduce((sum, row) => sum + (row.defensiveEventCount ?? 0), 0),
+      stopOutRegretPct: stopCount ? stopRegretCount / stopCount * 100 : null,
+      stopTradeCount: stopCount,
+      defensiveFollowThroughPct: defensiveCount ? defensiveSuccessCount / defensiveCount * 100 : null,
+      defensiveEventCount: defensiveCount,
+      highConvictionForward20Pct: high.length ? high.reduce((sum, item) => sum + item.returnPct, 0) / high.length : null,
+      highConvictionSamples: high.length,
+      lowConvictionForward20Pct: low.length ? low.reduce((sum, item) => sum + item.returnPct, 0) / low.length : null,
+      lowConvictionSamples: low.length,
     }];
   }));
 }
-
 function markdownReport(report) {
   const lines = [
     "# Offline decision backtest",
