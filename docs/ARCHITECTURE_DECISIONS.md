@@ -1,6 +1,6 @@
 # Architecture Decisions and Foundation Baseline
 
-**Status:** Worker foundation and Phases 0–4 implemented. Decision Engine v2 remains shadow-only; Cloudflare provisioning and production migration verification remain operational prerequisites.
+**Status (5 December 2026):** Phases 0–4 and Phase 4b are merged to main. Phase 5 offline backtest tooling is being added; empirical evaluation is pending a real historical dataset and dated news evidence. Decision Engine v2 remains shadow-only. Cloudflare production deployment and remote migration verification are separate operational checks.
 
 ## Architecture
 
@@ -34,12 +34,14 @@ Workers Builds: production branch `main`, root directory repository root, build 
 - [x] Phase 2 indicators v2 and market-regime detection (shadow/additive only)
 - [x] Phase 3 structural brackets v2 and high-watermark trailing v2 (shadow/additive only)
 - [x] Phase 4 Decision Engine v2 with hard gates, hysteresis, v2 journal, attention queue and collapsed shadow panel (v1 remains authoritative)
+- [x] Phase 4b Daily Losers v2 research pipeline, journal baseline, watchlist/outcomes, read-only basket planner and live evaluation (v1 remains authoritative)
+- [x] Phase 5 offline backtest tooling and statistical reference tests (actual historical run pending dataset)
 
 ## Next phases
 
-1. Phase 4b Daily Losers pipeline overhaul with deterministic hard filters, stabilisation checks, basket planning and journal baseline.
-2. Backtesting and calibration before any switch-over decision.
-3. Portfolio risk analytics, accounting upgrades, AI improvements and separate engineering hygiene work.
+1. **Phase 5 empirical evaluation:** supply/fetch a fixed 30–60 symbol historical dataset and dated historical news evidence; run calibration A, validation B and untouched hold-out; publish results in `docs/DECISION_V2_EVALUATION.md`. V2 stays shadow until all acceptance criteria are supported.
+2. **Phase 6 switch-over:** not started and only eligible if Phase 5 passes. No switch is part of the current work.
+3. **Later work:** portfolio risk analytics, accounting upgrades, AI improvements and separate engineering hygiene work.
 
 See `AGENT_IMPROVEMENT_BRIEF.md` and the phase-specific implementation notes for acceptance criteria and rollout constraints.
 
