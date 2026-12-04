@@ -15,6 +15,7 @@ import { defaultInstrumentConfig, type InstrumentConfig } from "./instrument-con
 import type { IndicatorSnapshotV2 } from "./indicators-v2";
 import type { RegimeAssessment } from "./regime";
 import type { V2FeatureSet } from "./features";
+import type { DecisionV2, ActionQueueItemV2 } from "./decision/types";
 
 export interface TrailingReportData {
   highestClose: number;
@@ -84,6 +85,7 @@ export interface ComputedReportPosition {
   benchmarkSymbol: string | null;
   benchmarkAsOf: string | null;
   featuresV2: V2FeatureSet | null;
+  decisionV2?: DecisionV2 | null;
   source: ComputeReportPosition["source"];
   asOf: string | null;
   freshness: MarketFreshness;
