@@ -1,4 +1,5 @@
 import type { TrailingState } from "./trailing";
+import { getPriceTick, roundDownToTick, roundUpToTick, type TickMarket } from "./ticks";
 
 export interface TrailingStateV2 extends TrailingState {
   highestHigh: number;
@@ -34,6 +35,9 @@ export interface TrailingUpdateV2Input {
   regularMarketTime?: number | null;
   nowEpochMs?: number | null;
   splitRatioSincePrevious?: number | null;
+  currency?: "USD" | "MYR";
+  assetType?: "equity" | "etf";
+  market?: TickMarket;
 }
 
 export interface TrailingUpdateV2 {
@@ -122,13 +126,26 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
     ? previous.initialRiskPerShare / splitRatio : input.initialRiskPerShare;
   const multiplier = stageMultiplier(watermarkValue, input.averageCost, initialRiskPerShare, input.tp1Filled);
   const candidate = input.atr14 === null ? null : watermarkValue - multiplier * input.atr14;
-  const lotProtectiveStop = input.newLotEntryPrice !== null && input.newLotEntryPrice !== undefined &&
+  let lotProtectiveStop = input.newLotEntryPrice !== null && input.newLotEntryPrice !== undefined &&
     input.atr14 !== null ? input.newLotEntryPrice - multiplier * input.atr14 : null;
+  if (lotProtectiveStop !== null && input.currency && input.assetType) {
+    const lotTick = getPriceTick({ currency: input.currency, price: lotProtectiveStop, assetType: input.assetType, market: input.market }).size;
+    if (lotTick !== null) lotProtectiveStop = roundDownToTick(lotProtectiveStop, lotTick);
+  }
   const breakevenFloor = input.tp1Filled && initialRiskPerShare !== null &&
     (watermarkValue - input.averageCost) / initialRiskPerShare >= 1.5 ? input.averageCost : null;
   const candidates = [previousStop, candidate, input.technicalStop, breakevenFloor]
     .filter((value): value is number => value !== null && Number.isFinite(value) && value > 0);
-  const effectiveStop = candidates.length ? Math.max(...candidates) : null;
+  let effectiveStop = candidates.length ? Math.max(...candidates) : null;
+  if (effectiveStop !== null && input.currency && input.assetType) {
+    const stopTick = getPriceTick({ currency: input.currency, price: effectiveStop, assetType: input.assetType, market: input.market }).size;
+    if (stopTick !== null) {
+      const rounded = breakevenFloor !== null
+        ? roundUpToTick(effectiveStop, stopTick)
+        : roundDownToTick(effectiveStop, stopTick);
+      effectiveStop = Math.max(previousStop ?? 0, breakevenFloor ?? 0, rounded);
+    }
+  }
   const state: TrailingStateV2 = {
     ticker: input.ticker, quantity: input.quantity, averageCost: input.averageCost,
     highestClose: previous?.highestClose ?? input.close,
