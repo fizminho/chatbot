@@ -50,7 +50,7 @@ A regime change requires the same raw classification on two consecutive daily cl
 
 - Correlated features are grouped into families before aggregation.
 - Each family's contribution is capped at its total family weight.
-- Missing features reduce weight coverage rather than being replaced by zero.
+- Missing features reduce weight coverage rather than being replaced by zero; volume confirmation is the explicit exception and is neutral (0) when volume is unavailable.
 - News is limited to +/-0.15 and is not added to the technical research composite.
 - `researchComposite` is an experimental diagnostic, not a probability, recommendation or order signal.
 
