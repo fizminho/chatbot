@@ -1,9 +1,11 @@
-import type { DecisionV2 } from "./types";
+import type { DecisionGateV2, DecisionV2 } from "./types";
 
 export interface MaterialNewsOverlay {
   signal: string | null;
   materialNegative: boolean;
 }
+
+const HARD_GATE_CODES: ReadonlySet<DecisionGateV2["code"]> = new Set(["G1_DATA_INVALID","G2_STOP_BREACH","G3_STALE","G4_LIMITED_HISTORY","G5_CONCENTRATION","G6_PORTFOLIO_RISK","G7_EVENT"]);
 
 const ACTION_RANK: Record<DecisionV2["action"], number> = {
   ADD_CANDIDATE: 1, HOLD: 2, WATCH: 3, WAIT: 4, HOLD_NO_ADD: 5,
@@ -13,8 +15,7 @@ const ACTION_RANK: Record<DecisionV2["action"], number> = {
 export function applyMaterialNewsOverlay(decision: DecisionV2, news: MaterialNewsOverlay): DecisionV2 {
   if (!news.materialNegative) return { ...decision, newsSignal: news.signal };
   const gateCodes = new Set(decision.gatesTriggered.map(g => g.code));
-  const alreadyGated = ["G1_DATA_INVALID", "G2_STOP_BREACH", "G3_STALE", "G4_LIMITED_HISTORY",
-    "G5_CONCENTRATION", "G6_PORTFOLIO_RISK", "G7_EVENT"].some(code => gateCodes.has(code as never));
+  const alreadyGated = decision.gatesTriggered.some(gate => HARD_GATE_CODES.has(gate.code));
   const candidateAction = alreadyGated || ACTION_RANK[decision.candidateAction] >= ACTION_RANK.TRIM_REVIEW
     ? decision.candidateAction : "TRIM_REVIEW";
   const action = alreadyGated || ACTION_RANK[decision.action] >= ACTION_RANK.TRIM_REVIEW
