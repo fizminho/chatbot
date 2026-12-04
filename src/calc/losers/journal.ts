@@ -3,6 +3,7 @@ import type { DropCause } from "./drop-cause";
 import type { LosersVerdict } from "./plan";
 import type { LoserTrendContext } from "./stabilisation";
 import type { LoserOutcome } from "./outcomes";
+import type { RegimeInput } from "../regime";
 
 export interface LoserJournalRow {
   market: "US" | "MY";
@@ -117,6 +118,29 @@ export async function listActiveLoserWatchlist(db: D1Database, asOfDate: string,
   return result.results ?? [];
 }
 
+export async function getPreviousLoserRegimeInput(db: D1Database, market: "US" | "MY", ticker: string, beforeDate: string): Promise<RegimeInput | null> {
+  if (!validDate(beforeDate)) return null;
+  const row = await db.prepare("SELECT features_json FROM loser_candidate_journal WHERE market=? AND ticker=? AND as_of_date<? ORDER BY as_of_date DESC LIMIT 1")
+    .bind(market,ticker.trim().toUpperCase(),beforeDate).first<{features_json:string}>();
+  if (!row?.features_json) return null;
+  try {
+    const features = JSON.parse(row.features_json) as { regimeEvidence?: Partial<RegimeInput> | null };
+    const evidence = features.regimeEvidence;
+    if (!evidence || !Number.isInteger(evidence.barsAvailable) || (evidence.barsAvailable ?? -1) < 0) return null;
+    const numeric = [evidence.adx14,evidence.sma20SlopeAtr,evidence.close,evidence.sma60,evidence.bbWidthPercentile,evidence.atrPctPercentile];
+    if (!numeric.every(value => value === null || typeof value === "number" && Number.isFinite(value))) return null;
+    return {
+      barsAvailable:evidence.barsAvailable!,
+      adx14:evidence.adx14 ?? null,
+      sma20SlopeAtr:evidence.sma20SlopeAtr ?? null,
+      close:evidence.close ?? null,
+      sma60:evidence.sma60 ?? null,
+      bbWidthPercentile:evidence.bbWidthPercentile ?? null,
+      atrPctPercentile:evidence.atrPctPercentile ?? null,
+    };
+  } catch { return null; }
+}
+
 export async function upsertLoserOutcomes(db: D1Database, records: LoserOutcomeRecord[]): Promise<number> {
   if (!records.length) return 0;
   const statements = records.map(({journalId,outcome}) => {
@@ -126,9 +150,7 @@ export async function upsertLoserOutcomes(db: D1Database, records: LoserOutcomeR
     return db.prepare(`INSERT INTO loser_outcome
       (journal_id,horizon_days,fwd_return_pct,fwd_excess_vs_benchmark_pct,mae_pct,mfe_pct,stop_hit,resolved_at)
       VALUES (?,?,?,?,?,?,?,?)
-      ON CONFLICT(journal_id,horizon_days) DO UPDATE SET
-      fwd_return_pct=excluded.fwd_return_pct,fwd_excess_vs_benchmark_pct=excluded.fwd_excess_vs_benchmark_pct,
-      mae_pct=excluded.mae_pct,mfe_pct=excluded.mfe_pct,stop_hit=excluded.stop_hit,resolved_at=excluded.resolved_at`)
+      ON CONFLICT(journal_id,horizon_days) DO NOTHING`)
       .bind(journalId,outcome.horizonDays,outcome.fwdReturnPct,outcome.fwdExcessVsBenchmarkPct,outcome.maePct,outcome.mfePct,outcome.stopHit===null?null:outcome.stopHit?1:0,outcome.resolvedAt);
   });
   await db.batch(statements);
