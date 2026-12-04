@@ -148,12 +148,21 @@ export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
   const remaining = candidates.map(value => value + 0.1 * atr14).filter(value => value > tp1 && value >= tp1 + 0.75 * risk);
   let tp2Raw: number | null = remaining[0] ?? null;
   let target2Method: BracketV2TargetMethod | null = tp2Raw === null ? null : "structure";
-  if (tp2Raw === null && finitePositive(input.measuredMoveTarget) && input.measuredMoveTarget > tp1) {
-    tp2Raw = input.measuredMoveTarget;
+  const channelHigh = input.indicatorsV2?.donchian20.high ?? null;
+  const channelLow = input.indicatorsV2?.donchian20.low ?? null;
+  const derivedMeasuredMove = input.regime === "TREND_UP" && finitePositive(channelHigh) && finitePositive(channelLow) &&
+    channelHigh > channelLow && last >= channelHigh - 0.5 * atr14
+      ? last + (channelHigh - channelLow) : null;
+  const measuredMove = input.measuredMoveTarget ?? derivedMeasuredMove;
+  if (tp2Raw === null && finitePositive(measuredMove) && measuredMove > tp1) {
+    tp2Raw = measuredMove;
     target2Method = "measured_move";
   }
   const high52 = input.high52Week ?? input.indicatorsV2?.high52Week ?? null;
-  if (tp2Raw !== null && finitePositive(high52)) tp2Raw = Math.min(tp2Raw, high52);
+  if (tp2Raw !== null && finitePositive(high52)) {
+    const capped = Math.min(tp2Raw, high52);
+    tp2Raw = capped > tp1 ? capped : null;
+  }
   if (tp2Raw === null && targetMethod === "volatility_projection") {
     tp2Raw = last + 1.6 * atr14 * Math.sqrt(20);
     target2Method = "volatility_projection";
