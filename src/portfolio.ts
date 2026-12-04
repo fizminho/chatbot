@@ -25,7 +25,7 @@ function missing(ticker:string):never{throw new CommandInputError(`${ticker} is 
 export type ReportFormatter=(report:ComputedReport,fallbackText:string)=>Promise<string>;
 export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter):Promise<string>{
  switch(command.kind){
- case"help":return ["Commands:","/newpos TICKER YAHOO_SYMBOL TYPE CCY NAME","/add TICKER QTY PRICE [FEE]","/sell TICKER QTY PRICE [FEE]","/holdings","/nav TICKER PRICE (money-market funds only)","/cash USD|MYR AMOUNT","/import followed by CSV: ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class","/report (combined MYR portfolio basis; native trading amounts retained)",].join("\n");
+ case"help":return ["Commands:","/newpos TICKER YAHOO_SYMBOL TYPE CCY NAME","/add TICKER QTY PRICE [FEE]","/sell TICKER QTY PRICE [FEE]","/holdings","/nav TICKER PRICE (money-market funds only)","/cash USD|MYR AMOUNT","/import followed by CSV: ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class","/report (combined MYR portfolio basis; native trading amounts retained)","/instrument TICKER [sellable=true|false lot_size=N fractional=true|false min_order_value=N strategy=trend|pullback|value|income|unknown sector=TEXT benchmark=SYMBOL next_event_date=YYYY-MM-DD notes=TEXT]",].join("\n");
  case"report":{
  const holdings=await db.prepare("SELECT ticker,name,yahoo_symbol,asset_type,currency,qty,avg_cost,manual_price,vol_class,updated_at FROM holdings ORDER BY ticker").all<{ticker:string;name:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR";qty:number;avg_cost:number;manual_price:number|null;vol_class:VolClass;updated_at:string}>();
  const rows=holdings.results??[];
@@ -453,7 +453,7 @@ if(failures.length) lines.push("","Market-data notes: "+failures.join("; ")+".")
  case"sell":{
   const h=await one(db,command.ticker);if(!h)missing(command.ticker);
   const instrument=await db.prepare("SELECT sellable FROM instrument_config WHERE ticker=?").bind(command.ticker).first<{sellable:number}>();
-  if(instrument?.sellable===0)throw new CommandInputError(command.ticker+" is marked non-sellable. Sემბang will not record a sell or redemption for this holding.");
+  if(instrument?.sellable===0)throw new CommandInputError(command.ticker+" is marked non-sellable. Sembang will not record a sell or redemption for this holding.");
   if(command.qty>h.qty)throw new CommandInputError("Cannot sell "+command.qty+"; current quantity is "+h.qty+".");
   const now=stamp();
   const result=await db.batch([
