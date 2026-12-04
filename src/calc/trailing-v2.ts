@@ -56,8 +56,7 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
   const splitRatio = input.splitRatioSincePrevious ?? 1;
   if (!input.ticker || !validDate(input.asOf) || !Number.isFinite(input.quantity) || input.quantity < 0 ||
       !Number.isFinite(input.averageCost) || input.averageCost < 0 ||
-      !Number.isFinite(input.close) || input.close <= 0 || !Number.isFinite(input.high) ||
-      input.high < input.close || !Number.isFinite(splitRatio) || splitRatio <= 0 ||
+      !Number.isFinite(input.close) || input.close <= 0 || !Number.isFinite(input.high) || input.high <= 0 || !Number.isFinite(splitRatio) || splitRatio <= 0 ||
       (input.atr14 !== null && (!Number.isFinite(input.atr14) || input.atr14 <= 0)) ||
       (input.technicalStop !== null && (!Number.isFinite(input.technicalStop) || input.technicalStop <= 0)) ||
       (input.initialRiskPerShare !== null && (!Number.isFinite(input.initialRiskPerShare) || input.initialRiskPerShare <= 0))) {
@@ -77,7 +76,8 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
   };
 
   let resetReason: TrailingUpdateV2["resetReason"] = previous ? null : "new_position";
-  let highestHigh = input.high;
+  const observedHigh = Math.max(input.high, input.close);
+  let highestHigh = observedHigh;
   let highWatermarkHighDate = input.asOf;
   let previousStop: number | null = null;
   if (previous) {
@@ -92,8 +92,8 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
     else if (splitAdjusted) resetReason = "split_adjusted";
     // The high watermark is global to the position. Neither an added lot nor a
     // cost-basis change discards an already observed market high.
-    highestHigh = Math.max(adjustedHigh, input.high);
-    highWatermarkHighDate = input.high >= adjustedHigh ? input.asOf : previous.highWatermarkHighDate;
+    highestHigh = Math.max(adjustedHigh, observedHigh);
+    highWatermarkHighDate = observedHigh >= adjustedHigh ? input.asOf : previous.highWatermarkHighDate;
     previousStop = adjustedStop;
   }
 
