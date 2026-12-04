@@ -24,6 +24,14 @@ class BracketV2ReferenceTests(unittest.TestCase):
     def test_cash_and_insufficient(self):
         self.assertEqual(calculate_bracket_v2(dict(BASE,asset_type="mmf"))["status"],"cash_equivalent")
         self.assertEqual(calculate_bracket_v2(dict(BASE,candles=[]))["status"],"insufficient_data")
+    def test_latest_confirmed_higher_low_sets_structure_support(self):
+        data=dict(BASE,last=110,average_cost=100,atr14=2,swing_low20=105)
+        data["candles"]=[{"high":111,"low":105 if i==79 else 100 if i==30 else 108 if i==60 else 109,"close":110} for i in range(80)]
+        result=calculate_bracket_v2(data)
+        self.assertEqual(result["recent_higher_low"],108)
+        self.assertEqual(result["stop_basis"],"structure")
+        self.assertEqual(result["stop_loss"],107.5)
+
     def test_loss_cap_binding(self):
         r=calculate_bracket_v2(dict(BASE,last=100,atr14=10,swing_low20=50,max_loss_pct=10,p95_abs_gap_pct=5))
         self.assertTrue(r["loss_cap_binding"])
