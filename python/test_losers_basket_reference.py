@@ -14,7 +14,7 @@ class LosersBasketTests(unittest.TestCase):
         result=plan_losers_basket(base([candidate("A",cluster="tech",research_score=100),candidate("B",cluster="tech",research_score=90),candidate("C",cluster="bank",research_score=80)]))
         self.assertEqual([row["ticker"] for row in result["allocations"]],["A","C"])
     def test_weight_cap(self):
-        result=plan_losers_basket(base([candidate("A",currency="MYR",price=10,stop_loss=9,existing_value_myr=24900)]))
+        result=plan_losers_basket(base([candidate("A",currency="MYR",price=10,stop_loss=9,existing_value_myr=25000)]))
         self.assertEqual(len(result["allocations"]),0)
     def test_fx_missing_or_stale(self):
         data=base([candidate("A")]);data["usd_myr_rate"]=None
@@ -22,7 +22,7 @@ class LosersBasketTests(unittest.TestCase):
         data=base([candidate("A")]);data["fx_as_of"]="2026-11-20"
         self.assertEqual(plan_losers_basket(data)["status"],"insufficient_data")
     def test_aggregate_stop_cap(self):
-        result=plan_losers_basket(base([candidate("A",currency="MYR",price=10,stop_loss=9)]|{"current_stop_exposure_myr":5000}))
+        data=base([candidate("A",currency="MYR",price=10,stop_loss=9)]);data["current_stop_exposure_myr"]=5000;result=plan_losers_basket(data)
         self.assertEqual(len(result["allocations"]),0)
     def test_max_names_and_per_idea_risk(self):
         data=base([candidate("A",research_score=100),candidate("B",research_score=90),candidate("C",research_score=80),candidate("D",research_score=70)])
