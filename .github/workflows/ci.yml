@@ -37,5 +37,7 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      - name: Check offline backtest runner syntax
+        run: node --check scripts/backtest/run.mjs
       - name: Cloudflare deployment dry run
         run: npx wrangler --config ./wrangler.toml deploy --dry-run
