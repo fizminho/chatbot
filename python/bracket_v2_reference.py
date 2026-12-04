@@ -72,7 +72,7 @@ def calculate_bracket_v2(data):
         basis = "loss_cap"
     stop = _down(max(raw_stop, loss_cap), _tick(data["currency"], last, data["asset_type"], data.get("bursa_etf_class")))
     if stop <= 0 or stop >= last:
-        return {"status": "no_valid_bracket", "stop_loss": None, "take_profit1": None, "take_profit2": None}
+        return {"status": "no_valid_bracket", "stop_loss": None, "take_profit1": None, "take_profit2": None, "recent_higher_low": recent_higher_low}
     risk = last - stop
     prior20 = candles[-21:-1]
     base_high = max((c["high"] for c in prior20), default=None) if len(prior20) == 20 else None
@@ -125,4 +125,4 @@ def calculate_bracket_v2(data):
             "take_profit1": tp1, "take_profit2": tp2, "risk_reward1": rr1, "risk_reward2": rr2,
             "stop_basis": basis, "loss_cap_binding": cap_binding, "volatility_class": vol,
             "atr_multiplier": multiplier, "target_method": method, "target2_method": tp2_method, "recent_higher_low": recent_higher_low,
-            "breakeven_win_rate_gross": 1 / (1 + rr1), "resistance_candidates": candidates}
+            "breakeven_win_rate_gross": 1 / (1 + rr1), "resistance_candidates": [x["price"] for x in candidates]}
