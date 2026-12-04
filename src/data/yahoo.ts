@@ -57,7 +57,7 @@ export async function getYahooDailyData(
   if (!validSymbol(symbol)) throw new Error("Invalid Yahoo Finance symbol.");
   const cacheKey = cacheTtlSeconds === CACHE_TTL_SECONDS
     ? `market:yahoo:daily:v5:${symbol}`
-    : `market:yahoo:daily:v4:${symbol}:ttl${cacheTtlSeconds}`;
+    : `market:yahoo:daily:v5:${symbol}:ttl${cacheTtlSeconds}`;
   if (cache) {
     const cached = await cache.get(cacheKey);
     if (cached) {
