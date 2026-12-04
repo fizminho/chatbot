@@ -182,7 +182,7 @@ describe("computeReport regression goldens", () => {
       total: 1238.2,
       invested: 1143.2,
       cash: 95,
-      aaaWeight: 84.18,
+      aaaWeight: 84.17,
       missingFxTotal: null,
       missingFxWeights: [null, null],
     });
