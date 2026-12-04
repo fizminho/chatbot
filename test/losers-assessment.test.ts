@@ -34,6 +34,16 @@ describe("Daily Losers shadow assessment composition",()=>{
     expect(result.regime).toBe("UNKNOWN");
     expect(result.notes.some(note=>note.includes("unconfirmed"))).toBe(true);
   });
+  it("confirms a regime only when the prior consecutive-close evidence matches",()=>{
+    const base={market:"US" as const,candles:rising(),benchmarkCandles:null,exchangeName:"NMS",fullExchangeName:"NASDAQ",liquidityPassed:true,materialNegativeNews:false};
+    const first=buildLosersShadowAssessment(base);
+    expect(first.regimeCandidate).toBe("TREND_UP");
+    expect(first.regimeConfirmed).toBe(false);
+    expect(first.regimeEvidence).not.toBeNull();
+    const second=buildLosersShadowAssessment({...base,previousRegimeInput:first.regimeEvidence});
+    expect(second.regimeConfirmed).toBe(true);
+    expect(second.regime).toBe("TREND_UP");
+  });
   it("does not upgrade cause-specific candidates when news evidence is unavailable",()=>{
     const candles=rising();
     const latest=candles[candles.length-1],previous=candles[candles.length-2];
