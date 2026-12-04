@@ -27,6 +27,7 @@ This phase adds a deterministic, side-effect-free decision layer using the exist
 - The report currently has no deterministic news classifier wired into the portfolio calculation. Missing news is therefore explicitly flagged and blocks `ADD_CANDIDATE`; it is never treated as a clean news check.
 - Event dates are manual instrument configuration. The current trading-session window counts weekdays and is an approximation, not an exchange-holiday calendar.
 - Missing combined MYR NAV or stop-exposure data withholds portfolio-wide qualification and blocks add-candidate assessment.
+- Strategy tags currently protect value/income holdings from trend-only EXIT_REVIEW; feature weights remain regime-based. Thesis-specific weights are deferred until there is a defined calibration set rather than inventing unvalidated coefficients.
 - The attention queue is an ordering aid, not an expected-return ranking.
 - Existing v1 management, action labels, bracket calculations and sizing remain unchanged.
 - The report panel is collapsed by default. The chat renderer creates `<details>` and `<summary>` nodes and assigns summary/body text through text nodes; it does not inject HTML.
