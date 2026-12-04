@@ -413,7 +413,7 @@ function simulate(instrument, dataset, startDate, endDate, engine, relStrengthSc
     if (future.some(item => item.close <= candles[i].close - atr)) baselineDown1Atr++;
   }
   return {
-    symbol: instrument.symbol, market: instrument.market, engine, maxLossPct,
+    symbol: instrument.symbol, market: instrument.market, engine, maxLossPct: DEFAULT_MAX_LOSS, relStrengthScale,
     trades, tradeSummary: summarizeTrades(trades), finalValue, returnPct: (finalValue / STARTING_CAPITAL - 1) * 100,
     cagrPct, maxDrawdownPct: maxDd, mar: cagrPct !== null && maxDd !== null && maxDd < 0 ? cagrPct / Math.abs(maxDd) : null,
     timeInMarketPct: equity.length ? investedBars / equity.length * 100 : 0,
