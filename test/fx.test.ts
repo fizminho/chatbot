@@ -60,7 +60,7 @@ describe("display-only USD/MYR conversion", () => {
     expect(first.source).toBe("yahoo");
     expect(second.source).toBe("cache");
     expect(ttl).toBe(3600);
-    expect([...values.keys()]).toEqual(["market:yahoo:daily:v2:MYR=X:ttl3600"]);
+    expect([...values.keys()]).toEqual(["market:yahoo:daily:v4:MYR=X:ttl3600"]);
     expect(fetcher).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
   });
