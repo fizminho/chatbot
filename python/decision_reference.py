@@ -16,7 +16,8 @@ def decision_conviction(score, coverage, agreement):
 
 
 def confirm_action(candidate, score, previous_action=None, previous_score=None,
-                   entry_quality=False, previous_entry_quality=False, forced=False):
+                   entry_quality=False, previous_entry_quality=False, forced=False,
+                   previous_has_active_gate=False):
     rank = {
         "ADD_CANDIDATE": 0, "HOLD": 1, "HOLD_NO_ADD": 2, "WATCH": 2,
         "WAIT": 2, "WAIT_DATA": 2, "TRIM_REVIEW": 3, "REDUCE_RISK": 4, "EXIT_REVIEW": 5,
@@ -44,7 +45,8 @@ def confirm_action(candidate, score, previous_action=None, previous_score=None,
             return candidate, "escalated"
         return previous_action, "held_by_hysteresis"
     if delta < 0:
-        if score is not None and score >= 0.1 and previous_score is not None and previous_score >= 0.1:
+        threshold = -0.15 if previous_action == "TRIM_REVIEW" else -0.35 if previous_action == "REDUCE_RISK" else -0.6 if previous_action == "EXIT_REVIEW" else 0.1
+        if not previous_has_active_gate and score is not None and score >= threshold and previous_score is not None and previous_score >= threshold:
             return candidate, "de-escalated"
         return previous_action, "held_by_hysteresis"
     return candidate, "unchanged"
