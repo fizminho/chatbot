@@ -47,8 +47,9 @@ function entryQuality(input: DecisionInput, score: number | null, coverage: numb
       input.close - bracket.recentHigherLow <= indicators.atr14;
     if (!nearHigherLow) return false;
   }
-  return input.combinedNavComplete && input.combinedWeightPct !== null && input.combinedWeightPct <= 25 &&
-    input.aggregateStopExposurePct !== null && input.aggregateStopExposurePct <= 5 &&
+  return input.combinedNavComplete && input.projectedAddQuantity !== null && input.projectedAddQuantity > 0 &&
+    input.projectedCombinedWeightPct !== null && input.projectedCombinedWeightPct <= 25 &&
+    input.projectedStopExposurePct !== null && input.projectedStopExposurePct <= 5 &&
     input.negativeMaterialNews === false && !eventWithinThreeSessions;
 }
 
