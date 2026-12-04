@@ -1,16 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { upsertLoserJournal, upsertLoserWatchlist, upsertLoserOutcomes } from "../src/calc/losers/journal";
+import { upsertLoserJournal, upsertLoserWatchlist, upsertLoserOutcomes, getPreviousLoserRegimeInput, listPendingLoserOutcomes, listActiveLoserWatchlistWithSymbols } from "../src/calc/losers/journal";
 import type { D1Database, D1PreparedStatement } from "../src/types";
 
-function fakeDb() {
+function fakeDb(firstResult:unknown=null,allResults:unknown[] = []) {
   const batches: Array<Array<{sql:string;values:unknown[]}>> = [];
+  const queries:string[]=[];
   const db = {
     prepare(sql:string) {
+      queries.push(sql);
       const row:{sql:string;values:unknown[]}={sql,values:[]};
       const statement:D1PreparedStatement={
         bind(...values:unknown[]){row.values=values;return statement;},
-        async first<T=Record<string,unknown>>(){return null as T|null;},
-        async all<T=Record<string,unknown>>(){return {results:[] as T[]};},
+        async first<T=Record<string,unknown>>(){return firstResult as T|null;},
+        async all<T=Record<string,unknown>>(){return {results:allResults as T[]};},
         async run(){return {success:true,meta:{changes:1}};},
       };
       Object.assign(statement,{__row:row});
@@ -21,7 +23,7 @@ function fakeDb() {
       return statements.map(()=>({success:true,meta:{changes:1}}));
     },
   };
-  return {db:db as unknown as D1Database,batches};
+  return {db:db as unknown as D1Database,batches,queries};
 }
 const journalRow = {
   market:"US" as const,ticker:"TEST",yahooSymbol:"TEST",asOfDate:"2026-12-04",
@@ -53,7 +55,29 @@ describe("Daily Losers journal persistence",()=>{
     const outcome={horizonDays:5 as const,fwdReturnPct:4,fwdExcessVsBenchmarkPct:2,maePct:-3,mfePct:6,stopHit:false,resolvedAt:"2026-12-31T00:00:00.000Z"};
     expect(await upsertLoserOutcomes(state.db,[{journalId:"journal-1",outcome}])).toBe(1);
     expect(state.batches[0][0].sql).toContain("ON CONFLICT(journal_id,horizon_days)");
+    expect(state.batches[0][0].sql).toContain("DO NOTHING");
     expect(state.batches[0][0].values).toContain(0);
+  });
+  it("loads only a valid previous regime evidence snapshot",async()=>{
+    const evidence={barsAvailable:60,adx14:28,sma20SlopeAtr:.7,close:20,sma60:18,bbWidthPercentile:35,atrPctPercentile:45};
+    const state=fakeDb({features_json:JSON.stringify({regimeEvidence:evidence})});
+    expect(await getPreviousLoserRegimeInput(state.db,"US","TEST","2026-12-05")).toEqual(evidence);
+    expect(state.queries[0]).toContain("as_of_date<?");
+    const invalid=fakeDb({features_json:JSON.stringify({regimeEvidence:{...evidence,adx14:"bad"}})});
+    expect(await getPreviousLoserRegimeInput(invalid.db,"US","TEST","2026-12-05")).toBeNull();
+  });
+  it("lists pending outcomes without reprocessing completed journal rows",async()=>{
+    const rows=[{id:"j1",market:"US",ticker:"TEST",yahoo_symbol:"TEST",as_of_date:"2026-12-01",close:20,stop:18}];
+    const state=fakeDb(null,rows);
+    expect(await listPendingLoserOutcomes(state.db,"2026-12-04",50)).toEqual(rows);
+    expect(state.queries[0]).toContain("COUNT(*)");
+    expect(state.queries[0]).toContain("j.in_pool=1");
+  });
+  it("joins active watchlist entries to their latest journal Yahoo symbol",async()=>{
+    const rows=[{market:"MY",ticker:"1155",added_date:"2026-12-01",expires_date:"2026-12-15",trigger_level:5,trigger_text:"Close above 5",last_verdict:"watch_trigger_pending",updated_at:"2026-12-04T00:00:00Z",yahoo_symbol:"1155.KL"}];
+    const state=fakeDb(null,rows);
+    expect(await listActiveLoserWatchlistWithSymbols(state.db,"2026-12-04")).toEqual(rows);
+    expect(state.queries[0]).toContain("SELECT j.yahoo_symbol");
   });
   it("rejects invalid ticker, dates and oversized features before writing",async()=>{
     const state=fakeDb();
