@@ -1,7 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
-import { getDailyLosers,calculateLiquidityMetrics } from "../src/data/movers";
+import { getDailyLosers,calculateLiquidityMetrics,normalizeBursaTradingStatus } from "../src/data/movers";
 
 describe("daily losers providers",()=>{
+
+ it("normalizes explicit Bursa suspension and halt flags, with a clearly labelled volume fallback",()=>{
+  expect(normalizeBursaTradingStatus({is_suspended:true},100)).toBe("suspended");
+  expect(normalizeBursaTradingStatus({trading_status:"Suspended"},100)).toBe("suspended");
+  expect(normalizeBursaTradingStatus({is_halted:true},100)).toBe("halted");
+  expect(normalizeBursaTradingStatus({trading_status:"Circuit Breaker Halt"},100)).toBe("halted");
+  expect(normalizeBursaTradingStatus({trading_status:"Active"},100)).toBe("active");
+  expect(normalizeBursaTradingStatus({},100)).toBe("active_by_recent_volume");
+  expect(normalizeBursaTradingStatus({},0)).toBe("unknown");
+ });
  it("requires sustained Bursa liquidity across the 20-session sample",()=>{
   const liquid=Array.from({length:20},()=>({close:1,volume:400000}));
   expect(calculateLiquidityMetrics(liquid)).toMatchObject({avgDailyTradedValue20d:400000,tradingSessions20d:20,activeTradingDays20d:20,liquidityStatus:"liquid"});
@@ -27,13 +37,16 @@ describe("daily losers providers",()=>{
   const fetcher=vi.fn(async(_input:RequestInfo|URL)=>new Response(JSON.stringify({success:true,data:{results:[
    {ticker:"0480",company:"Example Berhad",price:0.5,change_percent:-3.2,volume:10000},
    {ticker:"MAYBANK",company:"Maybank",price:10,change_percent:-1.2,volume:5000},
+   {ticker:"SUSP",company:"Suspended Berhad",price:0.5,change_percent:-4,volume:1000,is_suspended:true},
    {ticker:"BAD-WARRANT",company:"Invalid symbol",price:0.1,change_percent:-8,volume:1000},
    {ticker:"TENAGA",company:"Tenaga",price:14,change_percent:1.1,volume:9000}
   ]},meta:{timestamp:"2026-12-03T08:00:00Z"}}),{status:200,headers:{"Content-Type":"application/json"}}));
   const result=await getDailyLosers("MY","secret",fetcher as typeof fetch);
-  expect(result.candidates.map(item=>item.ticker)).toEqual(["0480","MAYBANK"]);
+  expect(result.candidates.map(item=>item.ticker)).toEqual(["0480","MAYBANK","SUSP"]);
   expect(result.candidates[0].yahooSymbol).toBe("0480.KL");
   expect(result.candidates[0].providerAsOf).toBe("2026-12-03T08:00:00Z");
+  expect(result.candidates[0].tradingStatus).toBe("active_by_recent_volume");
+  expect(result.candidates[2].tradingStatus).toBe("suspended");
   expect(result.asOf).toBe("2026-12-03T08:00:00Z");
   expect(String(fetcher.mock.calls[0][0])).toContain("by=losers&limit=100");
  });

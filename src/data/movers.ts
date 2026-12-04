@@ -2,9 +2,23 @@ export interface LiquidityMetrics { avgDailyTradedValue20d:number|null; tradingS
 export const BURSA_LIQUIDITY_RULES={averageDailyTradedValue20d:300000,todayTradedValue:100000,minimumActiveDays:15,lookbackSessions:20,maxTickToPriceRatioPct:1.5} as const;
 export const US_LIQUIDITY_RULES={averageDailyTradedValue20d:5000000,minimumActiveDays:15,lookbackSessions:20,minimumPrice:5,minimumCandles:60} as const;
 export function calculateLiquidityMetrics(candles:Array<{close:number;volume?:number}>):LiquidityMetrics { const sample=candles.slice(-BURSA_LIQUIDITY_RULES.lookbackSessions); const active=sample.filter(c=>Number.isFinite(c.close)&&c.close>0&&typeof c.volume==="number"&&Number.isFinite(c.volume)&&c.volume>0).length; const average=sample.length?sample.reduce((sum,c)=>sum+(Number.isFinite(c.close)&&c.close>0&&typeof c.volume==="number"&&Number.isFinite(c.volume)&&c.volume>0?c.close*c.volume:0),0)/sample.length:null; return {avgDailyTradedValue20d:average,tradingSessions20d:sample.length,activeTradingDays20d:active,liquidityStatus:sample.length<BURSA_LIQUIDITY_RULES.lookbackSessions?"insufficient_data":average!==null&&average>=BURSA_LIQUIDITY_RULES.averageDailyTradedValue20d&&active>=BURSA_LIQUIDITY_RULES.minimumActiveDays?"liquid":"illiquid"}; }
+
+export type BursaTradingStatus = "suspended" | "halted" | "active" | "active_by_recent_volume" | "unknown";
+const trueFlag=(value:unknown):boolean=>value===true||value===1||(typeof value==="string"&&value.trim().toLowerCase()==="true");
+const falseFlag=(value:unknown):boolean=>value===false||value===0||(typeof value==="string"&&value.trim().toLowerCase()==="false");
+export function normalizeBursaTradingStatus(row:Record<string,unknown>,volume:number|null):BursaTradingStatus {
+ const status=String(row.trading_status??row.tradingStatus??row.market_status??row.marketStatus??row.suspension_status??row.suspensionStatus??row.status??"").trim().toLowerCase().replace(/[_-]+/g," ");
+ if(trueFlag(row.is_suspended)||trueFlag(row.suspended)||/^(suspend|suspended|trading suspend|trading suspended|circuit breaker suspension)$/.test(status))return "suspended";
+ if(trueFlag(row.is_halted)||trueFlag(row.halted)||/^(halt|halted|trading halt|trading halted|circuit breaker halt)$/.test(status))return "halted";
+ if(status==="active"||status==="normal"||status==="trading")return "active";
+ if(falseFlag(row.is_suspended)||falseFlag(row.suspended))return "active";
+ if(volume!==null&&Number.isFinite(volume)&&volume>0)return "active_by_recent_volume";
+ return "unknown";
+}
+
 export interface MarketLoser {
   ticker: string; yahooSymbol: string; name: string; price: number; changePercent: number;
-  volume: number | null; tradedValue: number | null; market: "US" | "MY"; providerAsOf?:string|null;
+  volume: number | null; tradedValue: number | null; market: "US" | "MY"; providerAsOf?:string|null; tradingStatus?:"suspended"|"halted"|"active"|"active_by_recent_volume"|"unknown";
 }
 export interface LoserMarketResult { market:"US"|"MY"; source:string; fetchedAt:string; asOf:string|null; candidates:MarketLoser[]; error?:string }
 interface YahooScreenerPayload { finance?:{result?:Array<{quotes?:Array<Record<string,unknown>>}>} }
@@ -31,9 +45,9 @@ export async function getDailyLosers(market:"US"|"MY",oanorApiKey:string|undefin
  const payload=await response.json() as OanorPayload;if(payload.success===false)throw new Error("Oanor Bursa screener reported an unsuccessful response.");
  const candidates:MarketLoser[]=[];
  for(const row of payload.data?.results??[]){
-  const ticker=String(row.ticker??"").trim().toUpperCase(),price=finite(row.price),changePercent=finite(row.change_percent),volume=finite(row.volume),instrument=String(row.instrument_type??row.security_type??row.type??"").toLowerCase(),providerAsOf=String(row.updated_at??row.updatedAt??row.as_of??row.asOf??payload.meta?.timestamp??"")||null;
+  const ticker=String(row.ticker??"").trim().toUpperCase(),price=finite(row.price),changePercent=finite(row.change_percent),volume=finite(row.volume),instrument=String(row.instrument_type??row.security_type??row.type??"").toLowerCase(),providerAsOf=String(row.updated_at??row.updatedAt??row.as_of??row.asOf??payload.meta?.timestamp??"")||null,tradingStatus=normalizeBursaTradingStatus(row,volume);
   if(!/^[A-Z0-9]{1,12}$/.test(ticker)||price===null||price<=0||changePercent===null||changePercent>=0||/warrant|structured|etf|bond|loan stock/.test(instrument))continue;
-  candidates.push({ticker,yahooSymbol:ticker+".KL",name:String(row.company??ticker),price,changePercent,volume,tradedValue:volume===null?null:price*volume,market:"MY",providerAsOf});
+  candidates.push({ticker,yahooSymbol:ticker+".KL",name:String(row.company??ticker),price,changePercent,volume,tradedValue:volume===null?null:price*volume,market:"MY",providerAsOf,tradingStatus});
  }
  if(!candidates.length)throw new Error("Oanor returned no eligible Bursa declining ordinary shares.");
  return {market,source:"Oanor Bursa Malaysia Screener",fetchedAt,asOf:payload.meta?.timestamp??null,candidates};
