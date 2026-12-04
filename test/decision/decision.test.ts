@@ -85,6 +85,9 @@ describe("Decision Engine v2 shadow", () => {
     const result = decidePosition(base({ nextEventDate: "not-a-date" }));
     expect(result.entryQualityMet).toBe(false);
     expect(result.dataQualityFlags).toContain("next_event_date_invalid_or_expired");
+    const expired = decidePosition(base({ nextEventDate: "2026-11-30" }));
+    expect(expired.entryQualityMet).toBe(false);
+    expect(expired.dataQualityFlags).toContain("next_event_date_invalid_or_expired");
   });
   it("caps conviction and blocks additions around a known event", () => {
     const result = decidePosition(base({ nextEventDate: "2026-12-04" }));
