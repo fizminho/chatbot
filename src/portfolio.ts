@@ -33,7 +33,7 @@ async function one(db:D1Database,ticker:string):Promise<Holding|null>{return db.
 function missing(ticker:string):never{throw new CommandInputError(`${ticker} is not defined. Add it first with /newpos.`)}
 
 export type ReportFormatter=(report:ComputedReport,fallbackText:string)=>Promise<string>;
-export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter):Promise<string>{
+export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter,decisionEngineV2Mode="off"):Promise<string>{
  switch(command.kind){
  case"help":return ["Commands:","/newpos TICKER YAHOO_SYMBOL TYPE CCY NAME","/add TICKER QTY PRICE [FEE]","/sell TICKER QTY PRICE [FEE]","/holdings","/nav TICKER PRICE (money-market funds only)","/cash USD|MYR AMOUNT","/import followed by CSV: ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class","/report (combined MYR portfolio basis; native trading amounts retained)","/instrument TICKER [sellable=true|false lot_size=N fractional=true|false min_order_value=N strategy=trend|pullback|value|income|unknown sector=TEXT benchmark=SYMBOL next_event_date=YYYY-MM-DD notes=TEXT]",].join("\n");
  case"report":{
@@ -325,6 +325,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   ],
   trades:transactions.results??[],
  });
+ if(decisionEngineV2Mode==="shadow"){
  // Calculate Decision Engine v2 independently from v1. This remains shadow-only.
  const decisionEligiblePositions=computedReport.positions.filter(position=>
   position.assetType!=="mmf"&&(position.source==="yahoo"||position.source==="cache")&&position.asOf!==null&&position.portfolio.quantity>0);
@@ -402,6 +403,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
      drivers:decision.drivers,counterEvidence:decision.counterEvidence}),
     JSON.stringify(decision.gatesTriggered),recordedAt);
  }));
+ }
  // Record the existing v1 position decision once per dated candle. This is measurement only:
  // no score is inferred, and repeat /report or cron runs update the same unique row.
  const journalPositions=computedReport.positions.filter(position=>
@@ -471,7 +473,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const n=(value:number|null)=>value===null?"N/A":value.toFixed(3);
   lines.push(position.portfolio.ticker+" | "+f.regime+" | "+family("trend")+" | "+family("momentum")+" | "+family("relative_strength")+" | "+family("volume")+" | "+family("risk")+" | "+n(f.researchComposite)+" | "+(f.weightCoverage*100).toFixed(1)+"% | "+n(f.news));
  }
- lines.push("",formatDecisionV2ShadowPanel(computedReport));
+ const decisionPanel=formatDecisionV2ShadowPanel(computedReport);if(decisionPanel)lines.push("",decisionPanel);
  if(!marketData.size) lines.push("No Yahoo daily price history was available for the current holdings.");
  lines.push("","","### IPO / limited-history analysis","","The standard 20-bar technical model remains unchanged. For shorter histories, the system uses shorter, explicitly labelled lookbacks; these are provisional and lower-confidence, not equivalent to a mature chart.","","Ticker | Bars | Mode / maturity | Confidence | ATR used | Swing range | RSI used | Anchored VWAP | First-session low/high","--- | ---: | --- | --- | --- | --- | --- | ---: | ---:");
  for(const [ticker,data] of marketData){const a=data.indicators.adaptive;lines.push(ticker+" | "+data.indicators.barsAvailable+" | "+a.mode+" / "+a.maturityStage+" | "+a.confidence+" | "+(a.atr===null?"N/A":"ATR("+a.atrPeriod+") "+a.atr.toFixed(4))+" | "+(a.swingLow===null?"N/A":"Low "+a.swingLow.toFixed(4)+" / High "+(a.swingHigh??0).toFixed(4)+" ("+a.swingPeriod+" bars)")+" | "+(a.rsi===null?"N/A":"RSI("+a.rsiPeriod+") "+a.rsi.toFixed(1))+" | "+(a.anchoredVwap===null?"N/A":a.anchoredVwap.toFixed(4))+" | "+(a.listingDayLow===null?"N/A":a.listingDayLow.toFixed(4)+" / "+(a.listingDayHigh??0).toFixed(4)));}
