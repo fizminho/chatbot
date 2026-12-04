@@ -30,7 +30,7 @@ export async function selectTradedValueShortlist(
   for (const item of candidates) {
     const ticker = item.ticker.trim().toUpperCase();
     if (!ticker ||
-      item.changePercent >= 0 ||
+      !(item.changePercent < 0) ||
       !Number.isFinite(item.price) ||
       item.price <= 0 ||
       item.volume === null ||
