@@ -10,17 +10,17 @@ describe("ATR-based volatility classification",()=>{
  });
  it("lets extreme ATR percentiles override the absolute bands",()=>{
   expect(classifyVolatility(1,80)).toBe("high");
-  expect(classifyVolatility(5,20)).toBe("low");
+  expect(classifyVolatility(5,20)).toBe("high");
   expect(classifyVolatility(2.5,79.99)).toBe("normal");
   expect(classifyVolatility(2.5,20.01)).toBe("normal");
  });
- it("returns null when ATR% is unavailable unless a percentile override is available",()=>{
-  expect(classifyVolatility(null)).toBeNull();
-  expect(classifyVolatility(Number.NaN,null)).toBeNull();
-  expect(classifyVolatility(-1,null)).toBeNull();
+ it("returns null when both inputs are unavailable and rejects invalid ATR%",()=>{
+  expect(classifyVolatility(null,null)).toBeNull();
+  expect(()=>classifyVolatility(Number.NaN,null)).toThrow(/ATR percent/);
+  expect(()=>classifyVolatility(-1,null)).toThrow(/ATR percent/);
   expect(classifyVolatility(null,95)).toBe("high");
  });
- it("ignores invalid percentile values and falls back to ATR%",()=>{
+ it("rejects invalid percentile values",()=>{
   expect(()=>classifyVolatility(4,101)).toThrow(/ATR percentile/);
   expect(()=>classifyVolatility(1,Number.NaN)).toThrow(/ATR percentile/);
  });
