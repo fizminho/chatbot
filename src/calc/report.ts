@@ -240,6 +240,10 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       benchmarkSymbol: source.benchmarkSymbol ?? null,
       benchmarkAsOf: source.benchmarkAsOf ?? null,
       featuresV2: source.featuresV2 ?? null,
+      bracketV2: source.bracketV2 ?? null,
+      volatilityClassV2: source.volatilityClassV2 ?? null,
+      volatilityV2: source.volatilityV2 ?? null,
+      trailingV2: source.trailingV2 ?? null,
       source: source.source,
       asOf: source.asOf,
       freshness,
@@ -279,6 +283,26 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
           sellable: instrumentConfig.sellable,
         });
       })(),
+      exitPlanV2: source.assetType === "mmf" || !instrumentConfig.sellable || !source.bracketV2 || !source.volatilityClassV2
+        ? null : (() => {
+          const v2Stop = source.trailingV2?.effectiveStop ?? source.bracketV2!.stopLoss;
+          const policy = calculateAutomaticExitPolicyV2({
+            ticker: source.ticker, assetType: source.assetType, currency: source.currency, quantity: result.quantity,
+            volatilityClassV2: source.volatilityClassV2!,
+            confidence: indicators?.adaptive.confidence ?? bracket.confidence,
+            maturityStage: indicators?.adaptive.maturityStage ?? bracket.maturityStage,
+            riskReward1: source.bracketV2!.riskReward1, riskReward2: source.bracketV2!.riskReward2,
+            distanceSma20Atr: source.indicatorsV2?.distanceSma20Atr ?? null,
+            tp1Filled: source.tp1AlreadyFilled, instrumentConfig,
+          });
+          return calculateExitPlan({
+            quantity: result.quantity, policy, policySource: policy ? "automatic" : undefined,
+            tp1Price: source.bracketV2!.takeProfit1, tp2Price: source.bracketV2!.takeProfit2,
+            stopPrice: v2Stop, currentPrice: result.marketPrice,
+            priceIsFresh: source.asOf !== null && (source.source === "yahoo" || source.source === "cache") && assessMarketFreshness(source.asOf, source.exchangeTimezone, now).status === "fresh",
+            sellable: instrumentConfig.sellable,
+          });
+        })(),
     };
   });
   const risk = calculatePortfolioRisk(
