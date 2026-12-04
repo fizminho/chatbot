@@ -58,7 +58,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number):Pro
 }>{
  const asOfDate=malaysiaDate(scheduledTime);
  const summary={status:"complete" as const,asOfDate,yahooSymbolsUsed:0,tickerGroupsProcessed:0,watchlistReevaluated:0,watchlistTriggered:0,watchlistDeferred:0,outcomeRowsUpserted:0,outcomeTickersDeferred:0,newsChecked:0};
- if(!env.DB)return {...summary,status:"skipped"};
+ if(!env.DB||env.LOSERS_PIPELINE_V2!=="shadow")return {...summary,status:"skipped"};
  try{
   const [watchlistRows,pendingRows]=await Promise.all([
    listActiveLoserWatchlistWithSymbols(env.DB,asOfDate,200),
