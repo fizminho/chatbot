@@ -662,7 +662,8 @@ async function main() {
   const defensiveCount = v2DefensiveRows.reduce((sum, row) => sum + row.defensiveEventCount, 0);
   const defensiveRate = defensiveCount ? v2DefensiveRows.reduce((sum, row) => sum + row.defensiveFollowThroughPct * row.defensiveEventCount, 0) / defensiveCount : null;
   const baselineRows = results[2].perSymbol.filter(row => row.engine === "v2" && row.baselineDown1AtrPct !== null);
-  const baselineCount = baselineRows.reduce((sum, row) => sum + (row.baselineDown1AtrCount ?? 0), 0);\n  const baselineRate = baselineCount ? baselineRows.reduce((sum, row) => sum + row.baselineDown1AtrPct * (row.baselineDown1AtrCount ?? 0), 0) / baselineCount : null;
+  const baselineCount = baselineRows.reduce((sum, row) => sum + (row.baselineDown1AtrCount ?? 0), 0);
+  const baselineRate = baselineCount ? baselineRows.reduce((sum, row) => sum + row.baselineDown1AtrPct * (row.baselineDown1AtrCount ?? 0), 0) / baselineCount : null;
   const newsCoverage = (dataset.newsEvidence ?? []).length;
   const criteria = {
     candidateExpectancyPositive: v2Aggregate.expectancyR !== null && v2Aggregate.expectancyR > 0,
