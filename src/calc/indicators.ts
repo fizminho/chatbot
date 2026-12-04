@@ -1,4 +1,5 @@
 export interface Candle {
+  open?: number;
   high: number;
   low: number;
   close: number;
@@ -62,6 +63,7 @@ function validate(candles: Candle[]): void {
     const c = candles[i];
     if (![c.high, c.low, c.close].every(Number.isFinite) ||
         c.low <= 0 || c.high <= 0 || c.close <= 0 || c.high < c.low ||
+        (c.open !== undefined && (!Number.isFinite(c.open) || c.open <= 0 || c.open < c.low || c.open > c.high)) ||
         (c.volume !== undefined && (!Number.isFinite(c.volume) || c.volume < 0))) {
       throw new Error(`Invalid OHLC candle at index ${i}`);
     }
