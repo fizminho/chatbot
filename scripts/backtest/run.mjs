@@ -581,6 +581,29 @@ async function main() {
   }
   const missing = dataset.universe.filter(item => !Array.isArray(dataset.series[item.symbol]) || dataset.series[item.symbol].length < 800);
   if (missing.length) throw new Error("Missing at least 800 daily bars for: " + missing.map(item => item.symbol).join(", "));
+  const benchmarkSymbols = [...new Set(dataset.universe.map(item => item.benchmark ?? (item.market === "MY" ? "^KLSE" : "SPY")))];
+  for (const symbol of benchmarkSymbols) {
+    if (!Array.isArray(dataset.series[symbol]) || dataset.series[symbol].length < 800) {
+      throw new Error("Missing at least 800 daily benchmark bars for " + symbol + ".");
+    }
+  }
+  for (const [symbol, candles] of Object.entries(dataset.series)) {
+    if (!Array.isArray(candles)) throw new Error("Series " + symbol + " must be an array.");
+    for (let i = 0; i < candles.length; i++) {
+      const bar = candles[i];
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(bar.date) || (i > 0 && candles[i - 1].date >= bar.date) ||
+          !Number.isFinite(bar.close) || bar.close <= 0) {
+        throw new Error("Invalid or unsorted date/close in series " + symbol + " at row " + i + ".");
+      }
+    }
+  }
+  for (const row of dataset.newsEvidence ?? []) {
+    if (!row || typeof row.symbol !== "string" || !row.symbol || !/^\\d{4}-\\d{2}-\\d{2}$/.test(row.date) ||
+        typeof row.negativeMaterialNews !== "boolean" || typeof row.source !== "string" || !row.source.trim() ||
+        !dataset.universe.some(item => item.symbol === row.symbol)) {
+      throw new Error("Each historical news row must have a known symbol, ISO date, boolean verdict and non-empty source.");
+    }
+  }
   for (const instrument of dataset.universe) {
     const candles = dataset.series[instrument.symbol];
     for (let i = 0; i < candles.length; i++) {
