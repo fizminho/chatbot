@@ -141,13 +141,13 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   if(h.qty<=0){
    if(previousState)await db.prepare("DELETE FROM position_trailing_state WHERE ticker=?").bind(h.ticker).run();
    trailingByTicker.set(h.ticker,{state:null,resetReason:null,candidateChandelier:null,effectiveStop:null,technicalStop:null,previousStop:null});
-   trailingV2ByTicker.set(h.ticker,{state:null,highestHigh:null,candidateChandelier:null,effectiveStop:null,previousStop:null,atrMultiplier:null,lotProtectiveStop:null,timeStopAdvisory:false,intradayStopBreachPossible:false,resetReason:null,changed:previousStateV2!==null});
+   trailingV2ByTicker.set(h.ticker,{state:null,highestHigh:null,watermarkValue:null,watermarkMode:null,candidateChandelier:null,effectiveStop:null,previousStop:null,atrMultiplier:null,lotProtectiveStop:null,timeStopAdvisory:false,intradayStopBreachPossible:false,resetReason:null,changed:previousStateV2!==null});
    continue;
   }
   const md=marketData.get(h.ticker);
   if(!md){
    trailingByTicker.set(h.ticker,{state:previousState,resetReason:null,candidateChandelier:null,effectiveStop:previousState?.trailingStop??null,technicalStop:null,previousStop:previousState?.trailingStop??null});
-   trailingV2ByTicker.set(h.ticker,{state:previousStateV2,highestHigh:previousStateV2?.highestHigh??null,candidateChandelier:null,effectiveStop:previousStateV2?.trailingStop??null,previousStop:previousStateV2?.trailingStop??null,atrMultiplier:previousStateV2?.atrMultiplier??null,lotProtectiveStop:null,timeStopAdvisory:false,intradayStopBreachPossible:false,resetReason:null,changed:false});
+   trailingV2ByTicker.set(h.ticker,{state:previousStateV2,highestHigh:previousStateV2?.highestHigh??null,watermarkValue:previousStateV2?(previousStateV2.watermarkMode==="high"?previousStateV2.highestHigh:previousStateV2.highestCloseV2):null,watermarkMode:previousStateV2?.watermarkMode??null,candidateChandelier:null,effectiveStop:previousStateV2?.trailingStop??null,previousStop:previousStateV2?.trailingStop??null,atrMultiplier:previousStateV2?.atrMultiplier??null,lotProtectiveStop:null,timeStopAdvisory:false,intradayStopBreachPossible:false,resetReason:null,changed:false});
    continue;
   }
   const ipoDiscoveryWithoutBracket=md.indicators.adaptive.mode==="ipo_early_stage"&&md.indicators.barsAvailable<5;
@@ -299,7 +299,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     exchangeTimezone:market?.exchangeTimezone??null,
     bracket:finalBracket,
     bracketV2:bracketV2ByTicker.get(h.ticker)??null,
-    trailingV2:(()=>{const t=trailingV2ByTicker.get(h.ticker);return t?.state?{highestHigh:t.state.highestHigh,highWatermarkHighDate:t.state.highWatermarkHighDate,watermarkMode:t.watermarkMode,watermarkValue:t.watermarkValue,candidateChandelier:t.candidateChandelier,effectiveStop:t.effectiveStop,previousStop:t.previousStop,atrMultiplier:t.atrMultiplier,lotProtectiveStop:t.lotProtectiveStop,timeStopAdvisory:t.timeStopAdvisory,intradayStopBreachPossible:t.intradayStopBreachPossible,resetReason:t.resetReason}:null})(),
+    trailingV2:(()=>{const t=trailingV2ByTicker.get(h.ticker);return t?.state?{highestHigh:t.state.highestHigh,highWatermarkHighDate:t.state.highWatermarkHighDate,watermarkMode:t.watermarkMode??"high",watermarkValue:t.watermarkValue??t.highestHigh,candidateChandelier:t.candidateChandelier,effectiveStop:t.effectiveStop,previousStop:t.previousStop,atrMultiplier:t.atrMultiplier,lotProtectiveStop:t.lotProtectiveStop,timeStopAdvisory:t.timeStopAdvisory,intradayStopBreachPossible:t.intradayStopBreachPossible,resetReason:t.resetReason}:null})(),
     indicators:market?.indicators??null,
     indicatorsV2:market?.indicatorsV2??null,
     regime:market?.regime??null,
