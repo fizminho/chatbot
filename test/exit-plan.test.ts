@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateAutomaticExitPolicy, calculateExitPlan } from "../src/calc/exit-plan";
+import { calculateAutomaticExitPolicy, calculateAutomaticExitPolicyV2, calculateExitPlan } from "../src/calc/exit-plan";
 
 const base = {
   ticker: "SPUS",
@@ -46,5 +46,21 @@ describe("configured fractional exit sizing", () => {
     expect(plan.lotSize).toBe(0.0001);
     expect(plan.tp1Quantity).toBeGreaterThan(0);
     expect(Number((plan.tp1Quantity! / 0.0001).toFixed(6))).toBeCloseTo(Math.round(plan.tp1Quantity! / 0.0001), 6);
+  });
+});
+
+describe("v2 volatility-aware exit allocation", () => {
+  it("raises TP1 by five points above the 2.5 ATR extension threshold and respects the cap", () => {
+    const base = {
+      ticker: "AAA", assetType: "equity" as const, currency: "MYR" as const, quantity: 100,
+      confidence: "standard" as const, maturityStage: "mature" as const,
+      riskReward1: 1.5, riskReward2: 2.5, tp1Filled: false,
+    };
+    const extended = calculateAutomaticExitPolicyV2({ ...base, volatilityClassV2: "low", distanceSma20Atr: 2.6 });
+    const normal = calculateAutomaticExitPolicyV2({ ...base, volatilityClassV2: "low", distanceSma20Atr: 2.5 });
+    const highVol = calculateAutomaticExitPolicyV2({ ...base, volatilityClassV2: "high", distanceSma20Atr: 2.6 });
+    expect(extended?.tp1Fraction).toBe(0.35);
+    expect(normal?.tp1Fraction).toBe(0.3);
+    expect(highVol?.tp1Fraction).toBe(0.45);
   });
 });
