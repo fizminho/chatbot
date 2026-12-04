@@ -10,7 +10,7 @@ describe("daily losers providers",()=>{
   expect(calculateLiquidityMetrics(liquid.slice(0,19)).liquidityStatus).toBe("insufficient_data");
  });
  it("normalises the provider-ranked top ten US ordinary shares",async()=>{
-  const quotes:Record<string,unknown>[]=Array.from({length:12},(_,i)=>({symbol:"STK"+String.fromCharCode(65+i),quoteType:"EQUITY",regularMarketPrice:20+i,regularMarketChangePercent:-1-i,regularMarketVolume:1000+i,shortName:"Company "+i}));
+  const quotes:Record<string,unknown>[]=Array.from({length:12},(_,i)=>({symbol:"STK"+String.fromCharCode(65+i),quoteType:"EQUITY",regularMarketPrice:20+i,regularMarketChangePercent:-1-i,regularMarketVolume:1000+i,regularMarketTime:i===0?Math.floor(Date.parse("2026-12-04T14:00:00Z")/1000):null,shortName:"Company "+i}));
   quotes.splice(1,0,{symbol:"ABC-WS",quoteType:"EQUITY",regularMarketPrice:1,regularMarketChangePercent:-20});
   const fetcher=vi.fn(async(_input:RequestInfo|URL)=>new Response(JSON.stringify({finance:{result:[{quotes}]}}),{status:200,headers:{"Content-Type":"application/json"}}));
   const result=await getDailyLosers("US",undefined,fetcher as typeof fetch);
@@ -18,6 +18,9 @@ describe("daily losers providers",()=>{
   expect(result.candidates[0]).toMatchObject({ticker:"STKA",yahooSymbol:"STKA",market:"US",changePercent:-1});
   expect(result.candidates.some(item=>item.ticker.includes("."))).toBe(false);
   expect(result.candidates[0].tradedValue).toBe(20000);
+  expect(result.candidates[0].providerAsOf).toBe("2026-12-04T14:00:00.000Z");
+  expect(result.candidates[1].providerAsOf).toBeNull();
+  expect(result.asOf).toBe("2026-12-04T14:00:00.000Z");
   expect(fetcher).toHaveBeenCalledOnce();
  });
  it("loads only negative Bursa ordinary shares from Oanor ranked losers",async()=>{
