@@ -94,7 +94,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
     input.trades ?? [],
   );
   const combinedPortfolio = calculateCombinedPortfolio(
-    portfolio.positions.map(position => ({ ticker: position.ticker, currency: position.currency, marketValue: position.marketValue })),
+    portfolio.positions.map(position => ({ ticker: position.ticker, currency: position.currency, marketValue: position.quantity === 0 ? 0 : position.marketValue })),
     input.cash,
     input.usdMyrRate ?? null,
   );
