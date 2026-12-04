@@ -13,8 +13,8 @@ function validDate(value: string | null): value is string {
   return value !== null && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value + "T00:00:00Z"));
 }
 function tradingDaysBetween(from: string, to: string): number | null {
-  if (!validDate(from) || !validDate(to)) return null;
-  if (to <= from) return 0;
+  if (!validDate(from) || !validDate(to) || to < from) return null;
+  if (to === from) return 0;
   let count = 0;
   const cursor = new Date(from + "T00:00:00Z");
   const end = new Date(to + "T00:00:00Z");
