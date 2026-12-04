@@ -35,6 +35,7 @@ export interface PositionSizingResult {
   cashRequired: number | null;
   confidenceFactor: number;
   provisional: boolean;
+  riskCurrency: "USD" | "MYR";
 }
 export interface PositionSizingPolicy {
   perPositionRiskPct?: number;
@@ -43,6 +44,8 @@ export interface PositionSizingPolicy {
   lotSize?: (position: PositionSizingInput) => number;
   /** Broker minimum order notional for recommending an additional buy. */
   minimumOrderValue?: (position: PositionSizingInput) => number;
+  /** When supplied, all risk and allocation limits use one complete MYR NAV. */
+  combinedPortfolio?: { totalValueMyr: number | null; usdMyrRate: number | null; valuationComplete: boolean };
 }
 const roundDown = (value: number, lot: number) => Math.floor((value + 1e-10) / lot) * lot;
 const valid = (value: number) => Number.isFinite(value);
@@ -76,7 +79,7 @@ export function calculatePositionSizing(
     const members = positions.filter(p => p.currency === currency && p.assetType !== "mmf" && p.quantity > 0);
     if (!members.length) continue;
     const total = totals.find(t => t.currency === currency);
-    const nav = total?.totalValue ?? null;
+    const nav = combinedMode ? (combined?.valuationComplete ? combined.totalValueMyr : null) : total?.totalValue ?? null;
     const cash = total?.availableCash ?? null;
     const incomplete = members.filter(p => !p.marketDataFresh || p.currentPrice === null ||
       !valid(p.currentPrice) || p.currentPrice <= 0 || p.stopLoss === null ||
@@ -110,7 +113,7 @@ export function calculatePositionSizing(
         results.push({ticker:p.ticker,currency,status:"blocked",reason:blockReason??"Sizing inputs are incomplete.",
           riskBudget:null,currentStopExposure,perShareRisk,maximumQuantityByRisk:null,maximumQuantityByAllocation:null,
           maximumAllowedQuantity:null,maximumAdditionalQuantity:null,recommendedAdditionalQuantity:null,
-          excessQuantity:null,cashRequired:null,confidenceFactor,provisional});
+          excessQuantity:null,cashRequired:null,confidenceFactor,provisional,riskCurrency:combinedMode?"MYR":currency});
         continue;
       }
       const totalCurrentExposure = [...exposures.values()].reduce((sum,value)=>sum+value,0);
@@ -126,7 +129,7 @@ export function calculatePositionSizing(
       // Divide remaining portfolio risk equally across currently open positions.
       // This prevents each holding from independently consuming the same budget.
       const portfolioAddBudget = portfolioBudgetRemaining / members.length;
-      const maximumAdditionalByPortfolio = roundDown(portfolioAddBudget / perShareRisk, lot);
+      const maximumAdditionalByPortfolio = roundDown(portfolioAddBudget / perShareRiskBasis, lot);
       const maximumAdditionalQuantity = Math.min(maximumAdditionalByPosition, maximumAdditionalByPortfolio);
       const cashLimitedAdditional = roundDown(cash / price, lot);
       let recommendedAdditionalQuantity = Math.min(maximumAdditionalQuantity, cashLimitedAdditional);
@@ -149,7 +152,7 @@ export function calculatePositionSizing(
                 : "Risk-based maximum quantity is constrained by per-position risk, aggregate portfolio stop exposure, 25% concentration and available cash.",
         riskBudget,currentStopExposure,perShareRisk,maximumQuantityByRisk,maximumQuantityByAllocation,
         maximumAllowedQuantity,maximumAdditionalQuantity,recommendedAdditionalQuantity,excessQuantity,
-        cashRequired,confidenceFactor,provisional});
+        cashRequired,confidenceFactor,provisional,riskCurrency:combinedMode?"MYR":currency});
     }
   }
   return results;
