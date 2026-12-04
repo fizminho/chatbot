@@ -414,7 +414,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   computedReport.actionQueue=buildPortfolioActionQueue(computedReport.positions.filter(position=>position.assetType!=="mmf").map(position=>{
    const price=position.portfolio.marketPrice,stop=position.bracketV2?.stopLoss??null;
    return {ticker:position.portfolio.ticker,decision:position.decisionV2??null,
-    stopBreached:price!==null&&stop!==null&&price<=stop,stale:position.freshness.status!=="fresh",
+    stopBreached:position.management.status==="stop_breached"||(price!==null&&stop!==null&&price<=stop),stale:position.freshness.status!=="fresh",
     tp1Reached:position.management.status==="tp1_reached",tp2Reached:position.management.status==="tp2_reached"};
   }));
   const v2JournalPositions=computedReport.positions.filter(position=>position.decisionV2&&
