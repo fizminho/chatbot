@@ -13,6 +13,7 @@ export interface NewsAwarePositionDecision {
   newsSignal: NewsDecisionSignal;
   technicalAlignment: NewsTechnicalAlignment;
   newsImpact: NewsImpact;
+  materialNegative: boolean;
   decision: "reduce_risk" | "hold" | "wait" | "review_thesis";
   reasons: string[];
   evidence: Array<{
@@ -163,6 +164,7 @@ function positionDecision(position: ComputedReportPosition, news: PortfolioNewsC
     newsSignal: signal,
     technicalAlignment,
     newsImpact,
+    materialNegative,
     decision,
     reasons,
     evidence: articles.slice(0, 5).map(article => ({
