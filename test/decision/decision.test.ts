@@ -137,6 +137,13 @@ describe("Decision Engine v2 shadow", () => {
     });
     expect(blocked).toEqual({ action: "HOLD", transition: "held_by_hysteresis" });
   });
+  it("does not downgrade an existing defensive action when a softer gate appears", () => {
+    const result = applyDecisionHysteresis({
+      candidate: "TRIM_REVIEW", score: -0.1, entryQualityMet: false, forcedByGate: true,
+      previousDecisions: [{ action: "REDUCE_RISK", score: -0.5, asOfDate: "2026-11-30" }],
+    });
+    expect(result).toEqual({ action: "REDUCE_RISK", transition: "held_by_hysteresis" });
+  });
   it("allows immediate severe or gate-driven defensive escalation", () => {
     expect(applyDecisionHysteresis({
       candidate: "REDUCE_RISK", score: -0.5, entryQualityMet: false, forcedByGate: false,
