@@ -65,7 +65,9 @@ function actionForScore(score: number | null, input: DecisionInput, eligible: bo
 }
 
 function invalidationLevel(input: DecisionInput): { level: number | null; basis: string } {
-  if (input.stopLoss !== null && Number.isFinite(input.stopLoss)) return { level: input.stopLoss, basis: "existing effective daily-close stop reference" };
+  const structuralStop = input.bracketV2?.stopLoss ?? null;
+  if (structuralStop !== null && Number.isFinite(structuralStop)) return { level: structuralStop, basis: "v2 structural stop reference (shadow)" };
+  if (input.stopLoss !== null && Number.isFinite(input.stopLoss)) return { level: input.stopLoss, basis: "existing effective daily-close stop reference (v1)" };
   return { level: null, basis: "unavailable: no validated stop level" };
 }
 
