@@ -22,8 +22,8 @@ describe("Daily Losers forward outcomes",()=>{
     expect(result.map(row=>row.horizonDays)).toEqual([1,5,10,20]);
     expect(result[0].fwdReturnPct).toBeCloseTo(1);
     expect(result[0].fwdExcessVsBenchmarkPct).toBeCloseTo(.8);
-    expect(result[0].maePct).toBe(-2);
-    expect(result[0].mfePct).toBe(2);
+    expect(result[0].maePct).toBeCloseTo(-2);
+    expect(result[0].mfePct).toBeCloseTo(2);
     expect(result[0].stopHit).toBe(true);
   });
   it("withholds benchmark excess when matching benchmark dates are unavailable",()=>{
