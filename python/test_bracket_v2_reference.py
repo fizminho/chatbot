@@ -61,6 +61,10 @@ class BracketV2ReferenceTests(unittest.TestCase):
         unsupported = dict(supported, empirical_samples=29)
         self.assertFalse(calculate_bracket_v2(unsupported)["add_candidate_eligible"])
 
+    def test_otc_withholds_nms_tick_assumption(self):
+        otc = dict(BASE, currency="USD", exchange="US_OTC")
+        self.assertEqual(calculate_bracket_v2(otc)["status"], "insufficient_data")
+
     def test_mmf_has_no_bracket(self):
         self.assertEqual(calculate_bracket_v2(dict(BASE, asset_type="mmf"))["status"], "cash_equivalent")
 
