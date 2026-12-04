@@ -125,11 +125,12 @@ export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
   if (!finitePositive(stop) || stop >= last) return { ...empty("no_valid_bracket", "The v2 stop inputs do not produce a valid stop below the latest close."), volatilityClass, atrMultiplier: multiplier, tickSize: tick.size, tickSource: tick.source, tickNote: tick.note };
 
   const risk = last - stop;
-  const channelHigh = input.indicatorsV2?.donchian20.high ?? null;
-  const channelLow = input.indicatorsV2?.donchian20.low ?? null;
-  const derivedMeasuredMove = input.regime === "TREND_UP" && finitePositive(channelHigh) && finitePositive(channelLow) &&
-    channelHigh > channelLow && last >= channelHigh - 0.5 * atr14
-      ? last + (channelHigh - channelLow) : null;
+  const prior20 = input.candles.slice(-21, -1);
+  const baseHigh = prior20.length === 20 ? Math.max(...prior20.map(candle => candle.high)) : null;
+  const baseLow = prior20.length === 20 ? Math.min(...prior20.map(candle => candle.low)) : null;
+  const derivedMeasuredMove = input.regime === "TREND_UP" && finitePositive(baseHigh) && finitePositive(baseLow) &&
+    baseHigh > baseLow && last > baseHigh
+      ? last + (baseHigh - baseLow) : null;
   const measuredMove = input.measuredMoveTarget ?? derivedMeasuredMove;
   const high52 = input.high52Week ?? input.indicatorsV2?.high52Week ?? null;
   const donchian55High = input.indicatorsV2?.donchian55.high ?? null;
