@@ -348,16 +348,17 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const cashMap=new Map((cashRows.results??[]).map(x=>[x.currency,x.amount]));
  await db.prepare("DELETE FROM settings WHERE key GLOB 'exit_policy_*'").run();
 
- const reportFx=await getUsdMyrRate(cache).catch(()=>null);
  const computedReport=computeReport({
   generatedAt:recordedAt,
   usdMyrRate:reportFx?.rate??null,
   positions:rows.map(h=>{
    const market=marketData.get(h.ticker);
    const finalBracket=bracketByTicker.get(h.ticker)!;
-   const featuresV2=market?calculateV2Features({
+   const trailingV2=trailingV2ByTicker.get(h.ticker)??null;
+   const v2Bracket=market?.bracketV2??null;
+   const featuresV2=market&&v2Bracket?calculateV2Features({
     indicators:market.indicatorsV2,regime:market.regime.regime,
-    stopLoss:finalBracket.stopLoss,riskReward1:finalBracket.riskReward1,
+    stopLoss:trailingV2?.effectiveStop??v2Bracket.stopLoss,riskReward1:v2Bracket.riskReward1,
    }):null;
    return {
     ticker:h.ticker,name:h.name,currency:h.currency as "USD"|"MYR",qty:h.qty,avgCost:h.avg_cost,
@@ -373,6 +374,10 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     benchmarkSymbol:market?.benchmarkSymbol??null,
     benchmarkAsOf:market?.benchmarkAsOf??null,
     featuresV2,
+    bracketV2:v2Bracket,
+    volatilityClassV2:market?.volatilityV2.volatilityClass??null,
+    volatilityV2:market?.volatilityV2??null,
+    trailingV2,
     trailing:(()=>{const t=trailingByTicker.get(h.ticker);return t?.state?{highestClose:t.state.highestClose,highWatermarkDate:t.state.highWatermarkDate,chandelierCandidate:t.candidateChandelier,effectiveStop:t.effectiveStop,technicalStop:t.technicalStop,previousStop:t.previousStop,atrMultiplier:t.state.atrMultiplier,resetReason:t.resetReason}:null})(),
     volatilityClass:h.vol_class as "low"|"normal"|"high",
     tp1AlreadyFilled:latestTradeByTicker.get(h.ticker.toUpperCase())?.side==="sell",
