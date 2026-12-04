@@ -420,7 +420,7 @@ function simulate(instrument, dataset, startDate, endDate, engine, relStrengthSc
     flipsPer20Bars: decisionFlipsPer20Bars(actions),
     stopOutRegretPct: stopTrades.length ? stopRegret / stopTrades.length * 100 : null,
     defensiveFollowThroughPct: defensiveEvents.length ? defensiveFollow / defensiveEvents.length * 100 : null,
-    baselineDown1AtrPct: baselineCount ? baselineDown1Atr / baselineCount * 100 : null,
+    baselineDown1AtrPct: baselineCount ? baselineDown1Atr / baselineCount * 100 : null, baselineDown1AtrCount: baselineCount,
     defensiveEventCount: defensiveEvents.length, stopTradeCount: stopTrades.length, incompleteFeeExits: state.incompleteFeeExits,
     convictionForward: ["high", "low"].map(level => {
       const rows = convictionForward.filter(item => item.conviction === level);
@@ -511,7 +511,7 @@ function summarizeWindow(results) {
       worstMaxDrawdownPct: summaries.length ? Math.min(...summaries.map(row => row.maxDrawdownPct ?? 0)) : null,
       meanMar: summaries.length ? summaries.reduce((sum, row) => sum + (row.mar ?? 0), 0) / summaries.length : null,
       meanTimeInMarketPct: rows.length ? rows.reduce((sum, row) => sum + row.timeInMarketPct, 0) / rows.length : null,
-      meanFlipsPer20Bars: rows.some(row => row.flipsPer20Bars !== null) ? rows.reduce((sum, row) => sum + (row.flipsPer20Bars ?? 0), 0) / rows.length : null,
+      meanFlipsPer20Bars: rows.some(row => row.flipsPer20Bars !== null && row.flipsPer20Bars !== undefined) ? rows.reduce((sum, row) => sum + (row.flipsPer20Bars ?? 0), 0) / rows.filter(row => row.flipsPer20Bars !== null && row.flipsPer20Bars !== undefined).length : null,
       stopOutRegretPct: stopCount ? stopRegretCount / stopCount * 100 : null,
       stopTradeCount: stopCount,
       defensiveFollowThroughPct: defensiveCount ? defensiveSuccessCount / defensiveCount * 100 : null,
@@ -662,7 +662,7 @@ async function main() {
   const defensiveCount = v2DefensiveRows.reduce((sum, row) => sum + row.defensiveEventCount, 0);
   const defensiveRate = defensiveCount ? v2DefensiveRows.reduce((sum, row) => sum + row.defensiveFollowThroughPct * row.defensiveEventCount, 0) / defensiveCount : null;
   const baselineRows = results[2].perSymbol.filter(row => row.engine === "v2" && row.baselineDown1AtrPct !== null);
-  const baselineRate = baselineRows.length ? baselineRows.reduce((sum, row) => sum + row.baselineDown1AtrPct, 0) / baselineRows.length : null;
+  const baselineCount = baselineRows.reduce((sum, row) => sum + (row.baselineDown1AtrCount ?? 0), 0);\n  const baselineRate = baselineCount ? baselineRows.reduce((sum, row) => sum + row.baselineDown1AtrPct * (row.baselineDown1AtrCount ?? 0), 0) / baselineCount : null;
   const newsCoverage = (dataset.newsEvidence ?? []).length;
   const criteria = {
     candidateExpectancyPositive: v2Aggregate.expectancyR !== null && v2Aggregate.expectancyR > 0,
