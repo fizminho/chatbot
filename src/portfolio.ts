@@ -257,10 +257,12 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const tp1Filled=latestTradeByTicker.get(h.ticker.toUpperCase())?.side==="sell";
   const v2Features=calculateV2Features({indicators:md.indicatorsV2,regime:md.regime.regime,stopLoss:md.bracketV2.stopLoss,riskReward1:md.bracketV2.riskReward1});
   const splitRatio=md.splits.filter(split=>previous&&split.date>previous.lastCandleDate&&split.date<=md.date).reduce((ratio,split)=>ratio*split.ratio,1);
+  const splitRatioSinceLatestBuy=latestBuyDate?md.splits.filter(split=>split.date>latestBuyDate&&split.date<=md.date).reduce((ratio,split)=>ratio*split.ratio,1):1;
+  const latestBuyPriceAdjusted=latestBuy?latestBuy.price/splitRatioSinceLatestBuy:null;
   const update=updateTrailingStateV2({
    ticker:h.ticker,quantity:h.qty,averageCost:h.avg_cost,close:latest.close,high:latest.high,
    atr14:md.indicatorsV2.atr14,initialStop:md.bracketV2.stopLoss,technicalStop:md.bracketV2.stopLoss,
-   latestBuyPrice:latestBuy?.price??null,tp1Filled,barsHeld,researchComposite:v2Features.researchComposite,
+   latestBuyPrice:latestBuyPriceAdjusted,tp1Filled,barsHeld,researchComposite:v2Features.researchComposite,
    currency:h.currency as "USD"|"MYR",assetType:h.asset_type as "equity"|"etf",exchange:md.tickExchange,
    asOf:md.date,updatedAt:recordedAt,previous,splitRatioSincePrevious:splitRatio,
   });
