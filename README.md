@@ -4,6 +4,9 @@ Mobile-first, read-only portfolio assistant on Cloudflare Workers. One Worker se
 
 ## Current implementation
 
+- Offline decision backtest tooling is maintained under `scripts/backtest/`; it is not part of the Worker bundle and does not download data in CI. Phase 5 empirical results are pending a real historical dataset and dated news evidence. See `docs/PHASE_5_BACKTEST_CALIBRATION.md` and `docs/DECISION_V2_EVALUATION.md`.
+
+
 - Cloudflare Access authentication, same-origin validation, D1 chat/portfolio storage and KV rate limiting.
 - Holdings commands: `/newpos`, `/add`, `/sell`, `/holdings`, `/cash`, `/nav`, `/import`.
 - Deterministic `computeReport` orchestration returns one structured report containing native-currency position metrics, transaction-history reconciliation, source/as-of metadata, indicators, brackets, management advice, concentration and stop-level risk. USD and MYR remain separate.
