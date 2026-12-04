@@ -11,12 +11,15 @@ export interface MacdSnapshot {
   line: number | null;
   signal: number | null;
   histogram: number | null;
+  histogramSlope: number | null;
 }
 
 export interface IndicatorSnapshotV2 {
   barsAvailable: number;
   close: number | null;
   sma60: number | null;
+  atr14: number | null;
+  rsi14: number | null;
   adx14: number | null;
   macd: MacdSnapshot;
   sma20SlopeAtr: number | null;
@@ -177,7 +180,7 @@ function slope(values: number[]): number | null {
 }
 
 function macdSnapshot(closes: number[]): MacdSnapshot {
-  if (closes.length < 35) return { line: null, signal: null, histogram: null };
+  if (closes.length < 35) return { line: null, signal: null, histogram: null, histogramSlope: null };
   const fast = emaSeries(closes, 12);
   const slow = emaSeries(closes, 26);
   const lineValues: number[] = [];
@@ -191,11 +194,12 @@ function macdSnapshot(closes: number[]): MacdSnapshot {
   const signalValues = emaSeries(lineValues, 9);
   const line = lineValues.length ? lineValues[lineValues.length - 1] : null;
   const signal = signalValues.length ? signalValues[signalValues.length - 1] : null;
-  return {
-    line,
-    signal,
-    histogram: finite(line) && finite(signal) ? line - signal : null,
-  };
+  const histogram = finite(line) && finite(signal) ? line - signal : null;
+  const previousLine = lineValues.length > 1 ? lineValues[lineValues.length - 2] : null;
+  const previousSignal = signalValues.length > 1 ? signalValues[signalValues.length - 2] : null;
+  const histogramSlope = finite(previousLine) && finite(previousSignal) && finite(histogram)
+    ? histogram - (previousLine - previousSignal) : null;
+  return { line, signal, histogram, histogramSlope };
 }
 
 /** Additive indicator set. Input candles are oldest-to-newest and use one adjusted OHLC scale. */
@@ -266,6 +270,8 @@ export function calculateIndicatorsV2(candles: Candle[], benchmarkCandles?: Cand
     barsAvailable: candles.length,
     close: currentClose,
     sma60: legacy.sma[60],
+    atr14: legacy.atr14,
+    rsi14: legacy.rsi14,
     adx14: adx14(candles),
     macd: macdSnapshot(closes),
     sma20SlopeAtr,
