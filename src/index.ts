@@ -12,7 +12,7 @@ import {selectTradedValueShortlist} from "./ai/shortlist";
 import {calculateIndicators} from "./calc/indicators";
 import {buildLosersShadowAssessment} from "./calc/losers/assessment";
 import {calculateLoserOutcomes} from "./calc/losers/outcomes";
-import {countWeekdaySessions} from "./calc/losers/scheduled";
+import {countWeekdaySessions,expectedCompletedSessionDate} from "./calc/losers/scheduled";
 import {classifyDropCause} from "./calc/losers/drop-cause";
 import {assessLoserTrendAndStabilisation} from "./calc/losers/stabilisation";
 import {upsertLoserJournal,upsertLoserWatchlist,markLoserWatchlistTriggered,listActiveLoserWatchlist,getPreviousLoserRegimeInput,listPendingLoserOutcomes,listActiveLoserWatchlistWithSymbols,upsertLoserOutcomes} from "./calc/losers/journal";
@@ -129,7 +129,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number):Pro
    const latest=daily.candles[daily.candles.length-1];
    if(!latest||!Number.isFinite(latest.close)||latest.close<=0)continue;
    const latestDate=yahooCandleDate(latest.timestamp,daily.exchangeTimezone);
-   const freshness=evaluateDataFreshness(latestDate,latestDate,daily.exchangeTimezone);
+   const freshness=evaluateDataFreshness(expectedCompletedSessionDate(group.market,asOfDate),latestDate,daily.exchangeTimezone);
    const liquidity=calculateLiquidityMetrics(daily.candles);
    const tickRatio=group.market==="MY"?getBursaEquityTickToPriceRatioPct(latest.close):null;
    const todayTradedValue=latest.close*(typeof latest.volume==="number"&&Number.isFinite(latest.volume)?latest.volume:0);
