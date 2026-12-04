@@ -312,7 +312,7 @@ describe("computeReport deterministic orchestration", () => {
       status: "ready" as const, stopLoss: 108, stopBasis: "structure" as const, lossCapBinding: false,
       volatilityClass: "normal" as const, atrMultiplier: 2.5, tickSize: 0.01, tickSource: "test",
       tickNote: null, takeProfit1: 120, takeProfit2: 130, riskReward1: 2, riskReward2: 3,
-      targetMethod: "structure" as const, target2Method: "structure" as const, resistanceCandidates: [120, 130],
+      targetMethod: "structure" as const, target2Method: "structure" as const, resistanceCandidates: [120, 130], recentHigherLow: null,
       breakevenWinRateGross: 1/3, breakevenWinRateNet: null, feeEstimateComplete: false,
       feeNote: "withheld", note: "shadow only",
     };
