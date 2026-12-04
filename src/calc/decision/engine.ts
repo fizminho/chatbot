@@ -57,7 +57,7 @@ function chooseTransition(
       return { action: "WATCH", transition: "held_by_hysteresis", previousAction: null,
         hysteresisGate: { code: "G_ADD_HYSTERESIS", reason: "A second consecutive daily decision is required before ADD_CANDIDATE.", action: "WATCH" } };
     }
-    if (candidate === "TRIM_REVIEW" && (score ?? 0) > -0.45) {
+    if (candidate === "TRIM_REVIEW" && (score ?? 0) > -0.45 && !hardGate) {
       return { action: "WATCH", transition: "held_by_hysteresis", previousAction: null,
         hysteresisGate: { code: "G_TRIM_HYSTERESIS", reason: "A second consecutive daily decision is required before TRIM_REVIEW at this score.", action: "WATCH" } };
     }
