@@ -4,7 +4,7 @@ import type { Candle } from "../src/calc/indicators";
 
 const stock: Candle[] = Array.from({length:22},(_,i)=>({
   date:new Date(Date.UTC(2026,11,5+i)).toISOString().slice(0,10),
-  high:101+i,low:98+i,close:100+i,volume:1000,
+  high:102+i,low:98+i,close:101+i,volume:1000,
 }));
 const benchmark: Candle[] = [
   {date:"2026-12-04",high:100,low:100,close:100},
