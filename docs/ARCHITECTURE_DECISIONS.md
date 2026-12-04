@@ -1,6 +1,6 @@
 # Architecture Decisions and Foundation Baseline
 
-**Status:** Worker foundation and Phase 2 holdings management implemented. Cloudflare provisioning remains a production prerequisite.
+**Status:** Worker foundation and Phases 0–4 implemented. Decision Engine v2 remains shadow-only; Cloudflare provisioning and production migration verification remain operational prerequisites.
 
 ## Architecture
 
@@ -33,13 +33,13 @@ Workers Builds: production branch `main`, root directory repository root, build 
 - [x] Wrangler migration-before-deploy command\n- [x] Phase 0 deterministic report regression goldens\n- [x] Phase 1 instrument configuration and idempotent v1 decision journal
 - [x] Phase 2 indicators v2 and market-regime detection (shadow/additive only)
 - [x] Phase 3 structural brackets v2 and high-watermark trailing v2 (shadow/additive only)
+- [x] Phase 4 Decision Engine v2 with hard gates, hysteresis, v2 journal, attention queue and collapsed shadow panel (v1 remains authoritative)
 
 ## Next phases
 
-1. Decision Engine v2 in shadow mode, preserving v1 outputs.
-2. Daily Losers pipeline overhaul with deterministic gates and journal baseline.
-3. Backtesting and calibration before any switch-over decision.
-4. Portfolio risk analytics, accounting upgrades, AI improvements and separate engineering hygiene work.
+1. Phase 4b Daily Losers pipeline overhaul with deterministic hard filters, stabilisation checks, basket planning and journal baseline.
+2. Backtesting and calibration before any switch-over decision.
+3. Portfolio risk analytics, accounting upgrades, AI improvements and separate engineering hygiene work.
 
 See `AGENT_IMPROVEMENT_BRIEF.md` and the phase-specific implementation notes for acceptance criteria and rollout constraints.
 
@@ -61,3 +61,18 @@ Create D1 database `chatbot-db` and KV namespace `CACHE`; add IDs to Wrangler co
 - Net breakeven is withheld whenever the configured Moomoo fee estimate is incomplete, including US estimates without a valid USD/MYR rate for Malaysian stamp duty.
 - Both close and high watermark series are persisted; the v2 watermark mode supports `close` or `high`, defaulting to `high`. The v2 initial risk-per-share anchor is captured on the first available bracket for a position lifecycle and persisted; imported holdings without a historical entry-risk record are seeded from the first v2 bracket available after rollout. Splits scale the anchor. Added lots do not replace it.
 - V2 time-stop advisory remains untriggered until a deterministic decision score exists. Intraday stop flags are informational only and never override daily-close logic.
+
+
+## Phase 4 implementation notes (shadow only)
+
+- `DECISION_ENGINE_V2=shadow` enables the engine; any other value (including `off`) disables v2 calculation and journal writes. Wrangler defaults the flag to `shadow`.
+- Decision-specific features are recomputed using the v2 structural stop and targets. The existing Phase 2 feature/report fields are not changed.
+- The first matching hard gate owns the action. Gate-driven escalation is immediate and cannot weaken a stronger prior action. Score-driven defensive changes use the two-snapshot thresholds; de-escalation uses action-specific entry thresholds plus a 0.10 buffer and requires the previous snapshot to have no active gate.
+- The engine writes idempotent `decision_v2.0` rows to the existing `decision_journal`; it reads prior gate state and entry-quality qualification for hysteresis. It does not change the v1 journal policy.
+- Portfolio stop exposure uses current price-to-effective-stop distance in combined MYR, matching the existing sizing engine. All non-MMF positions must have fresh prices and valid stops before aggregate exposure is considered complete.
+- Add-candidate qualification requires a positive sizing-derived additional quantity, projected combined weight ≤ 25%, projected stop exposure ≤ 5%, fee-complete structural RR, relative strength, regime/pullback quality, a clean event window, known non-negative news assessment and two qualifying snapshots.
+- The portfolio calculation does not yet receive a reliable deterministic news assessment. Unknown news blocks add-candidates. Manual event dates use weekday counting, not exchange-specific holiday calendars. Strategy tags protect value/income holdings from trend-only exit review; thesis-specific weights are deferred until calibration evidence exists.
+- The top-five attention queue leads the chat report; detailed v2 evidence is collapsed by default. The renderer builds DOM nodes and uses text nodes, preserving the existing XSS safety property.
+- AI providers are explicitly instructed to treat all v2 decisions and scores as shadow context only. V1 management, stops, sizing, exit plans and labels remain authoritative.
+- TypeScript build, Vitest, Python reference tests, dependency audit, UI syntax check and Wrangler deployment dry-run pass in PR #88. This does not prove that the production D1 migration state or deployed Worker has been verified.
+- The current weekday cron persists monitoring and decision snapshots; there is no separate outbound scheduled-digest channel yet.
