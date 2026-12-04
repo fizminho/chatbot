@@ -274,11 +274,13 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
   if (!previous || addedShares) {
     lotEntryPrice = input.latestBuyPrice ?? input.averageCost;
     lotProtectiveStopBasis = input.latestBuyPrice == null ? "average_cost_fallback" : "latest_buy";
-    lotProtectiveStop = input.atr14 === null ? null : lotEntryPrice - multiplier * input.atr14;
-    if (lotProtectiveStop !== null) {
-      const lotTick = getTickSize({ currency: input.currency, price: lotProtectiveStop, assetType: input.assetType }).tickSize;
-      if (lotTick !== null) lotProtectiveStop = roundDownToTick(lotProtectiveStop, lotTick);
-    }
+  }
+  if (input.atr14 !== null) {
+    const lotCandidate = lotEntryPrice - multiplier * input.atr14;
+    lotProtectiveStop = previous && !addedShares && lotProtectiveStop !== null
+      ? Math.max(lotProtectiveStop, lotCandidate) : lotCandidate;
+    const lotTick = getTickSize({ currency: input.currency, price: lotProtectiveStop, assetType: input.assetType }).tickSize;
+    if (lotTick !== null) lotProtectiveStop = roundDownToTick(lotProtectiveStop, lotTick);
   }
 
   const stalledPosition = input.barsHeld !== null && input.barsHeld !== undefined && input.barsHeld >= 30 &&
