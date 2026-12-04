@@ -514,10 +514,10 @@ async function main() {
     const candles = dataset.series[instrument.symbol];
     for (let i = 0; i < candles.length; i++) {
       const bar = candles[i];
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(bar.date) || (i > 0 && candles[i - 1].date >= bar.date) ||
-          ![bar.open, bar.high, bar.low, bar.close].every(Number.isFinite) ||
-          bar.low <= 0 || bar.low > bar.high || bar.open < bar.low || bar.open > bar.high ||
-          bar.close < bar.low || bar.close > bar.high) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(bar.date) || (i > 0 && candles[i - 1].date >= bar.date) ||
+          ![bar.high, bar.low, bar.close].every(Number.isFinite) ||
+          (bar.open !== undefined && (!Number.isFinite(bar.open) || bar.open < bar.low || bar.open > bar.high)) ||
+          bar.low <= 0 || bar.low > bar.high || bar.close < bar.low || bar.close > bar.high) {
         throw new Error("Invalid or unsorted OHLC data for " + instrument.symbol + " at row " + i + ".");
       }
     }
