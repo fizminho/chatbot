@@ -785,24 +785,26 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
     if(existing&&(existing.currency!==currency||existing.asset_type!==assetType))return json({error:"existing_position_mismatch",message:"This ticker already exists with a different currency or asset type. Review Holdings first."},422);
   const cashRows=await env.DB.prepare("SELECT currency,SUM(amount) AS amount FROM cash_movements GROUP BY currency").all<{currency:"USD"|"MYR";amount:number}>();
   const cashByCurrency:Record<"USD"|"MYR",number>={USD:0,MYR:0};for(const row of cashRows.results??[])cashByCurrency[row.currency]=Number(row.amount)||0;
-  const currencyHoldings=holdings.filter(h=>h.currency===currency&&h.qty>0);
-  let currencyMarketValue=0,valuationComplete=true;
-  if(currencyHoldings.length>12)valuationComplete=false;
-  await Promise.all(currencyHoldings.slice(0,12).map(async h=>{
-   let price=h.manual_price;
-   if(h.ticker===ticker)price=latest.close;
-   else if(h.asset_type!=="mmf"&&h.yahoo_symbol){try{const data=await getYahooDailyData(h.yahoo_symbol,env.CACHE);const latestHoldingCandle=data.candles.at(-1);price=latestHoldingCandle?.close??null;if(!latestHoldingCandle||assessMarketFreshness(yahooCandleDate(latestHoldingCandle.timestamp,data.exchangeTimezone),data.exchangeTimezone,new Date()).status!=="fresh")valuationComplete=false;}catch{price=null;}}
-   else if(h.asset_type!=="mmf"&&!h.yahoo_symbol)valuationComplete=false;
-   if(price===null||!Number.isFinite(price)){valuationComplete=false;return;}
-   currencyMarketValue+=h.qty*price;
-  }));
-  const nativeCash=cashByCurrency[currency];
   const fx=await getUsdMyrRate(env.CACHE).catch(()=>null);
   const combinedPower=calculateCombinedBuyingPower(cashByCurrency,fx?.rate??null,currency);
   const cashComplete=combinedPower!==null;
   const combinedMyr=combinedPower?.combinedMyr??null;
-  const cash=combinedPower?.available??nativeCash;
-  const portfolioValue=valuationComplete?currencyMarketValue+nativeCash:null;
+  const cash=combinedPower?.available??cashByCurrency[currency];
+  let usdMarketValue=0,myrMarketValue=0,valuationComplete=true;
+  for(const marketCurrency of ["USD","MYR"] as const){
+   const marketHoldings=holdings.filter(h=>h.currency===marketCurrency&&h.qty>0);
+   if(marketHoldings.length>12)valuationComplete=false;
+   await Promise.all(marketHoldings.slice(0,12).map(async h=>{
+    let price=h.manual_price;
+    if(h.ticker===ticker)price=latest.close;
+    else if(h.asset_type!=="mmf"&&h.yahoo_symbol){try{const data=await getYahooDailyData(h.yahoo_symbol,env.CACHE);const latestHoldingCandle=data.candles.at(-1);price=latestHoldingCandle?.close??null;if(!latestHoldingCandle||assessMarketFreshness(yahooCandleDate(latestHoldingCandle.timestamp,data.exchangeTimezone),data.exchangeTimezone,new Date()).status!=="fresh")valuationComplete=false;}catch{price=null;}}
+    else if(h.asset_type!=="mmf"&&!h.yahoo_symbol)valuationComplete=false;
+    if(price===null||!Number.isFinite(price)){valuationComplete=false;return;}
+    if(marketCurrency==="USD")usdMarketValue+=h.qty*price;else myrMarketValue+=h.qty*price;
+   }));
+  }
+  const portfolioValueMyr=valuationComplete&&fx?.rate!==undefined
+   ?myrMarketValue+usdMarketValue*fx.rate+cashByCurrency.MYR+cashByCurrency.USD*fx.rate:null;
   let scenarioQuantity=quantity??(spend!==null?spend/latest.close:null);
   const automaticExitPolicy=scenarioQuantity!==null?calculateAutomaticExitPolicy({ticker,assetType,currency,quantity:scenarioQuantity,volatilityClass,confidence:indicators.adaptive.confidence,maturityStage:indicators.adaptive.maturityStage,riskReward1:bracket.riskReward1,riskReward2:bracket.riskReward2}):null;
   let feeEstimate=scenarioQuantity!==null?estimateMoomooMyBuyFees({market:currency==="USD"?"US":"MY",instrument:assetType==="etf"?"etf":"equity",quantity:scenarioQuantity,price:latest.close,usdMyr:fx?.rate??null}):null;
@@ -818,7 +820,7 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
     fee=nextFee;
    }
   }
-  const input={currency,entry:latest.close,quantity,spend,fee,lotSize:automaticExitPolicy?.lotSize??null,cash,cashComplete,existingQuantity:existing?.qty??0,existingAverageCost:existing?.avg_cost??0,existingMarketValue:existing?existing.qty*latest.close:0,currencyPortfolioValue:portfolioValue,bracket,freshnessStatus:(freshness.status==="fresh"?"fresh":freshness.status==="stale"?"stale":"unknown") as "fresh"|"stale"|"unknown"};
+  const input={currency,entry:latest.close,quantity,spend,fee,lotSize:automaticExitPolicy?.lotSize??null,cash,cashComplete,existingQuantity:existing?.qty??0,existingAverageCost:existing?.avg_cost??0,existingMarketValue:existing?existing.qty*latest.close:0,portfolioValueMyr,usdMyrRate:fx?.rate??null,bracket,freshnessStatus:(freshness.status==="fresh"?"fresh":freshness.status==="stale"?"stale":"unknown") as "fresh"|"stale"|"unknown"};
   const analysis=analyseOpportunity(input);
   const finalScenarioQuantity=analysis.projectedQuantity??analysis.estimatedQuantity;
   const finalExitPolicy=finalScenarioQuantity!==null?calculateAutomaticExitPolicy({ticker,assetType,currency,quantity:finalScenarioQuantity,volatilityClass,confidence:indicators.adaptive.confidence,maturityStage:indicators.adaptive.maturityStage,riskReward1:bracket.riskReward1,riskReward2:bracket.riskReward2}):null;
@@ -833,7 +835,7 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
   else if(existingManagement&&analysis.verdict==="potential_setup"){analysis.verdict="hold_manage_existing";analysis.reasons.push("This ticker is already held. Review the current position-management status before adding more exposure.");}
   const accumulation=existing&&existingBracket&&existingManagement?adviseAccumulation({freshness:freshness.status==="fresh"?"fresh":freshness.status==="stale"?"stale":"unknown",assetType:existing.asset_type as "equity"|"etf"|"mmf",currentPrice:latest.close,stopLoss:existingEffectiveStop,takeProfit1:existingBracket.takeProfit1,rewardRisk1:existingBracket.riskReward1,signal:indicators.signal.label,rsi14:indicators.adaptive.rsi??indicators.rsi14,managementStatus:existingManagement.status,cashAfter:analysis.cashAfter,projectedWeightPct:analysis.projectedWeightPct,projectedQuantity:analysis.projectedQuantity,projectedAverageCost:analysis.projectedAverageCost,fee}):null;
   const decisionScenarios=existing?comparePositionScenarios({currentQuantity:existing.qty,averageCost:existing.avg_cost,currentPrice:latest.close,stopLoss:existingEffectiveStop,proposedAddQuantity:analysis.estimatedQuantity,purchaseFee:fee,cashAvailable:cash,cashAfterProposedAdd:analysis.cashAfter,currencyPortfolioValue:portfolioValue}):null;
-  return json({ticker,name:existing?.name??ticker,assetType,currency,yahooSymbol,volatilityClass,source:market.source,asOf,exchangeTimezone:market.exchangeTimezone,freshness,latestClose:latest.close,indicators,bracket,analysis,feeEstimate,proposedExitPlan,existingBracket,existingEffectiveStop,existingManagement,accumulation,decisionScenarios,cash:{currency,available:cash,portfolioValue,valuationComplete},existingPosition:existing?{ticker:existing.ticker,name:existing.name,quantity:existing.qty,averageCost:existing.avg_cost,marketValue:existing.qty*latest.close}:null,candles:candles.slice(-120).map(c=>({date:yahooCandleDate(c.timestamp,market.exchangeTimezone),high:c.high,low:c.low,close:c.close})),generatedAt:new Date().toISOString()});
+  return json({ticker,name:existing?.name??ticker,assetType,currency,yahooSymbol,volatilityClass,source:market.source,asOf,exchangeTimezone:market.exchangeTimezone,freshness,latestClose:latest.close,indicators,bracket,analysis,feeEstimate,proposedExitPlan,existingBracket,existingEffectiveStop,existingManagement,accumulation,decisionScenarios,cash:{currency,available:cash,portfolioValueMyr,combinedPortfolioValueMyr:portfolioValueMyr,valuationComplete,concentrationBasis:"combined_usd_myr_myr"},existingPosition:existing?{ticker:existing.ticker,name:existing.name,quantity:existing.qty,averageCost:existing.avg_cost,marketValue:existing.qty*latest.close}:null,candles:candles.slice(-120).map(c=>({date:yahooCandleDate(c.timestamp,market.exchangeTimezone),high:c.high,low:c.low,close:c.close})),generatedAt:new Date().toISOString()});
  }catch(error){console.error("Opportunity analysis failed",{ticker,yahooSymbol,reason:error instanceof Error?error.message:"unknown"});return json({error:"opportunity_analysis_unavailable",message:error instanceof Error?error.message:"Market data or portfolio cash could not be loaded."},502);}
 }
 
