@@ -13,7 +13,10 @@ const ACTION_RANK: Record<DecisionV2["action"], number> = {
 };
 
 export function applyMaterialNewsOverlay(decision: DecisionV2, news: MaterialNewsOverlay): DecisionV2 {
-  if (!news.materialNegative) return { ...decision, newsSignal: news.signal };
+  const dataQualityFlags = decision.dataQualityFlags.filter(flag => flag !== "news_not_supplied_to_decision_snapshot");
+  if (news.signal === "unavailable") dataQualityFlags.push("news_coverage_unavailable");
+  if (news.signal === "no_recent_articles") dataQualityFlags.push("no_recent_headlines_returned");
+  if (!news.materialNegative) return { ...decision, newsSignal: news.signal, dataQualityFlags };
   const gateCodes = new Set(decision.gatesTriggered.map(g => g.code));
   const alreadyGated = decision.gatesTriggered.some(gate => HARD_GATE_CODES.has(gate.code));
   const candidateAction = alreadyGated || ACTION_RANK[decision.candidateAction] >= ACTION_RANK.TRIM_REVIEW
@@ -36,5 +39,6 @@ export function applyMaterialNewsOverlay(decision: DecisionV2, news: MaterialNew
     reviewTriggers,
     newsSignal: news.signal,
     newsDecision: "review_thesis",
+    dataQualityFlags,
   };
 }
