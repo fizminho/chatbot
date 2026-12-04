@@ -18,6 +18,15 @@ class LosersPlanTests(unittest.TestCase):
         self.assertEqual(build_losers_plan(data)["losers_verdict"],"avoid_news_driven")
         data=fixture("gap_event");data["sessions_since_drop"]=2
         self.assertEqual(build_losers_plan(data)["losers_verdict"],"avoid_news_driven")
+    def test_unknown_news_fails_closed(self):
+        data=fixture("gap_event");data["material_negative_news"]=None;data["sessions_since_drop"]=10
+        self.assertEqual(build_losers_plan(data)["losers_verdict"],"watch_only")
+    def test_unexplained_gap_waits_five_sessions(self):
+        data=fixture("gap_event");data["unexplained_gap"]=True;data["sessions_since_drop"]=4
+        self.assertEqual(build_losers_plan(data)["losers_verdict"],"avoid_news_driven")
+    def test_volatility_halves_size(self):
+        data=fixture("market_wide");data["high_vol"]=True
+        self.assertEqual(build_losers_plan(data)["volatility_size_factor"],.5)
     def test_drift_needs_three(self):
         data=fixture("drift_selloff")
         self.assertEqual(build_losers_plan(data)["losers_verdict"],"avoid_falling_knife")
