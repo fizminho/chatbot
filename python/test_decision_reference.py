@@ -34,6 +34,10 @@ class DecisionReferenceTests(unittest.TestCase):
         self.assertEqual(confirm_action("TRIM_REVIEW", -0.1, "REDUCE_RISK", -0.5, forced=True),
                          ("REDUCE_RISK", "held_by_hysteresis"))
 
+    def test_stop_gate_escalates_from_wait_state(self):
+        self.assertEqual(confirm_action("REDUCE_RISK", 0, "WAIT", None, forced=True),
+                         ("REDUCE_RISK", "escalated"))
+
     def test_gate_escalation_is_immediate(self):
         self.assertEqual(confirm_action("REDUCE_RISK", 0.0, "HOLD", 0.0, forced=True),
                          ("REDUCE_RISK", "escalated"))
