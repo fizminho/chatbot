@@ -16,6 +16,8 @@ export interface TrailingUpdateV2Input {
   asOf: string;
   updatedAt: string;
   previous: TrailingStateV2 | null;
+  historicalHighestHigh?: number | null;
+  historicalHighestHighDate?: string | null;
   initialRiskPerShare: number | null;
   tp1Filled: boolean;
   newLotEntryPrice?: number | null;
@@ -77,8 +79,10 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
 
   let resetReason: TrailingUpdateV2["resetReason"] = previous ? null : "new_position";
   const observedHigh = Math.max(input.high, input.close);
-  let highestHigh = observedHigh;
-  let highWatermarkHighDate = input.asOf;
+  const historicalHigh = input.historicalHighestHigh !== null && input.historicalHighestHigh !== undefined && Number.isFinite(input.historicalHighestHigh) && input.historicalHighestHigh > 0 ? Math.max(observedHigh, input.historicalHighestHigh) : observedHigh;
+  const historicalDate = historicalHigh > observedHigh && input.historicalHighestHighDate && validDate(input.historicalHighestHighDate) ? input.historicalHighestHighDate : input.asOf;
+  let highestHigh = historicalHigh;
+  let highWatermarkHighDate = historicalDate;
   let previousStop: number | null = null;
   if (previous) {
     const adjustedHigh = previous.highestHigh / splitRatio;
@@ -92,8 +96,8 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
     else if (splitAdjusted) resetReason = "split_adjusted";
     // The high watermark is global to the position. Neither an added lot nor a
     // cost-basis change discards an already observed market high.
-    highestHigh = Math.max(adjustedHigh, observedHigh);
-    highWatermarkHighDate = observedHigh >= adjustedHigh ? input.asOf : previous.highWatermarkHighDate;
+    highestHigh = Math.max(adjustedHigh, historicalHigh);
+    highWatermarkHighDate = historicalHigh >= adjustedHigh ? historicalDate : previous.highWatermarkHighDate;
     previousStop = adjustedStop;
   }
 
