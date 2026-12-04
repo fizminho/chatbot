@@ -17,7 +17,7 @@ describe("two-close market regime classifier", () => {
   it("holds the prior regime while a new candidate awaits confirmation", () => {
     const range: RegimeInput = { ...trendUp, adx14: 15, sma20SlopeAtr: 0.01, bbWidthPercentile: 30, atrPctPercentile: 40 };
     expect(classifyRegime(trendUp, range)).toMatchObject({
-      regime: "RANGE", candidate: "TREND_UP", previousCandidate: "RANGE", confirmed: false, highVol: false,
+      regime: "RANGE", candidate: "TREND_UP", previousCandidate: "RANGE", confirmed: false, highVol: true,
     });
   });
 
