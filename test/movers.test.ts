@@ -1,7 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
-import { getDailyLosers,calculateLiquidityMetrics } from "../src/data/movers";
+import { getDailyLosers,calculateLiquidityMetrics,normalizeBursaTradingStatus } from "../src/data/movers";
 
 describe("daily losers providers",()=>{
+
+ it("normalizes explicit Bursa suspension and halt flags, with a clearly labelled volume fallback",()=>{
+  expect(normalizeBursaTradingStatus({is_suspended:true},100)).toBe("suspended");
+  expect(normalizeBursaTradingStatus({trading_status:"Suspended"},100)).toBe("suspended");
+  expect(normalizeBursaTradingStatus({is_halted:true},100)).toBe("halted");
+  expect(normalizeBursaTradingStatus({trading_status:"Circuit Breaker Halt"},100)).toBe("halted");
+  expect(normalizeBursaTradingStatus({trading_status:"Active"},100)).toBe("active");
+  expect(normalizeBursaTradingStatus({},100)).toBe("active_by_recent_volume");
+  expect(normalizeBursaTradingStatus({},0)).toBe("unknown");
+ });
  it("requires sustained Bursa liquidity across the 20-session sample",()=>{
   const liquid=Array.from({length:20},()=>({close:1,volume:400000}));
   expect(calculateLiquidityMetrics(liquid)).toMatchObject({avgDailyTradedValue20d:400000,tradingSessions20d:20,activeTradingDays20d:20,liquidityStatus:"liquid"});
