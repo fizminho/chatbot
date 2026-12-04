@@ -4,7 +4,7 @@ This tool is intentionally outside the Cloudflare Worker bundle and does not run
 
 ## Prepare the universe
 
-Copy `scripts/backtest/universe.example.json` to `data/backtest/universe.json`. Freeze the 30–60 symbols and selection date before the experiment. The sample is a present-day liquid-name list, not historical index constituents, so survivorship bias remains.
+Copy `scripts/backtest/universe.example.json` to `data/backtest/universe.json`. Freeze the 30–60 symbols and selection date before the experiment. The sample is a present-day liquid-name list, not historical index constituents, so survivorship bias remains. Eight years are requested to include 2020 and 2022 stress regimes; the runner also reports these years separately as diagnostic slices that overlap calibration A.
 
 Each instrument declares Yahoo symbol, market, currency, asset type, benchmark, strategy and lot size. The downloader adds SPY, ^KLSE and MYR=X.
 
@@ -14,7 +14,7 @@ Each instrument declares Yahoo symbol, market, currency, asset type, benchmark, 
 npm install
 mkdir -p data/backtest
 cp scripts/backtest/universe.example.json data/backtest/universe.json
-node scripts/backtest/run.mjs --download --years 5
+node scripts/backtest/run.mjs --download --years 8
 node scripts/backtest/run.mjs --input data/backtest/dataset.json
 ```
 
