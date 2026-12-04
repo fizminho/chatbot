@@ -269,6 +269,11 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
     {
       // No symbol-specific fractional increment is assumed without broker confirmation.
       lotSize: position => position.currency === "MYR" ? 100 : 1,
+      combinedPortfolio: {
+        totalValueMyr: combinedPortfolio.totalValueMyr,
+        usdMyrRate: combinedPortfolio.usdMyrRate,
+        valuationComplete: combinedPortfolio.valuationComplete,
+      },
     },
   );
   const sizingByTicker = new Map(sizing.map(item => [item.ticker, item]));
