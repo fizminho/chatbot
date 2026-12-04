@@ -21,19 +21,28 @@ export interface LoserOutcomeInput {
 const HORIZONS: LoserOutcomeHorizon[] = [1, 5, 10, 20];
 const finitePositive = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value > 0;
+function validDate(value: string | undefined): value is string {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = Date.parse(value + "T00:00:00Z");
+  return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value;
+}
 function dateMap(candles: Candle[]): Map<string, Candle> {
   const map = new Map<string, Candle>();
-  for (const candle of candles) if (candle.date && /^\d{4}-\d{2}-\d{2}$/.test(candle.date)) map.set(candle.date, candle);
+  for (const candle of candles) if (validDate(candle.date)) map.set(candle.date, candle);
   return map;
 }
 /** Uses only candles strictly after the decision date; the decision-day candle is never counted forward. */
 export function calculateLoserOutcomes(input: LoserOutcomeInput): LoserOutcome[] {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.asOfDate) || !finitePositive(input.decisionClose) ||
+  if (!validDate(input.asOfDate) || !finitePositive(input.decisionClose) ||
       input.stop !== null && (!finitePositive(input.stop) || input.stop >= input.decisionClose)) return [];
-  const future = input.stockCandles
-    .filter(candle => !!candle.date && candle.date > input.asOfDate &&
-      finitePositive(candle.close) && finitePositive(candle.high) && finitePositive(candle.low) && candle.high >= candle.low)
-    .sort((a, b) => a.date!.localeCompare(b.date!));
+  const futureByDate = new Map<string, Candle>();
+  for (const candle of input.stockCandles) {
+    if (validDate(candle.date) && candle.date > input.asOfDate &&
+        finitePositive(candle.close) && finitePositive(candle.high) && finitePositive(candle.low) && candle.high >= candle.low) {
+      futureByDate.set(candle.date, candle);
+    }
+  }
+  const future = [...futureByDate.values()].sort((a, b) => a.date!.localeCompare(b.date!));
   const benchmarkByDate = dateMap(input.benchmarkCandles);
   const benchmarkBase = benchmarkByDate.get(input.asOfDate);
   const resolvedAt = input.resolvedAt ?? new Date().toISOString();
