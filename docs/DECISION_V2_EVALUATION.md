@@ -6,7 +6,7 @@
 
 Phase 5 requires an offline Node 22 backtest in `scripts/backtest/`, long daily history for a fixed universe, production V1/V2 calculation functions, next-bar-open execution, fees/slippage, walk-forward validation and a final untouched hold-out.
 
-The repository does not contain a five-year historical dataset for a 30–60 name US/Bursa universe, nor point-in-time historical news evidence. No market observations or performance results are fabricated in this report.
+The repository does not contain an eight-year historical dataset for a 30–60 name US/Bursa universe, nor point-in-time historical news evidence. No market observations or performance results are fabricated in this report.
 
 ## Current blockers
 
@@ -18,7 +18,7 @@ The repository does not contain a five-year historical dataset for a 30–60 nam
 ## Locked methodology
 
 - Eight-year history includes 2020 and 2022 stress slices. The main sample is split 60% calibration window A, 20% validation window B and 20% untouched hold-out; stress slices overlap A and are diagnostic only.
-- The only calibration parameter is the max-loss cap, selected from 15%, 20% and 25% on A. If A has fewer than 30 completed V1 trades, retain 20%.
+- The only calibration parameter is one global `rel_strength` feature-weight multiplier selected from 0.75, 1.0 and 1.25 on A. All other §4.5 weights and the 20% max-loss cap remain fixed. If A has fewer than 30 V2 trades, retain 1.0.
 - V1 entry trigger uses the existing `analyseOpportunity` `potential_setup` verdict; V1 management and bracket functions provide exit context.
 - V2 uses `decidePosition`, hard gates and two-snapshot hysteresis. The research adapter uses a one-lot probe when flat because the production decision engine is position-based.
 - Only completed exchange-local daily candles are admitted. Close-generated signals execute at the next session open. Stops and TP1 levels set on a prior close may trigger against the following daily bar. Slippage is 5 bps plus 10% of the absolute overnight gap, capped at 50 bps.
