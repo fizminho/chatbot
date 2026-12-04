@@ -48,6 +48,11 @@ describe("high-watermark trailing v2 shadow",()=>{
   expect(run({barsHeld:35,decisionScore:0,close:101,atr14:3}).timeStopAdvisory).toBe(true);
   expect(run({barsHeld:35,decisionScore:null,close:101,atr14:3}).timeStopAdvisory).toBe(false);
  });
+ it("seeds the high watermark from available holding-lifecycle candles",()=>{
+  const r=updateTrailingStateV2({ticker:"AAPL",quantity:10,averageCost:100,close:120,high:122,atr14:2,technicalStop:108,asOf:"2026-12-01",updatedAt:"now",previous:null,historicalHighestHigh:150,historicalHighestHighDate:"2026-11-15",initialRiskPerShare:10,tp1Filled:false});
+  expect(r.highestHigh).toBe(150);
+  expect(r.state?.highWatermarkHighDate).toBe("2026-11-15");
+ });
  it("clears state after full exit",()=>{
   expect(run({quantity:0}).state).toBeNull();
  });
