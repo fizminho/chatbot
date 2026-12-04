@@ -129,15 +129,15 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number):Pro
    const latest=daily.candles[daily.candles.length-1];
    if(!latest||!Number.isFinite(latest.close)||latest.close<=0)continue;
    const latestDate=yahooCandleDate(latest.timestamp,daily.exchangeTimezone);
-   const freshness=evaluateDataFreshness(expectedCompletedSessionDate(group.market,asOfDate),latestDate,daily.exchangeTimezone);
+   const freshnessPass=expectedCompletedSessionDate(group.market,asOfDate)!==null&&latestDate===expectedCompletedSessionDate(group.market,asOfDate);
    const liquidity=calculateLiquidityMetrics(daily.candles);
    const tickRatio=group.market==="MY"?getBursaEquityTickToPriceRatioPct(latest.close):null;
    const todayTradedValue=latest.close*(typeof latest.volume==="number"&&Number.isFinite(latest.volume)?latest.volume:0);
    const liquidityPassed=group.market==="US"
     ?daily.candles.length>=US_LIQUIDITY_RULES.minimumCandles&&latest.close>=US_LIQUIDITY_RULES.minimumPrice&&
      liquidity.tradingSessions20d>=US_LIQUIDITY_RULES.lookbackSessions&&liquidity.activeTradingDays20d>=US_LIQUIDITY_RULES.minimumActiveDays&&
-     liquidity.avgDailyTradedValue20d!==null&&liquidity.avgDailyTradedValue20d>=US_LIQUIDITY_RULES.averageDailyTradedValue20d&&freshness.status==="pass"
-    :liquidity.liquidityStatus==="liquid"&&freshness.status==="pass"&&todayTradedValue>=BURSA_LIQUIDITY_RULES.todayTradedValue&&
+     liquidity.avgDailyTradedValue20d!==null&&liquidity.avgDailyTradedValue20d>=US_LIQUIDITY_RULES.averageDailyTradedValue20d&&freshnessPass
+    :liquidity.liquidityStatus==="liquid"&&freshnessPass&&todayTradedValue>=BURSA_LIQUIDITY_RULES.todayTradedValue&&
      tickRatio!==null&&tickRatio<=BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct&&todayTradedValue>0;
    const drop=classifyDropCause(daily.candles,benchmarkCandles);
    for(const row of group.watchlistRows){
