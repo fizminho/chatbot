@@ -20,7 +20,7 @@ interface YahooChartResponse {
     result?: Array<{
       meta?: { currency?: string; exchangeTimezoneName?: string; regularMarketPrice?: number; regularMarketTime?: number };
       timestamp?: number[];
-      indicators?: { quote?: Array<{ high?: Array<number|null>; low?: Array<number|null>; close?: Array<number|null>; volume?: Array<number|null> }> };
+      indicators?: { quote?: Array<{ open?: Array<number|null>; high?: Array<number|null>; low?: Array<number|null>; close?: Array<number|null>; volume?: Array<number|null> }> };
       events?: { splits?: Record<string, { date?: number; numerator?: number; denominator?: number; splitRatio?: string }> };
     }> | null;
   };
@@ -54,8 +54,8 @@ export async function getYahooDailyData(
   const symbol = rawSymbol.trim().toUpperCase();
   if (!validSymbol(symbol)) throw new Error("Invalid Yahoo Finance symbol.");
   const cacheKey = cacheTtlSeconds === CACHE_TTL_SECONDS
-    ? `market:yahoo:daily:v2:${symbol}`
-    : `market:yahoo:daily:v2:${symbol}:ttl${cacheTtlSeconds}`;
+    ? `market:yahoo:daily:v3:${symbol}`
+    : `market:yahoo:daily:v3:${symbol}:ttl${cacheTtlSeconds}`;
   if (cache) {
     const cached = await cache.get(cacheKey);
     if (cached) {
@@ -90,11 +90,11 @@ export async function getYahooDailyData(
 
   const candles: DatedCandle[] = [];
   for (let i = 0; i < timestamps.length; i++) {
-    const high = quote.high[i], low = quote.low[i], close = quote.close[i], volume = quote.volume?.[i] ?? undefined;
+    const open = quote.open?.[i] ?? undefined, high = quote.high[i], low = quote.low[i], close = quote.close[i], volume = quote.volume?.[i] ?? undefined;
     if (high === null || low === null || close === null ||
         !Number.isFinite(high) || !Number.isFinite(low) || !Number.isFinite(close) ||
         high <= 0 || low <= 0 || close <= 0 || high < low) continue;
-    candles.push({ timestamp: timestamps[i], high, low, close, ...(typeof volume === "number" && Number.isFinite(volume) && volume >= 0 ? { volume } : {}) });
+    candles.push({ timestamp: timestamps[i], high, low, close, ...(typeof open === "number" && Number.isFinite(open) && open > 0 && open >= low && open <= high ? { open } : {}), ...(typeof volume === "number" && Number.isFinite(volume) && volume >= 0 ? { volume } : {}) });
   }
   const limited = candles.slice(-MAX_CANDLES);
   if (!limited.length) throw new Error(`Yahoo Finance returned no usable daily candles for ${symbol}.`);
