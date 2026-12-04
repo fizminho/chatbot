@@ -11,6 +11,7 @@ export interface PositionScenarioInput {
   cashAvailable: number;
   cashAfterProposedAdd: number | null;
   currencyPortfolioValue: number | null;
+  combinedPortfolioValueMyr?: number | null;
   /** When supplied, REDUCE_25 must use this known tradable increment. Null means unknown. */
   quantityIncrement?: number | null;
   /** Cost-basis-to-stop risk from the deterministic portfolio report. */
@@ -26,6 +27,7 @@ export interface PositionScenario {
   averageCost: number;
   positionValue: number;
   positionWeightPct: number | null;
+  nativeCurrencyPositionWeightPct?: number | null;
   cashAfter: number;
   /** Price-to-stop distance, not cost-basis loss. */
   priceToStopExposure: number | null;
@@ -52,9 +54,19 @@ export function comparePositionScenarios(input: PositionScenarioInput): Position
     finite(input.cashAvailable) && input.cashAvailable >= 0;
   if (!valid) return { scenarios: [], proposedAddQuantity: input.proposedAddQuantity, addScenarioAvailable: false };
   const value = (quantity: number) => quantity * input.currentPrice;
-  const weight = (quantity: number) => input.currencyPortfolioValue !== null &&
+  const nativeWeight = (quantity: number) => input.currencyPortfolioValue !== null &&
     finite(input.currencyPortfolioValue) && input.currencyPortfolioValue > 0
       ? value(quantity) / input.currencyPortfolioValue * 100 : null;
+  const weight = (quantity: number) => {
+    if (input.combinedPortfolioValueMyr !== undefined) {
+      const rate = input.currency === "USD" ? input.usdMyr : 1;
+      if (input.combinedPortfolioValueMyr === null || !finite(input.combinedPortfolioValueMyr) ||
+          input.combinedPortfolioValueMyr <= 0 || rate === null || rate === undefined ||
+          !finite(rate) || rate <= 0) return null;
+      return value(quantity) * rate / input.combinedPortfolioValueMyr * 100;
+    }
+    return nativeWeight(quantity);
+  };
   const priceToStopExposure = (quantity: number) => input.stopLoss !== null && finite(input.stopLoss) &&
     input.stopLoss > 0 && input.stopLoss < input.currentPrice
       ? (input.currentPrice - input.stopLoss) * quantity : null;
@@ -75,7 +87,7 @@ export function comparePositionScenarios(input: PositionScenarioInput): Position
   const metrics = stopMetrics(input.currentQuantity);
   const hold: PositionScenario = {
     action: "HOLD", quantity: input.currentQuantity, averageCost: input.averageCost,
-    positionValue: value(input.currentQuantity), positionWeightPct: weight(input.currentQuantity),
+    positionValue: value(input.currentQuantity), positionWeightPct: weight(input.currentQuantity), nativeCurrencyPositionWeightPct: nativeWeight(input.currentQuantity),
     cashAfter: input.cashAvailable, priceToStopExposure: priceToStopExposure(input.currentQuantity),
     ...metrics, grossTrimProceeds: 0, estimatedSellFees: null, netTrimProceeds: null, cashAfterNetOfFees: null,
     note: "Keep the existing position, cash and current stop unchanged.",
@@ -98,7 +110,7 @@ export function comparePositionScenarios(input: PositionScenarioInput): Position
       const netTrimProceeds = estimatedSellFees.netProceeds;
       return {
         action: "REDUCE_25", quantity: reducedQuantity, averageCost: input.averageCost,
-        positionValue: value(reducedQuantity), positionWeightPct: weight(reducedQuantity),
+        positionValue: value(reducedQuantity), positionWeightPct: weight(reducedQuantity), nativeCurrencyPositionWeightPct: nativeWeight(reducedQuantity),
         cashAfter: input.cashAvailable + value(trimQuantity),
         priceToStopExposure: priceToStopExposure(reducedQuantity),
         ...stop, grossTrimProceeds: value(trimQuantity), estimatedSellFees,
@@ -121,7 +133,7 @@ export function comparePositionScenarios(input: PositionScenarioInput): Position
     const net = input.stopLoss !== null && input.stopLoss > 0 ? (input.stopLoss - nextAverage) * nextQuantity : null;
     add = {
       action: "BUY_MORE", quantity: nextQuantity, averageCost: nextAverage,
-      positionValue: value(nextQuantity), positionWeightPct: weight(nextQuantity),
+      positionValue: value(nextQuantity), positionWeightPct: weight(nextQuantity), nativeCurrencyPositionWeightPct: nativeWeight(nextQuantity),
       cashAfter: Math.max(0, input.cashAfterProposedAdd),
       priceToStopExposure: priceToStopExposure(nextQuantity),
       grossLossAtStop: net === null ? null : Math.max(0, -net),
@@ -144,7 +156,7 @@ export interface ReportPositionScenarioContext {
   currency: "USD" | "MYR";
   current: { quantity: number; averageCost: number; marketPrice: number | null; stopLoss: number | null };
   addMoreAssessment: "not_assessed_without_purchase_size";
-  weightBasis: "native_currency_sleeve_including_cash";
+  weightBasis: "combined_myr_including_cash";
   quantityIncrement: number | null;
   scenarios: PositionScenario[];
   limitation?: string;
@@ -167,14 +179,14 @@ export function buildReportPositionScenarioContext(report: ComputedReport, usdMy
       if (position.assetType === "mmf" || !position.sellable) {
         return {
           ticker, currency, current, addMoreAssessment: "not_assessed_without_purchase_size" as const,
-          weightBasis: "native_currency_sleeve_including_cash" as const, quantityIncrement: null, feeProfile: "moomoo-my-2026-12",
+          weightBasis: "combined_myr_including_cash" as const, quantityIncrement: null, feeProfile: "moomoo-my-2026-12",
           scenarios: [], limitation: "This holding is not eligible for equity-style trim or add scenarios.",
         };
       }
       if (current.marketPrice === null || !Number.isFinite(current.marketPrice) || current.marketPrice <= 0) {
         return {
           ticker, currency, current, addMoreAssessment: "not_assessed_without_purchase_size" as const,
-          weightBasis: "native_currency_sleeve_including_cash" as const, quantityIncrement: null,
+          weightBasis: "combined_myr_including_cash" as const, quantityIncrement: null,
           scenarios: [], limitation: "A valid current market price is unavailable; scenario values are withheld.",
         };
       }
@@ -192,6 +204,7 @@ export function buildReportPositionScenarioContext(report: ComputedReport, usdMy
         cashAvailable: sleeve?.cash ?? 0,
         cashAfterProposedAdd: null,
         currencyPortfolioValue: sleeve?.totalValue ?? null,
+        combinedPortfolioValueMyr: report.combinedPortfolio.totalValueMyr,
         quantityIncrement,
         currentGrossLossAtStop: risk?.grossLoss ?? null,
         currentGainAtStop: risk?.gainAtStop ?? null,
@@ -208,7 +221,7 @@ export function buildReportPositionScenarioContext(report: ComputedReport, usdMy
       if (risk && risk.grossLoss === null) limitations.push("Cost-basis stop-risk values are unavailable because the report risk calculation is incomplete.");
       return {
         ticker, currency, current, addMoreAssessment: "not_assessed_without_purchase_size" as const,
-        weightBasis: "native_currency_sleeve_including_cash" as const, quantityIncrement, feeProfile: "moomoo-my-2026-12",
+        weightBasis: "combined_myr_including_cash" as const, quantityIncrement, feeProfile: "moomoo-my-2026-12",
         scenarios: comparison.scenarios, limitation: limitations.join(" "),
       };
     });
