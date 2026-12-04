@@ -20,8 +20,8 @@ export function expectedCompletedSessionDate(market: "US" | "MY", malaysiaAsOfDa
   if (!/^\d{4}-\d{2}-\d{2}$/.test(malaysiaAsOfDate)) return null;
   const parsed = Date.parse(malaysiaAsOfDate + "T00:00:00Z");
   if (!Number.isFinite(parsed) || new Date(parsed).toISOString().slice(0,10) !== malaysiaAsOfDate) return null;
-  if (market === "MY") return malaysiaAsOfDate;
   const date = new Date(parsed);
+  if (market === "MY" && date.getUTCDay() !== 0 && date.getUTCDay() !== 6) return malaysiaAsOfDate;
   do {
     date.setUTCDate(date.getUTCDate() - 1);
   } while (date.getUTCDay() === 0 || date.getUTCDay() === 6);
