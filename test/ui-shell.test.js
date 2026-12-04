@@ -69,6 +69,17 @@ describe("daily losers shortlist",()=>{
   expect(appJs).toContain("symbolResolutionError");
   expect(appJs).toContain("function showLoserFailure(cell,label,message)");
  });
+ it("exposes the shared basket, triggered list, live evaluation and source guidance",()=>{
+  for(const id of ["losers-basket-budget","losers-basket-currency","losers-basket-max-names","losers-basket-plan","losers-basket-result","losers-triggered","losers-evaluation-load","losers-evaluation-result"])expect(html).toContain(`id="${id}"`);
+  expect(html).toContain("How to read this:");
+  expect(appJs).toContain("/api/opportunities/losers/plan");
+  expect(appJs).toContain("/api/opportunities/losers/evaluation");
+  expect(appJs).toContain("Triggered since last visit");
+  expect(appJs).toContain("Candidate (research) · shadow");
+  expect(appJs).toContain("snapshot.version!==2");
+  expect(appJs).not.toContain("Potential Buy");
+  expect(appJs).not.toMatch(/loser-basket[s\S]{0,500}innerHTML/);
+ });
  it("refreshes analysis for the displayed market tickers without fetching a new shortlist",()=>{
   const refresh=appJs.slice(appJs.indexOf("async function analyseLoserMarket("),appJs.indexOf("\nasync function refreshLoserList(",appJs.indexOf("async function analyseLoserMarket(")));
   expect(refresh).toContain("/api/opportunities/analyse");
