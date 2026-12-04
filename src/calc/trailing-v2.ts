@@ -3,6 +3,9 @@ import type { TrailingState } from "./trailing";
 export interface TrailingStateV2 extends TrailingState {
   highestHigh: number;
   highWatermarkHighDate: string;
+  highestCloseV2: number;
+  highWatermarkCloseDate: string;
+  watermarkMode: "close" | "high";
   initialRiskPerShare: number | null;
 }
 
@@ -19,6 +22,9 @@ export interface TrailingUpdateV2Input {
   previous: TrailingStateV2 | null;
   historicalHighestHigh?: number | null;
   historicalHighestHighDate?: string | null;
+  historicalHighestClose?: number | null;
+  historicalHighestCloseDate?: string | null;
+  watermark?: "close" | "high";
   initialRiskPerShare: number | null;
   tp1Filled: boolean;
   newLotEntryPrice?: number | null;
@@ -33,6 +39,8 @@ export interface TrailingUpdateV2Input {
 export interface TrailingUpdateV2 {
   state: TrailingStateV2 | null;
   highestHigh: number | null;
+  watermarkValue: number | null;
+  watermarkMode: "close" | "high" | null;
   candidateChandelier: number | null;
   effectiveStop: number | null;
   previousStop: number | null;
@@ -66,27 +74,33 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
     throw new Error("Invalid v2 trailing-stop input.");
   }
   if (input.quantity === 0) return {
-    state: null, highestHigh: null, candidateChandelier: null, effectiveStop: null, previousStop: null,
+    state: null, highestHigh: null, watermarkValue: null, watermarkMode: null, candidateChandelier: null, effectiveStop: null, previousStop: null,
     atrMultiplier: null, lotProtectiveStop: null, timeStopAdvisory: false, intradayStopBreachPossible: false,
     resetReason: null, changed: input.previous !== null,
   };
   const previous = input.previous;
   if (previous && input.asOf < previous.lastCandleDate) return {
-    state: previous, highestHigh: previous.highestHigh, candidateChandelier: null,
+    state: previous, highestHigh: previous.highestHigh, watermarkValue: previous.watermarkMode === "high" ? previous.highestHigh : previous.highestCloseV2, watermarkMode: previous.watermarkMode, candidateChandelier: null,
     effectiveStop: previous.trailingStop, previousStop: previous.trailingStop,
     atrMultiplier: previous.atrMultiplier, lotProtectiveStop: null, timeStopAdvisory: false,
     intradayStopBreachPossible: false, resetReason: null, changed: false,
   };
 
   let resetReason: TrailingUpdateV2["resetReason"] = previous ? null : "new_position";
+  const watermarkMode = input.watermark ?? previous?.watermarkMode ?? "high";
   const observedHigh = Math.max(input.high, input.close);
   const historicalHigh = input.historicalHighestHigh !== null && input.historicalHighestHigh !== undefined && Number.isFinite(input.historicalHighestHigh) && input.historicalHighestHigh > 0 ? Math.max(observedHigh, input.historicalHighestHigh) : observedHigh;
-  const historicalDate = historicalHigh > observedHigh && input.historicalHighestHighDate && validDate(input.historicalHighestHighDate) ? input.historicalHighestHighDate : input.asOf;
+  const historicalHighDate = historicalHigh > observedHigh && input.historicalHighestHighDate && validDate(input.historicalHighestHighDate) ? input.historicalHighestHighDate : input.asOf;
+  const historicalClose = input.historicalHighestClose !== null && input.historicalHighestClose !== undefined && Number.isFinite(input.historicalHighestClose) && input.historicalHighestClose > 0 ? Math.max(input.close, input.historicalHighestClose) : input.close;
+  const historicalCloseDate = historicalClose > input.close && input.historicalHighestCloseDate && validDate(input.historicalHighestCloseDate) ? input.historicalHighestCloseDate : input.asOf;
   let highestHigh = historicalHigh;
-  let highWatermarkHighDate = historicalDate;
+  let highWatermarkHighDate = historicalHighDate;
+  let highestCloseV2 = historicalClose;
+  let highWatermarkCloseDate = historicalCloseDate;
   let previousStop: number | null = null;
   if (previous) {
     const adjustedHigh = previous.highestHigh / splitRatio;
+    const adjustedClose = previous.highestCloseV2 / splitRatio;
     const adjustedStop = previous.trailingStop === null ? null : previous.trailingStop / splitRatio;
     const costChanged = !near(previous.averageCost / splitRatio, input.averageCost);
     const added = input.quantity > previous.quantity * splitRatio + 1e-9;
@@ -95,21 +109,23 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
     else if (added) resetReason = "added_shares";
     else if (costChanged) resetReason = "cost_basis_changed";
     else if (splitAdjusted) resetReason = "split_adjusted";
-    // The high watermark is global to the position. Neither an added lot nor a
-    // cost-basis change discards an already observed market high.
+    // Both watermark series are global to the position. Added lots do not reset either series.
     highestHigh = Math.max(adjustedHigh, historicalHigh);
-    highWatermarkHighDate = historicalHigh >= adjustedHigh ? historicalDate : previous.highWatermarkHighDate;
+    highWatermarkHighDate = historicalHigh >= adjustedHigh ? historicalHighDate : previous.highWatermarkHighDate;
+    highestCloseV2 = Math.max(adjustedClose, historicalClose);
+    highWatermarkCloseDate = historicalClose >= adjustedClose ? historicalCloseDate : previous.highWatermarkCloseDate;
     previousStop = adjustedStop;
   }
 
+  const watermarkValue = watermarkMode === "high" ? highestHigh : highestCloseV2;
   const initialRiskPerShare = previous?.initialRiskPerShare !== null && previous?.initialRiskPerShare !== undefined
     ? previous.initialRiskPerShare / splitRatio : input.initialRiskPerShare;
-  const multiplier = stageMultiplier(highestHigh, input.averageCost, initialRiskPerShare, input.tp1Filled);
-  const candidate = input.atr14 === null ? null : highestHigh - multiplier * input.atr14;
+  const multiplier = stageMultiplier(watermarkValue, input.averageCost, initialRiskPerShare, input.tp1Filled);
+  const candidate = input.atr14 === null ? null : watermarkValue - multiplier * input.atr14;
   const lotProtectiveStop = input.newLotEntryPrice !== null && input.newLotEntryPrice !== undefined &&
     input.atr14 !== null ? input.newLotEntryPrice - multiplier * input.atr14 : null;
   const breakevenFloor = input.tp1Filled && initialRiskPerShare !== null &&
-    (highestHigh - input.averageCost) / initialRiskPerShare >= 1.5 ? input.averageCost : null;
+    (watermarkValue - input.averageCost) / initialRiskPerShare >= 1.5 ? input.averageCost : null;
   const candidates = [previousStop, candidate, input.technicalStop, breakevenFloor]
     .filter((value): value is number => value !== null && Number.isFinite(value) && value > 0);
   const effectiveStop = candidates.length ? Math.max(...candidates) : null;
@@ -117,11 +133,11 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
     ticker: input.ticker, quantity: input.quantity, averageCost: input.averageCost,
     highestClose: previous?.highestClose ?? input.close,
     highWatermarkDate: previous?.highWatermarkDate ?? input.asOf,
-    highestHigh, highWatermarkHighDate, initialRiskPerShare, trailingStop: effectiveStop, lastClose: input.close,
+    highestHigh, highWatermarkHighDate, highestCloseV2, highWatermarkCloseDate, watermarkMode, initialRiskPerShare, trailingStop: effectiveStop, lastClose: input.close,
     lastCandleDate: input.asOf, atrMultiplier: multiplier, updatedAt: input.updatedAt,
   };
   const changed = !previous || previous.quantity !== state.quantity || previous.averageCost !== state.averageCost ||
-    previous.highestHigh !== state.highestHigh || previous.highWatermarkHighDate !== state.highWatermarkHighDate || previous.initialRiskPerShare !== state.initialRiskPerShare ||
+    previous.highestHigh !== state.highestHigh || previous.highWatermarkHighDate !== state.highWatermarkHighDate || previous.highestCloseV2 !== state.highestCloseV2 || previous.highWatermarkCloseDate !== state.highWatermarkCloseDate || previous.watermarkMode !== state.watermarkMode || previous.initialRiskPerShare !== state.initialRiskPerShare ||
     previous.trailingStop !== state.trailingStop || previous.lastCandleDate !== state.lastCandleDate ||
     previous.lastClose !== state.lastClose || previous.atrMultiplier !== state.atrMultiplier;
   const elapsed = input.nowEpochMs !== null && input.nowEpochMs !== undefined &&
@@ -135,7 +151,7 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
     Math.abs(currentReturnAtr) < 0.5 && input.decisionScore !== null && input.decisionScore !== undefined &&
     Number.isFinite(input.decisionScore) && input.decisionScore <= 0;
   return {
-    state, highestHigh, candidateChandelier: candidate, effectiveStop, previousStop,
+    state, highestHigh, watermarkValue, watermarkMode, candidateChandelier: candidate, effectiveStop, previousStop,
     atrMultiplier: multiplier, lotProtectiveStop, timeStopAdvisory, intradayStopBreachPossible,
     resetReason, changed,
   };
