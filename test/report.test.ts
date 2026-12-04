@@ -248,7 +248,7 @@ describe("computeReport deterministic orchestration", () => {
     ));
   });
 
-  it("flags concentration per currency and never merges USD with MYR", () => {
+  it("keeps native concentration separate while exposing a combined MYR portfolio basis", () => {
     const report = computeReport({
       ...base,
       positions: [base.positions[0], { ...base.positions[1], qty: 1000 }],
@@ -256,5 +256,27 @@ describe("computeReport deterministic orchestration", () => {
     });
     expect(report.concentration.map(p => p.ticker)).toContain("MMF");
     expect(report.currencies).toHaveLength(2);
+  });
+
+  it("calculates combined MYR NAV and cross-currency position weights when FX and prices are complete", () => {
+    const report = computeReport({
+      ...base,
+      positions: [base.positions[0], base.positions[1]],
+      usdMyrRate: 4.5,
+    });
+    expect(report.combinedPortfolio.valuationComplete).toBe(true);
+    expect(report.combinedPortfolio.totalValueMyr).toBeCloseTo(1238.2);
+    expect(report.combinedPortfolio.investedValueMyr).toBeCloseTo(1142.2);
+    expect(report.combinedPortfolio.cashValueMyr).toBeCloseTo(96);
+    expect(report.combinedPortfolio.positions.find(p => p.ticker === "AAA")?.weightPct).toBeCloseTo(84.18, 1);
+    expect(report.combinedConcentration.map(p => p.ticker)).toContain("AAA");
+  });
+
+  it("withholds combined MYR NAV and weights if FX or any holding valuation is missing", () => {
+    const withoutFx = computeReport({ ...base, usdMyrRate: null });
+    expect(withoutFx.combinedPortfolio.totalValueMyr).toBeNull();
+    expect(withoutFx.combinedPortfolio.positions.every(p => p.weightPct === null)).toBe(true);
+    const withMissingPrice = computeReport({ ...base, usdMyrRate: 4.5 });
+    expect(withMissingPrice.combinedPortfolio.totalValueMyr).toBeNull();
   });
 });
