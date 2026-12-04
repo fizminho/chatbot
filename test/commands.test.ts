@@ -8,5 +8,14 @@ describe("portfolio command parser",()=>{
  it("parses cash and NAV commands",()=>{expect(parseCommand("/cash MYR 250")).toEqual({kind:"cash",currency:"MYR",amount:250});expect(parseCommand("/nav MMF 1.02")).toEqual({kind:"nav",ticker:"MMF",price:1.02})});
  it("retires manual exit-policy commands",()=>expect(parseCommand("/exitpolicy 0480 50 100")).toEqual({kind:"unknown"}));
  it("validates import headers and rows",()=>expect(parseCommand("/import\nticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class\nNVDA,NVDA,NVIDIA,equity,USD,2,120,high")).toMatchObject({kind:"import",rows:[{ticker:"NVDA",qty:2,avgCost:120,volClass:"high"}]}));
- it("rejects invalid import headers",()=>expect(()=>parseCommand("/import\nticker,name\nNVDA,NVIDIA")).toThrow(CommandInputError));
+ it("parses instrument configuration updates including quoted notes",()=>{
+  expect(parseCommand('/instrument SPUS sellable=true lot_size=0.0001 fractional=true min_order_value=0.01 strategy=trend sector="Financial Services" benchmark=SPY next_event_date=2026-12-10 notes="Fractional shares enabled"')).toEqual({
+   kind:"instrument",ticker:"SPUS",updates:{sellable:true,lotSize:0.0001,fractional:true,minOrderValue:0.01,strategy:"trend",sector:"Financial Services",benchmark:"SPY",nextEventDate:"2026-12-10",notes:"Fractional shares enabled"}
+  });
+ });
+ it("allows viewing instrument configuration and rejects unknown setting names",()=>{
+  expect(parseCommand("/instrument NVDA")).toEqual({kind:"instrument",ticker:"NVDA",updates:{}});
+  expect(()=>parseCommand("/instrument NVDA magic=true")).toThrow(CommandInputError);
+ });
+  it("rejects invalid import headers",()=>expect(()=>parseCommand("/import\nticker,name\nNVDA,NVIDIA")).toThrow(CommandInputError));
 });
