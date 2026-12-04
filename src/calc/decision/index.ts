@@ -43,7 +43,7 @@ function entryQuality(input: DecisionInput, score: number | null, coverage: numb
   if (input.regime === "TREND_UP" && !pullbackQuality && !breakoutQuality) return false;
 
   if (input.regime === "RANGE") {
-    const nearHigherLow = bracket.recentHigherLow !== null &&
+    const nearHigherLow = bracket.recentHigherLow !== null && input.close >= bracket.recentHigherLow &&
       input.close - bracket.recentHigherLow <= indicators.atr14;
     if (!nearHigherLow) return false;
   }
