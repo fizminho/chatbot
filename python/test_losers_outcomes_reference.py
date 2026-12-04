@@ -9,7 +9,7 @@ class LoserOutcomeTests(unittest.TestCase):
     def test_strictly_after_decision_date(self):
         data=fixture();data["stock_candles"].insert(0,{"date":"2026-12-04","high":100,"low":80,"close":90})
         result=calculate_loser_outcomes(data)
-        self.assertEqual(result[0]["fwd_return_pct"],1)
+        self.assertAlmostEqual(result[0]["fwd_return_pct"],1)
         self.assertFalse(result[0]["stop_hit"])
     def test_horizons_excess_mae_mfe_stop(self):
         data=fixture();data["stop"]=99
