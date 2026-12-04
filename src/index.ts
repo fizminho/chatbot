@@ -917,7 +917,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
       const liquidity=calculateLiquidityMetrics(daily.candles);
       const providerAsOf=candidate.providerAsOf??(market==="MY"?source.asOf:null);
       const yahooAsOf=yahooCandleDate(latest.timestamp,daily.exchangeTimezone);
-      const freshness=evaluateDataFreshness(market,providerAsOf,yahooAsOf);
+      const freshness=evaluateDataFreshness(providerAsOf,yahooAsOf,daily.exchangeTimezone);
       const tickToPriceRatioPct=market==="MY"?getBursaEquityTickToPriceRatioPct(candidate.price):null;
       const suspensionStatus=market==="MY"?(candidate.tradingStatus??"unknown"):"not_applicable";
       const suspensionBlocked=suspensionStatus==="suspended"||suspensionStatus==="halted";
