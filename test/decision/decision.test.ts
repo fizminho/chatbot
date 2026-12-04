@@ -67,7 +67,10 @@ describe("Decision Engine v2 shadow", () => {
     expect(decidePosition(base({ freshness: "stale" })).legacyNewsDecision).toBe("wait");
     expect(decidePosition(base({ freshness: "unknown" })).action).toBe("WAIT");
     expect(decidePosition(base({ barsAvailable: 30 })).action).toBe("WAIT");
-    expect(decidePosition(base({ combinedWeightPct: 26 })).action).toBe("HOLD_NO_ADD");
+    const concentrated = decidePosition(base({ combinedWeightPct: 26 }));
+    expect(concentrated.action).toBe("HOLD_NO_ADD");
+    expect(concentrated.legacyActionLabel).toBe("Hold");
+    expect(concentrated.reviewTriggers.some(item => item.condition.startsWith("trim review:"))).toBe(true);
     expect(decidePosition(base({ aggregateStopExposurePct: 6, riskContributionRank: 1 })).action).toBe("REDUCE_RISK");
     expect(decidePosition(base({ aggregateStopExposurePct: 6, riskContributionRank: 4 })).action).toBe("HOLD_NO_ADD");
   });
