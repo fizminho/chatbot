@@ -13,6 +13,8 @@ describe("Daily Losers scheduled session helpers",()=>{
  });
  it("uses the same-day Bursa close and the previous completed US weekday",()=>{
   expect(expectedCompletedSessionDate("MY","2026-12-04")).toBe("2026-12-04");
+  expect(expectedCompletedSessionDate("MY","2026-12-05")).toBe("2026-12-04");
+  expect(expectedCompletedSessionDate("MY","2026-12-06")).toBe("2026-12-04");
   expect(expectedCompletedSessionDate("US","2026-12-04")).toBe("2026-12-03");
   expect(expectedCompletedSessionDate("US","2026-12-07")).toBe("2026-12-04");
   expect(expectedCompletedSessionDate("US","bad")).toBeNull();
