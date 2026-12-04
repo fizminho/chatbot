@@ -25,7 +25,7 @@ describe("Daily Losers budgeted news overlay", () => {
       candidate("SPY", "US", "market_wide"),
     ];
     const fetcher = vi.fn(async () => feed());
-    const result = await loadLoserNews(candidates, undefined, fetcher as typeof fetch);
+    const result = await loadLoserNews(candidates, undefined, fetcher as typeof fetch, new Date("2026-12-04T12:00:00.000Z"));
     expect(result.requested).toBe(20);
     expect(result.checked).toBe(20);
     expect(result.skippedMarketWide).toBe(1);
@@ -34,7 +34,7 @@ describe("Daily Losers budgeted news overlay", () => {
   });
 
   it("marks a large unexplained gap as a five-session wait when no articles are found", async () => {
-    const result = await loadLoserNews([candidate("GAP", "US")], undefined, vi.fn(async () => feed()) as typeof fetch);
+    const result = await loadLoserNews([candidate("GAP", "US")], undefined, vi.fn(async () => feed()) as typeof fetch, new Date("2026-12-04T12:00:00.000Z"));
     expect(result.assessments[0]).toMatchObject({
       status: "no_recent_articles", materialNegative: false, unexplainedGap: true, requiredWaitSessions: 5,
     });
@@ -42,19 +42,19 @@ describe("Daily Losers budgeted news overlay", () => {
 
   it("flags material capital, debt and regulatory headlines without relying on sentiment adjectives", async () => {
     const fetcher = vi.fn(async () => feed("Company announces private placement to raise capital"));
-    const result = await loadLoserNews([candidate("RAISE", "US", "drift_selloff")], undefined, fetcher as typeof fetch);
+    const result = await loadLoserNews([candidate("RAISE", "US", "drift_selloff")], undefined, fetcher as typeof fetch, new Date("2026-12-04T12:00:00.000Z"));
     expect(result.assessments[0].materialNegative).toBe(true);
   });
 
   it("marks earnings-related gap events for a five-session wait", async () => {
     const fetcher = vi.fn(async () => feed("Company reports quarterly earnings results"));
-    const result = await loadLoserNews([candidate("EARN", "MY")], undefined, fetcher as typeof fetch);
+    const result = await loadLoserNews([candidate("EARN", "MY")], undefined, fetcher as typeof fetch, new Date("2026-12-04T12:00:00.000Z"));
     expect(result.assessments[0]).toMatchObject({ earningsRelated: true, requiredWaitSessions: 5 });
   });
 
   it("does not interpret unavailable coverage as no news or as safe", async () => {
     const fetcher = vi.fn(async () => new Response("provider error", { status: 503 }));
-    const result = await loadLoserNews([candidate("ERR", "US")], undefined, fetcher as typeof fetch);
+    const result = await loadLoserNews([candidate("ERR", "US")], undefined, fetcher as typeof fetch, new Date("2026-12-04T12:00:00.000Z"));
     expect(result.assessments[0]).toMatchObject({
       status: "unavailable", materialNegative: null, unexplainedGap: true, requiredWaitSessions: 5,
     });
@@ -63,9 +63,9 @@ describe("Daily Losers budgeted news overlay", () => {
   it("reuses cached evidence without additional provider calls", async () => {
     const kv = cache();
     const fetcher = vi.fn(async () => feed("Company announces private placement"));
-    await loadLoserNews([candidate("CACHE", "US", "capitulation")], kv, fetcher as typeof fetch);
+    await loadLoserNews([candidate("CACHE", "US", "capitulation")], kv, fetcher as typeof fetch, new Date("2026-12-04T12:00:00.000Z"));
     const firstCalls = fetcher.mock.calls.length;
-    const result = await loadLoserNews([candidate("CACHE", "US", "capitulation")], kv, fetcher as typeof fetch);
+    const result = await loadLoserNews([candidate("CACHE", "US", "capitulation")], kv, fetcher as typeof fetch, new Date("2026-12-04T12:00:00.000Z"));
     expect(fetcher.mock.calls.length).toBe(firstCalls);
     expect(result.assessments[0].materialNegative).toBe(true);
   });
