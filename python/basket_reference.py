@@ -3,7 +3,7 @@ from datetime import date, datetime, timezone
 import math
 
 def _finite(value):
-    return isinstance(value, (int, float)) and math.isfinite(value)
+    return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value)
 
 def _fx_fresh(as_of, now):
     try:
@@ -70,7 +70,7 @@ def plan_losers_basket(data):
         if (not ticker or not _finite(candidate.get("research_score")) or
             currency not in ("USD", "MYR") or not _finite(candidate.get("price")) or candidate["price"] <= 0 or
             not _finite(candidate.get("stop_loss")) or candidate["stop_loss"] <= 0 or candidate["stop_loss"] >= candidate["price"] or
-            not isinstance(candidate.get("lot_size"), int) or candidate["lot_size"] <= 0 or
+            isinstance(candidate.get("lot_size"), bool) or not isinstance(candidate.get("lot_size"), int) or candidate["lot_size"] <= 0 or
             not cluster or not _finite(candidate.get("confidence_factor")) or not 0 < candidate["confidence_factor"] <= 1 or
             not _finite(candidate.get("existing_value_myr")) or candidate["existing_value_myr"] < 0):
             reasons.append("Candidate sizing or identity evidence is invalid.")
