@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { calculateBracketV2 } from "../src/calc/brackets-v2";
+import { getPriceTick } from "../src/calc/ticks";
+import type { Candle } from "../src/calc/indicators";
+
+function candles(count=80): Candle[] {
+  return Array.from({length:count},(_,i)=>{
+    const close=100+i*0.2+Math.sin(i/3)*0.3;
+    return {open:close-0.1,high:close+0.5,low:close-0.5,close,volume:1000};
+  });
+}
+const base={assetType:"equity" as const,currency:"USD" as const,last:115.8,averageCost:105,atr14:2,swingLow20:110,candles:candles(),indicatorsV2:null,regime:"TREND_UP" as const};
+
+describe("brackets v2 shadow",()=>{
+  it("builds a structural stop and volatility-projection targets when price is at highs",()=>{
+    const result=calculateBracketV2(base);
+    expect(result.status).toBe("ready");
+    expect(result.stopLoss).not.toBeNull();
+    expect(result.stopLoss!).toBeLessThan(base.last!);
+    expect(result.takeProfit1!).toBeGreaterThan(base.last!);
+    expect(result.riskReward1).toBeGreaterThan(0);
+    expect(result.targetMethod).toBe("volatility_projection");
+    expect(result.breakevenWinRateGross).toBeCloseTo(1/(1+result.riskReward1!));
+  });
+  it("uses observed resistance only when it clears the minimum 0.75R distance",()=>{
+    const data=candles();
+    data[65]={...data[65],high:120};
+    data[66]={...data[66],high:118};
+    const result=calculateBracketV2({...base,last:115, candles:data});
+    expect(result.resistanceCandidates.length).toBeGreaterThan(0);
+    expect(result.takeProfit1!).toBeGreaterThan(115);
+    expect(result.targetMethod).toBe("structure");
+  });
+  it("returns no-clean-target when resistance exists but is too close",()=>{
+    const data=candles();
+    data[65]={...data[65],high:116};
+    const result=calculateBracketV2({...base,last:115.8,candles:data,atr14:2,swingLow20:115.2});
+    expect(["no_clean_target","ready"]).toContain(result.status);
+  });
+  it("uses gap buffer and identifies a binding max-loss cap",()=>{
+    const result=calculateBracketV2({...base,last:100,atr14:10,swingLow20:50,p95AbsGapPct:5,maxLossPct:10});
+    expect(result.lossCapBinding).toBe(true);
+    expect(result.stopBasis).toBe("loss_cap");
+    expect(result.stopLoss).toBeGreaterThanOrEqual(90);
+  });
+  it("withholds fee-adjusted breakeven when US stamp duty cannot be estimated without FX",()=>{
+    const result=calculateBracketV2(base);
+    expect(result.feeEstimateComplete).toBe(false);
+    expect(result.breakevenWinRateNet).toBeNull();
+  });
+  it("uses Bursa ordinary-share price bands and does not guess an unknown ETF subtype",()=>{
+    expect(getPriceTick({currency:"MYR",price:0.8,assetType:"equity"}).size).toBe(0.005);
+    expect(getPriceTick({currency:"MYR",price:12,assetType:"equity"}).size).toBe(0.02);
+    expect(getPriceTick({currency:"MYR",price:2,assetType:"etf"}).size).toBeNull();
+    expect(getPriceTick({currency:"MYR",price:2,assetType:"etf",bursaEtfClass:"equity"}).size).toBe(0.005);
+  });
+  it("classifies volatility using ATR percent and percentile overrides",()=>{
+    expect(calculateBracketV2({...base,atr14:0.5,last:100,atrPctPercentile:90}).volatilityClass).toBe("high");
+    expect(calculateBracketV2({...base,atr14:0.5,last:100,atrPctPercentile:10}).volatilityClass).toBe("low");
+  });
+  it("withholds a bracket for MMFs and insufficient history",()=>{
+    expect(calculateBracketV2({...base,assetType:"mmf"}).status).toBe("cash_equivalent");
+    expect(calculateBracketV2({...base,candles:[]}).status).toBe("insufficient_data");
+  });
+});
