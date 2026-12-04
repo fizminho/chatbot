@@ -69,7 +69,7 @@ const empty = (input: BracketV2Input, status: BracketV2Status, note: string): Br
   empiricalSamples: input.empiricalSamples ?? 0, note,
 });
 
-function estimateNetBreakeven(input: {
+export function calculateFeeAdjustedBreakevenWinRate(input: {
   currency: "USD" | "MYR";
   assetType: "equity" | "etf";
   quantity: number;
@@ -229,7 +229,7 @@ export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
   const riskReward1 = (takeProfit1 - last) / risk;
   const riskReward2 = takeProfit2 === null ? null : (takeProfit2 - last) / risk;
   const breakevenWinRate = 1 / (1 + riskReward1);
-  const breakevenWinRateNet = estimateNetBreakeven({
+  const breakevenWinRateNet = calculateFeeAdjustedBreakevenWinRate({
     currency: input.currency, assetType: input.assetType, quantity: input.quantity ?? 1,
     entry: last, stop: stopLoss, target: takeProfit1, usdMyrRate: input.usdMyrRate ?? null,
   });
