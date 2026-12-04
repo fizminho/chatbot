@@ -47,6 +47,7 @@ function base(overrides: Partial<DecisionInput> = {}): DecisionInput {
     freshness: "fresh", managementStatus: "monitor", analysisMode: "standard", barsAvailable: 100,
     strategy: "trend", regime: "TREND_UP", indicators, features, bracketV2: bracket,
     combinedNavComplete: true, combinedWeightPct: 10, aggregateStopExposurePct: 2,
+    projectedAddQuantity: 5, projectedCombinedWeightPct: 12, projectedStopExposurePct: 2.5,
     riskContributionRank: 3, nextEventDate: null, negativeMaterialNews: false,
     previousDecisions: [], ...overrides,
   };
@@ -69,6 +70,9 @@ describe("Decision Engine v2 shadow", () => {
   });
   it("blocks additions when FX/combined NAV or news evidence is missing", () => {
     expect(decidePosition(base({ combinedNavComplete: false })).entryQualityMet).toBe(false);
+    expect(decidePosition(base({ projectedCombinedWeightPct: 26 })).entryQualityMet).toBe(false);
+    expect(decidePosition(base({ projectedStopExposurePct: 5.1 })).entryQualityMet).toBe(false);
+    expect(decidePosition(base({ projectedAddQuantity: 0 })).entryQualityMet).toBe(false);
     expect(decidePosition(base({ negativeMaterialNews: null })).dataQualityFlags).toContain("news_assessment_unavailable");
   });
   it("blocks additions when a configured event date is invalid or expired", () => {
