@@ -1173,21 +1173,56 @@ async function planLosersBasketEndpoint(request:Request,env:Env):Promise<Respons
   const journalByKey=new Map((journal.results??[]).map(row=>[row.market+":"+row.ticker,row]));
   const configRows=await env.DB.prepare("SELECT ticker,lot_size,sector FROM instrument_config").all<{ticker:string;lot_size:number|null;sector:string|null}>();
   const configByTicker=new Map((configRows.results??[]).map(row=>[row.ticker.toUpperCase(),row]));
-  const captured:{report:ComputedReport|null}={report:null};
-  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{captured.report=report;return "";},env.DECISION_ENGINE_V2);
-  const report=captured.report;
-  if(!report||!report.combinedPortfolio.valuationComplete||report.combinedPortfolio.totalValueMyr===null||
-     report.combinedRisk!==null&&report.combinedRisk.incompleteTickers.length>0||
-     report.combinedRisk===null&&report.positions.some(position=>position.assetType!=="mmf"&&position.portfolio.quantity>0)){
-   return json({error:"portfolio_valuation_incomplete",message:"A complete fresh portfolio valuation and stop-risk coverage are required before planning a shared basket."},422);
+  const holdings=await env.DB.prepare(\`SELECT h.ticker,h.currency,h.qty,h.asset_type,h.manual_price,
+    m.as_of_date,m.close_price,m.stop_loss
+    FROM holdings h LEFT JOIN position_monitoring_history m ON m.ticker=h.ticker
+     AND m.as_of_date=(SELECT MAX(m2.as_of_date) FROM position_monitoring_history m2 WHERE m2.ticker=h.ticker)
+    ORDER BY h.ticker\`)
+   .all<{ticker:string;currency:"USD"|"MYR";qty:number;asset_type:string;manual_price:number|null;as_of_date:string|null;close_price:number|null;stop_loss:number|null}>();
+  const cashRows=await env.DB.prepare("SELECT currency,COALESCE(SUM(amount),0) AS amount FROM cash_movements GROUP BY currency")
+   .all<{currency:"USD"|"MYR";amount:number}>();
+  const cashByCurrency:{USD:number;MYR:number}={USD:0,MYR:0};
+  for(const row of cashRows.results??[])cashByCurrency[row.currency]=Number(row.amount);
+  if(!Number.isFinite(cashByCurrency.USD)||cashByCurrency.USD<0||!Number.isFinite(cashByCurrency.MYR)||cashByCurrency.MYR<0){
+   return json({error:"cash_valuation_incomplete",message:"Native cash wallets must be complete and non-negative before basket sizing."},422);
   }
   const fx=await getUsdMyrRate(env.CACHE).catch(()=>null);
-  if(!fx?.rate||!fx.asOf||report.combinedPortfolio.usdMyrRate!==fx.rate){
+  if(!fx?.rate||!fx.asOf){
    return json({error:"fx_unavailable",message:"A fresh validated USD/MYR rate is required for combined basket limits."},422);
   }
-  const cashByCurrency:{USD:number;MYR:number}={USD:0,MYR:0};
-  for(const row of report.currencies)cashByCurrency[row.currency]=row.cash;
-  const existingByTicker=new Map(report.combinedPortfolio.positions.map(position=>[position.ticker,position.marketValueMyr??0]));
+  const latestExpectedByMarket=new Map<"US"|"MY",string|null>([
+   ["US",expectedCompletedSessionDate("US",asOfDate)],["MY",expectedCompletedSessionDate("MY",asOfDate)],
+  ]);
+  const existingByTicker=new Map<string,number>();
+  let combinedNavMyr=0,currentStopExposureMyr=0;
+  const portfolioDates:string[]=[];
+  for(const holding of holdings.results??[]){
+   if(!Number.isFinite(holding.qty)||holding.qty<0)return json({error:"portfolio_valuation_incomplete"},422);
+   if(holding.qty===0)continue;
+   let price:number|null=null;
+   if(holding.asset_type==="mmf"){
+    price=holding.manual_price;
+   }else{
+    const market=holding.currency==="MYR"?"MY":"US";
+    if(!holding.as_of_date||holding.as_of_date!==latestExpectedByMarket.get(market)||!Number.isFinite(holding.close_price)||holding.close_price===null||
+       !Number.isFinite(holding.stop_loss)||holding.stop_loss===null||holding.stop_loss<=0){
+     return json({error:"portfolio_valuation_incomplete",message:"Fresh dated close and stop evidence are required for every existing equity before basket sizing."},422);
+    }
+    price=holding.close_price;
+    if(price<=holding.stop_loss)return json({error:"existing_stop_breach",message:"An existing holding is at or below its stored stop. Review that position before adding basket risk."},422);
+    const exposure=(price-holding.stop_loss)*holding.qty*(holding.currency==="USD"?fx.rate:1);
+    currentStopExposureMyr+=exposure;
+    portfolioDates.push(holding.as_of_date);
+   }
+   if(price===null||!Number.isFinite(price)||price<=0)return json({error:"portfolio_valuation_incomplete",message:"A positive current valuation is required for every existing holding."},422);
+   const marketValue=holding.qty*price;
+   const marketValueMyr=marketValue*(holding.currency==="USD"?fx.rate:1);
+   combinedNavMyr+=marketValueMyr;
+   existingByTicker.set(holding.ticker,marketValueMyr);
+  }
+  combinedNavMyr+=cashByCurrency.MYR+cashByCurrency.USD*fx.rate;
+  if(!Number.isFinite(combinedNavMyr)||combinedNavMyr<=0)return json({error:"portfolio_valuation_incomplete",message:"Combined portfolio NAV must be positive and fully valued."},422);
+  const portfolioAsOf=portfolioDates.sort().at(-1)??asOfDate;
   const candidates:Parameters<typeof planLosersBasket>[0]["candidates"]=[];
   const missing:string[]=[];
   for(const selectedRow of selected){
@@ -1220,12 +1255,11 @@ async function planLosersBasketEndpoint(request:Request,env:Env):Promise<Respons
    });
   }
   if(!candidates.length)return json({error:"no_current_candidates",message:"No selected name has a current-session candidate verdict with complete trigger, stop and target evidence.",excludedTickers:missing},422);
-  const currentStopExposureMyr=report.combinedRisk?.positions.reduce((sum,position)=>sum+(position.priceToStopExposure??0),0)??0;
   const plan=planLosersBasket({
-   candidates,totalBudget,budgetCurrency,cashByCurrency,combinedNavMyr:report.combinedPortfolio.totalValueMyr,
+   candidates,totalBudget,budgetCurrency,cashByCurrency,combinedNavMyr,
    usdMyrRate:fx.rate,fxAsOf:fx.asOf,currentStopExposureMyr,maxNames,perNameCapPct,
   });
-  return json({asOfDate,portfolioAsOf:report.generatedAt,fxAsOf:fx.asOf,selectedCount:selected.length,
+  return json({asOfDate,portfolioAsOf,fxAsOf:fx.asOf,selectedCount:selected.length,
    eligibleCount:candidates.length,excludedForMissingEvidence:missing,plan},plan.status==="ready"?200:422);
  }catch(error){
   console.error("Daily Losers basket planning failed",error instanceof Error?error.message:"unknown error");
