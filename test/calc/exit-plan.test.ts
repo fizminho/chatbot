@@ -14,9 +14,9 @@ describe("automatic exit quantity planning",()=>{
   expect(plan.tp1Quantity).toBe(1800);
   expect(plan.tp1Remaining).toBe(1100);
  });
- it("enables SPUS fractional ETF exit sizing for the verified Moomoo sell increment",()=>{
-  const policy=calculateAutomaticExitPolicy({ticker:"SPUS",assetType:"etf",currency:"USD",quantity:15.0997,volatilityClass:"normal",confidence:"standard",maturityStage:"mature",riskReward1:1.5,riskReward2:2.5});
-  expect(policy).toMatchObject({lotSize:0.0001,minimumTp1Quantity:0.0001,minimumTp1OrderValue:0.01});
+ it("uses explicit instrument configuration for fractional ETF exit sizing",()=>{
+  const policy=calculateAutomaticExitPolicy({ticker:"SPUS",assetType:"etf",currency:"USD",quantity:15.0997,volatilityClass:"normal",confidence:"standard",maturityStage:"mature",riskReward1:1.5,riskReward2:2.5,instrumentConfig:{sellable:true,lotSize:.0001,fractional:true,minOrderValue:.01}});
+  expect(policy).toMatchObject({lotSize:.0001,minimumTp1Quantity:.0001,minimumTp1OrderValue:.01});
   const plan=calculateExitPlan({quantity:15.0997,policy,policySource:"automatic",tp1Price:57,tp2Price:60,stopPrice:52,currentPrice:55.4,priceIsFresh:true,sellable:true});
   expect(plan.configured).toBe(true);
   expect(plan.tp1Quantity).toBeGreaterThan(0);
