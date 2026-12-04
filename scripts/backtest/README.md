@@ -58,7 +58,7 @@ The example row is schema illustration only, not a market observation. An absent
 
 ## Walk-forward and acceptance
 
-The sample is split chronologically into 60% calibration A, 20% validation B and 20% untouched hold-out. Only A may select a max-loss cap from 15%, 20% and 25%; if A has fewer than 30 V1 trades, 20% is retained. No tuning occurs on B or hold-out.
+The sample is split chronologically into 60% calibration A, 20% validation B and 20% untouched hold-out. Only A may select one global `rel_strength` feature-weight multiplier from 0.75, 1.0 and 1.25, matching one feature weight from §4.5. All other weights and the 20% max-loss cap remain fixed. If A has fewer than 30 V2 trades, retain 1.0. No tuning occurs on B or hold-out.
 
 Metrics include net expectancy (R), win rate, average win/loss, profit factor, max drawdown, CAGR, MAR, time in market, flips per 20 bars, stop-out regret, defensive follow-through versus unconditional decline frequency, conviction forward returns and sample sizes with 90% bootstrap intervals.
 
