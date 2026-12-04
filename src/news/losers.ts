@@ -110,11 +110,12 @@ export async function loadLoserNews(
         providerLimit: 2,
         yahooFallback: false,
       });
-      const status = articles.length ? "available" : "no_recent_articles";
-      const negative = materialNegative(articles);
-      const earnings = earningsRelated(articles);
+      const recentArticles = articles.filter(article => article.freshness === "fresh" || article.freshness === "recent");
+      const status = recentArticles.length ? "available" : "no_recent_articles";
+      const negative = materialNegative(recentArticles);
+      const earnings = earningsRelated(recentArticles);
       const unexplainedGap = candidate.dropCause === "gap_event" &&
-        (candidate.residualZ === null || candidate.residualZ <= -2) && articles.length === 0;
+        (candidate.residualZ === null || candidate.residualZ <= -2) && recentArticles.length === 0;
       const assessment: LoserNewsAssessment = {
         ticker: candidate.ticker, market: candidate.market, status, articles: articles.slice(0, 8),
         materialNegative: negative, earningsRelated: earnings, unexplainedGap,
