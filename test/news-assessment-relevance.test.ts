@@ -6,6 +6,7 @@ import type { PortfolioNewsContext } from "../src/news/context";
 const report = {
   generatedAt: "2026-12-03T10:00:00.000Z",
   currencies: [{ currency: "MYR", totalValue: 4000, cash: 1000 }],
+  combinedPortfolio: { valuationComplete: true, totalValueMyr: 4000, usdMyrRate: null, positions: [{ ticker: "0480", weightPct: 30.45 }] },
   positions: [{
     assetType: "equity",
     name: "Example Berhad",
