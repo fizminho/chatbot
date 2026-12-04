@@ -4,6 +4,7 @@ import { calculatePortfolioRisk, type CurrencyRiskResult, type RiskScenario } fr
 import { calculatePositionSizing, type PositionSizingResult } from "./position-sizing";
 import { advisePosition, type ManagementAdvice } from "./management";
 import type { BracketResult } from "./brackets";
+import type { BracketV2Result } from "./brackets-v2";
 import { describeTrailingStopSource } from "./trailing";
 import { calculateStopProtectionReview, type StopProtectionReview } from "./stop-protection";
 import type { IndicatorSnapshot } from "./indicators";
@@ -27,6 +28,19 @@ export interface TrailingReportData {
   resetReason: "new_position" | "added_shares" | "cost_basis_changed" | "split_adjusted" | null;
 }
 
+export interface TrailingV2ReportData {
+  highestHigh: number;
+  highWatermarkHighDate: string;
+  candidateChandelier: number | null;
+  effectiveStop: number | null;
+  previousStop: number | null;
+  atrMultiplier: number | null;
+  lotProtectiveStop: number | null;
+  timeStopAdvisory: boolean;
+  intradayStopBreachPossible: boolean;
+  resetReason: "new_position" | "added_shares" | "cost_basis_changed" | "split_adjusted" | null;
+}
+
 export interface ComputeReportPosition extends PositionInput {
   name?: string;
   assetType: "equity" | "etf" | "mmf";
@@ -35,6 +49,8 @@ export interface ComputeReportPosition extends PositionInput {
   asOf: string | null;
   exchangeTimezone: string | null;
   bracket: BracketResult;
+  bracketV2?: BracketV2Result | null;
+  trailingV2?: TrailingV2ReportData | null;
   indicators: IndicatorSnapshot | null;
   trailing?: TrailingReportData | null;
   tp1AlreadyFilled?: boolean;
@@ -70,6 +86,8 @@ export interface ComputedReportPosition {
   asOf: string | null;
   freshness: MarketFreshness;
   bracket: BracketResult;
+  bracketV2: BracketV2Result | null;
+  trailingV2: TrailingV2ReportData | null;
   indicators: IndicatorSnapshot | null;
   trailing: TrailingReportData | null;
   stopProtection: StopProtectionReview;
@@ -219,6 +237,8 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       asOf: source.asOf,
       freshness,
       bracket,
+      bracketV2: source.bracketV2 ?? null,
+      trailingV2: source.trailingV2 ?? null,
       indicators,
       trailing: trailing ? { ...trailing, stopSource: describeTrailingStopSource({ effectiveStop: trailing.effectiveStop, technicalStop: trailing.technicalStop ?? null, chandelierCandidate: trailing.chandelierCandidate ?? null, previousStop: trailing.previousStop ?? null, analysisMode, barsAvailable: barsAvailable ?? null, confidence: indicators?.adaptive.confidence ?? baseBracket.confidence }) } : null,
       stopProtection: calculateStopProtectionReview({ currentPrice: source.marketPrice, gainLockFloor: bracket.profitLockLevel, effectiveStop: bracket.stopLoss, quantity: result.quantity }),
