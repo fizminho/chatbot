@@ -87,7 +87,6 @@ export function parseCommand(input: string): Command {
         const value = token.slice(separator + 1).replace(/^"(.*)"$/, "$1");
         const cleared = value === "-";
         switch (key) {
-          case "asset_type": updates.assetType = value.toLowerCase() as InstrumentConfigUpdate["assetType"]; break;
           case "sellable":
             if (!["true", "false"].includes(value.toLowerCase())) throw new CommandInputError("sellable must be true or false.");
             updates.sellable = value.toLowerCase() === "true"; break;
