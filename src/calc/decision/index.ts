@@ -22,6 +22,12 @@ const LEGACY: Record<ActionV2, DecisionV2["legacyActionLabel"]> = {
   WAIT_DATA: "Wait",
 };
 
+const LEGACY_NEWS: Record<ActionV2, DecisionV2["legacyNewsDecision"]> = {
+  ADD_CANDIDATE: "hold", HOLD: "hold", HOLD_NO_ADD: "hold", WATCH: "hold",
+  TRIM_REVIEW: "review_thesis", REDUCE_RISK: "reduce_risk", EXIT_REVIEW: "review_thesis",
+  WAIT: "wait", WAIT_DATA: "wait",
+};
+
 function entryQuality(input: DecisionInput, score: number | null, coverage: number, blockAdd: boolean, eventWithinThreeSessions: boolean): boolean {
   const indicators = input.indicators;
   const bracket = input.bracketV2;
@@ -101,6 +107,7 @@ export function decidePosition(input: DecisionInput): DecisionV2 {
     asOfDate: input.asOfDate ?? "",
     action: transition.action,
     legacyActionLabel: LEGACY[transition.action],
+    legacyNewsDecision: LEGACY_NEWS[transition.action],
     score: scored.score === null ? null : clamp(scored.score),
     conviction,
     coverage: scored.coverage,
