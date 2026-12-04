@@ -21,7 +21,7 @@ const trend = (overrides: Partial<LoserTrendAssessment> = {}): LoserTrendAssessm
 const input = (cause: DropCauseResult["dropCause"]) => ({
   candles: candles.map(c => ({...c})), market: "US_NMS" as const, currency: "USD" as const, assetType: "equity" as const,
   drop: drop(cause), trend: trend(), sessionsSinceDrop: 5, materialNegativeNews: false,
-  liquidityPassed: true, relativeStrengthOk: true, capitulationLow: 110, gapBuffer: 0,
+  liquidityPassed: true, relativeStrengthOk: true, capitulationLow: 113.5, gapBuffer: 0,
   resistanceCandidates: [180],
 });
 
