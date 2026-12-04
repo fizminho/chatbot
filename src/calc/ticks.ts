@@ -26,9 +26,6 @@ export function getTickSize(input: TickSizeInput): TickSizeResult {
   if (input.currency === "USD" && input.exchange === "UNKNOWN") {
     return { tickSize: null, market: "UNKNOWN", source: "unavailable", note: "Yahoo exchange identity is unavailable; no US or Bursa tick schedule is assumed." };
   }
-  if (input.currency === "USD" && input.exchange === "UNKNOWN") {
-    return { tickSize: null, market: "UNKNOWN", source: "unavailable", note: "Yahoo exchange identity is unavailable; no US or Bursa tick schedule is assumed." };
-  }
   if (input.currency === "USD" && input.exchange === "US_OTC") {
     return { tickSize: null, market: "US_OTC", source: "unavailable", note: "SEC Rule 612 applies to NMS stocks, not OTC securities; an instrument-specific OTC increment is required." };
   }
@@ -41,19 +38,20 @@ export function getTickSize(input: TickSizeInput): TickSizeResult {
         : "SEC Rule 612 NMS-stock minimum increment is USD 0.01 at or above USD 1.00. The amended USD 0.005 tier remains under exemptive relief until November 2027.",
     };
   }
+  const minorUnit = input.currency === "MYR" ? "sen" : "cent";
   const securityType = input.securityType ?? (input.assetType === "etf" ? "equity_etf" : "equity");
   if (securityType === "bond_etf") {
-    return { tickSize: 0.001, market: "BURSA", source: "bursa_trading_manual", note: "Bursa bond-based ETF tick size is 0.1 sen at any price." };
+    return { tickSize: 0.001, market: "BURSA", source: "bursa_trading_manual", note: "Bursa bond-based ETF tick size is 0.1 "+minorUnit+" at any price." };
   }
   if (securityType === "etbs") {
-    return { tickSize: 0.01, market: "BURSA", source: "bursa_trading_manual", note: "Bursa ETBS tick size is 1 sen at any price." };
+    return { tickSize: 0.01, market: "BURSA", source: "bursa_trading_manual", note: "Bursa ETBS tick size is 1 "+minorUnit+" at any price." };
   }
   if (securityType === "equity_etf" || securityType === "commodity_etf") {
     const tickSize = input.price < 1 ? 0.001 : input.price < 3 ? 0.005 : 0.01;
-    return { tickSize, market: "BURSA", source: "bursa_trading_manual", note: "Bursa equity/commodity ETF tick schedule: 0.1 sen below 1.00, 0.5 sen from 1.00 to 2.995, and 1 sen from 3.00." };
+    return { tickSize, market: "BURSA", source: "bursa_trading_manual", note: "Bursa equity/commodity ETF tick schedule: 0.1 "+minorUnit+" below 1.00, 0.5 "+minorUnit+" from 1.00 to 2.995, and 1 "+minorUnit+" from 3.00." };
   }
   const tickSize = input.price < 1 ? 0.005 : input.price < 10 ? 0.01 : input.price < 100 ? 0.02 : 0.1;
-  return { tickSize, market: "BURSA", source: "bursa_trading_manual", note: "Bursa general tick schedule: 0.5 sen below 1.00, 1 sen from 1.00, 2 sen from 10.00, and 10 sen from 100.00." };
+  return { tickSize, market: "BURSA", source: "bursa_trading_manual", note: "Bursa general tick schedule: 0.5 "+minorUnit+" below 1.00, 1 "+minorUnit+" from 1.00, 2 "+minorUnit+" from 10.00, and 10 "+minorUnit+" from 100.00." };
 }
 
 function decimalsForTick(tick: number): number {
