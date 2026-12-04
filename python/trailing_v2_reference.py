@@ -51,7 +51,7 @@ def update_trailing_v2(data, previous=None):
            "high_watermark_date":previous.get("high_watermark_date",as_of) if previous else as_of,
            "highest_high":highest,"high_watermark_high_date":high_date,"highest_close_v2":highest_close,"high_watermark_close_date":close_date,"watermark_mode":mode,"initial_risk_per_share_v2":initial,"trailing_stop":effective,"last_close":close,
            "last_candle_date":as_of,"atr_multiplier":multiplier,"updated_at":data.get("updated_at","")}
-    changed=previous is None or any(previous.get(k)!=state[k] for k in ("quantity","average_cost","highest_high","high_watermark_high_date","trailing_stop","last_candle_date","last_close","atr_multiplier","initial_risk_per_share_v2"))
+    changed=previous is None or any(previous.get(k)!=state[k] for k in ("quantity","average_cost","highest_high","high_watermark_high_date","highest_close_v2","high_watermark_close_date","watermark_mode","trailing_stop","last_candle_date","last_close","atr_multiplier","initial_risk_per_share_v2"))
     now=data.get("now_epoch_ms"); market_time=data.get("regular_market_time"); price=data.get("regular_market_price")
     elapsed=now-market_time*1000 if now is not None and market_time is not None else float("inf")
     intraday=price is not None and 0<=elapsed<20*60*1000 and effective is not None and price<effective
