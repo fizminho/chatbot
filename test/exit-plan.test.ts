@@ -11,18 +11,19 @@ const base = {
   maturityStage: "mature" as const,
   riskReward1: 1.5,
   riskReward2: 2.5,
+  instrumentConfig: { sellable: true, lotSize: 0.0001, fractional: true, minOrderValue: 0.01 },
 };
 
-describe("Moomoo SPUS fractional exit sizing", () => {
-  it("uses 0.0001-share increments only for verified SPUS ETF holdings", () => {
+describe("configured fractional exit sizing", () => {
+  it("uses configured fractional increments for an eligible ETF", () => {
     const policy = calculateAutomaticExitPolicy(base);
     expect(policy?.lotSize).toBe(0.0001);
     expect(policy?.minimumTp1Quantity).toBe(0.0001);
     expect(policy?.minimumTp1OrderValue).toBe(0.01);
   });
 
-  it("keeps other ETFs unavailable until their increments are verified", () => {
-    expect(calculateAutomaticExitPolicy({ ...base, ticker: "OTHER" })).toBeNull();
+  it("keeps ETFs unavailable without explicit fractional configuration", () => {
+    expect(calculateAutomaticExitPolicy({ ...base, ticker: "OTHER", instrumentConfig: undefined })).toBeNull();
   });
 
   it("rejects SPUS quantities that do not align to the supported increment", () => {

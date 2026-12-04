@@ -80,7 +80,7 @@ describe("computeReport deterministic orchestration", () => {
     expect(report.risk.find(c => c.currency === "MYR")?.eligiblePositions).toBe(1);
   });
 
-  it("marks the user's Maybank fund as non-sellable in the report",()=>{const fund={...base.positions[1],ticker:"18003765.FD"};const report=computeReport({...base,positions:[fund]});expect(report.positions[0].sellable).toBe(false);expect(report.positions[0].management.status).toBe("cash_equivalent")});
+  it("marks the user's Maybank fund as non-sellable in the report",()=>{const fund={...base.positions[1],ticker:"18003765.FD",instrumentConfig:{ticker:"18003765.FD",assetType:"mmf" as const,sellable:false,lotSize:null,fractional:false,minOrderValue:null,strategy:"income" as const,sector:null,benchmark:null,nextEventDate:null,notes:null}};const report=computeReport({...base,positions:[fund]});expect(report.positions[0].sellable).toBe(false);expect(report.positions[0].management.status).toBe("cash_equivalent")});
 
   it("reports source freshness inputs and completeness without inventing dates", () => {
     const report = computeReport(base);
@@ -132,8 +132,9 @@ describe("computeReport deterministic orchestration", () => {
   });
 
   it("enables SPUS fractional exit sizing for the verified Moomoo sell increment", () => {
-    const spus = { ...base.positions[0], ticker: "SPUS", assetType: "etf" as const, qty: 15.0997 };
+    const spus = { ...base.positions[0], ticker: "SPUS", assetType: "etf" as const, qty: 15.0997, instrumentConfig: { ticker: "SPUS", assetType: "etf" as const, sellable: true, lotSize: 0.0001, fractional: true, minOrderValue: 0.01, strategy: "unknown" as const, sector: null, benchmark: null, nextEventDate: null, notes: null } };
     const position = computeReport({ ...base, positions: [spus], usdMyrRate: 4.5 }).positions[0];
+    expect(position.instrumentConfig).toMatchObject({ ticker: "SPUS", fractional: true, lotSize: 0.0001, minOrderValue: 0.01 });
     expect(position.exitPlan?.configured).toBe(true);
     expect(position.exitPlan?.lotSize).toBe(0.0001);
     expect(position.exitPlan?.tp1Quantity).toBeGreaterThan(0);

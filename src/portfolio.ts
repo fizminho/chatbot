@@ -16,6 +16,7 @@ import {getUsdMyrRate} from "./data/fx";
 
 import type {KVNamespace} from "./types";
 import type {VolClass} from "./commands";
+import {defaultInstrumentConfig,fromInstrumentConfigRow,mergeInstrumentConfig,validateInstrumentConfigUpdate,type InstrumentConfigRow} from "./calc/instrument-config";
 
 interface Holding{ticker:string;yahoo_symbol:string|null;name:string;asset_type:string;currency:string;qty:number;avg_cost:number;manual_price:number|null;vol_class:string;updated_at:string}
 const stamp=()=>new Date().toISOString();
@@ -24,10 +25,12 @@ function missing(ticker:string):never{throw new CommandInputError(`${ticker} is 
 export type ReportFormatter=(report:ComputedReport,fallbackText:string)=>Promise<string>;
 export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter):Promise<string>{
  switch(command.kind){
- case"help":return ["Commands:","/newpos TICKER YAHOO_SYMBOL TYPE CCY NAME","/add TICKER QTY PRICE [FEE]","/sell TICKER QTY PRICE [FEE]","/holdings","/nav TICKER PRICE (money-market funds only)","/cash USD|MYR AMOUNT","/import followed by CSV: ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class","/report (combined MYR portfolio basis; native trading amounts retained)",].join("\n");
+ case"help":return ["Commands:","/newpos TICKER YAHOO_SYMBOL TYPE CCY NAME","/add TICKER QTY PRICE [FEE]","/sell TICKER QTY PRICE [FEE]","/holdings","/nav TICKER PRICE (money-market funds only)","/cash USD|MYR AMOUNT","/import followed by CSV: ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class","/report (combined MYR portfolio basis; native trading amounts retained)","/instrument TICKER [sellable=true|false lot_size=N fractional=true|false min_order_value=N strategy=trend|pullback|value|income|unknown sector=TEXT benchmark=SYMBOL next_event_date=YYYY-MM-DD notes=TEXT]",].join("\n");
  case"report":{
  const holdings=await db.prepare("SELECT ticker,name,yahoo_symbol,asset_type,currency,qty,avg_cost,manual_price,vol_class,updated_at FROM holdings ORDER BY ticker").all<{ticker:string;name:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR";qty:number;avg_cost:number;manual_price:number|null;vol_class:VolClass;updated_at:string}>();
  const rows=holdings.results??[];
+ const configResult=await db.prepare("SELECT ticker,asset_type,sellable,lot_size,fractional,min_order_value,strategy,sector,benchmark,next_event_date,notes,updated_at FROM instrument_config").all<InstrumentConfigRow>().catch(()=>({results:[]}));
+ const configByTicker=new Map((configResult.results??[]).map(row=>[row.ticker.toUpperCase(),fromInstrumentConfigRow(row)]));
  const marketData=new Map<string,{source:string;date:string;exchangeTimezone:string|null;splits:Array<{date:string;ratio:number}>;indicators:ReturnType<typeof calculateIndicators>;bracket:BracketResult}>();
  const trailingByTicker=new Map<string,{state:TrailingState|null;resetReason:"new_position"|"added_shares"|"cost_basis_changed"|"split_adjusted"|null;candidateChandelier:number|null;effectiveStop:number|null;technicalStop:number|null;previousStop:number|null}>();
  const bracketByTicker=new Map<string,BracketResult>();
@@ -240,6 +243,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     trailing:(()=>{const t=trailingByTicker.get(h.ticker);return t?.state?{highestClose:t.state.highestClose,highWatermarkDate:t.state.highWatermarkDate,chandelierCandidate:t.candidateChandelier,effectiveStop:t.effectiveStop,technicalStop:t.technicalStop,previousStop:t.previousStop,atrMultiplier:t.state.atrMultiplier,resetReason:t.resetReason}:null})(),
     volatilityClass:h.vol_class as "low"|"normal"|"high",
     tp1AlreadyFilled:latestTradeByTicker.get(h.ticker.toUpperCase())?.side==="sell",
+    instrumentConfig:configByTicker.get(h.ticker.toUpperCase())??defaultInstrumentConfig({ticker:h.ticker,assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency as "USD"|"MYR"}),
    };
   }),
   cash:[
@@ -248,6 +252,33 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   ],
   trades:transactions.results??[],
  });
+ // Record the existing v1 position decision once per dated candle. This is measurement only:
+ // no score is inferred, and repeat /report or cron runs update the same unique row.
+ const journalPositions=computedReport.positions.filter(position=>
+  (position.source==="yahoo"||position.source==="cache")&&position.asOf!==null&&
+  position.portfolio.marketPrice!==null&&Number.isFinite(position.portfolio.marketPrice)&&position.portfolio.marketPrice>0);
+ if(journalPositions.length) await db.batch(journalPositions.map(position=>db.prepare(
+  "INSERT INTO decision_journal (id,ticker,as_of_date,policy_version,action,legacy_action,news_decision,score,conviction,coverage,regime,close,stop,tp1,tp2,atr,features_json,gates_json,created_at) VALUES (?,?,?,?,?,?,NULL,NULL,NULL,NULL,NULL,?,?,?,?,?,?,?,?) ON CONFLICT(ticker,as_of_date,policy_version) DO UPDATE SET action=excluded.action,legacy_action=excluded.legacy_action,close=excluded.close,stop=excluded.stop,tp1=excluded.tp1,tp2=excluded.tp2,atr=excluded.atr,features_json=excluded.features_json ,gates_json=excluded.gates_json"
+ ).bind(
+  "decision_v1:"+position.portfolio.ticker+":"+position.asOf,
+  position.portfolio.ticker,position.asOf,"decision_v1",
+  position.management.actionLabel,position.management.actionLabel,
+  position.portfolio.marketPrice,position.bracket.stopLoss,position.bracket.takeProfit1,position.bracket.takeProfit2,
+  position.indicators?.adaptive.atr??position.indicators?.atr14??null,
+  JSON.stringify({
+   managementStatus:position.management.status,
+   actionLabel:position.management.actionLabel,
+   signal:position.indicators?.signal.label??null,
+   rsi14:position.indicators?.adaptive.rsi??position.indicators?.rsi14??null,
+   atr14:position.indicators?.adaptive.atr??position.indicators?.atr14??null,
+   barsAvailable:position.indicators?.barsAvailable??null,
+   analysisMode:position.indicators?.adaptive.mode??null,
+   evidenceScore:position.evidence.score,
+   evidenceConfidence:position.evidence.confidence,
+  }),
+  JSON.stringify({freshness:position.freshness.status,bracketStatus:position.bracket.status,sellable:position.sellable}),
+  recordedAt
+ )));
  // Persist the deterministic evidence assessment beside the dated monitoring snapshot.
  // The daily uniqueness key keeps repeated reviews of one candle idempotent.
  if(snapshotRows.length) await db.batch(computedReport.positions.filter(position=>marketData.has(position.portfolio.ticker)).map(position=>db.prepare("UPDATE position_monitoring_history SET evidence_score=?,evidence_confidence=?,evidence_json=? WHERE ticker=? AND as_of_date=?")
@@ -421,7 +452,8 @@ if(failures.length) lines.push("","Market-data notes: "+failures.join("; ")+".")
  }
  case"sell":{
   const h=await one(db,command.ticker);if(!h)missing(command.ticker);
-  if(h.ticker.toUpperCase()==="18003765.FD")throw new CommandInputError("18003765.FD is marked non-sellable. Sembang will not record a sell or redemption for this holding.");
+  const instrument=await db.prepare("SELECT sellable FROM instrument_config WHERE ticker=?").bind(command.ticker).first<{sellable:number}>();
+  if(instrument?.sellable===0)throw new CommandInputError(command.ticker+" is marked non-sellable. Sembang will not record a sell or redemption for this holding.");
   if(command.qty>h.qty)throw new CommandInputError("Cannot sell "+command.qty+"; current quantity is "+h.qty+".");
   const now=stamp();
   const result=await db.batch([
@@ -436,6 +468,30 @@ if(failures.length) lines.push("","Market-data notes: "+failures.join("; ")+".")
   return updated?"Sold "+command.qty+" "+command.ticker+". Remaining quantity: "+updated.qty+"; average cost remains "+updated.avg_cost.toFixed(4)+". Cash ledger updated.":"Sold "+command.qty+" "+command.ticker+". The position is now closed and removed from holdings. Cash ledger updated.";
  }
  case"holdings":{const result=await db.prepare("SELECT ticker,name,asset_type,currency,qty,avg_cost,manual_price FROM holdings ORDER BY ticker").all<Holding>();const rows=result.results??[];if(!rows.length)return "No holdings yet. Create a position with /newpos, then record a purchase with /add.";const lines=["Ticker | Name | Type | CCY | Qty | Avg cost | Manual price","--- | --- | --- | --- | ---: | ---: | ---:"];for(const h of rows)lines.push(`${h.ticker} | ${h.name} | ${h.asset_type} | ${h.currency} | ${h.qty} | ${h.avg_cost.toFixed(4)} | ${h.manual_price??"-"}`);const cashRows=await db.prepare("SELECT currency,COALESCE(SUM(amount),0) AS amount FROM cash_movements GROUP BY currency").all<{currency:string;amount:number}>();const cash=new Map((cashRows.results??[]).map(x=>[x.currency,String(x.amount)]));lines.push("","Cash: USD "+(cash.get("USD")??"0")+" | MYR "+(cash.get("MYR")??"0"));return lines.join("\n")}
+ case"instrument":{
+  const holding=await one(db,command.ticker);if(!holding)missing(command.ticker);
+  const existing=await db.prepare("SELECT ticker,asset_type,sellable,lot_size,fractional,min_order_value,strategy,sector,benchmark,next_event_date,notes,updated_at FROM instrument_config WHERE ticker=?").bind(command.ticker).first<InstrumentConfigRow>();
+  const base=existing?fromInstrumentConfigRow(existing):defaultInstrumentConfig({ticker:holding.ticker,assetType:holding.asset_type as "equity"|"etf"|"mmf",currency:holding.currency as "USD"|"MYR"});
+  const validation=validateInstrumentConfigUpdate(command.updates);if(validation)throw new CommandInputError(validation);
+  const config=mergeInstrumentConfig(base,command.updates);
+  if(!Object.keys(command.updates).length)return [
+   "Instrument configuration: "+config.ticker,
+   "Asset type: "+config.assetType,
+   "Sellable: "+config.sellable,
+   "Lot size: "+(config.lotSize??"not configured"),
+   "Fractional: "+config.fractional,
+   "Minimum order value: "+(config.minOrderValue??"not configured"),
+   "Strategy: "+config.strategy,
+   "Sector: "+(config.sector??"not set"),
+   "Benchmark: "+(config.benchmark??"not set"),
+   "Next event: "+(config.nextEventDate??"not set"),
+   "Notes: "+(config.notes??"not set")
+  ].join("\\n");
+  const updatedAt=stamp();
+  await db.prepare("INSERT INTO instrument_config (ticker,asset_type,sellable,lot_size,fractional,min_order_value,strategy,sector,benchmark,next_event_date,notes,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(ticker) DO UPDATE SET sellable=excluded.sellable,lot_size=excluded.lot_size,fractional=excluded.fractional,min_order_value=excluded.min_order_value,strategy=excluded.strategy,sector=excluded.sector,benchmark=excluded.benchmark,next_event_date=excluded.next_event_date,notes=excluded.notes,updated_at=excluded.updated_at")
+   .bind(config.ticker,holding.asset_type,config.sellable?1:0,config.lotSize,config.fractional?1:0,config.minOrderValue,config.strategy,config.sector,config.benchmark,config.nextEventDate,config.notes,updatedAt).run();
+  return "Updated instrument configuration for "+config.ticker+". Existing position quantity, cost basis and recommendations are unchanged.";
+ }
  case"nav":{const result=await db.prepare("UPDATE holdings SET manual_price=?,updated_at=? WHERE ticker=? AND asset_type='mmf'").bind(command.price,stamp(),command.ticker).run();if((result.meta?.changes??0)!==1)throw new CommandInputError(`${command.ticker} was not updated. /nav only applies to an existing money-market fund.`);return `Updated ${command.ticker} manual NAV to ${command.price.toFixed(4)}.`}
 
  case"cash":{
