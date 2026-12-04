@@ -27,7 +27,8 @@ def update_trailing_v2(data, previous=None):
         elif ratio!=1: reason="split_adjusted"
         highest=max(adjusted,highest)
         high_date=high_date if (historical_high is not None and historical_high>=adjusted) else previous.get("high_watermark_high_date",previous["high_watermark_date"])
-    initial=data.get("initial_risk_per_share")
+    prior_initial=previous.get("initial_risk_per_share_v2") if previous else None
+    initial=prior_initial/ratio if prior_initial is not None else data.get("initial_risk_per_share")
     tp1=data.get("tp1_filled",False)
     r=(highest-cost)/initial if initial and initial>0 else None
     multiplier=2 if tp1 else 2.5 if r is not None and r>=1 else 3
@@ -39,9 +40,9 @@ def update_trailing_v2(data, previous=None):
     effective=max(stops) if stops else None
     state={"ticker":data["ticker"],"quantity":qty,"average_cost":cost,"highest_close":previous.get("highest_close",close) if previous else close,
            "high_watermark_date":previous.get("high_watermark_date",as_of) if previous else as_of,
-           "highest_high":highest,"high_watermark_high_date":high_date,"trailing_stop":effective,"last_close":close,
+           "highest_high":highest,"high_watermark_high_date":high_date,"initial_risk_per_share_v2":initial,"trailing_stop":effective,"last_close":close,
            "last_candle_date":as_of,"atr_multiplier":multiplier,"updated_at":data.get("updated_at","")}
-    changed=previous is None or any(previous.get(k)!=state[k] for k in ("quantity","average_cost","highest_high","high_watermark_high_date","trailing_stop","last_candle_date","last_close","atr_multiplier"))
+    changed=previous is None or any(previous.get(k)!=state[k] for k in ("quantity","average_cost","highest_high","high_watermark_high_date","trailing_stop","last_candle_date","last_close","atr_multiplier","initial_risk_per_share_v2"))
     now=data.get("now_epoch_ms"); market_time=data.get("regular_market_time"); price=data.get("regular_market_price")
     elapsed=now-market_time*1000 if now is not None and market_time is not None else float("inf")
     intraday=price is not None and 0<=elapsed<20*60*1000 and effective is not None and price<effective
