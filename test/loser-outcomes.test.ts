@@ -18,7 +18,7 @@ describe("Daily Losers forward outcomes",()=>{
     expect(result.find(row=>row.horizonDays===1)?.stopHit).toBe(false);
   });
   it("calculates 1/5/10/20 trading-bar return, excess, MAE, MFE and stop hit",()=>{
-    const result=calculateLoserOutcomes({asOfDate:"2026-12-04",decisionClose:100,stop:103,stockCandles:stock,benchmarkCandles:benchmark,resolvedAt:"2026-12-31T00:00:00.000Z"});
+    const result=calculateLoserOutcomes({asOfDate:"2026-12-04",decisionClose:100,stop:99,stockCandles:stock,benchmarkCandles:benchmark,resolvedAt:"2026-12-31T00:00:00.000Z"});
     expect(result.map(row=>row.horizonDays)).toEqual([1,5,10,20]);
     expect(result[0].fwdReturnPct).toBe(1);
     expect(result[0].fwdExcessVsBenchmarkPct).toBeCloseTo(.8);
