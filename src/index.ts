@@ -1209,7 +1209,7 @@ async function planLosersBasketEndpoint(request:Request,env:Env):Promise<Respons
    }
    const riskReward=(row.tp1-trigger)/(trigger-row.stop);
    const relativeStrength=typeof features.relativeStrength60==="number"&&Number.isFinite(features.relativeStrength60)?features.relativeStrength60:0;
-   const highVol=features.highVol===true||features.regime==="TREND_DOWN";
+   const highVol=features.highVol===true||features.regime==="TREND_DOWN"||row.drop_cause==="capitulation";
    const confidenceFactor=typeof features.volatilitySizeFactor==="number"&&features.volatilitySizeFactor>0&&features.volatilitySizeFactor<=1
     ?features.volatilitySizeFactor:highVol?0.5:1;
    const stabilisation=Number.isInteger(row.stabilisation_count)?row.stabilisation_count??0:0;
