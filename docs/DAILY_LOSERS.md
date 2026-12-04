@@ -38,7 +38,7 @@ Official tick schedule: [Bursa Malaysia Participating Organisations’ Trading M
 
 ## Yahoo history refresh budget
 
-The Losers endpoint refreshes at most 12 uncached Yahoo ticker histories per request across both markets. Valid KV cache hits do not consume the budget. A candidate that needs a new Yahoo lookup after the budget is exhausted is returned as `deferred_by_budget` and remains Watchlist only; refresh the market again after earlier histories have been cached to process the remaining candidates. The response reports `historyBudget.used` and `historyBudget.deferred`. The budget counts unique ticker symbols requiring a fresh lookup, not the number of HTTP requests made by Yahoo symbol resolution.
+The Losers endpoint refreshes at most 12 uncached Yahoo ticker histories per request across both markets. A market-specific request can use all 12; a combined US+MY request splits the allowance evenly at six per market. Valid KV cache hits do not consume the budget. A candidate that needs a new Yahoo lookup after the budget is exhausted is returned as `deferred_by_budget` and remains Watchlist only; refresh the market again after earlier histories have been cached to process the remaining candidates. The response reports `historyBudget.used` and `historyBudget.deferred`. The budget counts unique ticker symbols requiring a fresh lookup, not the number of HTTP requests made by Yahoo symbol resolution.
 
 ## Analysis behaviour
 
