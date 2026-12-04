@@ -3,6 +3,12 @@ import { getYahooDailyData, yahooCandleDate, type YahooDailyData } from "./yahoo
 import type { KVNamespace } from "../types";
 
 export const BENCHMARK_CACHE_TTL_SECONDS = 6 * 60 * 60;
+export const MAX_YAHOO_SYMBOLS_PER_REPORT = 12;
+
+export function remainingYahooRefreshSlots(benchmarkCount: number): number {
+  if (!Number.isInteger(benchmarkCount) || benchmarkCount < 0) throw new Error("Benchmark count must be a non-negative integer.");
+  return Math.max(0, MAX_YAHOO_SYMBOLS_PER_REPORT - benchmarkCount);
+}
 
 export interface BenchmarkDailyData {
   symbol: string;
