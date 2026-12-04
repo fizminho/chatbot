@@ -55,10 +55,10 @@ export interface TrailingUpdateV2 {
 const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
 const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(1, Math.abs(a), Math.abs(b)) * 1e-8;
 
-function stageMultiplier(highestHigh: number, averageCost: number, initialRisk: number | null, tp1Filled: boolean): number {
+function stageMultiplier(watermarkValue: number, averageCost: number, initialRisk: number | null, tp1Filled: boolean): number {
   if (tp1Filled) return 2;
   if (initialRisk !== null && Number.isFinite(initialRisk) && initialRisk > 0 &&
-      (highestHigh - averageCost) / initialRisk >= 1) return 2.5;
+      (watermarkValue - averageCost) / initialRisk >= 1) return 2.5;
   return 3;
 }
 
