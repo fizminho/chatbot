@@ -82,7 +82,7 @@ export function validateInstrumentConfigUpdate(update: InstrumentConfigUpdate): 
   if (update.strategy !== undefined && !["trend", "pullback", "value", "income", "unknown"].includes(update.strategy)) return "Strategy must be trend, pullback, value, income or unknown.";
   if (update.lotSize !== undefined && update.lotSize !== null && (!Number.isFinite(update.lotSize) || update.lotSize <= 0)) return "Lot size must be greater than zero, or '-' to clear it.";
   if (update.minOrderValue !== undefined && update.minOrderValue !== null && (!Number.isFinite(update.minOrderValue) || update.minOrderValue < 0)) return "Minimum order value cannot be negative.";
-  if (update.nextEventDate !== undefined && update.nextEventDate !== null && !/^\\d{4}-\\d{2}-\\d{2}$/.test(update.nextEventDate)) return "Next event date must use YYYY-MM-DD, or '-' to clear it.";
+  if (update.nextEventDate !== undefined && update.nextEventDate !== null && !/^\d{4}-\d{2}-\d{2}$/.test(update.nextEventDate)) return "Next event date must use YYYY-MM-DD, or '-' to clear it.";
   for (const [label, value] of [["Sector", update.sector], ["Benchmark", update.benchmark], ["Notes", update.notes]] as const) {
     if (value !== undefined && value !== null && value.length > 160) return label + " must be 160 characters or fewer.";
   }
