@@ -1,6 +1,6 @@
 # Architecture Decisions and Foundation Baseline
 
-**Status:** Worker foundation and Phase 2 holdings management implemented. Cloudflare provisioning remains a production prerequisite.
+**Status:** Worker foundation, Phase 2 indicators/regime, and Phase 3 bracket/trailing calculations are implemented additively for review. V1 remains authoritative; Cloudflare provisioning remains a production prerequisite.
 
 ## Architecture
 
@@ -31,15 +31,15 @@ Workers Builds: production branch `main`, root directory repository root, build 
 - [x] Bursa .BMS to Yahoo .KL symbol mapping
 - [x] GitHub Actions typecheck, tests, dependency audit and Wrangler dry-run
 - [x] Wrangler migration-before-deploy command\n- [x] Phase 0 deterministic report regression goldens\n- [x] Phase 1 instrument configuration and idempotent v1 decision journal
+- [x] Phase 2 indicators v2, two-close regime and cached benchmark context (shadow only)
+- [x] Phase 3 bracket v2, verified exchange-aware tick module, and high-watermark trailing v2 (shadow only; see `BRACKETS_TRAILING_V2.md`)
 
 ## Next phases
 
-1. Indicators v2 and market-regime detection (shadow/additive only).
-2. Brackets v2 and trailing-stop improvements (shadow comparison).
-3. Decision Engine v2 in shadow mode, preserving v1 outputs.
-4. Daily Losers pipeline overhaul with deterministic gates and journal baseline.
-5. Backtesting and calibration before any switch-over decision.
-6. Portfolio risk analytics, accounting upgrades, AI improvements and separate engineering hygiene work.
+1. Decision Engine v2 in shadow mode, preserving v1 outputs.
+2. Daily Losers pipeline overhaul with deterministic gates and journal baseline.
+3. Backtesting and calibration before any switch-over decision.
+4. Portfolio risk analytics, accounting upgrades, AI improvements and separate engineering hygiene work.
 
 See `AGENT_IMPROVEMENT_BRIEF.md` and the phase-specific implementation notes for acceptance criteria and rollout constraints.
 
