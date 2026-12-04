@@ -6,9 +6,9 @@ def _tick(currency, price, asset_type, etf_class=None):
     if currency == "USD":
         return 0.0001 if price < 1 else 0.01
     if asset_type == "etf":
-        if etf_class in ("bond", "commodity"):
+        if etf_class == "bond":
             return 0.001
-        if etf_class == "equity":
+        if etf_class in ("equity", "commodity"):
             return 0.001 if price < 1 else 0.005 if price < 3 else 0.01
         return None
     return 0.005 if price < 1 else 0.01 if price < 10 else 0.02 if price < 100 else 0.1
