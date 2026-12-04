@@ -182,6 +182,23 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
   expect(vi.mocked(getYahooDailyData)).toHaveBeenCalledTimes(2);
  });
 
+ it("validates the shared basket request before reading portfolio or market data",async()=>{
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers/plan",{
+   method:"POST",headers:{"Origin":"https://sembang.example","Content-Type":"application/json"},
+   body:JSON.stringify({totalBudget:0,budgetCurrency:"MYR",tickers:[{market:"MY",ticker:"1155"}]}),
+  }),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud",DB:fakeD1().db} as Env);
+  expect(response.status).toBe(400);
+  expect(await response.json()).toMatchObject({error:"invalid_basket_request"});
+ });
+ it("rejects cross-origin shared basket requests",async()=>{
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers/plan",{
+   method:"POST",headers:{"Origin":"https://attacker.example","Content-Type":"application/json"},
+   body:JSON.stringify({totalBudget:1000,budgetCurrency:"MYR",tickers:[{market:"MY",ticker:"1155"}]}),
+  }),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud",DB:fakeD1().db} as Env);
+  expect(response.status).toBe(403);
+  expect(await response.json()).toMatchObject({error:"invalid_origin"});
+ });
+
  it("requires at least 60 daily bars even when the 20-session liquidity test passes",async()=>{
   const dailyCandles=Array.from({length:45},(_,i)=>({timestamp:Math.floor(Date.now()/1000)-(44-i)*86400,high:10.5,low:9.5,close:10,volume:500000}));
   vi.mocked(getDailyLosers).mockResolvedValueOnce(usSource([{ticker:"SHORT",price:10,volume:500000,tradedValue:5000000}]));
