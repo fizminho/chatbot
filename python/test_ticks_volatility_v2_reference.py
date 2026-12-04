@@ -18,6 +18,7 @@ class TickReferenceTests(unittest.TestCase):
     def test_current_sec_rule_612_bands(self):
         self.assertEqual(get_tick_size("USD", .99), .0001)
         self.assertEqual(get_tick_size("USD", 1), .01)
+        self.assertIsNone(get_tick_size("USD", 10, exchange="US_OTC"))
 
     def test_directional_rounding(self):
         self.assertEqual(round_to_tick(.12345, .0001, "down"), .1234)
