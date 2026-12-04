@@ -43,6 +43,7 @@ describe("deterministic traded-value shortlist",()=>{
    {...candidates[2],volume:0},
    {...candidates[3],price:0},
    {...candidates[4],tradedValue:Number.NaN},
+   {...candidates[5],changePercent:Number.NaN},
   ],"US");
   expect(result.tickers).toEqual([]);
   expect(result.eligibleCount).toBe(0);
