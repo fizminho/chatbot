@@ -124,9 +124,9 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  // A position with no new candle retains its last stored watermark and stop.
  for(const h of rows){
   if(h.asset_type==="mmf")continue;
-  const previous=await db.prepare("SELECT ticker,quantity,average_cost,highest_close,high_watermark_date,trailing_stop,last_close,last_candle_date,atr_multiplier,updated_at,highest_high,high_watermark_high_date FROM position_trailing_state WHERE ticker=?").bind(h.ticker).first<{ticker:string;quantity:number;average_cost:number;highest_close:number;high_watermark_date:string;trailing_stop:number|null;last_close:number;last_candle_date:string;atr_multiplier:number;updated_at:string;highest_high:number|null;high_watermark_high_date:string|null}>();
+  const previous=await db.prepare("SELECT ticker,quantity,average_cost,highest_close,high_watermark_date,trailing_stop,last_close,last_candle_date,atr_multiplier,updated_at,highest_high,high_watermark_high_date,trailing_stop_v2 FROM position_trailing_state WHERE ticker=?").bind(h.ticker).first<{ticker:string;quantity:number;average_cost:number;highest_close:number;high_watermark_date:string;trailing_stop:number|null;last_close:number;last_candle_date:string;atr_multiplier:number;updated_at:string;highest_high:number|null;high_watermark_high_date:string|null;trailing_stop_v2:number|null}>();
   const previousState:TrailingState|null=previous?{ticker:previous.ticker,quantity:previous.quantity,averageCost:previous.average_cost,highestClose:previous.highest_close,highWatermarkDate:previous.high_watermark_date,trailingStop:previous.trailing_stop,lastClose:previous.last_close,lastCandleDate:previous.last_candle_date,atrMultiplier:previous.atr_multiplier,updatedAt:previous.updated_at}:null;
-  const previousStateV2:TrailingStateV2|null=previous?{...previousState!,highestHigh:previous.highest_high??previous.highest_close,highWatermarkHighDate:previous.high_watermark_high_date??previous.high_watermark_date}:null;
+  const previousStateV2:TrailingStateV2|null=previous?{...previousState!,highestHigh:previous.highest_high??previous.highest_close,highWatermarkHighDate:previous.high_watermark_high_date??previous.high_watermark_date,trailingStop:previous.trailing_stop_v2}:null;
   if(h.qty<=0){
    if(previousState)await db.prepare("DELETE FROM position_trailing_state WHERE ticker=?").bind(h.ticker).run();
    trailingByTicker.set(h.ticker,{state:null,resetReason:null,candidateChandelier:null,effectiveStop:null,technicalStop:null,previousStop:null});
@@ -174,7 +174,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const updateV2=updateTrailingStateV2({ticker:h.ticker,quantity:h.qty,averageCost:h.avg_cost,close:priceByTicker.get(h.ticker)!,high:md.candles[md.candles.length-1].high,atr14:md.indicators.atr14,technicalStop:v2Bracket.stopLoss,asOf:md.date,updatedAt:recordedAt,previous:previousStateV2,initialRiskPerShare:initialRisk!==null&&Number.isFinite(initialRisk)&&initialRisk>0?initialRisk:null,tp1Filled:latestTrade?.side==="sell",newLotEntryPrice:addedLotEntry,barsHeld,decisionScore:null,regularMarketPrice:md.regularMarketPrice,regularMarketTime:md.regularMarketTime,nowEpochMs:Date.now(),splitRatioSincePrevious:splitRatio});
   trailingV2ByTicker.set(h.ticker,updateV2);
   if(updateV2.state&&updateV2.changed){
-   await db.prepare("UPDATE position_trailing_state SET highest_high=?,high_watermark_high_date=? WHERE ticker=?").bind(updateV2.state.highestHigh,updateV2.state.highWatermarkHighDate,h.ticker).run();
+   await db.prepare("UPDATE position_trailing_state SET highest_high=?,high_watermark_high_date=?,trailing_stop_v2=? WHERE ticker=?").bind(updateV2.state.highestHigh,updateV2.state.highWatermarkHighDate,updateV2.state.trailingStop,h.ticker).run();
   }
  }
  // Apply the persisted/effective stop even when this report has no new candle,
