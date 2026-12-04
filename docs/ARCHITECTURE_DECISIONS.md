@@ -31,7 +31,8 @@ Workers Builds: production branch `main`, root directory repository root, build 
 - [x] Bursa .BMS to Yahoo .KL symbol mapping
 - [x] GitHub Actions typecheck, tests, dependency audit and Wrangler dry-run
 - [x] Wrangler migration-before-deploy command
-- [x] Phase 0 deterministic report regression goldens\n- [x] Phase 1 instrument configuration and idempotent v1 decision journal
+- [x] Phase 0 deterministic report regression goldens
+- [x] Phase 1 instrument configuration and idempotent v1 decision journal
 - [x] Phase 2 indicators v2 and market-regime detection (shadow/additive only)
 - [x] Phase 3 structural brackets v2 and high-watermark trailing v2 (shadow/additive only)
 - [x] Phase 4 Decision Engine v2 with hard gates, hysteresis, v2 journal, attention queue and collapsed shadow panel (v1 remains authoritative)
