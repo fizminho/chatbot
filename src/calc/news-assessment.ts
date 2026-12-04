@@ -206,8 +206,6 @@ export function buildNewsAwarePortfolioDecision(
   fx?: { rate: number; asOf: string } | null,
 ): NewsAwarePortfolioDecision {
   const byTicker = new Map(news.positions.map(position => [position.ticker.toUpperCase(), position]));
-  const hasUsd = report.currencies.some(currency => currency.currency === "USD");
-  const hasMyr = report.currencies.some(currency => currency.currency === "MYR");
   const combinedMyr = report.combinedPortfolio.valuationComplete ? report.combinedPortfolio.totalValueMyr : null;
   const combinedFxRate = report.combinedPortfolio.usdMyrRate;
   const positions = report.positions
