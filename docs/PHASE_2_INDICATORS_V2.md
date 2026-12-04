@@ -30,7 +30,7 @@ Missing inputs produce `null`; no synthetic volume, gap or benchmark values are 
 - Each required currency benchmark is fetched once per report and cached for six hours.
 - Only a benchmark cache miss consumes one of the 12 Yahoo-symbol request slots. Remaining slots are available for holding refreshes; a cold report with both benchmarks can refresh 10 holdings, while a warm benchmark cache can refresh all 12.
 - The existing weekday snapshot cron uses the same report path, so it naturally refreshes expired benchmark caches.
-- Benchmark returns are aligned by shared exchange-session date, not array index, so different market holidays do not shift the comparison window. Benchmark failures or fewer than 61 shared sessions produce `null` relative strength and an unavailable benchmark source/date.
+- Benchmark returns are aligned by shared exchange-session date when available, or the latest prior benchmark timestamp for legacy dated candles, not by raw array index. This prevents different market holidays from shifting the comparison window. Benchmark failures or fewer than 61 shared sessions produce `null` relative strength and an unavailable benchmark source/date.
 
 ## Regime classification
 
