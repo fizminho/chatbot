@@ -1185,7 +1185,7 @@ async function planLosersBasketEndpoint(request:Request,env:Env):Promise<Respons
   const cashByCurrency:{USD:number;MYR:number}={USD:0,MYR:0};
   for(const row of report.currencies)cashByCurrency[row.currency]=row.cash;
   const existingByTicker=new Map(report.combinedPortfolio.positions.map(position=>[position.ticker,position.marketValueMyr??0]));
-  const candidates=[];
+  const candidates:Parameters<typeof planLosersBasket>[0]["candidates"]=[];
   const missing:string[]=[];
   for(const selectedRow of selected){
    const row=journalByKey.get(selectedRow.market+":"+selectedRow.ticker);
