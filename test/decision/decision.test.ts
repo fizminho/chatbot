@@ -90,6 +90,11 @@ describe("Decision Engine v2 shadow", () => {
     const result = decidePosition(base({ strategy: "value", regime: "TREND_DOWN", features: { ...features, regime: "TREND_DOWN", researchComposite: -0.3 } }));
     expect(result.action).not.toBe("EXIT_REVIEW");
   });
+  it("emits ADD_CANDIDATE only after every entry condition and a prior qualifying snapshot", () => {
+    const result = decidePosition(base({ previousDecisions: [{ action: "WATCH", score: 0.5, asOfDate: "2026-11-30", entryQualityMet: true }] }));
+    expect(result.entryQualityMet).toBe(true);
+    expect(result.action).toBe("ADD_CANDIDATE");
+  });
   it("requires two qualifying snapshots for add-candidate and defensive escalation", () => {
     const noHistory = applyDecisionHysteresis({ candidate: "ADD_CANDIDATE", score: 0.6, entryQualityMet: true, forcedByGate: false, previousDecisions: [] });
     expect(noHistory).toEqual({ action: "WATCH", transition: "held_by_hysteresis" });
