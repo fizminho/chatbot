@@ -10,9 +10,10 @@ run_worker_first = true
 
 [vars]
 APP_ENV = "production"
-APP_VERSION = "ui16-daily-losers-20261204"
+APP_VERSION = "ui17-losers-v2-shadow-20261204"
 DECISION_ENGINE_V2 = "shadow"
 LOSERS_AUTO_VOLATILITY = "shadow"
+LOSERS_PIPELINE_V2 = "shadow"
 ACCESS_AUD = "8b9ae507cbbdae43062660317740277f0e3156688adce7eab8a07ef747fcf54d"
 ACCESS_TEAM_DOMAIN = "sewalahnet.cloudflareaccess.com"
 

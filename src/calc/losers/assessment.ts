@@ -98,7 +98,7 @@ export function buildLosersShadowAssessment(input: LosersShadowInput): LosersSha
   const notes = [
     "Shadow research only; legacy Daily Losers verdict remains authoritative.",
     "Market-wide relative-strength gate uses an initial -10 percentage-point 60-session excess-return threshold.",
-    ...(input.benchmarkCandles ? [] : ["Benchmark unavailable; market-relative cause and relative strength are not assumed."]),
+    ...(drop.benchmarkAvailable ? [] : ["Benchmark unavailable or not date-aligned; market-relative cause and relative strength are not assumed."]),
     ...(!regimeAssessment.confirmed ? ["Regime candidate is unconfirmed because a prior consecutive-close snapshot is not supplied."] : []),
   ];
   return {

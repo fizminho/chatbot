@@ -12,6 +12,7 @@ Mobile-first, read-only portfolio assistant on Cloudflare Workers. One Worker se
 - Pure technical indicators: SMA/EMA (10, 20, 30, 60), Wilder RSI(14), Bollinger Bands(20, 2σ), Wilder ATR(14), 20-bar high/low and a transparent rule-count signal.
 - Read-only position management advisor: monitors stop/target thresholds, highlights gain protection, and prompts partial-profit review at TP1 without placing orders.
 - Decision Engine v2 computes regime-aware shadow actions, conviction/coverage, hysteresis, explanations and a ranked attention queue when `DECISION_ENGINE_V2=shadow`. It writes separate idempotent `decision_v2.0` journal rows; v1 remains authoritative.
+- Daily Losers v2 runs alongside legacy v1 when `LOSERS_PIPELINE_V2=shadow`: benchmark-relative drop cause, trend/stabilisation, Bracket v2 plan, bounded recent-news evidence and shadow verdicts. Benchmark refreshes share the existing 12-symbol Yahoo budget; the UI keeps v1 authoritative and labels v2 as research only.
 - Daily Losers v2 research foundations: deterministic drop-cause, trend/stabilisation, structural plan/verdict, budgeted RSS evidence, cumulative basket sizing, and journal/outcome calculations with Python references. These modules are not yet wired as the authoritative live verdict; v1 remains authoritative.
 - Python reference implementations and standard-library tests in `python/`, including report-level aggregation; production calculations run in TypeScript inside the Worker.
 - Vitest coverage for portfolio and indicator calculations.

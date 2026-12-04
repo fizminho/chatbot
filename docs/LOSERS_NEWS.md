@@ -6,7 +6,7 @@ This module reuses the existing free Google News and Bing News RSS discovery cod
 
 - Only `gap_event`, `capitulation` and `drift_selloff` candidates are checked.
 - Provider shortlist order is preserved. At most ten names per market are checked per invocation.
-- Each ticker is limited to Google + Bing RSS (at most two provider calls); Yahoo RSS fallback is disabled for this high-volume path. This caps the news discovery work at 40 feed requests for a combined US + Bursa run.
+- Each ticker is limited to one provider call. Google is preferred; after a Google failure the Worker stores a short cooldown and uses Bing for subsequent tickers. Yahoo RSS fallback is disabled. This caps discovery at 20 feed requests for a combined US + Bursa run.
 - Results are cached in the existing KV namespace: 15 minutes when articles exist, 5 minutes when no recent articles exist, and 2 minutes after retrieval failure.
 
 ## Evidence rules
@@ -19,4 +19,4 @@ This module reuses the existing free Google News and Bing News RSS discovery cod
 
 ## Limitations
 
-RSS is discovery, not primary-source verification. Headline keyword classification can be wrong. Before the verdict integration, callers must pass the material-negative, earnings and unexplained-gap fields into the deterministic plan as evidence, not as a replacement for technical or liquidity gates.
+RSS is discovery, not primary-source verification. Headline keyword classification can be wrong. The shadow endpoint passes material-negative, earnings and unexplained-gap fields into the deterministic plan as evidence, not as a replacement for technical or liquidity gates. Missing or unqueried news remains unknown and cannot create a candidate.
