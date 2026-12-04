@@ -17,11 +17,11 @@ export interface LosersPlanInput {
   trend: LoserTrendAssessment;
   sessionsSinceDrop: number;
   earningsEvent?: boolean;
-  materialNegativeNews?: boolean | null;
+  materialNegativeNews: boolean;
   liquidityPassed: boolean;
   relativeStrengthOk: boolean | null;
   capitulationLow: number | null;
-  gapBuffer: number | null;
+  gapBuffer: number;
   resistanceCandidates: number[];
   bursaEtfClass?: "equity" | "bond" | "commodity" | null;
 }
@@ -86,13 +86,10 @@ export function buildLosersPlan(input: LosersPlanInput): LosersPlanResult {
   const sma5 = input.candles.slice(-5).reduce((sum, candle) => sum + candle.close, 0) / 5;
   const triggerRaw = Math.max(previous.high, sma5);
   const atr = input.trend.atr14;
-  if (!finitePositive(input.capitulationLow) || !finitePositive(input.gapBuffer ?? 0)) {
-    if (input.capitulationLow === null || !Number.isFinite(input.capitulationLow) ||
-        input.gapBuffer !== null && (!Number.isFinite(input.gapBuffer) || input.gapBuffer < 0)) {
-      return result("insufficient_data", "Capitulation low or gap-buffer evidence is unavailable.");
-    }
+  if (!finitePositive(input.capitulationLow) || !Number.isFinite(input.gapBuffer) || input.gapBuffer < 0) {
+    return result("insufficient_data", "Capitulation low or gap-buffer evidence is unavailable.");
   }
-  const stopRaw = input.capitulationLow! - 0.25 * atr - (input.gapBuffer ?? 0);
+  const stopRaw = input.capitulationLow - 0.25 * atr - input.gapBuffer;
   const tick = getPriceTick({ currency: input.currency, price: latest.close, assetType: input.assetType, market: input.market, bursaEtfClass: input.bursaEtfClass });
   if (tick.size === null || !finitePositive(stopRaw) || stopRaw >= latest.close) {
     return result("insufficient_data", "A valid exchange tick and structural stop below the latest close are required.");
@@ -101,7 +98,7 @@ export function buildLosersPlan(input: LosersPlanInput): LosersPlanResult {
   const trigger = roundUpToTick(triggerRaw, tick.size);
   const stopDistance = trigger - stopLoss;
   if (!(stopDistance > 0) || stopDistance > 3 * atr) {
-    return { ...result("avoid_adding_risk" as LosersVerdict, "Structural stop distance exceeds three ATR or does not produce positive risk."), stopLoss, trigger, tickSize: tick.size };
+    return { ...result("watch_only", "Structural stop distance exceeds three ATR or does not produce positive risk."), stopLoss, trigger, tickSize: tick.size };
   }
   const target = input.resistanceCandidates
     .filter(value => finitePositive(value) && value >= trigger + 2 * stopDistance)
@@ -123,7 +120,7 @@ export function buildLosersPlan(input: LosersPlanInput): LosersPlanResult {
     "Trigger requires a close above the prior high/SMA5 threshold and volume at least 1.0× the 20-session average.",
     "Nearest observed resistance provides at least 2R from the trigger.",
   ];
-  const volatilitySizeFactor = input.drop.dropCause === "capitulation" || input.trend.trendContext === "breakdown" ? 0.5 : 1;
+  const volatilitySizeFactor = input.drop.dropCause === "capitulation" ? 0.5 : 1;
   return {
     losersVerdict: triggerMet ? "candidate_stabilising" : "watch_trigger_pending",
     trigger, triggerText: "Candidate only after a close above " + trigger + " with volume at least 1.0× its 20-session average.",
