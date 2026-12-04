@@ -14,10 +14,12 @@ class TrailingV2ReferenceTests(unittest.TestCase):
         r=run(high=126,close=120)
         self.assertEqual(r["highest_high"],126)
         self.assertEqual(r["candidate_chandelier"],117)
+        self.assertEqual(r["state"]["high_watermark_high_date"],"2026-12-01")
     def test_added_lot_preserves_global_high(self):
         r=run(quantity=15,average_cost=105,close=112,high=114,new_lot_entry_price=112)
         self.assertEqual(r["reset_reason"],"added_shares")
         self.assertEqual(r["highest_high"],123)
+        self.assertEqual(r["state"]["high_watermark_high_date"],"2026-11-30")
         self.assertEqual(r["lot_protective_stop"],103)
     def test_tp1_stage_tightens_and_floor(self):
         r=run(high=140,close=138,atr14=2,tp1_filled=True,initial_risk_per_share=20)
