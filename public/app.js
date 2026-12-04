@@ -60,7 +60,7 @@ function renderDashboard(data){
  renderAllocation(currencies,positions);
  renderAttention(positions,report.concentration||[]);
  renderHoldings();
- renderAnalysis(report);
+ renderAnalysis(report,data.decisionV2DiffVisible===true);
 }
 
 function renderCurrencyCards(currencies){
@@ -157,10 +157,24 @@ function renderHoldings(){
  }
 }
 
-function renderAnalysis(report){
+function renderAnalysis(report,diffVisible=false){
  const root=$("#risk-content");root.replaceChildren();
  const positions=report.positions||[];
  const riskRows=report.risk||[];
+ if(report.decisionV2Enabled){
+  const queueCard=el("article","decision-v2-queue");
+  queueCard.append(el("h3","","Portfolio action queue · Decision v2 shadow"));
+  const queue=report.actionQueue||[];
+  if(!queue.length)queueCard.append(el("p","empty-note","No high-priority review items in this shadow snapshot."));
+  else for(const item of queue){
+   const row=el("div","decision-v2-queue-row"),copy=el("div","decision-v2-queue-copy");
+   copy.append(el("strong","",item.ticker+" · "+item.action),el("small","",item.reason));
+   row.append(copy,el("span","decision-v2-priority","P"+item.priority));
+   queueCard.append(row);
+  }
+  queueCard.append(el("p","decision-v2-disclaimer","Research queue only. No orders are created; existing v1 management labels remain authoritative."));
+  root.append(queueCard);
+ }
  for(const risk of riskRows){
   const card=el("article","risk-card"),heading=el("div","risk-card-heading");
   heading.append(el("h3","",risk.currency+" combined stop-risk scenario"));
@@ -202,6 +216,49 @@ function renderAnalysis(report){
   root.append(card);
  }
  if(!riskRows.length)root.append(el("p","empty-note","Stop-risk analysis will appear when the portfolio report contains currency totals."));
+ const decisionPositions=positions.filter(position=>position.decisionV2);
+ if(decisionPositions.length){
+  const panel=el("section","decision-v2-panels");
+  panel.append(el("h3","","Decision v2 · shadow research"));
+  panel.append(el("p","decision-v2-disclaimer","Collapsed by default. Conviction is evidence strength, not probability. v1 remains the active management model."));
+  for(const position of decisionPositions){
+   const d=position.decisionV2,details=el("details","decision-v2-details");
+   details.append(el("summary","",position.portfolio.ticker+" · "+d.action+" · "+d.conviction+" conviction"));
+   const metrics=el("div","decision-v2-metrics");
+   for(const [label,value] of [
+    ["Score",d.score===null?"N/A":number(d.score,3)],
+    ["Conviction",d.convictionValue===null?"N/A":number(d.convictionValue,3)],
+    ["Coverage",number(d.coverage*100,1)+"%"],
+    ["Regime",d.regime+(d.regimeConfirmed?" · confirmed":" · pending")],
+    ["Transition",d.transition],
+    ["Previous action",d.previousAction||"None"],
+    ["Portfolio stop exposure",d.portfolioStopExposurePct===null?"N/A":number(d.portfolioStopExposurePct,2)+"%"],
+    ["Combined weight",d.combinedWeightPct===null?"N/A":number(d.combinedWeightPct,2)+"%"]
+   ]){const metric=el("div","decision-v2-metric");metric.append(el("span","",label),el("strong","",value));metrics.append(metric)}
+   details.append(metrics);
+   if(diffVisible)details.append(el("p","decision-v2-diff","Development comparison · v1: "+d.legacyActionLabel+" · v2 shadow: "+d.action));
+   if(d.gatesTriggered?.length){
+    details.append(el("h4","","Active gates"));
+    const gates=el("ul","decision-v2-list");
+    for(const gate of d.gatesTriggered)gates.append(el("li","",gate.code.replace(/_/g," ")+": "+gate.reason));
+    details.append(gates);
+   }
+   const evidence=el("div","decision-v2-evidence");
+   const drivers=el("div",""),counter=el("div","");
+   drivers.append(el("h4","","Top drivers"));
+   if(d.drivers?.length){const list=el("ul","decision-v2-list");for(const item of d.drivers)list.append(el("li","",item.feature.replace(/_/g," ")+": "+number(item.value,2)+" · contribution "+number(item.contribution,3)));drivers.append(list)}else drivers.append(el("p","muted","No available feature drivers."));
+   counter.append(el("h4","","Counter-evidence"));
+   if(d.counterEvidence?.length){const list=el("ul","decision-v2-list");for(const item of d.counterEvidence)list.append(el("li","",item.feature.replace(/_/g," ")+": "+number(item.value,2)+" · contribution "+number(item.contribution,3)));counter.append(list)}else counter.append(el("p","muted","No opposing feature evidence available."));
+   evidence.append(drivers,counter);details.append(evidence);
+   details.append(el("p","decision-v2-invalidation","Invalidation: "+(d.invalidationLevel===null?"Unavailable":number(d.invalidationLevel,4))+" · "+(d.invalidationBasis||"basis unavailable")));
+   if(d.reviewTriggers?.length){details.append(el("h4","","Review triggers"));const list=el("ul","decision-v2-list");for(const item of d.reviewTriggers)list.append(el("li","",item));details.append(list)}
+   if(d.dataQualityFlags?.length){details.append(el("h4","","Data-quality flags"));const list=el("ul","decision-v2-list");for(const item of d.dataQualityFlags)list.append(el("li","",item.replace(/_/g," ")));details.append(list)}
+   details.append(el("p","decision-v2-next-review","Next review: "+d.nextReview));
+   panel.append(details);
+  }
+  root.append(panel);
+ }
+
  const concentration=$("#concentration-content");concentration.replaceChildren();
  const concentrated=report.concentration||[];
  if(!concentrated.length){concentration.append(el("p","empty-note","No priced position currently exceeds the 25% review threshold. Unpriced positions and incomplete currency totals can limit this check."));}
