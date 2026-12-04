@@ -49,7 +49,7 @@ def calculate_bracket_v2(data, fee_estimates=None):
             result.update({"gap_buffer": gap_buffer, "support": support})
             return result
         stop_candidate, final_basis = loss_cap, "loss_cap"
-    stop_tick = get_tick_size(data["currency"], stop_candidate, data["asset_type"])
+    stop_tick = get_tick_size(data["currency"], stop_candidate, data["asset_type"], exchange=data.get("exchange"))
     if stop_tick is None:
         return empty("insufficient_data", "The exchange tick size is unavailable.")
     stop = round_to_tick(stop_candidate, stop_tick, "up" if final_basis == "loss_cap" else "down")
@@ -104,7 +104,7 @@ def calculate_bracket_v2(data, fee_estimates=None):
             tp2_raw = projection2 if projection2 > tp1_raw else None
             target2_method = "volatility_projection" if tp2_raw is not None else None
 
-    tp1_tick = get_tick_size(data["currency"], tp1_raw, data["asset_type"])
+    tp1_tick = get_tick_size(data["currency"], tp1_raw, data["asset_type"], exchange=data.get("exchange"))
     if tp1_tick is None:
         return empty("insufficient_data", "TP1 tick size unavailable.")
     tp1 = round_to_tick(tp1_raw, tp1_tick, "up")
@@ -115,7 +115,7 @@ def calculate_bracket_v2(data, fee_estimates=None):
         elif high52 is not None and high52 <= tp1 and tp2_raw > high52:
             tp2_raw, target2_method = None, None
         if tp2_raw is not None and tp2_raw > tp1:
-            tp2_tick = get_tick_size(data["currency"], tp2_raw, data["asset_type"])
+            tp2_tick = get_tick_size(data["currency"], tp2_raw, data["asset_type"], exchange=data.get("exchange"))
             if tp2_tick is not None:
                 rounded = round_to_tick(tp2_raw, tp2_tick, "down" if high52 is not None and abs(tp2_raw - high52) < 1e-8 else "up")
                 if rounded > tp1:
