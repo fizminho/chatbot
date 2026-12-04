@@ -24,6 +24,10 @@ If the key is missing or the provider is unavailable, the Bursa section displays
 - At most 20 candidates per market are selected.
 - Gemini and ILMU are not called for shortlist selection. AI may be used only for a later explanation step, after deterministic verdicts have been calculated.
 
+## Automatic volatility class
+
+The Daily Losers analyser sends `volatilityClass: "auto"`. The Worker derives a shadow class from ATR as a percentage of the latest close: below 1.5% is low, 1.5% to below 4% is normal, and 4% or above is high. An ATR-percentile input can override these absolute bands (≤20th percentile low, ≥80th percentile high); the current legacy indicator response does not yet provide that percentile, so current classifications use ATR% only. `LOSERS_AUTO_VOLATILITY` defaults to `shadow`, exposing `volatilityClassShadow` while the existing normal multiplier remains authoritative. Set it to `on` only after reviewing shadow comparisons; `off` disables the calculation. When ATR is unavailable, the Worker reports `auto_fallback_insufficient_data`. The manual Opportunities form continues to accept low, normal or high.
+
 ## Liquidity and analysis behaviour
 
 For every shortlisted ticker, the app also loads up to 20 daily Yahoo candles and reports current provider volume (shares), current traded value (price × volume), and 20-session average daily traded value (daily close × volume, averaged across the full 20-session sample including zero-volume sessions). The latest 20-session sample must be available to pass the Bursa gate.

@@ -50,6 +50,38 @@ describe("POST /api/opportunities/analyse",()=>{
   expect(body.freshness.status).toBe("fresh");
   expect(state.writes()).toBe(0);
  });
+ it("computes volatility class server-side when auto is requested",async()=>{
+  const state=database();
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/analyse",{method:"POST",headers:{"Origin":"https://sembang.example","Content-Type":"application/json"},body:JSON.stringify({ticker:"TEST",yahooSymbol:"TEST",assetType:"equity",currency:"USD",volatilityClass:"auto",quantity:2,spend:null,fee:1})}),{DB:state.db,ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud"} as Env);
+  expect(response.status).toBe(200);
+  const body=await response.json() as {volatilityClass:string;volatilityClassShadow:string;volatilityClassSource:string;volatilityClassMode:string;volatilityAtrPct:number|null};
+  expect(body.volatilityClass).toBe("normal");
+  expect(body.volatilityClassShadow).toBe("normal");
+  expect(body.volatilityClassSource).toBe("shadow_atr_pct");
+  expect(body.volatilityClassMode).toBe("shadow");
+  expect(body.volatilityAtrPct).not.toBeNull();
+  expect(state.writes()).toBe(0);
+ });
+ it("activates the computed volatility class only when the rollout flag is on",async()=>{
+  const state=database();
+  const highVolCandles=Array.from({length:45},(_,index)=>{
+   const close=80+index*.8;
+   return {timestamp:Math.floor(Date.now()/1000)-(44-index)*86400,high:close+10,low:close-10,close};
+  });
+  vi.mocked(getYahooDailyData).mockResolvedValueOnce({
+   symbol:"TEST",currency:"USD",exchangeTimezone:"UTC",exchangeName:null,fullExchangeName:null,
+   regularMarketPrice:null,regularMarketTime:null,candles:highVolCandles,source:"cache",
+   fetchedAt:new Date().toISOString(),splits:[]
+  });
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/analyse",{method:"POST",headers:{"Origin":"https://sembang.example","Content-Type":"application/json"},body:JSON.stringify({ticker:"TEST",yahooSymbol:"TEST",assetType:"equity",currency:"USD",volatilityClass:"auto",quantity:2,spend:null,fee:1})}),{DB:state.db,ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud",LOSERS_AUTO_VOLATILITY:"on"} as Env);
+  expect(response.status).toBe(200);
+  const body=await response.json() as {volatilityClass:string;volatilityClassShadow:string|null;volatilityClassSource:string;volatilityClassMode:string};
+  expect(body.volatilityClass).toBe("high");
+  expect(body.volatilityClassShadow).toBeNull();
+  expect(body.volatilityClassSource).toBe("auto_atr_pct");
+  expect(body.volatilityClassMode).toBe("on");
+  expect(state.writes()).toBe(0);
+ });
  it("automatically replaces the guessed PCHEM.KL symbol with the resolved Bursa code",async()=>{
   const state=database();
   const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/analyse",{method:"POST",headers:{"Origin":"https://sembang.example","Content-Type":"application/json"},body:JSON.stringify({ticker:"PCHEM",assetType:"equity",currency:"MYR",volatilityClass:"normal",quantity:2,spend:null,fee:1})}),{DB:state.db,ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud"} as Env);
