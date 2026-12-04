@@ -32,6 +32,7 @@ describe("exchange and price-band tick sizes", () => {
     expect(getTickSize({ currency: "USD", price: 10, exchange: "US_OTC" })).toMatchObject({
       tickSize: null, market: "US_OTC", source: "unavailable",
     });
+    expect(getTickSize({ currency: "USD", price: 10, exchange: "UNKNOWN" }).tickSize).toBeNull();
   });
 
   it("rounds stops down and targets up without floating-point residue", () => {
