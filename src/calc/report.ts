@@ -1,4 +1,5 @@
 import { calculatePortfolio, type CashInput, type Currency, type PortfolioCalculation, type PositionInput, type TradeInput } from "./portfolio";
+import { calculateCombinedPortfolio, type CombinedPortfolioSummary } from "./combined-portfolio";
 import { calculatePortfolioRisk, type CurrencyRiskResult } from "./portfolio-risk";
 import { calculatePositionSizing, type PositionSizingResult } from "./position-sizing";
 import { advisePosition, type ManagementAdvice } from "./management";
@@ -40,6 +41,8 @@ export interface ComputeReportInput {
   cash: CashInput[];
   trades?: TradeInput[];
   generatedAt?: string;
+  /** Fresh USD/MYR rate used only for portfolio-level MYR aggregation. */
+  usdMyrRate?: number | null;
 }
 
 export interface ComputedReportPosition {
@@ -65,6 +68,8 @@ export interface ComputedReport {
   freshness: { status: "fresh" | "stale" | "unknown"; staleTickers: string[]; undatedTickers: string[] };
   positions: ComputedReportPosition[];
   currencies: PortfolioCalculation["currencies"];
+  combinedPortfolio: CombinedPortfolioSummary;
+  combinedConcentration: Array<{ ticker: string; currency: Currency; weightPct: number }>;
   risk: CurrencyRiskResult[];
   concentration: Array<{ ticker: string; currency: Currency; weightPct: number }>;
   completeness: {
@@ -87,6 +92,12 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
     input.cash,
     input.trades ?? [],
   );
+  const combinedPortfolio = calculateCombinedPortfolio(
+    portfolio.positions.map(position => ({ ticker: position.ticker, currency: position.currency, marketValue: position.marketValue })),
+    input.cash,
+    input.usdMyrRate ?? null,
+  );
+  const combinedWeightByTicker = new Map(combinedPortfolio.positions.map(position => [position.ticker, position.weightPct]));
   const generatedAt = input.generatedAt ?? new Date().toISOString();
   const now = new Date(generatedAt);
   const byTicker = new Map(input.positions.map(position => [position.ticker, position]));
@@ -255,6 +266,12 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       ? [{ ticker: position.portfolio.ticker, currency: position.portfolio.currency, weightPct }]
       : [];
   });
+  const combinedConcentration = positions.flatMap(position => {
+    const weightPct = combinedWeightByTicker.get(position.portfolio.ticker) ?? null;
+    return weightPct !== null && weightPct > 25
+      ? [{ ticker: position.portfolio.ticker, currency: position.portfolio.currency, weightPct }]
+      : [];
+  });
   return {
     generatedAt,
     freshness: {
@@ -265,6 +282,8 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
     },
     positions: sizedPositions,
     currencies: portfolio.currencies,
+    combinedPortfolio,
+    combinedConcentration,
     risk,
     concentration,
     completeness: {
