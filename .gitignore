@@ -7,3 +7,6 @@ node_modules/
 dist/
 coverage/
 .DS_Store
+
+# Offline research data and generated backtest reports
+data/backtest/
