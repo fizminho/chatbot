@@ -26,18 +26,22 @@ Workers Builds: production branch `main`, root directory repository root, build 
 - [x] Cloudflare Access JWT verification and same-origin POST validation
 - [x] D1 schema and chat persistence/history layer
 - [x] KV hourly rate-limit integration
-- [x] Holdings commands: /newpos, /add, /sell, /holdings, /nav, /cash, /import, /help
+- [x] Holdings commands: /newpos, /add, /sell, /holdings, /nav, /cash, /import, /instrument, /help
 - [x] Weighted average cost, fee handling, sell quantity validation and closed-position deletion
 - [x] Bursa .BMS to Yahoo .KL symbol mapping
 - [x] GitHub Actions typecheck, tests, dependency audit and Wrangler dry-run
-- [x] Wrangler migration-before-deploy command
+- [x] Wrangler migration-before-deploy command\n- [x] Phase 0 deterministic report regression goldens\n- [x] Phase 1 instrument configuration and idempotent v1 decision journal
 
 ## Next phases
 
-1. Yahoo Finance and FX fetchers, cache and freshness/error handling.
-2. Pure calculation engine: indicators, portfolio weights, brackets and worst-case loss.
-3. Gemini function-calling agent, deterministic tool dispatch and non-AI fallback.
-4. Hardening, production smoke tests and monitoring.
+1. Indicators v2 and market-regime detection (shadow/additive only).
+2. Brackets v2 and trailing-stop improvements (shadow comparison).
+3. Decision Engine v2 in shadow mode, preserving v1 outputs.
+4. Daily Losers pipeline overhaul with deterministic gates and journal baseline.
+5. Backtesting and calibration before any switch-over decision.
+6. Portfolio risk analytics, accounting upgrades, AI improvements and separate engineering hygiene work.
+
+See `AGENT_IMPROVEMENT_BRIEF.md` and the phase-specific implementation notes for acceptance criteria and rollout constraints.
 
 ## External prerequisites
 
