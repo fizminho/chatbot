@@ -1,6 +1,6 @@
 import { calculatePortfolio, type CashInput, type Currency, type PortfolioCalculation, type PositionInput, type TradeInput } from "./portfolio";
-import { calculateCombinedPortfolio, type CombinedPortfolioSummary } from "./combined-portfolio";
-import { calculatePortfolioRisk, type CurrencyRiskResult } from "./portfolio-risk";
+import { amountInMyr, calculateCombinedPortfolio, type CombinedPortfolioSummary } from "./combined-portfolio";
+import { calculatePortfolioRisk, type CurrencyRiskResult, type RiskScenario } from "./portfolio-risk";
 import { calculatePositionSizing, type PositionSizingResult } from "./position-sizing";
 import { advisePosition, type ManagementAdvice } from "./management";
 import type { BracketResult } from "./brackets";
@@ -70,6 +70,7 @@ export interface ComputedReport {
   currencies: PortfolioCalculation["currencies"];
   combinedPortfolio: CombinedPortfolioSummary;
   combinedConcentration: Array<{ ticker: string; currency: Currency; weightPct: number }>;
+  combinedRisk: RiskScenario | null;
   risk: CurrencyRiskResult[];
   concentration: Array<{ ticker: string; currency: Currency; weightPct: number }>;
   completeness: {
@@ -233,6 +234,21 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
     })),
     portfolio.currencies.map(currency => ({ currency: currency.currency, totalValue: currency.totalValue })),
   ).currencies;
+  const combinedRisk = combinedPortfolio.valuationComplete && combinedPortfolio.totalValueMyr !== null
+    ? calculatePortfolioRisk(
+        positions.map(position => ({
+          ticker: position.portfolio.ticker,
+          currency: "MYR" as const,
+          assetType: position.assetType,
+          quantity: position.portfolio.quantity,
+          averageCost: amountInMyr(position.portfolio.averageCost, position.portfolio.currency, input.usdMyrRate ?? null) ?? 0,
+          stopLoss: position.bracket.stopLoss === null ? null : amountInMyr(position.bracket.stopLoss, position.portfolio.currency, input.usdMyrRate ?? null),
+          currentPrice: position.portfolio.marketPrice === null ? null : amountInMyr(position.portfolio.marketPrice, position.portfolio.currency, input.usdMyrRate ?? null),
+          provisional: position.bracket.analysisMode !== "standard",
+        })),
+        [{ currency: "MYR" as const, totalValue: combinedPortfolio.totalValueMyr }],
+      ).currencies[0] ?? null
+    : null;
   const sizing = calculatePositionSizing(
     positions.map(position => ({
       ticker: position.portfolio.ticker,
