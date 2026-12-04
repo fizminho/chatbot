@@ -1,0 +1,4 @@
+ALTER TABLE position_trailing_state ADD COLUMN highest_high REAL;
+ALTER TABLE position_trailing_state ADD COLUMN high_watermark_high_date TEXT;
+UPDATE position_trailing_state SET highest_high = highest_close, high_watermark_high_date = high_watermark_date
+WHERE highest_high IS NULL;
