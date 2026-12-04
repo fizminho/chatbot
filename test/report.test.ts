@@ -321,9 +321,9 @@ describe("v2 add-candidate gate", () => {
     const report = computeReport({
       generatedAt: "2026-12-01T00:00:00.000Z",
       usdMyrRate: 4.5,
-      cash: [{ currency: "USD", amount: 20 }],
+      cash: [{ currency: "USD", amount: 1000 }],
       positions: [{
-        ...base.positions[0],
+        ...base.positions[0], qty: 1,
         asOf: "2026-12-01",
         bracketV2: {
           status: "ready", stopLoss: 115, takeProfit1: 116.5, takeProfit2: 118,
