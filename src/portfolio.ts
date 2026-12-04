@@ -33,6 +33,7 @@ function missing(ticker:string):never{throw new CommandInputError(`${ticker} is 
 function tickExchangeFor(currency:string,exchangeName:string|null,fullExchangeName:string|null):"BURSA"|"US_NMS"|"US_OTC"|undefined{
  if(currency!=="USD")return undefined;
  const name=(exchangeName??"")+" "+(fullExchangeName??"");
+ if(/(KLS|KUALA LUMPUR|BURSA)/i.test(name))return "BURSA";
  return /(OTC|PINK|GREY|\bPNK\b)/i.test(name)?"US_OTC":"US_NMS";
 }
 function parseTrailingStateV2(raw:string|null,ticker:string):TrailingStateV2|null{
