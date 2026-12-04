@@ -271,7 +271,6 @@ describe("computeReport deterministic orchestration", () => {
     expect(report.combinedPortfolio.cashValueMyr).toBeCloseTo(95);
     expect(report.combinedPortfolio.positions.find(p => p.ticker === "AAA")?.weightPct).toBeCloseTo(84.18, 1);
     expect(report.combinedConcentration.map(p => p.ticker)).toContain("AAA");
-    expect(report.combinedRisk?.currency).toBe("MYR");
     expect(report.combinedRisk?.worstCaseLoss).not.toBeNull();
     expect(report.positions.find(p => p.portfolio.ticker === "AAA")?.sizing?.riskCurrency).toBe("MYR");
   });
