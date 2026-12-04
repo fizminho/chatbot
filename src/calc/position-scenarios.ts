@@ -156,7 +156,7 @@ export interface ReportPositionScenarioContext {
   currency: "USD" | "MYR";
   current: { quantity: number; averageCost: number; marketPrice: number | null; stopLoss: number | null };
   addMoreAssessment: "not_assessed_without_purchase_size";
-  weightBasis: "combined_myr_including_cash";
+  weightBasis: "combined_myr_including_cash" | "native_currency_sleeve_including_cash";
   quantityIncrement: number | null;
   scenarios: PositionScenario[];
   limitation?: string;
@@ -179,7 +179,7 @@ export function buildReportPositionScenarioContext(report: ComputedReport, usdMy
       if (position.assetType === "mmf" || !position.sellable) {
         return {
           ticker, currency, current, addMoreAssessment: "not_assessed_without_purchase_size" as const,
-          weightBasis: "combined_myr_including_cash" as const, quantityIncrement: null, feeProfile: "moomoo-my-2026-12",
+          weightBasis: combinedBasisAvailable ? "combined_myr_including_cash" as const : "native_currency_sleeve_including_cash" as const, quantityIncrement: null, feeProfile: "moomoo-my-2026-12",
           scenarios: [], limitation: "This holding is not eligible for equity-style trim or add scenarios.",
         };
       }
@@ -204,7 +204,7 @@ export function buildReportPositionScenarioContext(report: ComputedReport, usdMy
         cashAvailable: sleeve?.cash ?? 0,
         cashAfterProposedAdd: null,
         currencyPortfolioValue: sleeve?.totalValue ?? null,
-        combinedPortfolioValueMyr: report.combinedPortfolio.totalValueMyr,
+        combinedPortfolioValueMyr: combinedBasisAvailable ? report.combinedPortfolio.totalValueMyr : undefined,
         quantityIncrement,
         currentGrossLossAtStop: risk?.grossLoss ?? null,
         currentGainAtStop: risk?.gainAtStop ?? null,
