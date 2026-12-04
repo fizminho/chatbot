@@ -103,6 +103,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number):Pro
    catch{benchmarks.set(market,null);console.warn("Daily Losers benchmark unavailable",market,symbol);}
   }
   const outcomeRecords:Parameters<typeof upsertLoserOutcomes>[1]=[];
+  const researchJournalRows:Parameters<typeof upsertLoserJournal>[1]=[];
   const watchlistEvidence:Array<{
    key:string;group:Group;row:WatchRow;candles:Awaited<ReturnType<typeof getYahooDailyData>>["candles"];
    benchmarkCandles:Awaited<ReturnType<typeof getYahooDailyData>>["candles"]|null;
@@ -169,6 +170,20 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number):Pro
     materialNegativeNews,earningsEvent:news?.earningsRelated??false,unexplainedGap:news?.unexplainedGap??false,
     sessionsSinceDrop:evidence.sessionsSinceDrop,previousRegimeInput:evidence.previousRegimeInput,
    });
+   const latest=evidence.candles[evidence.candles.length-1];
+   const expectedSession=expectedCompletedSessionDate(evidence.group.market,asOfDate);
+   if(latest&&latest.date===expectedSession&&Number.isFinite(latest.close)&&latest.close>0){
+    researchJournalRows.push({
+     market:evidence.group.market,ticker:evidence.group.ticker,yahooSymbol:evidence.group.yahooSymbol,asOfDate:latest.date!,
+     losersVerdict:assessment.plan.losersVerdict,dropCause:evidence.drop.dropCause,retDay:evidence.drop.retDay,
+     gapPct:evidence.drop.gapPct,relVolume:evidence.drop.relVolume,residualZ:evidence.drop.residualZ,
+     stabilisationCount:assessment.trend.stabilisationCount,trendContext:assessment.trend.trendContext,
+     close:latest.close,stop:assessment.plan.stopLoss,tp1:assessment.plan.target,atr:assessment.trend.atr14,
+     features:{source:"scheduled_watchlist_reassessment",regime:assessment.regime,regimeCandidate:assessment.regimeCandidate,
+      regimeEvidence:assessment.regimeEvidence,regimeConfirmed:assessment.regimeConfirmed,highVol:assessment.highVol,
+      liquidityPassed:evidence.liquidityPassed,materialNegativeNews,newsStatus:news?.status??"not_checked"},
+    });
+   }
    await upsertLoserWatchlist(env.DB,[{
     market:evidence.group.market,ticker:evidence.group.ticker,addedDate:evidence.row.added_date,
     triggerLevel:assessment.plan.trigger,triggerText:assessment.plan.triggerText,lastVerdict:assessment.plan.losersVerdict,
@@ -179,7 +194,8 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number):Pro
    }
    summary.watchlistReevaluated++;
   }
-  console.info("Daily Losers watchlist and outcome backfill completed",summary);
+  if(researchJournalRows.length)await upsertLoserJournal(env.DB,researchJournalRows);
+  console.info("Daily Losers watchlist and outcome backfill completed",{...summary,journalRowsUpserted:researchJournalRows.length});
   return summary;
  }catch(error){
   console.error("Daily Losers watchlist/outcome backfill failed",error instanceof Error?error.message:"unknown error");
