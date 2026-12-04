@@ -10,6 +10,7 @@ import type { IndicatorSnapshot } from "./indicators";
 import { assessMarketFreshness, type MarketFreshness } from "./freshness";
 import { calculateExitPlan, calculateAutomaticExitPolicy, type ExitPlan } from "./exit-plan";
 import { assessPositionEvidence, type PositionEvidenceAssessment } from "./evidence";
+import type { InstrumentConfig } from "./instrument-config";
 
 export interface TrailingReportData {
   highestClose: number;
@@ -34,6 +35,7 @@ export interface ComputeReportPosition extends PositionInput {
   indicators: IndicatorSnapshot | null;
   trailing?: TrailingReportData | null;
   tp1AlreadyFilled?: boolean;
+  instrumentConfig?: InstrumentConfig | null;
 }
 
 export interface ComputeReportInput {
@@ -189,7 +191,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       name: source.name ?? source.ticker,
       portfolio: result,
       assetType: source.assetType,
-      sellable: source.ticker.toUpperCase() !== "18003765.FD",
+      sellable: source.instrumentConfig?.sellable ?? true,
       source: source.source,
       asOf: source.asOf,
       freshness,
@@ -199,7 +201,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       stopProtection: calculateStopProtectionReview({ currentPrice: source.marketPrice, gainLockFloor: bracket.profitLockLevel, effectiveStop: bracket.stopLoss, quantity: result.quantity }),
       management,
       evidence,
-      exitPlan: source.assetType === "mmf" || source.ticker.toUpperCase() === "18003765.FD" ? null : (() => {
+      exitPlan: source.assetType === "mmf" || source.instrumentConfig?.sellable === false ? null : (() => {
         const allocationAtr = indicators?.adaptive.atr ?? indicators?.atr14 ?? null;
         const allocationPrice = result.marketPrice;
         const allocationAtrPct = allocationAtr !== null && allocationPrice !== null && allocationPrice > 0
@@ -215,6 +217,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
           maturityStage: indicators?.adaptive.maturityStage ?? bracket.maturityStage,
           riskReward1: bracket.riskReward1, riskReward2: bracket.riskReward2,
           tp1Filled: source.tp1AlreadyFilled,
+          instrumentConfig: source.instrumentConfig ?? null,
         });
         return calculateExitPlan({
           quantity: result.quantity,
@@ -225,7 +228,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
           stopPrice: bracket.stopLoss,
           currentPrice: result.marketPrice,
           priceIsFresh: source.asOf !== null && (source.source === "yahoo" || source.source === "cache") && assessMarketFreshness(source.asOf, source.exchangeTimezone, now).status === "fresh",
-          sellable: source.ticker.toUpperCase() !== "18003765.FD",
+          sellable: source.instrumentConfig?.sellable ?? true,
         });
       })(),
     };
