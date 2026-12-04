@@ -1,5 +1,6 @@
 export interface Candle {
   date?: string;
+  timestamp?: number;
   open?: number;
   high: number;
   low: number;
