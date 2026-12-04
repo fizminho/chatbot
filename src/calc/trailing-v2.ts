@@ -83,12 +83,20 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
     resetReason: null, changed: input.previous !== null,
   };
   const previous = input.previous;
-  if (previous && input.asOf < previous.lastCandleDate) return {
-    state: previous, highestHigh: previous.highestHigh, watermarkValue: previous.watermarkMode === "high" ? previous.highestHigh : previous.highestCloseV2, watermarkMode: previous.watermarkMode, candidateChandelier: null,
-    effectiveStop: previous.trailingStop, previousStop: previous.trailingStop,
-    atrMultiplier: previous.atrMultiplier, lotProtectiveStop: null, timeStopAdvisory: false,
-    intradayStopBreachPossible: false, resetReason: null, changed: false,
-  };
+  if (previous && input.asOf < previous.lastCandleDate) {
+    let lotProtectiveStop = input.newLotEntryPrice !== null && input.newLotEntryPrice !== undefined &&
+      input.atr14 !== null ? input.newLotEntryPrice - previous.atrMultiplier * input.atr14 : null;
+    if (lotProtectiveStop !== null && input.currency && input.assetType) {
+      const lotTick = getPriceTick({ currency: input.currency, price: lotProtectiveStop, assetType: input.assetType, market: input.market }).size;
+      if (lotTick !== null) lotProtectiveStop = roundDownToTick(lotProtectiveStop, lotTick);
+    }
+    return {
+      state: previous, highestHigh: previous.highestHigh, watermarkValue: previous.watermarkMode === "high" ? previous.highestHigh : previous.highestCloseV2, watermarkMode: previous.watermarkMode, candidateChandelier: null,
+      effectiveStop: previous.trailingStop, previousStop: previous.trailingStop,
+      atrMultiplier: previous.atrMultiplier, lotProtectiveStop, timeStopAdvisory: false,
+      intradayStopBreachPossible: false, resetReason: null, changed: false,
+    };
+  }
 
   let resetReason: TrailingUpdateV2["resetReason"] = previous ? null : "new_position";
   const watermarkMode = input.watermark ?? previous?.watermarkMode ?? "high";
