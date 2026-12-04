@@ -110,6 +110,10 @@ export interface NewsProviderControls {
   googleCooldownUntil?: number;
   /** Called after a Google provider failure so the caller can persist a shared cooldown. */
   onGoogleFailure?: (reason: string) => void | Promise<void>;
+  /** Optional bounded provider count for high-volume discovery workflows. */
+  providerLimit?: 1 | 2;
+  /** Disable the third Yahoo fallback when the caller has a strict subrequest budget. */
+  yahooFallback?: boolean;
 }
 
 export class NewsRetrievalError extends Error {
@@ -187,7 +191,7 @@ export async function fetchGoogleNewsRss(
   const combined: NewsArticle[] = [];
 
   // Keep requests sequential and bounded for Cloudflare's free Worker subrequest budget.
-  for (const provider of providers) {
+  for (const provider of providers.slice(0, controls.providerLimit ?? providers.length)) {
     try {
       const providerArticles = await requestFeed(provider.url, normalizedTicker, provider.source, fetcher, now);
       combined.push(...providerArticles);
@@ -205,7 +209,7 @@ export async function fetchGoogleNewsRss(
     }
   }
 
-  if (combined.length === 0) {
+  if (combined.length === 0 && controls.yahooFallback !== false) {
     const yahooUrl = "https://feeds.finance.yahoo.com/rss/2.0/headline?" + new URLSearchParams({ s: normalizedTicker, region: "US", lang: "en-US" }).toString();
     try {
       const yahooArticles = await requestFeed(yahooUrl, normalizedTicker, "yahoo_finance_rss", fetcher, now);
