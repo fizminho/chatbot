@@ -27,6 +27,18 @@ function rawRegime(input: RegimeInput): MarketRegime {
   return "TRANSITION";
 }
 
+export function regimeInputFromIndicators(snapshot: import("./indicators-v2").IndicatorSnapshotV2): RegimeInput {
+  return {
+    barsAvailable: snapshot.barsAvailable,
+    adx14: snapshot.adx14,
+    sma20SlopeAtr: snapshot.sma20SlopeAtr,
+    close: snapshot.close,
+    sma60: snapshot.sma60,
+    bbWidthPercentile: snapshot.bbWidthPercentile,
+    atrPctPercentile: snapshot.atrPctPercentile,
+  };
+}
+
 /** Require the same raw classification on two consecutive closes before changing regime. */
 export function classifyRegime(current: RegimeInput, previous?: RegimeInput | null): RegimeAssessment {
   const candidate = rawRegime(current);
