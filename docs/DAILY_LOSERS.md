@@ -17,6 +17,12 @@ For local Wrangler development, add `OANOR_API_KEY=...` to the ignored `.dev.var
 
 If the key is missing or the provider is unavailable, the Bursa section displays the reason and the US shortlist can still be analysed.
 
+## Liquidity and analysis behaviour
+
+For every shortlisted ticker, the app also loads up to 20 daily Yahoo candles and reports current provider volume (shares), current traded value (price × volume), and 20-session average daily traded value (daily close × volume, averaged across the full 20-session sample including zero-volume sessions). The latest 20-session sample must be available to pass the Bursa gate.
+
+Bursa Potential Buy analysis runs only when all three rules pass: 20-session average daily traded value ≥ RM300,000; at least 15 active trading sessions out of 20; and current provider traded value ≥ RM100,000. Counters that fail or lack enough history remain visible and are labelled Watchlist only. They are not sent to the Potential Buy analysis endpoint. US results display the same volume and turnover context but are not subject to Bursa-specific thresholds.
+
 ## Analysis behaviour
 
 - US and Bursa budgets are independent and editable in the Losers tab.

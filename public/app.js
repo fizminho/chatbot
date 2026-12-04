@@ -1103,6 +1103,7 @@ function restoreLoserSnapshot(){
 }
 function renderSavedLoserResult(cell,result,market){
  if(!result){cell.textContent="Not analysed";return}
+ if(result.status==="blocked"){const verdict=el("span","status-chip warning","Watchlist only");const detail=el("small","loser-detail",result.message||"Liquidity requirements not met.");cell.replaceChildren(verdict,detail);cell.title=result.message||"";return;}
  if(result.status==="success"){
   const verdict=el("span","status-chip "+(result.verdict==="potential_setup"?"positive":result.verdict==="wait_for_better_entry"?"warning":"neutral"),String(result.verdict||"unknown").replaceAll("_"," "));
   const detail=el("small","loser-detail","Qty "+number(result.quantity,4)+" · SL "+(result.stopLoss===null?"N/A":number(result.stopLoss,market.market==="MY"?3:2))+" · TP1 "+(result.takeProfit1===null?"N/A":number(result.takeProfit1,market.market==="MY"?3:2))+" · Fee "+(result.fee===null?"N/A":money(result.fee,loserCurrency(market))));
@@ -1127,12 +1128,12 @@ function renderLoserMarkets(markets){
   section.append(meta);
   const status=el("p","muted",market.analysisAt?"Saved analysis · "+new Date(market.analysisAt).toLocaleString("en-MY"):"Analysis not run yet.");status.className="loser-market-status";section.append(status);
   const table=el("div","loser-table");
-  const header=el("div","loser-row loser-row-head");for(const label of ["Ticker","Change","Traded value","Potential Buy"])header.append(el("strong","",label));table.append(header);
+  const header=el("div","loser-row loser-row-head");for(const label of ["Ticker","Change","Volume (shares)","Today value","20D avg value","Liquidity","Potential Buy"])header.append(el("strong","",label));table.append(header);
   for(const candidate of market.candidates||[]){
    const row=el("div","loser-row"),tickerCell=el("strong","","");
    tickerCell.textContent=candidate.ticker;tickerCell.title=candidate.name||candidate.ticker;
    const resultCell=el("span","loser-analysis");renderSavedLoserResult(resultCell,candidate.analysisResult,market);
-   row.append(tickerCell,el("span","loser-change",number(candidate.changePercent,2)+"%"),el("span","",candidate.tradedValue===null?"N/A":money(candidate.tradedValue,loserCurrency(market),0)),resultCell);
+   const volume=el("span","loser-metric",candidate.volume===null?"N/A":number(candidate.volume,0));const todayValue=el("span","loser-metric",candidate.tradedValue===null?"N/A":money(candidate.tradedValue,loserCurrency(market),0));const average=el("span","loser-metric",candidate.avgDailyTradedValue20d===null||candidate.avgDailyTradedValue20d===undefined?"N/A":money(candidate.avgDailyTradedValue20d,loserCurrency(market),0));const liquidityLabel=market.market!=="MY"?"Not filtered":candidate.liquidityStatus==="liquid"?"Pass":candidate.liquidityStatus==="illiquid"?"Low":"Insufficient data";const liquidity=el("span","status-chip "+(candidate.liquidityStatus==="liquid"?"positive":candidate.liquidityStatus==="illiquid"?"warning":"neutral"),liquidityLabel);row.append(tickerCell,el("span","loser-change",number(candidate.changePercent,2)+"%"),volume,todayValue,average,liquidity,resultCell);
    table.append(row);candidate._row=row;
   }
   section.append(table);root.append(section);
@@ -1150,6 +1151,11 @@ async function analyseLoserMarket(market,button=null){
  for(let offset=0;offset<candidates.length;offset+=2){
   await Promise.all(candidates.slice(offset,offset+2).map(async candidate=>{
    const cell=candidate._row?.querySelector(".loser-analysis");if(!cell)return;
+   if(market.market==="MY"&&candidate.liquidityStatus!=="liquid"){
+    const insufficient=candidate.liquidityStatus==="insufficient_data";
+    const reason=insufficient?"20 trading sessions of Yahoo volume history are unavailable.":"Bursa liquidity filter not met: requires 20-day average traded value of at least RM300,000, at least 15 active sessions out of 20, and today traded value of at least RM100,000.";
+    candidate.analysisResult={status:"blocked",label:"Watchlist only",message:reason};renderSavedLoserResult(cell,candidate.analysisResult,market);done++;persistLoserSnapshot();return;
+   }
    if(candidate.symbolResolutionError||!candidate.yahooSymbol){
     candidate.analysisResult={status:"failure",label:"Symbol unavailable",message:candidate.symbolResolutionError||"No verified Yahoo Finance symbol was resolved."};
     renderSavedLoserResult(cell,candidate.analysisResult,market);failed++;done++;persistLoserSnapshot();return;
@@ -1168,9 +1174,9 @@ async function analyseLoserMarket(market,button=null){
   if(marketStatus)marketStatus.textContent="Potential Buy analysis "+done+"/"+candidates.length+" completed · "+failed+" unavailable.";
  }
  market.analysisAt=new Date().toISOString();persistLoserSnapshot();
- const counts={potential:0,wait:0,avoid:0,other:0};
- for(const candidate of candidates){const result=candidate.analysisResult;if(result?.status!=="success")continue;if(result.verdict==="potential_setup")counts.potential++;else if(result.verdict==="wait_for_better_entry")counts.wait++;else if(result.verdict==="avoid_adding_risk")counts.avoid++;else counts.other++}
- const breakdown="Screening: "+counts.potential+" potential setup · "+counts.wait+" wait for entry · "+counts.avoid+" avoid adding risk · "+counts.other+" other/incomplete · "+failed+" unavailable.";
+ const counts={potential:0,wait:0,avoid:0,other:0,watchlist:0};
+ for(const candidate of candidates){const result=candidate.analysisResult;if(result?.status==="blocked"){counts.watchlist++;continue}if(result?.status!=="success")continue;if(result.verdict==="potential_setup")counts.potential++;else if(result.verdict==="wait_for_better_entry")counts.wait++;else if(result.verdict==="avoid_adding_risk")counts.avoid++;else counts.other++}
+ const breakdown="Screening: "+counts.potential+" potential setup · "+counts.wait+" wait for entry · "+counts.avoid+" avoid adding risk · "+counts.other+" other/incomplete · "+counts.watchlist+" watchlist-only (liquidity) · "+failed+" unavailable.";
  if(marketStatus)marketStatus.textContent="Completed "+done+"/"+candidates.length+" analyses. "+breakdown+" Saved on this device until you refresh.";
  if(marketStatus)marketStatus.title=breakdown;
  status.textContent=market.market+" analysis refreshed for "+candidates.length+" tickers. "+breakdown+" No new shortlist or AI selection was requested.";

@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import { getDailyLosers } from "../src/data/movers";
+import { getDailyLosers,calculateLiquidityMetrics } from "../src/data/movers";
 
 describe("daily losers providers",()=>{
+ it("requires sustained Bursa liquidity across the 20-session sample",()=>{
+  const liquid=Array.from({length:20},()=>({close:1,volume:400000}));
+  expect(calculateLiquidityMetrics(liquid)).toMatchObject({avgDailyTradedValue20d:400000,tradingSessions20d:20,activeTradingDays20d:20,liquidityStatus:"liquid"});
+  const thin=Array.from({length:20},(_,i)=>({close:1,volume:i<14?500000:0}));
+  expect(calculateLiquidityMetrics(thin).liquidityStatus).toBe("illiquid");
+  expect(calculateLiquidityMetrics(liquid.slice(0,19)).liquidityStatus).toBe("insufficient_data");
+ });
  it("normalises the provider-ranked top ten US ordinary shares",async()=>{
   const quotes:Record<string,unknown>[]=Array.from({length:12},(_,i)=>({symbol:"STK"+String.fromCharCode(65+i),quoteType:"EQUITY",regularMarketPrice:20+i,regularMarketChangePercent:-1-i,regularMarketVolume:1000+i,shortName:"Company "+i}));
   quotes.splice(1,0,{symbol:"ABC-WS",quoteType:"EQUITY",regularMarketPrice:1,regularMarketChangePercent:-20});
