@@ -101,7 +101,7 @@ describe("IPO and limited-history analysis", () => {
     const result = analyseOpportunity({
       currency: "MYR", entry: 0.50, quantity: 100, spend: null, fee: 0,
       cash: 1000, existingQuantity: 0, existingAverageCost: 0,
-      existingMarketValue: 0, currencyPortfolioValue: 1000, bracket,
+      existingMarketValue: 0, portfolioValueMyr: 1000, usdMyrRate: null, bracket,
       freshnessStatus: "fresh",
     });
     expect(result.setupStatus).toBe("wait_for_better_entry");
