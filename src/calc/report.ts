@@ -394,11 +394,18 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
     },
   );
   const sizingV2ByTicker = new Map(sizingV2.map(item => [item.ticker, item]));
-  const sizedPositions = positions.map(position => ({
-    ...position,
-    sizing: sizingByTicker.get(position.portfolio.ticker) ?? null,
-    sizingV2: sizingV2ByTicker.get(position.portfolio.ticker) ?? null,
-  }));
+  const sizedPositions = positions.map(position => {
+    const rawSizingV2 = sizingV2ByTicker.get(position.portfolio.ticker) ?? null;
+    const sizingV2 = rawSizingV2 && position.bracketV2?.addCandidateEligible !== true
+      ? { ...rawSizingV2, recommendedAdditionalQuantity: 0,
+          reason: "V2 ADD_CANDIDATE gate not met. Require at least 2R or 30 resolved samples with hit rate 10 percentage points above fee-adjusted break-even." }
+      : rawSizingV2;
+    return {
+      ...position,
+      sizing: sizingByTicker.get(position.portfolio.ticker) ?? null,
+      sizingV2,
+    };
+  });
   const concentration = positions.flatMap(position => {
     const weightPct = position.portfolio.weightPct;
     return weightPct !== null && weightPct > 25
