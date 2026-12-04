@@ -118,6 +118,38 @@ export async function listActiveLoserWatchlist(db: D1Database, asOfDate: string,
   return result.results ?? [];
 }
 
+export interface PendingLoserOutcomeJournalRow {
+  id: string; market: "US" | "MY"; ticker: string; yahoo_symbol: string;
+  as_of_date: string; close: number; stop: number | null;
+}
+export async function listPendingLoserOutcomes(db: D1Database, asOfDate: string, limit = 500): Promise<PendingLoserOutcomeJournalRow[]> {
+  if (!validDate(asOfDate)) throw new Error("Invalid outcomes as-of date.");
+  const boundedLimit = Math.max(1,Math.min(1000,Math.trunc(limit)));
+  const result = await db.prepare(`SELECT j.id,j.market,j.ticker,j.yahoo_symbol,j.as_of_date,j.close,j.stop
+    FROM loser_candidate_journal j
+    WHERE j.in_pool=1 AND j.as_of_date<?
+      AND (SELECT COUNT(*) FROM loser_outcome o WHERE o.journal_id=j.id)<4
+    ORDER BY j.as_of_date ASC,j.market,j.ticker LIMIT ?`)
+    .bind(asOfDate,boundedLimit).all<PendingLoserOutcomeJournalRow>();
+  return result.results ?? [];
+}
+
+export interface ActiveLoserWatchlistWithSymbol {
+  market: "US" | "MY"; ticker: string; added_date: string; expires_date: string;
+  trigger_level: number | null; trigger_text: string | null; last_verdict: string | null;
+  updated_at: string; yahoo_symbol: string | null;
+}
+export async function listActiveLoserWatchlistWithSymbols(db: D1Database, asOfDate: string, limit = 100): Promise<ActiveLoserWatchlistWithSymbol[]> {
+  if (!validDate(asOfDate)) throw new Error("Invalid watchlist as-of date.");
+  const boundedLimit = Math.max(1,Math.min(500,Math.trunc(limit)));
+  const result = await db.prepare(`SELECT w.market,w.ticker,w.added_date,w.expires_date,w.trigger_level,w.trigger_text,w.last_verdict,w.updated_at,
+    (SELECT j.yahoo_symbol FROM loser_candidate_journal j WHERE j.market=w.market AND j.ticker=w.ticker ORDER BY j.as_of_date DESC LIMIT 1) AS yahoo_symbol
+    FROM loser_watchlist w WHERE w.expires_date>=?
+    ORDER BY w.expires_date ASC,w.added_date ASC,w.ticker LIMIT ?`)
+    .bind(asOfDate,boundedLimit).all<ActiveLoserWatchlistWithSymbol>();
+  return result.results ?? [];
+}
+
 export async function getPreviousLoserRegimeInput(db: D1Database, market: "US" | "MY", ticker: string, beforeDate: string): Promise<RegimeInput | null> {
   if (!validDate(beforeDate)) return null;
   const row = await db.prepare("SELECT features_json FROM loser_candidate_journal WHERE market=? AND ticker=? AND as_of_date<? ORDER BY as_of_date DESC LIMIT 1")
