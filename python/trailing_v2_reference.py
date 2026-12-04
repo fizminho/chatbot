@@ -3,7 +3,7 @@ def update_trailing_v2(data, previous=None):
     qty=float(data["quantity"]); close=float(data["close"]); high=float(data["high"])
     cost=float(data["average_cost"]); atr=data.get("atr14"); technical=data.get("technical_stop")
     as_of=data["as_of"]; ratio=float(data.get("split_ratio_since_previous",1) or 1)
-    if not data.get("ticker") or len(as_of)!=10 or qty<0 or close<=0 or high<close or cost<0 or ratio<=0:
+    if not data.get("ticker") or len(as_of)!=10 or qty<0 or close<=0 or high<=0 or cost<0 or ratio<=0:
         raise ValueError("Invalid v2 trailing input")
     if atr is not None and atr<=0: raise ValueError("ATR must be positive")
     if qty==0:
@@ -11,7 +11,8 @@ def update_trailing_v2(data, previous=None):
     if previous and as_of<previous["last_candle_date"]:
         return {"state":previous,"effective_stop":previous["trailing_stop"],"candidate_chandelier":None,"changed":False}
     reason="new_position" if previous is None else None
-    highest=high; high_date=as_of; prior_stop=None
+    observed_high=max(high,close)
+    highest=observed_high; high_date=as_of; prior_stop=None
     if previous:
         adjusted=previous.get("highest_high",previous["highest_close"])/ratio
         prior_stop=previous["trailing_stop"]/ratio if previous["trailing_stop"] is not None else None
@@ -21,8 +22,8 @@ def update_trailing_v2(data, previous=None):
         elif added: reason="added_shares"
         elif cost_changed: reason="cost_basis_changed"
         elif ratio!=1: reason="split_adjusted"
-        highest=max(adjusted,high)
-        high_date=as_of if high>=adjusted else previous.get("high_watermark_high_date",previous["high_watermark_date"])
+        highest=max(adjusted,observed_high)
+        high_date=as_of if observed_high>=adjusted else previous.get("high_watermark_high_date",previous["high_watermark_date"])
     initial=data.get("initial_risk_per_share")
     tp1=data.get("tp1_filled",False)
     r=(highest-cost)/initial if initial and initial>0 else None
