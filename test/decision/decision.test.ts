@@ -151,6 +151,20 @@ describe("Decision Engine v2 shadow", () => {
     });
     expect(result).toEqual({ action: "REDUCE_RISK", transition: "held_by_hysteresis" });
   });
+  it("requires the prior gate to be cleared before de-escalation", () => {
+    const result = applyDecisionHysteresis({
+      candidate: "HOLD", score: -0.1, entryQualityMet: false, forcedByGate: false,
+      previousDecisions: [{ action: "REDUCE_RISK", score: -0.1, asOfDate: "2026-11-30", hasActiveGate: true }],
+    });
+    expect(result).toEqual({ action: "REDUCE_RISK", transition: "held_by_hysteresis" });
+  });
+  it("uses the prior defensive entry threshold plus the recovery buffer", () => {
+    const result = applyDecisionHysteresis({
+      candidate: "HOLD", score: -0.3, entryQualityMet: false, forcedByGate: false,
+      previousDecisions: [{ action: "REDUCE_RISK", score: -0.3, asOfDate: "2026-11-30", hasActiveGate: false }],
+    });
+    expect(result).toEqual({ action: "HOLD", transition: "de-escalated" });
+  });
   it("allows immediate severe or gate-driven defensive escalation", () => {
     expect(applyDecisionHysteresis({
       candidate: "REDUCE_RISK", score: -0.5, entryQualityMet: false, forcedByGate: false,
