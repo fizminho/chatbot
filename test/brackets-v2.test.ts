@@ -49,6 +49,16 @@ describe("brackets v2 shadow",()=>{
     const result=calculateBracketV2({...base,last:115.8,candles:data,atr14:2,swingLow20:115.2});
     expect(result.status).toBe("no_clean_target");
   });
+  it("uses the latest confirmed higher low as the structural support reference",()=>{
+    const data=Array.from({length:80},(_,i)=>({open:110,high:111,low:109,close:110,volume:1000}));
+    data[30].low=100;
+    data[60].low=108;
+    data[79].low=105;
+    const result=calculateBracketV2({...base,last:110,averageCost:100,atr14:2,swingLow20:105,candles:data});
+    expect(result.recentHigherLow).toBe(108);
+    expect(result.stopBasis).toBe("structure");
+    expect(result.stopLoss).toBe(107.5);
+  });
   it("uses gap buffer and identifies a binding max-loss cap",()=>{
     const result=calculateBracketV2({...base,last:100,atr14:10,swingLow20:50,p95AbsGapPct:5,maxLossPct:10});
     expect(result.lossCapBinding).toBe(true);
