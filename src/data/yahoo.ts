@@ -6,6 +6,8 @@ export interface YahooDailyData {
   symbol: string;
   currency: string | null;
   exchangeTimezone: string | null;
+  exchangeName: string | null;
+  fullExchangeName: string | null;
   regularMarketPrice: number | null;
   regularMarketTime: number | null;
   candles: DatedCandle[];
@@ -18,7 +20,7 @@ interface YahooChartResponse {
   chart?: {
     error?: { code?: string; description?: string } | null;
     result?: Array<{
-      meta?: { currency?: string; exchangeTimezoneName?: string; regularMarketPrice?: number; regularMarketTime?: number };
+      meta?: { currency?: string; exchangeTimezoneName?: string; exchangeName?: string; fullExchangeName?: string; regularMarketPrice?: number; regularMarketTime?: number };
       timestamp?: number[];
       indicators?: { quote?: Array<{ open?: Array<number|null>; high?: Array<number|null>; low?: Array<number|null>; close?: Array<number|null>; volume?: Array<number|null> }> };
       events?: { splits?: Record<string, { date?: number; numerator?: number; denominator?: number; splitRatio?: string }> };
@@ -54,7 +56,7 @@ export async function getYahooDailyData(
   const symbol = rawSymbol.trim().toUpperCase();
   if (!validSymbol(symbol)) throw new Error("Invalid Yahoo Finance symbol.");
   const cacheKey = cacheTtlSeconds === CACHE_TTL_SECONDS
-    ? `market:yahoo:daily:v4:${symbol}`
+    ? `market:yahoo:daily:v5:${symbol}`
     : `market:yahoo:daily:v4:${symbol}:ttl${cacheTtlSeconds}`;
   if (cache) {
     const cached = await cache.get(cacheKey);
@@ -103,6 +105,8 @@ export async function getYahooDailyData(
     symbol,
     currency: result.meta?.currency ?? null,
     exchangeTimezone: result.meta?.exchangeTimezoneName ?? null,
+    exchangeName: result.meta?.exchangeName ?? null,
+    fullExchangeName: result.meta?.fullExchangeName ?? null,
     regularMarketPrice: Number.isFinite(result.meta?.regularMarketPrice) ? result.meta!.regularMarketPrice! : null,
     regularMarketTime: Number.isFinite(result.meta?.regularMarketTime) ? result.meta!.regularMarketTime! : null,
     candles: limited,
