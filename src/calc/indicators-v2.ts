@@ -254,37 +254,29 @@ export function calculateIndicatorsV2(candles: Candle[], benchmarkCandles?: Cand
 
   let relativeStrength60: number | null = null;
   if (benchmarkCandles && candles.length >= 61 && benchmarkCandles.length >= 61) {
-    const stockStartCandle = candles[candles.length - 61] as Candle & { timestamp?: number };
-    const stockEndCandle = candles[candles.length - 1] as Candle & { timestamp?: number };
-    const datedBenchmark = benchmarkCandles as Array<Candle & { timestamp?: number }>;
-    let benchmarkStartCandle: Candle | undefined;
-    let benchmarkEndCandle: Candle | undefined;
-    if (Number.isFinite(stockStartCandle.timestamp) && Number.isFinite(stockEndCandle.timestamp) &&
-        datedBenchmark.every(candle => Number.isFinite(candle.timestamp))) {
-      // Compare both assets over the same calendar interval. Markets close on different holidays.
-      const startTime = stockStartCandle.timestamp!;
-      const endTime = stockEndCandle.timestamp!;
-      benchmarkStartCandle = [...datedBenchmark].reverse().find(candle => candle.timestamp! <= startTime);
-      benchmarkEndCandle = [...datedBenchmark].reverse().find(candle => candle.timestamp! <= endTime);
-      const maxStalenessSeconds = 5 * 24 * 60 * 60;
-      if (!benchmarkStartCandle || !benchmarkEndCandle ||
-          startTime - (benchmarkStartCandle as Candle & { timestamp: number }).timestamp > maxStalenessSeconds ||
-          endTime - (benchmarkEndCandle as Candle & { timestamp: number }).timestamp > maxStalenessSeconds) {
-        benchmarkStartCandle = undefined;
-        benchmarkEndCandle = undefined;
+    const stockHasDates = candles.every(candle => typeof candle.date === "string");
+    const benchmarkHasDates = benchmarkCandles.every(candle => typeof candle.date === "string");
+    if (stockHasDates && benchmarkHasDates) {
+      const benchmarkByDate = new Map(benchmarkCandles.map(candle => [candle.date!, candle.close]));
+      const common = candles.filter(candle => benchmarkByDate.has(candle.date!)).slice(-61);
+      if (common.length >= 61) {
+        const stockStart = common[0].close;
+        const stockEnd = common[common.length - 1].close;
+        const benchmarkStart = benchmarkByDate.get(common[0].date!)!;
+        const benchmarkEnd = benchmarkByDate.get(common[common.length - 1].date!)!;
+        if (stockStart > 0 && benchmarkStart > 0 && benchmarkEnd > 0) {
+          relativeStrength60 = (stockEnd / stockStart - 1) - (benchmarkEnd / benchmarkStart - 1);
+        }
       }
-    } else {
-      // Unit/reference callers without dates retain the aligned-session fallback.
-      benchmarkStartCandle = benchmarkCandles[benchmarkCandles.length - 61];
-      benchmarkEndCandle = benchmarkCandles[benchmarkCandles.length - 1];
-    }
-    const stockStart = stockStartCandle.close;
-    const benchmarkStart = benchmarkStartCandle?.close;
-    const benchmarkEnd = benchmarkEndCandle?.close;
-    if (stockStart > 0 && benchmarkStart !== undefined && benchmarkEnd !== undefined &&
-        benchmarkStart > 0 && benchmarkEnd > 0) {
-      relativeStrength60 = (stockEndCandle.close / stockStart - 1) -
-        (benchmarkEnd / benchmarkStart - 1);
+    } else if (!stockHasDates && !benchmarkHasDates) {
+      // Synthetic, undated reference fixtures are assumed to be pre-aligned.
+      const stockStart = candles[candles.length - 61].close;
+      const benchmarkStart = benchmarkCandles[benchmarkCandles.length - 61].close;
+      const benchmarkEnd = benchmarkCandles[benchmarkCandles.length - 1].close;
+      if (stockStart > 0 && benchmarkStart > 0) {
+        relativeStrength60 = (candles[candles.length - 1].close / stockStart - 1) -
+          (benchmarkEnd / benchmarkStart - 1);
+      }
     }
   }
 
