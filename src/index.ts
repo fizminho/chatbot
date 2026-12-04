@@ -1237,11 +1237,11 @@ async function losersEvaluation(request:Request,env:Env):Promise<Response>{
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
  if(!env.DB)return json({error:"database_not_configured"},503);
  try{
-  const result=await env.DB.prepare(\`SELECT j.market,j.losers_verdict,j.drop_cause,j.close,j.stop,
+  const result=await env.DB.prepare(`SELECT j.market,j.losers_verdict,j.drop_cause,j.close,j.stop,
     o.horizon_days,o.fwd_excess_vs_benchmark_pct,o.mae_pct,o.stop_hit
     FROM loser_outcome o JOIN loser_candidate_journal j ON j.id=o.journal_id
     WHERE j.in_pool=1 AND o.horizon_days IN (5,10,20)
-    ORDER BY j.as_of_date DESC,j.market,j.ticker,o.horizon_days LIMIT 20000\`)
+    ORDER BY j.as_of_date DESC,j.market,j.ticker,o.horizon_days LIMIT 20000`)
    .all<{market:"US"|"MY";losers_verdict:string;drop_cause:string|null;close:number;stop:number|null;horizon_days:5|10|20;fwd_excess_vs_benchmark_pct:number|null;mae_pct:number|null;stop_hit:number|null}>();
   const rows=(result.results??[]).map(row=>({
    market:row.market,verdict:row.losers_verdict,dropCause:row.drop_cause,horizonDays:row.horizon_days,
