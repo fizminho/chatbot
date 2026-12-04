@@ -12,3 +12,5 @@ The persistence helpers use idempotent upserts. The migration is included in the
 
 
 The shared basket planner uses the server report for complete combined MYR NAV, native cash wallets, current stop exposure and a fresh FX quote. It reads only current-session `candidate_stabilising` journal rows selected by the client, applies native-currency cash and combined-MYR constraints, and never accepts client-supplied prices, stops or portfolio values. Missing/stale portfolio valuation or FX withholds the plan. The endpoint is read-only; no orders or portfolio records are created.
+
+The live evaluation endpoint groups 5/10/20-session outcomes by market, verdict and drop cause. It withholds all performance metrics for buckets with fewer than 30 benchmark-complete outcomes and compares mature buckets with the full `in_pool` provider-decliner baseline. It is not an offline backtest and does not establish a trading edge.
