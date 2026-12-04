@@ -58,6 +58,17 @@ describe("v2 high-watermark trailing stop", () => {
     expect(afterTp1.effectiveStop).toBe(116);
   });
 
+  it("rounds a binding break-even floor upward to a valid Bursa tick", () => {
+    const first = updateTrailingStateV2({ ...base, averageCost: 100.01, initialStop: 90 });
+    const result = updateTrailingStateV2({
+      ...base, averageCost: 100.01, close: 118, high: 120, atr14: 15,
+      initialStop: 90, technicalStop: 80, tp1Filled: true,
+      asOf: "2026-01-02", updatedAt: "2026-01-02T16:00:00.000Z", previous: first.state,
+    });
+    expect(result.breakevenFloor).toBe(100.02);
+    expect(result.effectiveStop).toBe(100.02);
+  });
+
   it("never loosens a previously ratcheted stop", () => {
     const first = updateTrailingStateV2(base);
     const prior = { ...first.state!, trailingStop: 120 };
@@ -79,6 +90,8 @@ describe("v2 high-watermark trailing stop", () => {
     expect(split.resetReason).toBe("split_adjusted");
     expect(split.state?.highestHigh).toBe(31);
     expect(split.state?.initialEntryPrice).toBe(25);
+    expect(split.state?.lotEntryPrice).toBe(25);
+    expect(split.state?.lotProtectiveStop).toBe(23.5);
     const stalled = updateTrailingStateV2({
       ...base, close: 99.5, high: 100, barsHeld: 30, researchComposite: -0.1,
     });
