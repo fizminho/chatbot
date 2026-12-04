@@ -30,7 +30,7 @@ This phase adds a deterministic, side-effect-free decision layer using the exist
 - Strategy tags currently protect value/income holdings from trend-only EXIT_REVIEW; feature weights remain regime-based. Thesis-specific weights are deferred until there is a defined calibration set rather than inventing unvalidated coefficients.
 - The attention queue is an ordering aid, not an expected-return ranking.
 - Existing v1 management, action labels, bracket calculations and sizing remain unchanged.
-- The report panel is collapsed by default. The chat renderer creates `<details>` and `<summary>` nodes and assigns summary/body text through text nodes; it does not inject HTML.
+- The top-five attention queue is summarized before the main report. Full Decision v2 detail is collapsed by default. The chat renderer creates `<details>` and `<summary>` nodes and assigns summary/body text through text nodes; it does not inject HTML.
 
 ## Journal
 
