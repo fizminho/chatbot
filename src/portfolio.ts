@@ -207,7 +207,84 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  }
  const transactions=await db.prepare("SELECT id,ticker,side,qty,price,fee,ts FROM transactions ORDER BY id ASC").all<{id:number;ticker:string;side:"buy"|"sell";qty:number;price:number;fee:number;ts:string}>();
  const latestBuyByTicker=new Map<string,string>();
- for(const trade of transactions.results??[])if(trade.side==="buy")latestBuyByTicker.set(trade.ticker.toUpperCase(),trade.ts);
+ const latestBuyTradeByTicker=new Map<string,{ts:string;price:number}>();
+ const latestTradeByTicker=new Map<string,{side:"buy"|"sell";ts:string}>();
+ for(const trade of transactions.results??[]){
+  const ticker=trade.ticker.toUpperCase();
+  latestTradeByTicker.set(ticker,{side:trade.side,ts:trade.ts});
+  if(trade.side==="buy"){
+   latestBuyByTicker.set(ticker,trade.ts);
+   latestBuyTradeByTicker.set(ticker,{ts:trade.ts,price:trade.price});
+  }
+ }
+ // V2 high-watermark state is isolated in KV. No D1 migration or v1 trailing-state mutation is required.
+ for(const h of rows){
+  if(h.asset_type==="mmf")continue;
+  const key="trailing:v2:"+h.ticker.toUpperCase();
+  let previous:TrailingStateV2|null=null;
+  if(cache){
+   try{previous=parseTrailingStateV2(await cache.get(key),h.ticker);}
+   catch(error){failures.push(h.ticker+": v2 trailing cache read failed: "+(error instanceof Error?error.message:"cache unavailable"));}
+  }
+  if(h.qty<=0){
+   if(cache)try{await cache.put(key,JSON.stringify({ticker:h.ticker,closed:true,closedAt:recordedAt}),{expirationTtl:31536000});}
+   catch(error){failures.push(h.ticker+": v2 trailing close marker failed: "+(error instanceof Error?error.message:"cache unavailable"));}
+   trailingV2ByTicker.set(h.ticker,null);
+   continue;
+  }
+  const md=marketData.get(h.ticker);
+  if(!md){
+   trailingV2ByTicker.set(h.ticker,previous?{
+    state:previous,resetReason:null,effectiveStop:previous.trailingStop,candidateChandelier:previous.candidateChandelier,
+    previousStop:previous.trailingStop,oneRReached:previous.highestHigh>=previous.initialEntryPrice+previous.initialRiskPerShare,
+    onePointFiveRReached:previous.highestHigh>=previous.initialEntryPrice+1.5*previous.initialRiskPerShare,
+    breakevenFloor:null,stalledPosition:false,
+   }:null);
+   continue;
+  }
+  const latest=md.candles[md.candles.length-1];
+  const latestBuy=latestBuyTradeByTicker.get(h.ticker.toUpperCase())??null;
+  const latestBuyDate=latestBuy&&Number.isFinite(Date.parse(latestBuy.ts))
+   ?yahooCandleDate(Math.floor(Date.parse(latestBuy.ts)/1000),md.exchangeTimezone):null;
+  const barsHeld=latestBuyDate?md.candles.filter(candle=>(candle.date??yahooCandleDate(candle.timestamp,md.exchangeTimezone))>=latestBuyDate).length:null;
+  const tp1Filled=latestTradeByTicker.get(h.ticker.toUpperCase())?.side==="sell";
+  const v2Features=calculateV2Features({indicators:md.indicatorsV2,regime:md.regime.regime,stopLoss:md.bracketV2.stopLoss,riskReward1:md.bracketV2.riskReward1});
+  const splitRatio=md.splits.filter(split=>previous&&split.date>previous.lastCandleDate&&split.date<=md.date).reduce((ratio,split)=>ratio*split.ratio,1);
+  const update=updateTrailingStateV2({
+   ticker:h.ticker,quantity:h.qty,averageCost:h.avg_cost,close:latest.close,high:latest.high,
+   atr14:md.indicatorsV2.atr14,initialStop:md.bracketV2.stopLoss,technicalStop:md.bracketV2.stopLoss,
+   latestBuyPrice:latestBuy?.price??null,tp1Filled,barsHeld,researchComposite:v2Features.researchComposite,
+   currency:h.currency as "USD"|"MYR",assetType:h.asset_type as "equity"|"etf",
+   asOf:md.date,updatedAt:recordedAt,previous,splitRatioSincePrevious:splitRatio,
+  });
+  const reportData:TrailingReportDataV2|null=update.state?{
+   state:update.state,resetReason:update.resetReason,effectiveStop:update.effectiveStop,
+   candidateChandelier:update.candidateChandelier,previousStop:update.previousStop,
+   oneRReached:update.oneRReached,onePointFiveRReached:update.onePointFiveRReached,
+   breakevenFloor:update.breakevenFloor,stalledPosition:update.stalledPosition,
+  }:null;
+  trailingV2ByTicker.set(h.ticker,reportData);
+  if(update.state&&cache&&update.changed){
+   try{await cache.put(key,JSON.stringify(update.state),{expirationTtl:31536000});}
+   catch(error){failures.push(h.ticker+": v2 trailing cache write failed: "+(error instanceof Error?error.message:"cache unavailable"));}
+  }
+  if(update.effectiveStop!==null&&(md.bracketV2.stopLoss===null||update.effectiveStop>md.bracketV2.stopLoss)){
+   const risk=latest.close-update.effectiveStop;
+   const rr1=risk>0&&md.bracketV2.takeProfit1!==null&&md.bracketV2.takeProfit1>latest.close?(md.bracketV2.takeProfit1-latest.close)/risk:null;
+   const rr2=risk>0&&md.bracketV2.takeProfit2!==null&&md.bracketV2.takeProfit2>latest.close?(md.bracketV2.takeProfit2-latest.close)/risk:null;
+   const net=rr1!==null&&md.bracketV2.takeProfit1!==null?calculateFeeAdjustedBreakevenWinRate({
+    currency:h.currency as "USD"|"MYR",assetType:h.asset_type as "equity"|"etf",quantity:h.qty,
+    entry:latest.close,stop:update.effectiveStop,target:md.bracketV2.takeProfit1,usdMyrRate:reportFx?.rate??null,
+   }):null;
+   const stopTick=getTickSize({currency:h.currency as "USD"|"MYR",price:update.effectiveStop,assetType:h.asset_type as "equity"|"etf"}).tickSize;
+   md.bracketV2={
+    ...md.bracketV2,stopLoss:update.effectiveStop,tickSizeStop:stopTick,
+    riskReward1:rr1,riskReward2:rr2,breakevenWinRate:rr1===null?null:1/(1+rr1),
+    breakevenWinRateNet:net,addCandidateEligible:rr1!==null&&rr1>=2,
+    note:md.bracketV2.note+" The effective stop also includes the v2 high-watermark ratchet.",
+   };
+  }
+ }
  // Keep the first valid TP ladder recorded after the latest purchase. A sell
  // does not reset the thesis; a new buy starts a new position tranche/anchor.
  for(const h of rows){
@@ -270,8 +347,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const cashRows=await db.prepare("SELECT currency,COALESCE(SUM(amount),0) AS amount FROM cash_movements GROUP BY currency").all<{currency:"USD"|"MYR";amount:number}>();
  const cashMap=new Map((cashRows.results??[]).map(x=>[x.currency,x.amount]));
  await db.prepare("DELETE FROM settings WHERE key GLOB 'exit_policy_*'").run();
- const latestTradeByTicker=new Map<string,{side:"buy"|"sell";ts:string}>();
- for(const trade of transactions.results??[])latestTradeByTicker.set(trade.ticker.toUpperCase(),{side:trade.side,ts:trade.ts});
+
  const reportFx=await getUsdMyrRate(cache).catch(()=>null);
  const computedReport=computeReport({
   generatedAt:recordedAt,
