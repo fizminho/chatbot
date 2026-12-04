@@ -95,6 +95,26 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
  });
 
 
+ it("includes the benchmark inside the 12-symbol budget in shadow mode",async()=>{
+  const dailyCandles=Array.from({length:60},(_,i)=>({
+   timestamp:Math.floor(Date.parse("2026-12-04T12:00:00Z")/1000)-(59-i)*86400,
+   date:new Date(Date.UTC(2026,0,1+i)).toISOString().slice(0,10),
+   high:11+i*.01,low:9+i*.01,close:10+i*.01,volume:500000,
+  }));
+  vi.mocked(getDailyLosers).mockResolvedValueOnce(usSource([{ticker:"SHADOW",price:10,volume:500000,tradedValue:5000000}]));
+  const daily=(symbol:string)=>({symbol,currency:"USD" as const,exchangeTimezone:"America/New_York",exchangeName:"NMS",fullExchangeName:"NasdaqGS",regularMarketPrice:null,regularMarketTime:null,candles:dailyCandles,source:"cache" as const,fetchedAt:new Date().toISOString(),splits:[]});
+  vi.mocked(getYahooDailyData).mockResolvedValueOnce(daily("^GSPC")).mockResolvedValueOnce(daily("SHADOW"));
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers?market=US"),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud",LOSERS_PIPELINE_V2:"shadow"} as Env);
+  expect(response.status).toBe(200);
+  const body=await response.json() as {markets:Array<{losersV2Enabled:boolean;benchmark:{symbol:string;status:string};historyBudget:{limit:number;used:number;deferred:number};candidates:Array<{losersV2:{status:string;drop:{benchmarkAvailable:boolean}}|null}>}>};
+  const market=body.markets[0];
+  expect(market.losersV2Enabled).toBe(true);
+  expect(market.benchmark).toMatchObject({symbol:"^GSPC",status:"refreshed"});
+  expect(market.historyBudget).toMatchObject({limit:12,used:2,deferred:0});
+  expect(market.candidates[0].losersV2?.status).toBe("ready");
+  expect(vi.mocked(getYahooDailyData)).toHaveBeenCalledTimes(2);
+ });
+
  it("requires at least 60 daily bars even when the 20-session liquidity test passes",async()=>{
   const dailyCandles=Array.from({length:45},(_,i)=>({timestamp:Math.floor(Date.now()/1000)-(44-i)*86400,high:10.5,low:9.5,close:10,volume:500000}));
   vi.mocked(getDailyLosers).mockResolvedValueOnce(usSource([{ticker:"SHORT",price:10,volume:500000,tradedValue:5000000}]));
