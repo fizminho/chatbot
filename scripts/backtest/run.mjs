@@ -47,7 +47,7 @@ function args(argv) {
     else if (argv[i] === "--help") out.help = true;
     else throw new Error("Unknown argument: " + argv[i]);
   }
-  if (!Number.isInteger(out.years) || out.years < 3 || out.years > 10) throw new Error("--years must be an integer from 3 to 10.");
+  if (!Number.isInteger(out.years) || out.years < 4 || out.years > 10) throw new Error("--years must be an integer from 4 to 10.");
   return out;
 }
 
@@ -351,6 +351,11 @@ function simulate(instrument, dataset, startDate, endDate, engine, maxLossPct) {
     }
     equity.push({ date: bar.date, value: state.cash + state.qty * bar.close });
   }
+  if (state.qty > 0 && equity.length) {
+    const lastBar = candles[endIndex], endFx = latestOnOrBefore(dataset.series["MYR=X"], lastBar.date)?.close ?? null;
+    closePosition(state, instrument, lastBar.close * (1 - BASE_SLIPPAGE_BPS / 10000), lastBar.date, "window_end", endFx, trades);
+    equity[equity.length - 1].value = state.cash;
+  }
   const finalValue = equity.length ? equity[equity.length - 1].value : STARTING_CAPITAL;
   const firstDate = equity[0]?.date ?? null, lastDate = equity[equity.length - 1]?.date ?? null;
   const years = firstDate && lastDate ? Math.max(1 / 252, (Date.parse(lastDate) - Date.parse(firstDate)) / (365.25 * 86400000)) : null;
@@ -422,6 +427,12 @@ function simulateBaselines(instrument, dataset, startDate, endDate) {
       }
       if (qty > 0) invested++;
       equity.push({ date: bar.date, value: cash + qty * bar.close });
+    }
+    if (qty > 0 && equity.length) {
+      const lastBar = candles[endIndex];
+      const price = lastBar.close * (1 - BASE_SLIPPAGE_BPS / 10000);
+      const fee = feeEstimate("sell", instrument, qty, price, fxAt(lastBar.date));
+      if (fee?.completeness === "complete") { cash += qty * price - fee.totalKnownFees; qty = 0; equity[equity.length - 1].value = cash; }
     }
     const finalValue = equity.at(-1)?.value ?? STARTING_CAPITAL;
     const years = equity.length > 1 ? (Date.parse(equity.at(-1).date) - Date.parse(equity[0].date)) / (365.25 * 86400000) : null;
@@ -515,8 +526,8 @@ async function main() {
     for (let i = 0; i < candles.length; i++) {
       const bar = candles[i];
       if (!/^\d{4}-\d{2}-\d{2}$/.test(bar.date) || (i > 0 && candles[i - 1].date >= bar.date) ||
-          ![bar.high, bar.low, bar.close].every(Number.isFinite) ||
-          (bar.open !== undefined && (!Number.isFinite(bar.open) || bar.open < bar.low || bar.open > bar.high)) ||
+          ![bar.open, bar.high, bar.low, bar.close].every(Number.isFinite) ||
+          bar.open < bar.low || bar.open > bar.high ||
           bar.low <= 0 || bar.low > bar.high || bar.close < bar.low || bar.close > bar.high) {
         throw new Error("Invalid or unsorted OHLC data for " + instrument.symbol + " at row " + i + ".");
       }
