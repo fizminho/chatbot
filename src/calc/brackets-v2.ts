@@ -129,7 +129,6 @@ export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
   const rawCandidates = [
     ...highs,
     input.indicatorsV2?.donchian55.high ?? null,
-    input.high52Week ?? input.indicatorsV2?.high52Week ?? null,
     input.regime === "RANGE" ? input.bollingerUpper20 ?? null : null,
   ].filter((value): value is number => finitePositive(value) && value > last);
   const candidates = [...new Set(rawCandidates.map(value => Number(value.toFixed(8))))].sort((a, b) => a - b);
