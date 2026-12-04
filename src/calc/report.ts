@@ -8,12 +8,15 @@ import { describeTrailingStopSource } from "./trailing";
 import { calculateStopProtectionReview, type StopProtectionReview } from "./stop-protection";
 import type { IndicatorSnapshot } from "./indicators";
 import { assessMarketFreshness, type MarketFreshness } from "./freshness";
-import { calculateExitPlan, calculateAutomaticExitPolicy, type ExitPlan } from "./exit-plan";
+import { calculateExitPlan, calculateAutomaticExitPolicy, calculateAutomaticExitPolicyV2, type ExitPlan } from "./exit-plan";
 import { assessPositionEvidence, type PositionEvidenceAssessment } from "./evidence";
 import { defaultInstrumentConfig, type InstrumentConfig } from "./instrument-config";
 import type { IndicatorSnapshotV2 } from "./indicators-v2";
 import type { RegimeAssessment } from "./regime";
 import type { V2FeatureSet } from "./features";
+import type { BracketV2Result } from "./brackets-v2";
+import type { VolatilityClassV2, VolatilityClassification } from "./volatility";
+import type { TrailingStateV2, TrailingUpdateV2 } from "./trailing";
 
 export interface TrailingReportData {
   highestClose: number;
@@ -25,6 +28,18 @@ export interface TrailingReportData {
   stopSource?: string;
   atrMultiplier: number;
   resetReason: "new_position" | "added_shares" | "cost_basis_changed" | "split_adjusted" | null;
+}
+
+export interface TrailingReportDataV2 {
+  state: TrailingStateV2 | null;
+  resetReason: TrailingUpdateV2["resetReason"];
+  effectiveStop: number | null;
+  candidateChandelier: number | null;
+  previousStop: number | null;
+  oneRReached: boolean;
+  onePointFiveRReached: boolean;
+  breakevenFloor: number | null;
+  stalledPosition: boolean;
 }
 
 export interface ComputeReportPosition extends PositionInput {
@@ -44,6 +59,10 @@ export interface ComputeReportPosition extends PositionInput {
   benchmarkSymbol?: string | null;
   benchmarkAsOf?: string | null;
   featuresV2?: V2FeatureSet | null;
+  bracketV2?: BracketV2Result | null;
+  volatilityClassV2?: VolatilityClassV2 | null;
+  volatilityV2?: VolatilityClassification | null;
+  trailingV2?: TrailingReportDataV2 | null;
 }
 
 export interface ComputeReportInput {
@@ -77,6 +96,12 @@ export interface ComputedReportPosition {
   evidence: PositionEvidenceAssessment;
   exitPlan?: ExitPlan | null;
   sizing?: PositionSizingResult | null;
+  bracketV2: BracketV2Result | null;
+  volatilityClassV2: VolatilityClassV2 | null;
+  volatilityV2: VolatilityClassification | null;
+  trailingV2: TrailingReportDataV2 | null;
+  exitPlanV2: ExitPlan | null;
+  sizingV2?: PositionSizingResult | null;
 }
 
 export interface CombinedPortfolioPerformance {
