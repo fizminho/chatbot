@@ -20,6 +20,28 @@ vi.mock("../src/data/yahoo",()=>({
 }));
 vi.mock("../src/data/yahoo-symbol",()=>({resolveBursaYahooSymbol:vi.fn(async()=> "TEST.KL")}));
 
+function fakeD1(){
+ const batches:Array<Array<{sql:string;values:unknown[]}>>=[];
+ const db={
+  prepare(sql:string){
+   const row={sql,values:[] as unknown[]};
+   const statement={
+    bind(...values:unknown[]){row.values=values;return statement;},
+    async first<T=Record<string,unknown>>(){return null as T|null;},
+    async all<T=Record<string,unknown>>(){return {results:[] as T[]};},
+    async run(){return {success:true,meta:{changes:1}};},
+   };
+   Object.assign(statement,{__row:row});
+   return statement;
+  },
+  async batch(statements:Array<unknown>){
+   batches.push(statements.map(statement=>(statement as {__row:{sql:string;values:unknown[]}}).__row));
+   return statements.map(()=>({success:true,meta:{changes:1}}));
+  },
+ };
+ return {db:db as unknown as NonNullable<Env["DB"]>,batches};
+}
+
 const source=(price:number,asOf="2026-12-04T08:00:00Z",tradingStatus:"suspended"|"halted"|"active"|"active_by_recent_volume"|"unknown"="active_by_recent_volume")=>({
  market:"MY" as const,source:"Oanor Bursa Malaysia Screener",fetchedAt:new Date().toISOString(),asOf,
  candidates:[{ticker:"TEST",yahooSymbol:"TEST.KL",name:"Test Berhad",price,changePercent:-5,volume:500000,tradedValue:price*500000,market:"MY" as const,tradingStatus}]
@@ -94,6 +116,25 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
   expect(body.markets[0].candidates.filter(candidate=>candidate.historyStatus==="deferred_by_budget")).toHaveLength(8);
  });
 
+
+ it("writes hard-filter-passing shadow candidates to the D1 journal",async()=>{
+  const dailyCandles=Array.from({length:60},(_,i)=>({
+   timestamp:Math.floor(Date.parse("2026-12-04T12:00:00Z")/1000)-(59-i)*86400,
+   date:new Date(Date.UTC(2026,0,1+i)).toISOString().slice(0,10),
+   high:11+i*.01,low:9+i*.01,close:10+i*.01,volume:500000,
+  }));
+  vi.mocked(getDailyLosers).mockResolvedValueOnce(usSource([{ticker:"JOURNAL",price:10,volume:500000,tradedValue:5000000}]));
+  const daily=(symbol:string)=>({symbol,currency:"USD" as const,exchangeTimezone:"America/New_York",exchangeName:"NMS",fullExchangeName:"NasdaqGS",regularMarketPrice:null,regularMarketTime:null,candles:dailyCandles,source:"cache" as const,fetchedAt:new Date().toISOString(),splits:[]});
+  vi.mocked(getYahooDailyData).mockResolvedValueOnce(daily("^GSPC")).mockResolvedValueOnce(daily("JOURNAL"));
+  const state=fakeD1();
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers?market=US"),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud",LOSERS_PIPELINE_V2:"shadow",DB:state.db} as Env);
+  expect(response.status).toBe(200);
+  const body=await response.json() as {markets:Array<{journal:{status:string;rowsUpserted:number;baselineRows:number};watchlist:{status:string;active:unknown[]}} >};
+  expect(body.markets[0].journal).toMatchObject({status:"saved",rowsUpserted:1,baselineRows:0});
+  expect(body.markets[0].watchlist.status).toBe("saved");
+  expect(state.batches).toHaveLength(1);
+  expect(state.batches[0][0].sql).toContain("loser_candidate_journal");
+ });
 
  it("includes the benchmark inside the 12-symbol budget in shadow mode",async()=>{
   const dailyCandles=Array.from({length:60},(_,i)=>({
