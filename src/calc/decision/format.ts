@@ -2,6 +2,7 @@ import type { ComputedReport } from "../report";
 
 /** Safe Markdown fragment rendered as a collapsed, text-only details panel by the chat UI. */
 export function formatDecisionV2ShadowPanel(report: ComputedReport): string {
+  if (!report.positions.some(position => position.decisionV2 !== null) && report.actionQueue.length === 0) return "";
   const lines = [
     ":::details Decision v2 (shadow)",
     "Deterministic research assessment only. It is not a probability of profit and does not change v1 management, stops, sizing or exit plans. Missing news assessment blocks ADD_CANDIDATE rather than being treated as no risk.",
