@@ -78,7 +78,11 @@ def calculate_v2_features(indicators, regime, stop_loss, risk_reward1, news_sign
         "momentum_rsi": _rsi_feature(indicators.get("rsi14"), regime),
         "momentum_macd": macd_feature,
         "rel_strength": None if indicators.get("relative_strength60") is None else _clamp(indicators["relative_strength60"] / .10),
-        "volume_conf": 0.0 if up_down is None else _clamp((up_down - 1) / (up_down + 1)),
+        "volume_conf": 0.0 if not indicators.get("volume_available", False) else (
+            _clamp((up_down - 1) / (up_down + 1)) if up_down is not None
+            else 1.0 if (indicators.get("up_volume20") or 0) > 0
+            else -1.0 if (indicators.get("down_volume20") or 0) > 0 else 0.0
+        ),
         "risk_room": _risk_room(stop_distance),
         "reward_room": _reward_room(risk_reward1),
         "news": None if news_signal is None else max(-.15, min(.15, news_signal)),
