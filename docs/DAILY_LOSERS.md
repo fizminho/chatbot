@@ -53,7 +53,7 @@ The shadow assessment composes:
 
 Missing benchmark, invalid candles, unknown news for cause-specific declines, or missing structural levels cannot create a candidate. Gap events wait at least three sessions, extended to five for earnings-related or unexplained large gaps. High volatility, confirmed `TREND_DOWN` and capitulation apply a 0.5 sizing factor.
 
-The 60-session relative-strength gate uses an initial -10 percentage-point excess-return threshold. This and the other classification thresholds are research hypotheses, not calibrated signals. Regime confirmation remains `UNKNOWN` until a previous consecutive-close snapshot is available. The panel is research-only; no orders, holdings or cash are changed. The v2 journal/watchlist/outcome persistence and historical evaluation are separate rollout steps.
+The 60-session relative-strength gate uses an initial -10 percentage-point excess-return threshold. This and the other classification thresholds are research hypotheses, not calibrated signals. Regime confirmation remains `UNKNOWN` until a previous consecutive-close snapshot is available. The panel is research-only; no orders, holdings or cash are changed. The shadow endpoint now persists shortlisted hard-filter passers plus other provider-ranked decliners whose valid daily history is already cached; it makes no extra Yahoo requests for the baseline. It also persists and displays the 10-weekday watchlist. Daily watchlist re-evaluation, forward-outcome backfill, regime snapshot persistence and historical evaluation remain separate rollout steps.
 
 ## Analysis behaviour
 
