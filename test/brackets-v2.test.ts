@@ -85,6 +85,14 @@ describe("shadow v2 structure/ATR bracket", () => {
     expect(supported.addCandidateEligible).toBe(true);
   });
 
+  it("withholds v2 brackets for OTC securities without an exchange-specific tick rule", () => {
+    const result = calculateBracketV2({
+      ...base, currency: "USD", exchange: "US_OTC",
+    });
+    expect(result.status).toBe("insufficient_data");
+    expect(result.stopLoss).toBeNull();
+  });
+
   it("keeps money-market funds outside the trading bracket", () => {
     expect(calculateBracketV2({ ...base, assetType: "mmf" }).status).toBe("cash_equivalent");
   });
