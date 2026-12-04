@@ -122,3 +122,10 @@ Configure `ILMU_API_KEY` as a Cloudflare Worker secret. Optional Worker variable
 - `ILMU_MAX_REQUEST_COST_RM` (default `0.35`)
 
 Do not put the real API key in GitHub or `wrangler.toml`. Production D1 migrations `0009_ai_provider_usage.sql` and `0010_holding_ai_provider.sql` are applied by the existing Wrangler deploy workflow before the provider is enabled. Saved holding-review history now records both provider and model.
+
+
+## Brackets v2 and trailing v2 (shadow only)
+
+The experimental v2 bracket and high-watermark trailing calculations are additive. They appear in the report as shadow comparisons and do not replace the existing v1 bracket, management status, action label or v1 trailing stop. V2 trailing state is stored separately in KV (`trailing:v2:<ticker>`); it does not require a D1 migration. A split adjusts the stored high, stop, initial risk and lot-entry reference into the new price scale. Added shares preserve the global high watermark and create an informational lot-protective stop.
+
+V2 stop sizing uses the effective ratcheted stop when available. The time-stop flag is advisory only. No order is placed, and neither the shadow v2 bracket nor its sizing output is an instruction to buy or sell. OTC listings and USD listings without Yahoo exchange identity do not receive an assumed US NMS tick schedule. For US NMS prices at or above USD 1, the generic USD 0.01 fallback is conservative; it does not identify the security-specific assigned Rule 612 tick tier. See `docs/BRACKETS_TRAILING_V2.md` for methodology and source references.
