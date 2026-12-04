@@ -3,6 +3,7 @@ import type { DropCause } from "./drop-cause";
 import type { LosersVerdict } from "./plan";
 import type { LoserTrendContext } from "./stabilisation";
 import type { LoserOutcome } from "./outcomes";
+import type { RegimeInput } from "../regime";
 
 export interface LoserJournalRow {
   market: "US" | "MY";
@@ -117,6 +118,61 @@ export async function listActiveLoserWatchlist(db: D1Database, asOfDate: string,
   return result.results ?? [];
 }
 
+export interface PendingLoserOutcomeJournalRow {
+  id: string; market: "US" | "MY"; ticker: string; yahoo_symbol: string;
+  as_of_date: string; close: number; stop: number | null;
+}
+export async function listPendingLoserOutcomes(db: D1Database, asOfDate: string, limit = 500): Promise<PendingLoserOutcomeJournalRow[]> {
+  if (!validDate(asOfDate)) throw new Error("Invalid outcomes as-of date.");
+  const boundedLimit = Math.max(1,Math.min(1000,Math.trunc(limit)));
+  const result = await db.prepare(`SELECT j.id,j.market,j.ticker,j.yahoo_symbol,j.as_of_date,j.close,j.stop
+    FROM loser_candidate_journal j
+    WHERE j.in_pool=1 AND j.as_of_date<?
+      AND (SELECT COUNT(*) FROM loser_outcome o WHERE o.journal_id=j.id)<4
+    ORDER BY j.as_of_date ASC,j.market,j.ticker LIMIT ?`)
+    .bind(asOfDate,boundedLimit).all<PendingLoserOutcomeJournalRow>();
+  return result.results ?? [];
+}
+
+export interface ActiveLoserWatchlistWithSymbol {
+  market: "US" | "MY"; ticker: string; added_date: string; expires_date: string;
+  trigger_level: number | null; trigger_text: string | null; last_verdict: string | null;
+  updated_at: string; yahoo_symbol: string | null;
+}
+export async function listActiveLoserWatchlistWithSymbols(db: D1Database, asOfDate: string, limit = 100): Promise<ActiveLoserWatchlistWithSymbol[]> {
+  if (!validDate(asOfDate)) throw new Error("Invalid watchlist as-of date.");
+  const boundedLimit = Math.max(1,Math.min(500,Math.trunc(limit)));
+  const result = await db.prepare(`SELECT w.market,w.ticker,w.added_date,w.expires_date,w.trigger_level,w.trigger_text,w.last_verdict,w.updated_at,
+    (SELECT j.yahoo_symbol FROM loser_candidate_journal j WHERE j.market=w.market AND j.ticker=w.ticker ORDER BY j.as_of_date DESC LIMIT 1) AS yahoo_symbol
+    FROM loser_watchlist w WHERE w.expires_date>=?
+    ORDER BY w.expires_date ASC,w.added_date ASC,w.ticker LIMIT ?`)
+    .bind(asOfDate,boundedLimit).all<ActiveLoserWatchlistWithSymbol>();
+  return result.results ?? [];
+}
+
+export async function getPreviousLoserRegimeInput(db: D1Database, market: "US" | "MY", ticker: string, beforeDate: string): Promise<RegimeInput | null> {
+  if (!validDate(beforeDate)) return null;
+  const row = await db.prepare("SELECT features_json FROM loser_candidate_journal WHERE market=? AND ticker=? AND as_of_date<? ORDER BY as_of_date DESC LIMIT 1")
+    .bind(market,ticker.trim().toUpperCase(),beforeDate).first<{features_json:string}>();
+  if (!row?.features_json) return null;
+  try {
+    const features = JSON.parse(row.features_json) as { regimeEvidence?: Partial<RegimeInput> | null };
+    const evidence = features.regimeEvidence;
+    if (!evidence || !Number.isInteger(evidence.barsAvailable) || (evidence.barsAvailable ?? -1) < 0) return null;
+    const numeric = [evidence.adx14,evidence.sma20SlopeAtr,evidence.close,evidence.sma60,evidence.bbWidthPercentile,evidence.atrPctPercentile];
+    if (!numeric.every(value => value === null || typeof value === "number" && Number.isFinite(value))) return null;
+    return {
+      barsAvailable:evidence.barsAvailable!,
+      adx14:evidence.adx14 ?? null,
+      sma20SlopeAtr:evidence.sma20SlopeAtr ?? null,
+      close:evidence.close ?? null,
+      sma60:evidence.sma60 ?? null,
+      bbWidthPercentile:evidence.bbWidthPercentile ?? null,
+      atrPctPercentile:evidence.atrPctPercentile ?? null,
+    };
+  } catch { return null; }
+}
+
 export async function upsertLoserOutcomes(db: D1Database, records: LoserOutcomeRecord[]): Promise<number> {
   if (!records.length) return 0;
   const statements = records.map(({journalId,outcome}) => {
@@ -126,9 +182,7 @@ export async function upsertLoserOutcomes(db: D1Database, records: LoserOutcomeR
     return db.prepare(`INSERT INTO loser_outcome
       (journal_id,horizon_days,fwd_return_pct,fwd_excess_vs_benchmark_pct,mae_pct,mfe_pct,stop_hit,resolved_at)
       VALUES (?,?,?,?,?,?,?,?)
-      ON CONFLICT(journal_id,horizon_days) DO UPDATE SET
-      fwd_return_pct=excluded.fwd_return_pct,fwd_excess_vs_benchmark_pct=excluded.fwd_excess_vs_benchmark_pct,
-      mae_pct=excluded.mae_pct,mfe_pct=excluded.mfe_pct,stop_hit=excluded.stop_hit,resolved_at=excluded.resolved_at`)
+      ON CONFLICT(journal_id,horizon_days) DO NOTHING`)
       .bind(journalId,outcome.horizonDays,outcome.fwdReturnPct,outcome.fwdExcessVsBenchmarkPct,outcome.maePct,outcome.mfePct,outcome.stopHit===null?null:outcome.stopHit?1:0,outcome.resolvedAt);
   });
   await db.batch(statements);

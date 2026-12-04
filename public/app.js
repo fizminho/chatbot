@@ -25,6 +25,8 @@ $("#opportunity-form").addEventListener("submit",event=>{event.preventDefault();
 $("#opportunity-cash-refresh").addEventListener("click",()=>void loadOpportunityCash());
 $("#losers-us-refresh").addEventListener("click",()=>void refreshLoserList("US"));
 $("#losers-my-refresh").addEventListener("click",()=>void refreshLoserList("MY"));
+$("#losers-basket-plan").addEventListener("click",()=>void submitLoserBasket());
+$("#losers-evaluation-load").addEventListener("click",()=>void loadLoserEvaluation());
 $("#opportunity-add-cash").addEventListener("click",()=>openAction("cash"));
 $("#currency-filter").addEventListener("change",renderHoldings);
 $("#holding-status").addEventListener("change",renderHoldings);
@@ -1142,14 +1144,14 @@ function loserBudget(market){return Number($(market.market==="US"?"#losers-us-bu
 const LOSER_SNAPSHOT_KEY="sembang-losers-snapshot-v2";
 function persistLoserSnapshot(){
  try{
-  const snapshot={version:1,savedAt:new Date().toISOString(),markets:loserMarkets.map(market=>({...market,candidates:(market.candidates||[]).map(({_row,...candidate})=>candidate)}))};
+  const snapshot={version:2,savedAt:new Date().toISOString(),markets:loserMarkets.map(market=>({...market,candidates:(market.candidates||[]).map(({_row,...candidate})=>candidate)}))};
   localStorage.setItem(LOSER_SNAPSHOT_KEY,JSON.stringify(snapshot));
  }catch(error){console.warn("Could not persist daily losers snapshot",error)}
 }
 function restoreLoserSnapshot(){
  try{
   const raw=localStorage.getItem(LOSER_SNAPSHOT_KEY);if(!raw)return false;
-  const saved=JSON.parse(raw);if(saved.version!==1||!Array.isArray(saved.markets)||!saved.markets.length)return false;
+  const saved=JSON.parse(raw);if(saved.version!==2||!Array.isArray(saved.markets)||!saved.markets.length)return false;
   loserMarkets=saved.markets;
   for(const market of loserMarkets){if(Number.isFinite(Number(market.analysisBudget))&&Number(market.analysisBudget)>0)$(market.market==="US"?"#losers-us-budget":"#losers-my-budget").value=String(market.analysisBudget)}
   renderLoserMarkets(loserMarkets);
@@ -1171,15 +1173,20 @@ function renderSavedLoserResult(cell,result,market){
 function renderLoserShadowResult(cell,assessment,market){
  if(!assessment){cell.textContent="Not computed";return}
  const plan=assessment.plan||{},verdict=plan.losersVerdict||"insufficient_data";
- const labels={candidate_stabilising:"Candidate · shadow",watch_trigger_pending:"Trigger pending",watch_only:"Watch only",avoid_falling_knife:"Avoid falling knife",avoid_news_driven:"News wait",blocked_liquidity:"Blocked",insufficient_data:"Insufficient data"};
+ const labels={candidate_stabilising:"Candidate (research) · shadow",watch_trigger_pending:"Trigger pending",watch_only:"Watch only",avoid_falling_knife:"Avoid falling knife",avoid_news_driven:"News wait",blocked_liquidity:"Blocked",insufficient_data:"Insufficient data"};
  const tone=verdict==="candidate_stabilising"?"positive":verdict==="avoid_falling_knife"||verdict==="avoid_news_driven"||verdict==="blocked_liquidity"?"warning":"neutral";
  const badge=el("span","status-chip "+tone,labels[verdict]||verdict.replaceAll("_"," "));
  const digits=market.market==="MY"?3:2;
  const value=(amount)=>amount===null||amount===undefined||!Number.isFinite(amount)?"N/A":number(amount,digits);
  const cause=assessment.drop?.dropCause||"unknown",trend=assessment.trend?.trendContext||"unknown";
  const stable=assessment.trend?assessment.trend.stabilisationCount+"/"+assessment.trend.requiredStabilisationCount:"N/A";
+ const signals=assessment.trend?.stabilisation||{};
+ const checklist=["higherLow","volumeContractionAfterSpike","rsiTurnedUp","reclaim"].map(key=>(signals[key]===true?"✓ ":"✗ ")+key.replace(/[A-Z]/g,letter=>" "+letter.toLowerCase())).join(" · ");
  const news=assessment.news?.status||"not checked";
- const detail=el("small","loser-detail","Cause "+cause.replaceAll("_"," ")+" · "+trend.replaceAll("_"," ")+" · Stable "+stable+" · News "+news.replaceAll("_"," ")+" · Trigger "+value(plan.trigger)+" · SL "+value(plan.stopLoss)+" · TP "+value(plan.target)+" · R "+(Number.isFinite(plan.riskReward)?number(plan.riskReward,2):"N/A"));
+ const levels=verdict==="candidate_stabilising"
+  ?"Trigger "+value(plan.trigger)+" · SL "+value(plan.stopLoss)+" · TP "+value(plan.target)+" · R "+(Number.isFinite(plan.riskReward)?number(plan.riskReward,2):"N/A")
+  :"Trigger "+value(plan.trigger)+" · Plan pending trigger";
+ const detail=el("small","loser-detail","Cause "+cause.replaceAll("_"," ")+" · "+trend.replaceAll("_"," ")+" · Stable "+stable+" ("+checklist+") · News "+news.replaceAll("_"," ")+" · "+levels+" · Legacy map "+String(plan.legacyVerdict||"unavailable").replaceAll("_"," "));
  cell.replaceChildren(badge,detail);
  cell.title=[...(plan.reasons||[]),...(assessment.notes||[])].join(" ");
 }
@@ -1196,7 +1203,7 @@ function renderLoserMarkets(markets){
   actions.append(refresh);heading.append(title,actions);section.append(heading);
   if(market.error){section.append(el("p","form-warning",market.error));root.append(section);continue}
   const selection=market.selection||{};
-  const meta=el("p","muted","Fetched "+new Date(market.fetchedAt).toLocaleString("en-MY")+(market.asOf?" · Provider timestamp "+market.asOf:"")+" · Retrieved "+(selection.poolSize??market.candidates.length)+" · Eligible "+(selection.eligibleCount??"N/A")+" · Shortlisted "+(selection.selectedCount??market.candidates.length)+" · Ranked by "+(selection.provider?selection.provider+" AI":"traded value fallback")+(market.historyBudget?" · Yahoo history budget "+market.historyBudget.used+"/"+market.historyBudget.limit+(market.historyBudget.deferred?" · "+market.historyBudget.deferred+" deferred":""):"")+(market.analysisBudget?" · Last analysis budget "+money(market.analysisBudget,loserCurrency(market)):""));
+  const meta=el("p","muted","Fetched "+new Date(market.fetchedAt).toLocaleString("en-MY")+(market.asOf?" · Provider timestamp "+market.asOf:"")+" · Retrieved "+(selection.poolSize??market.candidates.length)+" · Eligible "+(selection.eligibleCount??"N/A")+" · Shortlisted "+(selection.selectedCount??market.candidates.length)+" · Ranked by "+(selection.provider?selection.provider+" AI":"traded value (deterministic)")+(market.historyBudget?" · Yahoo history budget "+market.historyBudget.used+"/"+market.historyBudget.limit+(market.historyBudget.deferred?" · "+market.historyBudget.deferred+" deferred":""):"")+(market.analysisBudget?" · Last analysis budget "+money(market.analysisBudget,loserCurrency(market)):""));
   section.append(meta);if(market.losersV2Enabled)section.append(el("p","loser-shadow-note","V2 shadow research only. Legacy v1 remains authoritative. Benchmark: "+(market.benchmark?.symbol||"N/A")+" · "+(market.benchmark?.status||"unavailable")+(market.newsBudget?" · News checks "+market.newsBudget.checked+"/"+market.newsBudget.requested:"")));
   const status=el("p","muted",market.analysisAt?"Legacy v1 saved analysis · "+new Date(market.analysisAt).toLocaleString("en-MY"):"Legacy v1 analysis not run yet.");status.className="loser-market-status";section.append(status);
   const table=el("div","loser-table"+(market.losersV2Enabled?" loser-table-shadow":""));
@@ -1232,6 +1239,114 @@ function renderLoserMarkets(markets){
   }
   root.append(section);
  }
+ const triggered=markets.flatMap(market=>(market.watchlist?.active||[])
+  .filter(item=>item.last_verdict==="triggered")
+  .map(item=>({...item,market:market.market})));
+ const triggeredRoot=$("#losers-triggered");
+ if(triggeredRoot){
+  triggeredRoot.replaceChildren();
+  triggeredRoot.hidden=triggered.length===0;
+  if(triggered.length){
+   triggeredRoot.append(el("h4","","Triggered since last visit"));
+   for(const item of triggered){
+    const line=el("div","loser-watchlist-row");
+    line.append(el("strong","",item.ticker));
+    line.append(el("span","",item.market==="MY"?"Bursa Malaysia":"United States"));
+    line.append(el("span","status-chip warning","Triggered"));
+    line.append(el("small","","Expires "+item.expires_date));
+    if(item.trigger_text)line.title=item.trigger_text;
+    triggeredRoot.append(line);
+   }
+  }
+ }
+}
+function renderLoserBasketPlan(data){
+ const root=$("#losers-basket-result");if(!root)return;
+ root.replaceChildren();
+ const plan=data?.plan;
+ if(!plan){root.textContent=data?.message||"Basket plan unavailable.";return}
+ root.append(el("p","muted","As of "+data.asOfDate+" · FX as of "+(data.fxAsOf||"unavailable")+" · Eligible "+data.eligibleCount+"/"+data.selectedCount));
+ const summary=el("p","loser-basket-summary",plan.namesSelected+" of the allowed names fit the shared cash, budget, weight, cluster and stop-risk limits.");
+ root.append(summary);
+ if(plan.allocations?.length){
+  const list=el("div","loser-watchlist-list");
+  for(const item of plan.allocations){
+   const line=el("div","loser-watchlist-row");
+   line.append(el("strong","",item.ticker));
+   line.append(el("span","",number(item.quantity,0)+" shares"));
+   line.append(el("span","",money(item.cashRequired,item.currency)));
+   line.append(el("small","", "Stop risk "+money(item.stopRiskMyr,"MYR")+" · Weight "+number(item.projectedWeightPct,2)+"%"));
+   list.append(line);
+  }
+  root.append(list);
+ }
+ if(plan.excluded?.length){
+  const excluded=el("div","loser-watchlist-list");
+  excluded.append(el("strong","","Not included"));
+  for(const item of plan.excluded){
+   excluded.append(el("p","muted",item.ticker+": "+(item.reasons||[]).join(" ")));
+  }
+  root.append(excluded);
+ }
+ for(const reason of [...(data.excludedForMissingEvidence||[]),...(plan.reasons||[])]){
+  root.append(el("small","muted",reason));
+ }
+ if(plan.cashAfter){
+  root.append(el("p","muted","Cash remaining: USD "+money(plan.cashAfter.USD,"USD")+" · MYR "+money(plan.cashAfter.MYR,"MYR")+
+   (plan.aggregateStopExposureMyr===null?"":" · Aggregate stop exposure "+money(plan.aggregateStopExposureMyr,"MYR"))));
+ }
+}
+async function submitLoserBasket(){
+ const button=$("#losers-basket-plan"),root=$("#losers-basket-result");
+ const totalBudget=Number($("#losers-basket-budget").value);
+ const budgetCurrency=$("#losers-basket-currency").value;
+ const maxNames=Number($("#losers-basket-max-names").value);
+ const tickers=loserMarkets.flatMap(market=>(market.candidates||[])
+  .filter(candidate=>candidate.losersV2?.plan?.losersVerdict==="candidate_stabilising")
+  .map(candidate=>({market:market.market,ticker:candidate.ticker})));
+ if(!Number.isFinite(totalBudget)||totalBudget<=0||!Number.isInteger(maxNames)||maxNames<1||maxNames>10){
+  if(root)root.textContent="Enter a positive budget and a maximum of 1 to 10 names.";return;
+ }
+ if(!tickers.length){if(root)root.textContent="No V2 candidate_stabilising names are currently available.";return}
+ button.disabled=true;button.textContent="Planning…";
+ try{
+  const response=await fetch("/api/opportunities/losers/plan",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({totalBudget,budgetCurrency,maxNames,tickers}),cache:"no-store"});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.message||data.error||"Basket planning is unavailable.");
+  renderLoserBasketPlan(data);
+ }catch(error){if(root)root.textContent=error instanceof Error?error.message:"Basket planning is unavailable."}
+ finally{button.disabled=false;button.textContent="Plan basket"}
+}
+function renderLoserEvaluation(data){
+ const root=$("#losers-evaluation-result");if(!root)return;
+ root.replaceChildren();
+ const buckets=data?.buckets||[];
+ if(!buckets.length){root.textContent="No completed benchmark outcomes are available yet.";return}
+ for(const bucket of buckets){
+  const group=el("div","loser-evaluation-row");
+  group.append(el("strong","",bucket.market+" · "+bucket.horizonDays+" sessions · "+bucket.verdict.replaceAll("_"," ")+" · "+String(bucket.dropCause||"unknown").replaceAll("_"," ")));
+  if(bucket.status!=="ready"){
+   group.append(el("small","muted","Insufficient sample · "+bucket.n+"/30 completed benchmark outcomes · no performance metrics shown"));
+  }else{
+   const pct=value=>value===null||value===undefined?"N/A":number(value,2)+"%";
+   group.append(el("small","muted","n "+bucket.n+" · Mean excess "+pct(bucket.meanExcessPct)+" · Median "+pct(bucket.medianExcessPct)+" · Hit rate "+pct(bucket.hitRatePct)));
+   group.append(el("small","muted","Mean MAE "+pct(bucket.meanMaePct)+" · MAE vs stop "+pct(bucket.meanMaeVsStopPct)+" · Stop-hit rate "+pct(bucket.stopHitRatePct)));
+   group.append(el("small","muted","Provider-decliner baseline n "+bucket.baselineN+" · Mean excess "+pct(bucket.baselineMeanExcessPct)+" · Difference "+pct(bucket.excessVsBaselinePct)));
+  }
+  root.append(group);
+ }
+ root.append(el("small","muted",data.note||"Live journal evaluation only; no backtested edge is implied."));
+}
+async function loadLoserEvaluation(){
+ const button=$("#losers-evaluation-load"),root=$("#losers-evaluation-result");
+ button.disabled=true;button.textContent="Loading…";
+ try{
+  const response=await fetch("/api/opportunities/losers/evaluation",{headers:{"Accept":"application/json"},cache:"no-store"});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.message||data.error||"Live evaluation unavailable.");
+  renderLoserEvaluation(data);
+ }catch(error){if(root)root.textContent=error instanceof Error?error.message:"Live evaluation unavailable."}
+ finally{button.disabled=false;button.textContent="Load evaluation"}
 }
 function showLoserFailure(cell,label,message){cell.replaceChildren(el("span","status-chip warning",label),el("small","loser-detail",message));cell.title=message}
 async function analyseLoserMarket(market,button=null){

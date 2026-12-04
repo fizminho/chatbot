@@ -30,8 +30,22 @@ export interface LosersPlanInput {
   bursaEtfClass?: "equity" | "bond" | "commodity" | null;
 }
 
+export type LegacyLosersVerdict = "potential_setup" | "wait_for_better_entry" | "avoid_adding_risk" | "insufficient_data";
+export function mapLosersVerdictToLegacy(verdict: LosersVerdict): LegacyLosersVerdict {
+  switch (verdict) {
+    case "candidate_stabilising": return "potential_setup";
+    case "watch_trigger_pending":
+    case "watch_only": return "wait_for_better_entry";
+    case "avoid_falling_knife":
+    case "avoid_news_driven": return "avoid_adding_risk";
+    case "blocked_liquidity":
+    case "insufficient_data": return "insufficient_data";
+  }
+}
+
 export interface LosersPlanResult {
   losersVerdict: LosersVerdict;
+  legacyVerdict: LegacyLosersVerdict;
   trigger: number | null;
   triggerText: string;
   stopLoss: number | null;
@@ -43,7 +57,7 @@ export interface LosersPlanResult {
 }
 
 const result = (losersVerdict: LosersVerdict, reason: string): LosersPlanResult => ({
-  losersVerdict, trigger: null, triggerText: "Plan pending sufficient market data.",
+  losersVerdict, legacyVerdict: mapLosersVerdictToLegacy(losersVerdict), trigger: null, triggerText: "Plan pending sufficient market data.",
   stopLoss: null, target: null, riskReward: null, volatilitySizeFactor: 1,
   tickSize: null, reasons: [reason],
 });
@@ -130,6 +144,7 @@ export function buildLosersPlan(input: LosersPlanInput): LosersPlanResult {
   const volatilitySizeFactor = input.drop.dropCause === "capitulation" || input.regime === "TREND_DOWN" || input.highVol === true ? 0.5 : 1;
   return {
     losersVerdict: triggerMet ? "candidate_stabilising" : "watch_trigger_pending",
+    legacyVerdict: mapLosersVerdictToLegacy(triggerMet ? "candidate_stabilising" : "watch_trigger_pending"),
     trigger, triggerText: "Candidate only after a close above " + trigger + " with volume at least 1.0× its 20-session average.",
     stopLoss, target, riskReward, volatilitySizeFactor, tickSize: tick.size,
     reasons: [...reasons, ...(triggerMet ? ["The close and volume trigger is confirmed."] : ["The confirmation trigger is still pending."])],

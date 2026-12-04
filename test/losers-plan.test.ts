@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLosersPlan } from "../src/calc/losers/plan";
+import { buildLosersPlan, mapLosersVerdictToLegacy } from "../src/calc/losers/plan";
 import type { Candle } from "../src/calc/indicators";
 import type { DropCauseResult } from "../src/calc/losers/drop-cause";
 import type { LoserTrendAssessment } from "../src/calc/losers/stabilisation";
@@ -27,6 +27,19 @@ const input = (cause: DropCauseResult["dropCause"]) => ({
 
 describe("Daily Losers plan and verdict", () => {
   it("blocks failed hard liquidity gates", () => expect(buildLosersPlan({...input("market_wide"),liquidityPassed:false}).losersVerdict).toBe("blocked_liquidity"));
+  it("maps every shadow verdict conservatively to the legacy vocabulary",()=>{
+    const cases=[
+      ["candidate_stabilising","potential_setup"],
+      ["watch_trigger_pending","wait_for_better_entry"],
+      ["watch_only","wait_for_better_entry"],
+      ["avoid_falling_knife","avoid_adding_risk"],
+      ["avoid_news_driven","avoid_adding_risk"],
+      ["blocked_liquidity","insufficient_data"],
+      ["insufficient_data","insufficient_data"],
+    ] as const;
+    for(const [shadow,legacy] of cases)expect(mapLosersVerdictToLegacy(shadow)).toBe(legacy);
+  });
+
   it("fails closed on insufficient history and unknown trend", () => {
     expect(buildLosersPlan({...input("market_wide"),candles:candles.slice(0,59)}).losersVerdict).toBe("insufficient_data");
     expect(buildLosersPlan({...input("market_wide"),trend:trend({trendContext:"unknown"})}).losersVerdict).toBe("insufficient_data");
@@ -71,9 +84,9 @@ describe("Daily Losers plan and verdict", () => {
   });
   it("never upgrades when the trigger is met unless every other gate passes", () => {
     const data=input("market_wide");
-    data.candles[data.candles.length-1].close=150;
-    data.candles[data.candles.length-1].high=151;
+    data.candles[data.candles.length-1].close=117;
+    data.candles[data.candles.length-1].high=118;
     const result=buildLosersPlan(data);
-    expect(["candidate_stabilising","watch_trigger_pending","watch_only"]).toContain(result.losersVerdict);
+    expect(result.losersVerdict).toBe("candidate_stabilising");
   });
 });

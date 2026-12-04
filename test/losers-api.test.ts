@@ -19,6 +19,10 @@ vi.mock("../src/data/yahoo",()=>({
  yahooCandleDate:()=>"2026-12-04"
 }));
 vi.mock("../src/data/yahoo-symbol",()=>({resolveBursaYahooSymbol:vi.fn(async()=> "TEST.KL")}));
+vi.mock("../src/data/fx",async()=>{
+ const actual=await vi.importActual<typeof import("../src/data/fx")>("../src/data/fx");
+ return {...actual,getUsdMyrRate:vi.fn(async()=>({rate:4.4,asOf:"2026-12-04"}))};
+});
 
 function fakeD1(){
  const batches:Array<Array<{sql:string;values:unknown[]}>>=[];
@@ -180,6 +184,64 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
   expect(market.historyBudget).toMatchObject({limit:12,used:2,deferred:0});
   expect(market.candidates[0].losersV2?.status).toBe("ready");
   expect(vi.mocked(getYahooDailyData)).toHaveBeenCalledTimes(2);
+ });
+
+ it("serves live loser evaluation without requiring browser-provided metrics",async()=>{
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers/evaluation"),{
+   ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud",DB:fakeD1().db,
+  } as Env);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({status:"available",rowsRead:0,buckets:[],minimumSample:30});
+ });
+
+ it("builds a shared basket from server journal and read-only portfolio evidence",async()=>{
+  const queries:string[]=[];
+  const candidateRow={market:"US",ticker:"TEST",yahoo_symbol:"TEST",as_of_date:"2026-12-03",losers_verdict:"candidate_stabilising",drop_cause:"market_wide",stabilisation_count:2,close:10,stop:9,tp1:15,features_json:"{}"};
+  const db={
+   prepare(sql:string){
+    queries.push(sql);
+    const statement={
+     bind(){return statement;},
+     async first<T=Record<string,unknown>>(){return (sql.includes("FROM loser_watchlist")?{trigger_level:9.5}:null) as T|null;},
+     async all<T=Record<string,unknown>>(){
+      let rows:unknown[]=[];
+      if(sql.includes("FROM loser_candidate_journal"))rows=[candidateRow];
+      else if(sql.includes("FROM instrument_config"))rows=[{ticker:"TEST",lot_size:1,sector:"technology"}];
+      else if(sql.includes("FROM holdings h"))rows=[];
+      else if(sql.includes("FROM cash_movements"))rows=[{currency:"USD",amount:1000},{currency:"MYR",amount:0}];
+      return {results:rows as T[]};
+     },
+     async run(){return {success:true,meta:{changes:0}};},
+    };
+    return statement;
+   },
+  };
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers/plan",{
+   method:"POST",headers:{"Origin":"https://sembang.example","Content-Type":"application/json"},
+   body:JSON.stringify({totalBudget:1000,budgetCurrency:"MYR",tickers:[{market:"US",ticker:"TEST"}]}),
+  }),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud",DB:db as unknown as NonNullable<Env["DB"]>} as Env);
+  expect(response.status).toBe(200);
+  const body=await response.json() as {plan:{status:string;allocations:Array<{ticker:string;quantity:number}>}};
+  expect(body.plan.status).toBe("ready");
+  expect(body.plan.allocations[0]).toMatchObject({ticker:"TEST",quantity:5});
+  expect(queries.some(sql=>sql.includes("DELETE FROM settings")||sql.includes("INSERT INTO decision_journal"))).toBe(false);
+ });
+
+ it("validates the shared basket request before reading portfolio or market data",async()=>{
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers/plan",{
+   method:"POST",headers:{"Origin":"https://sembang.example","Content-Type":"application/json"},
+   body:JSON.stringify({totalBudget:0,budgetCurrency:"MYR",tickers:[{market:"MY",ticker:"1155"}]}),
+  }),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud",DB:fakeD1().db} as Env);
+  expect(response.status).toBe(400);
+  expect(await response.json()).toMatchObject({error:"invalid_basket_request"});
+ });
+ it("rejects cross-origin shared basket requests",async()=>{
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers/plan",{
+   method:"POST",headers:{"Origin":"https://attacker.example","Content-Type":"application/json"},
+   body:JSON.stringify({totalBudget:1000,budgetCurrency:"MYR",tickers:[{market:"MY",ticker:"1155"}]}),
+  }),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud",DB:fakeD1().db} as Env);
+  expect(response.status).toBe(403);
+  expect(await response.json()).toMatchObject({error:"invalid_origin"});
  });
 
  it("requires at least 60 daily bars even when the 20-session liquidity test passes",async()=>{

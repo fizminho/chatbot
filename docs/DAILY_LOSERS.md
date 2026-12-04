@@ -53,7 +53,7 @@ The shadow assessment composes:
 
 Missing benchmark, invalid candles, unknown news for cause-specific declines, or missing structural levels cannot create a candidate. Gap events wait at least three sessions, extended to five for earnings-related or unexplained large gaps. High volatility, confirmed `TREND_DOWN` and capitulation apply a 0.5 sizing factor.
 
-The 60-session relative-strength gate uses an initial -10 percentage-point excess-return threshold. This and the other classification thresholds are research hypotheses, not calibrated signals. Regime confirmation remains `UNKNOWN` until a previous consecutive-close snapshot is available. The panel is research-only; no orders, holdings or cash are changed. The shadow endpoint now persists shortlisted hard-filter passers plus other provider-ranked decliners whose valid daily history is already cached; it makes no extra Yahoo requests for the baseline. It also persists and displays the 10-weekday watchlist. Daily watchlist re-evaluation, forward-outcome backfill, regime snapshot persistence and historical evaluation remain separate rollout steps.
+The 60-session relative-strength gate uses an initial -10 percentage-point excess-return threshold. This and the other classification thresholds are research hypotheses, not calibrated signals. Regime confirmation requires the same raw regime evidence on two consecutive observed closes; the prior evidence is read from the D1 journal. The panel is research-only; no orders, holdings or cash are changed. The shadow endpoint persists shortlisted hard-filter passers plus other provider-ranked decliners whose valid daily history is already cached; it makes no extra Yahoo requests for the baseline. It also persists and displays the 10-weekday watchlist. A separate 09:30 UTC (17:30 Malaysia time) weekday cron re-evaluates up to six watchlist names and backfills 1/5/10/20-session outcomes, with a combined maximum of 12 Yahoo symbols per invocation (up to two benchmarks and ten ticker histories). Historical hold-out evaluation and threshold calibration remain pending.
 
 ## Analysis behaviour
 
@@ -67,3 +67,13 @@ The 60-session relative-strength gate uses an initial -10 percentage-point exces
 
 - Yahoo Finance predefined screener: `https://finance.yahoo.com/research-hub/screener/losers/`
 - Oanor Bursa Malaysia API: `https://www.oanor.com/api/klse-api`
+
+
+## Shared basket planning
+
+The authenticated `POST /api/opportunities/losers/plan` endpoint accepts only selected current-session `candidate_stabilising` journal rows. It derives portfolio NAV, native cash, existing stop exposure and the fresh USD/MYR quote from the server-side report, then greedily applies a shared budget, native-wallet cash, per-name weight, aggregate stop-risk, lot-size and one-name-per-sector constraints. Sector is read from `instrument_config`; candidates without a configured sector share an `unknown` cluster, so at most one such name is allocated. Ranking is a deterministic research ordering from stabilisation count, structural reward/risk and relative strength, not a probability. Allocations are illustrative only and never create orders. The UI displays a single shared basket, excluded-name reasons, triggered watchlist entries and a short explanation of provider ranking.
+
+
+## Live evaluation
+
+`GET /api/opportunities/losers/evaluation` groups completed 5/10/20-session outcomes by market, verdict and drop cause, and compares each bucket's mean excess return with the full `in_pool` provider-decliner cohort for the same market and horizon. It reports mean/median excess return, hit rate, mean MAE, MAE relative to the journaled stop, and stop-hit rate only when the bucket has at least 30 benchmark-complete observations. Smaller buckets expose only their sample count and `insufficient sample`. This is live journal evidence, not a historical backtest; it has no survivorship adjustment and does not authorize switching v1 off.
