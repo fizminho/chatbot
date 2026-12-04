@@ -6,7 +6,7 @@ def get_tick_size(currency, price, asset_type="equity", security_type=None, exch
     if not isinstance(price, (int, float)) or not math.isfinite(price) or price <= 0 or asset_type == "mmf":
         return None
     if currency == "USD" and exchange != "BURSA":
-        if exchange == "US_OTC":
+        if exchange in ("US_OTC", "UNKNOWN"):
             return None
         return .0001 if price < 1 else .01
     security_type = security_type or ("equity_etf" if asset_type == "etf" else "equity")
