@@ -14,7 +14,7 @@ import {buildLosersShadowAssessment} from "./calc/losers/assessment";
 import {calculateLoserOutcomes} from "./calc/losers/outcomes";
 import {classifyDropCause} from "./calc/losers/drop-cause";
 import {assessLoserTrendAndStabilisation} from "./calc/losers/stabilisation";
-import {upsertLoserJournal,upsertLoserWatchlist,markLoserWatchlistTriggered,listActiveLoserWatchlist} from "./calc/losers/journal";
+import {upsertLoserJournal,upsertLoserWatchlist,markLoserWatchlistTriggered,listActiveLoserWatchlist,getPreviousLoserRegimeInput,listPendingLoserOutcomes,listActiveLoserWatchlistWithSymbols,upsertLoserOutcomes} from "./calc/losers/journal";
 import {loadLoserNews} from "./news/losers";
 import {getBursaEquityTickToPriceRatioPct} from "./calc/ticks";
 import {evaluateDataFreshness} from "./calc/data-freshness";
