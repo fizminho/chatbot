@@ -9,7 +9,7 @@ function candles(count=80): Candle[] {
     return {open:close-0.1,high:close+0.5,low:close-0.5,close,volume:1000};
   });
 }
-const base={assetType:"equity" as const,currency:"USD" as const,last:130,averageCost:105,atr14:2,swingLow20:110,candles:candles(),indicatorsV2:null,regime:"TREND_UP" as const};
+const base={assetType:"equity" as const,currency:"USD" as const,last:130,averageCost:105,atr14:2,swingLow20:110,candles:candles(),indicatorsV2:null,regime:"UNKNOWN" as const};
 
 describe("brackets v2 shadow",()=>{
   it("builds a structural stop and volatility-projection targets when price is at highs",()=>{
@@ -33,7 +33,7 @@ describe("brackets v2 shadow",()=>{
   });
   it("uses a measured-move projection from a confirmed 20-bar breakout",()=>{
     const flat=candles().map((c,i)=>({...c,high:i===40?115:i===79?111:100,low:i===79?108:90,close:i===79?110:95}));
-    const result=calculateBracketV2({...base,last:110,averageCost:100,atr14:2,swingLow20:95,candles:flat,high52Week:140});
+    const result=calculateBracketV2({...base,last:110,averageCost:100,atr14:2,swingLow20:95,candles:flat,high52Week:140,regime:"TREND_UP"});
     expect(result.targetMethod).toBe("structure");
     expect(result.target2Method).toBe("measured_move");
     expect(result.takeProfit2).toBeGreaterThan(result.takeProfit1!);
