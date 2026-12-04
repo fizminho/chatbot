@@ -60,7 +60,7 @@ export function buildLoserEvaluation(rows:LoserEvaluationRow[]):LoserEvaluationB
   const average=ready?mean(excess):null;
   return {
    market:market as "US"|"MY",verdict,dropCause:cause==="unknown"?null:cause,horizonDays,n:excess.length,
-   status:ready?"ready":"insufficient_sample",
+   status:ready?"ready" as const:"insufficient_sample" as const,
    meanExcessPct:ready?average:null,medianExcessPct:ready?median(excess):null,
    hitRatePct:ready?excess.filter(value=>value>0).length/excess.length*100:null,
    meanMaePct:ready?mean(mae):null,
