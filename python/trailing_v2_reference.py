@@ -34,14 +34,14 @@ def update_trailing_state_v2(data):
     one_five_r = initial_risk > 0 and highest_high >= initial_entry + 1.5 * initial_risk
     multiplier = 2 if data["tp1_filled"] else 2.5 if one_r else 3
     candidate = highest_high - multiplier * data["atr14"] if data.get("atr14") is not None else None
-    tick_at_cost = get_tick_size(data["currency"], data["average_cost"], data["asset_type"])
+    tick_at_cost = get_tick_size(data["currency"], data["average_cost"], data["asset_type"], exchange=data.get("exchange"))
     floor = round_to_tick(data["average_cost"], tick_at_cost, "up") if data["tp1_filled"] and one_five_r and tick_at_cost else (
         data["average_cost"] if data["tp1_filled"] and one_five_r else None
     )
     candidates = [value for value in (adjusted_stop, candidate, data.get("technical_stop"), floor) if value is not None and value > 0]
     effective = max(candidates) if candidates else None
     if effective is not None:
-        tick = get_tick_size(data["currency"], effective, data["asset_type"])
+        tick = get_tick_size(data["currency"], effective, data["asset_type"], exchange=data.get("exchange"))
         if tick:
             effective = round_to_tick(effective, tick, "down")
     lot_entry = previous.get("lot_entry_price") if previous else None
@@ -52,7 +52,7 @@ def update_trailing_state_v2(data):
         lot_basis = "latest_buy" if data.get("latest_buy_price") is not None else "average_cost_fallback"
         lot_stop = lot_entry - multiplier * data["atr14"] if data.get("atr14") is not None else None
         if lot_stop is not None:
-            lot_tick = get_tick_size(data["currency"], lot_stop, data["asset_type"])
+            lot_tick = get_tick_size(data["currency"], lot_stop, data["asset_type"], exchange=data.get("exchange"))
             if lot_tick:
                 lot_stop = round_to_tick(lot_stop, lot_tick, "down")
     atr = data.get("atr14")
