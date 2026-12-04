@@ -351,6 +351,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   .slice().sort((a,b)=>(b.grossLoss??0)-(a.grossLoss??0));
  const riskRankByTicker=new Map(rankedStopRisk.map((item,index)=>[item.ticker,index+1]));
  const combinedNavComplete=computedReport.combinedPortfolio.valuationComplete&&computedReport.combinedPortfolio.totalValueMyr!==null;
+ const decisionFeaturesByTicker=new Map<string,ReturnType<typeof calculateV2Features>|null>();
  for(const position of computedReport.positions){
   if(position.assetType==="mmf"||!position.asOf||(position.source!=="yahoo"&&position.source!=="cache")||position.portfolio.quantity<=0){
    position.decisionV2=null;
@@ -371,6 +372,8 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     ?Math.max(0,position.portfolio.marketPrice-v2Stop)*additionalQuantity*fxToMyr:null;
   const projectedStopExposurePct=navMyr!==null&&navMyr>0&&currentWorstCaseLoss!==null&&additionalStopLossMyr!==null
    ?((currentWorstCaseLoss+additionalStopLossMyr)/navMyr)*100:null;
+  const decisionFeatures=position.indicatorsV2?calculateV2Features({indicators:position.indicatorsV2,regime:position.regime?.regime??"UNKNOWN",stopLoss:position.bracketV2?.stopLoss??null,riskReward1:position.bracketV2?.riskReward1??null}):null;
+  decisionFeaturesByTicker.set(position.portfolio.ticker,decisionFeatures);
   position.decisionV2=decidePosition({
    ticker:position.portfolio.ticker,asOfDate:position.asOf,quantity:position.portfolio.quantity,
    close:position.portfolio.marketPrice,stopLoss:position.bracket.stopLoss,
@@ -380,7 +383,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    barsAvailable:position.indicatorsV2?.barsAvailable??position.indicators?.barsAvailable??0,
    strategy:position.instrumentConfig.strategy,
    regime:position.regime?.regime??"UNKNOWN",
-   indicators:position.indicatorsV2,features:position.featuresV2,bracketV2:position.bracketV2,
+   indicators:position.indicatorsV2,features:decisionFeatures,bracketV2:position.bracketV2,
    combinedNavComplete,combinedWeightPct:currentWeight,
    aggregateStopExposurePct:computedReport.combinedRisk?.worstCaseLossPct??null,
    projectedAddQuantity:additionalQuantity,
@@ -418,7 +421,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     decision.regime,position.portfolio.marketPrice,position.bracketV2?.stopLoss??position.bracket.stopLoss,
     position.bracketV2?.takeProfit1??position.bracket.takeProfit1,position.bracketV2?.takeProfit2??position.bracket.takeProfit2,
     position.indicatorsV2?.atr14??null,
-    JSON.stringify({features:position.featuresV2?.values??null,families:position.featuresV2?.families??null,
+    JSON.stringify({features:decisionFeaturesByTicker.get(position.portfolio.ticker)?.values??null,families:decisionFeaturesByTicker.get(position.portfolio.ticker)?.families??null,researchComposite:decisionFeaturesByTicker.get(position.portfolio.ticker)?.researchComposite??null,
      entryQualityMet:decision.entryQualityMet,transition:decision.transition,dataQualityFlags:decision.dataQualityFlags,
      drivers:decision.drivers,counterEvidence:decision.counterEvidence}),
     JSON.stringify(decision.gatesTriggered),recordedAt);
