@@ -59,8 +59,8 @@ export function getPriceTick(input: TickInput): TickResult {
     }
     return { size: null, source: "unknown Bursa ETF subtype", note: "Bursa ETF tick size depends on ETF subtype; configure the subtype before rounding." };
   }
-  const size = input.price < 1 ? 0.005 : input.price < 10 ? 0.01 : input.price < 100 ? 0.02 : 0.1;
-  return { size, source: "Bursa Malaysia Trading Manual, ordinary securities schedule", note: null };
+  const size = input.price < 1 ? 0.005 : input.price < 10 ? 0.01 : input.price <= 99.98 ? 0.02 : input.price >= 100 ? 0.1 : null;
+  return { size, source: "Bursa Malaysia Trading Manual, ordinary securities schedule", note: size === null ? "Price is outside a documented Bursa ordinary-equity price band." : null };
 }
 
 export function roundDownToTick(value: number, tick: number | null): number {
