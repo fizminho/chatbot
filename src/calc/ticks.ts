@@ -26,6 +26,9 @@ export function getTickSize(input: TickSizeInput): TickSizeResult {
   if (input.currency === "USD" && input.exchange === "UNKNOWN") {
     return { tickSize: null, market: "UNKNOWN", source: "unavailable", note: "Yahoo exchange identity is unavailable; no US or Bursa tick schedule is assumed." };
   }
+  if (input.currency === "USD" && input.exchange === "UNKNOWN") {
+    return { tickSize: null, market: "UNKNOWN", source: "unavailable", note: "Yahoo exchange identity is unavailable; no US or Bursa tick schedule is assumed." };
+  }
   if (input.currency === "USD" && input.exchange === "US_OTC") {
     return { tickSize: null, market: "US_OTC", source: "unavailable", note: "SEC Rule 612 applies to NMS stocks, not OTC securities; an instrument-specific OTC increment is required." };
   }
