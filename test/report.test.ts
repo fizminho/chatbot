@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { computeReport, type ComputeReportInput } from "../src/calc/report";
 import { calculateIndicatorsV2 } from "../src/calc/indicators-v2";
 import { classifyRegime, regimeInputFromIndicators } from "../src/calc/regime";
+import { calculateV2Features } from "../src/calc/features";
 import { calculateBracket } from "../src/calc/brackets";
 import { calculateIndicators } from "../src/calc/indicators";
 
@@ -91,15 +92,17 @@ describe("computeReport deterministic orchestration", () => {
     const indicatorsV2 = calculateIndicatorsV2(candles);
     const previousV2 = calculateIndicatorsV2(candles.slice(0, -1));
     const regime = classifyRegime(regimeInputFromIndicators(indicatorsV2), regimeInputFromIndicators(previousV2));
+    const featuresV2 = calculateV2Features({ indicators: indicatorsV2, regime: regime.regime, stopLoss: base.positions[0].bracket.stopLoss, riskReward1: base.positions[0].bracket.riskReward1 });
     const baselineReport = computeReport({ ...base, positions: [base.positions[0]] });
     const report = computeReport({
       ...base,
-      positions: [{ ...base.positions[0], indicatorsV2, regime, benchmarkSymbol: "SPY", benchmarkAsOf: "2026-12-01" }],
+      positions: [{ ...base.positions[0], indicatorsV2, regime, featuresV2, benchmarkSymbol: "SPY", benchmarkAsOf: "2026-12-01" }],
     });
     expect(report.positions[0].indicatorsV2?.adx14).toBe(indicatorsV2.adx14);
     expect(report.positions[0].regime).toEqual(regime);
     expect(report.positions[0].benchmarkSymbol).toBe("SPY");
     expect(report.positions[0].benchmarkAsOf).toBe("2026-12-01");
+    expect(report.positions[0].featuresV2?.researchComposite).toBe(featuresV2.researchComposite);
     expect(report.positions[0].management.actionLabel).toBe(baselineReport.positions[0].management.actionLabel);
   });
 
