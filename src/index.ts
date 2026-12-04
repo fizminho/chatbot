@@ -49,6 +49,144 @@ export async function runDailyPortfolioSnapshot(env:Env,scheduledTime:number):Pr
  console.info("Daily portfolio and position snapshots completed",{scheduledAt:new Date(scheduledTime).toISOString()});
 }
 
+export async function runLoserResearchBackfill(env:Env,scheduledTime:number):Promise<{
+ status:"complete"|"skipped"|"error";asOfDate:string;yahooSymbolsUsed:number;tickerGroupsProcessed:number;
+ watchlistReevaluated:number;watchlistTriggered:number;watchlistDeferred:number;
+ outcomeRowsUpserted:number;outcomeTickersDeferred:number;newsChecked:number;
+}>{
+ const asOfDate=malaysiaDate(scheduledTime);
+ const summary={status:"complete" as const,asOfDate,yahooSymbolsUsed:0,tickerGroupsProcessed:0,watchlistReevaluated:0,watchlistTriggered:0,watchlistDeferred:0,outcomeRowsUpserted:0,outcomeTickersDeferred:0,newsChecked:0};
+ if(!env.DB)return {...summary,status:"skipped"};
+ try{
+  const [watchlistRows,pendingRows]=await Promise.all([
+   listActiveLoserWatchlistWithSymbols(env.DB,asOfDate,200),
+   listPendingLoserOutcomes(env.DB,asOfDate,500),
+  ]);
+  type WatchRow=typeof watchlistRows[number];
+  type OutcomeRow=typeof pendingRows[number];
+  type Group={market:"US"|"MY";ticker:string;yahooSymbol:string;watchlistRows:WatchRow[];outcomeRows:OutcomeRow[]};
+  const groups=new Map<string,Group>();
+  const ensureGroup=(market:"US"|"MY",ticker:string,yahooSymbol:string):Group=>{
+   const key=market+":"+ticker.toUpperCase();
+   let group=groups.get(key);
+   if(!group){group={market,ticker:ticker.toUpperCase(),yahooSymbol,watchlistRows:[],outcomeRows:[]};groups.set(key,group);}
+   else if(yahooSymbol)group.yahooSymbol=yahooSymbol;
+   return group;
+  };
+  let unresolvedWatchlist=0;
+  for(const row of watchlistRows){
+   const symbol=row.yahoo_symbol??(row.market==="US"?row.ticker:row.ticker.endsWith(".KL")?row.ticker:/^\d{4,6}$/.test(row.ticker)?row.ticker+".KL":null);
+   if(!symbol){unresolvedWatchlist++;continue;}
+   ensureGroup(row.market,row.ticker,symbol).watchlistRows.push(row);
+  }
+  for(const row of pendingRows)ensureGroup(row.market,row.ticker,row.yahoo_symbol).outcomeRows.push(row);
+  const allGroups=[...groups.values()];
+  const watchlistGroups=allGroups.filter(group=>group.watchlistRows.length>0).sort((a,b)=>a.watchlistRows[0].expires_date.localeCompare(b.watchlistRows[0].expires_date));
+  const selected:Group[]=[];
+  const selectedKeys=new Set<string>();
+  for(const group of watchlistGroups.slice(0,6)){selected.push(group);selectedKeys.add(group.market+":"+group.ticker);}
+  const outcomeGroups=allGroups.filter(group=>group.outcomeRows.length>0).sort((a,b)=>a.outcomeRows[0].as_of_date.localeCompare(b.outcomeRows[0].as_of_date));
+  for(const group of outcomeGroups){
+   const key=group.market+":"+group.ticker;
+   if(selectedKeys.has(key)||selected.length>=10)continue;
+   selected.push(group);selectedKeys.add(key);
+  }
+  summary.watchlistDeferred=Math.max(0,watchlistGroups.length-selected.filter(group=>group.watchlistRows.length>0).length)+unresolvedWatchlist;
+  summary.outcomeTickersDeferred=Math.max(0,outcomeGroups.length-selected.filter(group=>group.outcomeRows.length>0).length);
+  const markets=[...new Set(selected.map(group=>group.market))];
+  const benchmarks=new Map<"US"|"MY",Awaited<ReturnType<typeof getYahooDailyData>>|null>();
+  for(const market of markets){
+   if(summary.yahooSymbolsUsed>=12)break;
+   summary.yahooSymbolsUsed++;
+   const symbol=market==="US"?"^GSPC":"^KLSE";
+   try{benchmarks.set(market,await getYahooDailyData(symbol,env.CACHE));}
+   catch{benchmarks.set(market,null);console.warn("Daily Losers benchmark unavailable",market,symbol);}
+  }
+  const outcomeRecords:Parameters<typeof upsertLoserOutcomes>[1]=[];
+  const watchlistEvidence:Array<{
+   key:string;group:Group;row:WatchRow;candles:Awaited<ReturnType<typeof getYahooDailyData>>["candles"];
+   benchmarkCandles:Awaited<ReturnType<typeof getYahooDailyData>>["candles"]|null;
+   exchangeName:string|null;fullExchangeName:string|null;liquidityPassed:boolean;
+   drop:ReturnType<typeof classifyDropCause>;sessionsSinceDrop:number;previousRegimeInput:Awaited<ReturnType<typeof getPreviousLoserRegimeInput>>;
+  }>=[];
+  const newsCandidates:Array<{ticker:string;name:string;market:"US"|"MY";dropCause:ReturnType<typeof classifyDropCause>["dropCause"];residualZ:number|null}>=[];
+  for(const group of selected){
+   if(summary.yahooSymbolsUsed>=12)break;
+   summary.yahooSymbolsUsed++;
+   let daily:Awaited<ReturnType<typeof getYahooDailyData>>;
+   try{daily=await getYahooDailyData(group.yahooSymbol,env.CACHE);}
+   catch(error){console.warn("Daily Losers research history unavailable",group.ticker,error instanceof Error?error.message:"unknown error");continue;}
+   summary.tickerGroupsProcessed++;
+   const benchmark=benchmarks.get(group.market)??null;
+   const benchmarkCandles=benchmark?.candles??null;
+   for(const row of group.outcomeRows){
+    const outcomes=calculateLoserOutcomes({
+     asOfDate:row.as_of_date,decisionClose:row.close,stop:row.stop,stockCandles:daily.candles,
+     benchmarkCandles:benchmarkCandles??[],resolvedAt:new Date(scheduledTime).toISOString(),
+    });
+    for(const outcome of outcomes)outcomeRecords.push({journalId:row.id,outcome});
+   }
+   const latest=daily.candles[daily.candles.length-1];
+   if(!latest||!Number.isFinite(latest.close)||latest.close<=0)continue;
+   const latestDate=yahooCandleDate(latest.timestamp,daily.exchangeTimezone);
+   const freshness=evaluateDataFreshness(latestDate,latestDate,daily.exchangeTimezone);
+   const liquidity=calculateLiquidityMetrics(daily.candles);
+   const tickRatio=group.market==="MY"?getBursaEquityTickToPriceRatioPct(latest.close):null;
+   const todayTradedValue=latest.close*(typeof latest.volume==="number"&&Number.isFinite(latest.volume)?latest.volume:0);
+   const liquidityPassed=group.market==="US"
+    ?daily.candles.length>=US_LIQUIDITY_RULES.minimumCandles&&latest.close>=US_LIQUIDITY_RULES.minimumPrice&&
+     liquidity.tradingSessions20d>=US_LIQUIDITY_RULES.lookbackSessions&&liquidity.activeTradingDays20d>=US_LIQUIDITY_RULES.minimumActiveDays&&
+     liquidity.avgDailyTradedValue20d!==null&&liquidity.avgDailyTradedValue20d>=US_LIQUIDITY_RULES.averageDailyTradedValue20d&&freshness.status==="pass"
+    :liquidity.liquidityStatus==="liquid"&&freshness.status==="pass"&&todayTradedValue>=BURSA_LIQUIDITY_RULES.todayTradedValue&&
+     tickRatio!==null&&tickRatio<=BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct&&todayTradedValue>0;
+   const drop=classifyDropCause(daily.candles,benchmarkCandles);
+   for(const row of group.watchlistRows){
+    const previousRegimeInput=latestDate?await getPreviousLoserRegimeInput(env.DB,group.market,group.ticker,latestDate).catch(()=>null):null;
+    const evidence={key:group.market+":"+group.ticker,group,row,candles:daily.candles,benchmarkCandles,
+     exchangeName:daily.exchangeName??null,fullExchangeName:daily.fullExchangeName??null,liquidityPassed,drop,
+     sessionsSinceDrop:countWeekdaySessions(row.added_date,asOfDate),previousRegimeInput};
+    watchlistEvidence.push(evidence);
+    if(liquidityPassed&&["gap_event","capitulation","drift_selloff"].includes(drop.dropCause)){
+     newsCandidates.push({ticker:group.ticker,name:group.ticker,market:group.market,dropCause:drop.dropCause,residualZ:drop.residualZ});
+    }
+   }
+  }
+  for(let offset=0;offset<outcomeRecords.length;offset+=100){
+   const chunk=outcomeRecords.slice(offset,offset+100);
+   summary.outcomeRowsUpserted+=await upsertLoserOutcomes(env.DB,chunk);
+  }
+  let newsBatch:Awaited<ReturnType<typeof loadLoserNews>>|null=null;
+  if(newsCandidates.length)try{newsBatch=await loadLoserNews(newsCandidates,env.CACHE);}catch{newsBatch=null;}
+  const newsByKey=new Map<string,NonNullable<typeof newsBatch>["assessments"][number]>();
+  for(const item of newsBatch?.assessments??[])newsByKey.set(item.market+":"+item.ticker,item);
+  summary.newsChecked=newsBatch?.checked??0;
+  for(const evidence of watchlistEvidence){
+   const news=newsByKey.get(evidence.key);
+   const materialNegativeNews=evidence.drop.dropCause==="market_wide"?false:news?.materialNegative??null;
+   const assessment=buildLosersShadowAssessment({
+    market:evidence.group.market,candles:evidence.candles,benchmarkCandles:evidence.benchmarkCandles,
+    exchangeName:evidence.exchangeName,fullExchangeName:evidence.fullExchangeName,liquidityPassed:evidence.liquidityPassed,
+    materialNegativeNews,earningsEvent:news?.earningsRelated??false,unexplainedGap:news?.unexplainedGap??false,
+    sessionsSinceDrop:evidence.sessionsSinceDrop,previousRegimeInput:evidence.previousRegimeInput,
+   });
+   await upsertLoserWatchlist(env.DB,[{
+    market:evidence.group.market,ticker:evidence.group.ticker,addedDate:evidence.row.added_date,
+    triggerLevel:assessment.plan.trigger,triggerText:assessment.plan.triggerText,lastVerdict:assessment.plan.losersVerdict,
+   }]);
+   if(assessment.plan.losersVerdict==="candidate_stabilising"){
+    await markLoserWatchlistTriggered(env.DB,evidence.group.market,evidence.group.ticker,new Date(scheduledTime).toISOString());
+    summary.watchlistTriggered++;
+   }
+   summary.watchlistReevaluated++;
+  }
+  console.info("Daily Losers watchlist and outcome backfill completed",summary);
+  return summary;
+ }catch(error){
+  console.error("Daily Losers watchlist/outcome backfill failed",error instanceof Error?error.message:"unknown error");
+  return {...summary,status:"error"};
+ }
+}
+
 function malaysiaDate(timestamp:number):string{
  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kuala_Lumpur",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(timestamp));
  const values=new Map(parts.map(part=>[part.type,part.value]));
