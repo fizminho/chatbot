@@ -17,8 +17,8 @@ export function classifyTickMarket(currency: "USD" | "MYR", exchangeName: string
   if (currency === "MYR") return "BURSA";
   const name = (exchangeName ?? "") + " " + (fullExchangeName ?? "");
   if (!name.trim()) return "UNKNOWN";
-  if (/(OTC|PINK|GREY|\\bPNK\\b)/i.test(name)) return "US_OTC";
-  if (/(\\bKLS\\b|KUALA LUMPUR|BURSA)/i.test(name)) return "BURSA";
+  if (/(OTC|PINK|GREY|\bPNK\b)/i.test(name)) return "US_OTC";
+  if (/(\bKLS\b|KUALA LUMPUR|BURSA)/i.test(name)) return "BURSA";
   return "US_NMS";
 }
 
