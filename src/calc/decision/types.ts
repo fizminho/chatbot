@@ -27,6 +27,7 @@ export interface DecisionV2 {
   asOfDate: string;
   action: ActionV2;
   legacyActionLabel: "Hold" | "Wait" | "Add Candidate" | "Reduce Risk" | "Exit Review";
+  legacyNewsDecision: "reduce_risk" | "hold" | "wait" | "review_thesis";
   score: number | null;
   conviction: ConvictionV2;
   coverage: number;
