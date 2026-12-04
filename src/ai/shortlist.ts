@@ -26,19 +26,30 @@ export async function selectTradedValueShortlist(
   } = {},
   _fetcher: typeof fetch = fetch,
 ): Promise<Selection> {
-  const eligible = candidates.filter(item =>
-    item.changePercent < 0 &&
-    Number.isFinite(item.price) &&
-    item.price > 0 &&
-    item.volume !== null &&
-    Number.isFinite(item.volume) &&
-    item.volume > 0 &&
-    item.tradedValue !== null &&
-    Number.isFinite(item.tradedValue) &&
-    item.tradedValue > 0
-  );
+  const eligibleByTicker = new Map<string, MarketLoser>();
+  for (const item of candidates) {
+    const ticker = item.ticker.trim().toUpperCase();
+    if (!ticker ||
+      item.changePercent >= 0 ||
+      !Number.isFinite(item.price) ||
+      item.price <= 0 ||
+      item.volume === null ||
+      !Number.isFinite(item.volume) ||
+      item.volume <= 0 ||
+      item.tradedValue === null ||
+      !Number.isFinite(item.tradedValue) ||
+      item.tradedValue <= 0
+    ) continue;
 
-  const tickers = [...eligible]
+    const normalized = { ...item, ticker };
+    const existing = eligibleByTicker.get(ticker);
+    if (!existing || normalized.tradedValue! > existing.tradedValue!) {
+      eligibleByTicker.set(ticker, normalized);
+    }
+  }
+
+  const eligible = [...eligibleByTicker.values()];
+  const tickers = eligible
     .sort((a, b) =>
       (b.tradedValue ?? 0) - (a.tradedValue ?? 0) ||
       a.ticker.localeCompare(b.ticker)
