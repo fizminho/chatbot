@@ -188,6 +188,7 @@ function signalFor(engine, instrument, candles, index, dataset, state, maxLossPc
     v1Action = management.actionLabel === "Exit Review" ? "EXIT_REVIEW" : management.status.toUpperCase();
   }
 
+  if (engine === "v1") return { v1Action, v1Quantity, stop: v1Bracket.stopLoss, tp1: v1Bracket.takeProfit1, tp2: v1Bracket.takeProfit2, atr: v1.adaptive.atr ?? v1.atr14, fx };
   const v2 = calculateIndicatorsV2(history, benchmark);
   const priorV2 = index > 0 ? calculateIndicatorsV2(candles.slice(0, index), benchmark.filter(item => item.date < bar.date)) : null;
   const regime = classifyRegime(regimeInputFromIndicators(v2), priorV2 ? regimeInputFromIndicators(priorV2) : null);
@@ -399,19 +400,17 @@ function simulateBaselines(instrument, dataset, startDate, endDate) {
       const bar = candles[i], prev = candles[i - 1];
       const closes = candles.slice(0, i + 1).map(item => item.close);
       const sma200 = closes.length >= 200 ? closes.slice(-200).reduce((sum, value) => sum + value, 0) / 200 : null;
-      const shouldHold = kind === "buy_hold" ? i === startIndex : sma200 !== null && bar.close > sma200;
-      const previousShouldHold = kind === "buy_hold" ? false : i > startIndex && (() => {
-        const prior = candles.slice(0, i).map(item => item.close);
-        return prior.length >= 200 && prior[prior.length - 1] > prior.slice(-200).reduce((sum, value) => sum + value, 0) / 200;
-      })();
-      if (qty === 0 && shouldHold && (kind === "buy_hold" || !previousShouldHold)) {
+      const priorCloses = candles.slice(0, i).map(item => item.close);
+      const priorSma200 = priorCloses.length >= 200 ? priorCloses.slice(-200).reduce((sum, value) => sum + value, 0) / 200 : null;
+      const previousShouldHold = kind === "buy_hold" ? i === startIndex + 1 : priorSma200 !== null && prev.close > priorSma200;
+      if (qty === 0 && previousShouldHold) {
         const price = bar.open * (1 + slipRate(bar.open, prev.close));
         const count = roundLot(cash / price, instrument.lotSize);
         const fee = feeEstimate("buy", instrument, count, price, fxAt(bar.date));
         if (count > 0 && fee?.completeness === "complete" && count * price + fee.totalKnownFees <= cash) {
           qty = count; cash -= count * price + fee.totalKnownFees;
         }
-      } else if (qty > 0 && kind === "sma200" && !shouldHold) {
+      } else if (qty > 0 && kind === "sma200" && !previousShouldHold) {
         const price = bar.open * (1 - slipRate(bar.open, prev.close));
         const fee = feeEstimate("sell", instrument, qty, price, fxAt(bar.date));
         if (fee?.completeness === "complete") { cash += qty * price - fee.totalKnownFees; qty = 0; }
