@@ -1,4 +1,4 @@
-import { roundDownToTick, roundUpToTick } from "./ticks";
+import { getTickSize, roundDownToTick, roundUpToTick } from "./ticks";
 
 export interface TrailingState {
   ticker: string;
@@ -181,7 +181,8 @@ export interface TrailingUpdateV2Input {
   tp1Filled: boolean;
   barsHeld?: number | null;
   researchComposite?: number | null;
-  tickSize?: number | null;
+  currency: "USD" | "MYR";
+  assetType: "equity" | "etf";
   asOf: string;
   updatedAt: string;
   previous: TrailingStateV2 | null;
@@ -214,7 +215,6 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
       (input.initialStop !== null && (!Number.isFinite(input.initialStop) || input.initialStop <= 0)) ||
       (input.technicalStop !== null && (!Number.isFinite(input.technicalStop) || input.technicalStop <= 0)) ||
       (input.latestBuyPrice != null && (!Number.isFinite(input.latestBuyPrice) || input.latestBuyPrice <= 0)) ||
-      (input.tickSize != null && (!Number.isFinite(input.tickSize) || input.tickSize <= 0)) ||
       (input.splitRatioSincePrevious != null && (!Number.isFinite(input.splitRatioSincePrevious) || input.splitRatioSincePrevious <= 0)) ||
       (input.barsHeld != null && (!Number.isInteger(input.barsHeld) || input.barsHeld < 0)) ||
       (input.researchComposite != null && !Number.isFinite(input.researchComposite))) {
@@ -256,13 +256,17 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
   const onePointFiveRReached = initialRiskPerShare > 0 && highestHigh >= initialEntryPrice + 1.5 * initialRiskPerShare;
   const multiplier = input.tp1Filled ? 2 : oneRReached ? 2.5 : 3;
   const candidateChandelier = input.atr14 === null ? null : highestHigh - multiplier * input.atr14;
+  const breakevenTick = getTickSize({ currency: input.currency, price: input.averageCost, assetType: input.assetType }).tickSize;
   const breakevenFloor = input.tp1Filled && onePointFiveRReached
-    ? input.tickSize ? roundUpToTick(input.averageCost, input.tickSize) : input.averageCost
+    ? breakevenTick ? roundUpToTick(input.averageCost, breakevenTick) : input.averageCost
     : null;
   const candidates = [adjustedStop, candidateChandelier, input.technicalStop, breakevenFloor]
     .filter((value): value is number => value !== null && Number.isFinite(value) && value > 0);
   let effectiveStop = candidates.length ? Math.max(...candidates) : null;
-  if (effectiveStop !== null && input.tickSize) effectiveStop = roundDownToTick(effectiveStop, input.tickSize);
+  if (effectiveStop !== null) {
+    const effectiveTick = getTickSize({ currency: input.currency, price: effectiveStop, assetType: input.assetType }).tickSize;
+    if (effectiveTick !== null) effectiveStop = roundDownToTick(effectiveStop, effectiveTick);
+  }
 
   let lotEntryPrice = previous?.lotEntryPrice ?? input.latestBuyPrice ?? input.averageCost;
   let lotProtectiveStop = previous?.lotProtectiveStop == null ? null : previous.lotProtectiveStop / splitRatio;
@@ -271,7 +275,10 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
     lotEntryPrice = input.latestBuyPrice ?? input.averageCost;
     lotProtectiveStopBasis = input.latestBuyPrice == null ? "average_cost_fallback" : "latest_buy";
     lotProtectiveStop = input.atr14 === null ? null : lotEntryPrice - multiplier * input.atr14;
-    if (lotProtectiveStop !== null && input.tickSize) lotProtectiveStop = roundDownToTick(lotProtectiveStop, input.tickSize);
+    if (lotProtectiveStop !== null) {
+      const lotTick = getTickSize({ currency: input.currency, price: lotProtectiveStop, assetType: input.assetType }).tickSize;
+      if (lotTick !== null) lotProtectiveStop = roundDownToTick(lotProtectiveStop, lotTick);
+    }
   }
 
   const stalledPosition = input.barsHeld !== null && input.barsHeld !== undefined && input.barsHeld >= 30 &&
@@ -292,7 +299,9 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
     previous.highWatermarkDate !== state.highWatermarkDate || previous.trailingStop !== state.trailingStop ||
     previous.lastCandleDate !== state.lastCandleDate || previous.lastClose !== state.lastClose ||
     previous.lastHigh !== state.lastHigh || previous.stage !== state.stage ||
-    previous.lotProtectiveStop !== state.lotProtectiveStop;
+    previous.atrMultiplier !== state.atrMultiplier || previous.candidateChandelier !== state.candidateChandelier ||
+    previous.lotEntryPrice !== state.lotEntryPrice || previous.lotProtectiveStop !== state.lotProtectiveStop ||
+    previous.lotProtectiveStopBasis !== state.lotProtectiveStopBasis;
   return { state, resetReason, effectiveStop, candidateChandelier, previousStop: adjustedStop,
     oneRReached, onePointFiveRReached, breakevenFloor, stalledPosition, changed };
 }
