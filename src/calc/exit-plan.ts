@@ -1,3 +1,5 @@
+import type { InstrumentConfig } from "./instrument-config";
+
 export interface ExitPolicy {
   tp1Fraction: number;
   lotSize: number;
@@ -47,22 +49,22 @@ export function calculateAutomaticExitPolicy(input:{
   riskReward1:number|null;
   riskReward2:number|null;
   tp1Filled?:boolean;
+  instrumentConfig?: Pick<InstrumentConfig, "sellable" | "lotSize" | "fractional" | "minOrderValue"> | null;
 }):ExitPolicy|null {
   if(input.assetType==="mmf"||!Number.isFinite(input.quantity)||input.quantity<=0)return null;
   if(!input.ticker.trim())return null;
   if(!["low","normal","high"].includes(input.volatilityClass)||!["standard","moderate","low","very_low"].includes(input.confidence)||!["ipo_discovery","early_technical","developing","mature"].includes(input.maturityStage))return null;
   if(input.riskReward1===null||input.riskReward2===null||!Number.isFinite(input.riskReward1)||!Number.isFinite(input.riskReward2)||input.riskReward1<=0||input.riskReward2<=0)return null;
-  const ticker=input.ticker.toUpperCase();
-  if(ticker==="18003765.FD")return null;
-  // Moomoo Malaysia confirms fractional-share eligibility for SPUS in this
-  // user's account. Keep this exception symbol-specific; other ETFs remain
-  // unavailable until their broker/symbol increments are verified.
-  const moomooSpusFractional=input.ticker.trim().toUpperCase()==="SPUS"&&input.assetType==="etf"&&input.currency==="USD";
-  if(input.assetType==="etf"&&!moomooSpusFractional)return null;
-  if(input.assetType==="equity"&&!Number.isInteger(input.quantity))return null;
-  const lotSize=moomooSpusFractional?0.0001:input.currency==="MYR"?100:input.currency==="USD"?1:null;
-  if(lotSize===null)return null;
-  if(moomooSpusFractional&&Math.abs(input.quantity/lotSize-Math.round(input.quantity/lotSize))>1e-7)return null;
+  const config=input.instrumentConfig??null;
+  if(config?.sellable===false)return null;
+  const fractional=config?.fractional??false;
+  // Generic defaults preserve standard whole-share and Bursa board-lot behaviour.
+  // Broker-specific increments and fractional eligibility come only from instrument_config.
+  if(input.assetType==="etf"&&!fractional)return null;
+  if(input.assetType==="equity"&&!fractional&&!Number.isInteger(input.quantity))return null;
+  const lotSize=config?.lotSize??(input.currency==="MYR"?100:input.currency==="USD"?1:null);
+  if(lotSize===null||!Number.isFinite(lotSize)||lotSize<=0)return null;
+  if(fractional&&Math.abs(input.quantity/lotSize-Math.round(input.quantity/lotSize))>1e-7)return null;
   let fraction=0.30;
   fraction += input.confidence==="moderate"?0.05:input.confidence==="low"?0.10:input.confidence==="very_low"?0.15:0;
   fraction += input.maturityStage==="early_technical"?0.05:input.maturityStage==="developing"?0.05:input.maturityStage==="ipo_discovery"?0.10:0;
@@ -70,7 +72,11 @@ export function calculateAutomaticExitPolicy(input:{
   if(input.riskReward1!==null&&input.riskReward1<1)fraction+=0.10;
   if(input.riskReward2!==null&&input.riskReward2<2)fraction+=0.05;
   fraction=Math.min(0.65,Math.max(0.30,fraction));
-  return {tp1Fraction:Number(fraction.toFixed(2)),lotSize,tp1Filled:input.tp1Filled===true,...(moomooSpusFractional?{minimumTp1Quantity:0.0001,minimumTp1OrderValue:0.01}:input.currency==="USD"?{minimumTp1Quantity:1}:{})};
+  return {
+    tp1Fraction:Number(fraction.toFixed(2)),lotSize,tp1Filled:input.tp1Filled===true,
+    ...(fractional?{minimumTp1Quantity:lotSize}:input.currency==="USD"?{minimumTp1Quantity:1}:{}),
+    ...(config?.minOrderValue!==null&&config?.minOrderValue!==undefined?{minimumTp1OrderValue:config.minOrderValue}:{})
+  };
 }
 
 function floorToLot(quantity:number,lotSize:number):number {
