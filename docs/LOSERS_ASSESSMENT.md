@@ -8,4 +8,4 @@ This module composes the already-tested drop-cause, trend/stabilisation and stru
 - Market-wide relative strength uses an initial research threshold of no worse than -10 percentage points of 60-session excess return. This is an uncalibrated threshold and must be evaluated before it influences any authoritative verdict.
 - High-volatility and confirmed TREND_DOWN contexts apply the existing 0.5 sizing factor; capitulation also applies 0.5.
 - Missing recent-news evidence blocks cause-specific gap, drift and capitulation candidates. News integration supplies the evidence later.
-- The output is a shadow field only. It cannot place orders or alter the legacy v1 verdict.
+- The output is a shadow field only. It cannot place orders or alter the legacy v1 verdict. The endpoint writes hard-filter-passing evidence to the separate D1 journal and ten-weekday watchlist.
