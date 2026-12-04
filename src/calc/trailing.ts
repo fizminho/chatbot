@@ -274,6 +274,7 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
   if (!previous || addedShares) {
     lotEntryPrice = input.latestBuyPrice ?? input.averageCost;
     lotProtectiveStopBasis = input.latestBuyPrice == null ? "average_cost_fallback" : "latest_buy";
+    lotProtectiveStop = null;
   }
   if (input.atr14 !== null) {
     const lotCandidate = lotEntryPrice - multiplier * input.atr14;
