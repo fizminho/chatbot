@@ -415,7 +415,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    const price=position.portfolio.marketPrice,stop=position.bracketV2?.stopLoss??null;
    return {ticker:position.portfolio.ticker,decision:position.decisionV2??null,
     stopBreached:price!==null&&stop!==null&&price<=stop,stale:position.freshness.status!=="fresh",
-    tp1Reached:position.management.status==="tp1_filled",tp2Reached:position.management.status==="tp2_filled"};
+    tp1Reached:position.management.status==="tp1_reached",tp2Reached:position.management.status==="tp2_reached"};
   }));
   const v2JournalPositions=computedReport.positions.filter(position=>position.decisionV2&&
    (position.source==="yahoo"||position.source==="cache")&&position.asOf!==null&&
