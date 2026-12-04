@@ -114,6 +114,8 @@ export interface NewsProviderControls {
   providerLimit?: 1 | 2;
   /** Disable the third Yahoo fallback when the caller has a strict subrequest budget. */
   yahooFallback?: boolean;
+  /** Limit HTTP attempts per selected provider. */
+  maxAttempts?: 1 | 2;
 }
 
 export class NewsRetrievalError extends Error {
@@ -125,9 +127,9 @@ export class NewsRetrievalError extends Error {
   }
 }
 
-async function requestFeed(url: string, ticker: string, source: NewsArticle["source"], fetcher: typeof fetch, now: Date): Promise<NewsArticle[]> {
+async function requestFeed(url: string, ticker: string, source: NewsArticle["source"], fetcher: typeof fetch, now: Date, maxAttempts: 1 | 2 = 2): Promise<NewsArticle[]> {
   let lastError: Error = new Error("no attempt made");
-  for (let attempt = 1; attempt <= 2; attempt++) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       const response = await fetcher(url, {
         headers: { Accept: "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5", "Accept-Language": "en-US,en;q=0.9", "User-Agent": "Mozilla/5.0 (compatible; PortfolioAdvisor/1.0; +https://developers.cloudflare.com/workers/)" },
@@ -135,7 +137,7 @@ async function requestFeed(url: string, ticker: string, source: NewsArticle["sou
       } as RequestInit);
       if (!response.ok) {
         const error = new Error("HTTP " + response.status);
-        if ([429, 500, 502, 503, 504].includes(response.status) && attempt < 2) { lastError = error; await new Promise(resolve => setTimeout(resolve, 400)); continue; }
+        if ([429, 500, 502, 503, 504].includes(response.status) && attempt < maxAttempts) { lastError = error; await new Promise(resolve => setTimeout(resolve, 400)); continue; }
         throw error;
       }
       const declaredLength = Number(response.headers.get("content-length") ?? "0");
@@ -145,7 +147,7 @@ async function requestFeed(url: string, ticker: string, source: NewsArticle["sou
       return parseNewsRss(xml, ticker, now.toISOString(), source);
     } catch (error) {
       lastError = error instanceof Error ? error : new Error("network error");
-      if (!/HTTP (?:429|5\d\d)|timed? ?out|network|fetch failed|abort/i.test(lastError.message) || attempt >= 2) throw lastError;
+      if (!/HTTP (?:429|5\d\d)|timed? ?out|network|fetch failed|abort/i.test(lastError.message) || attempt >= maxAttempts) throw lastError;
       await new Promise(resolve => setTimeout(resolve, 400));
     }
   }
@@ -193,7 +195,7 @@ export async function fetchGoogleNewsRss(
   // Keep requests sequential and bounded for Cloudflare's free Worker subrequest budget.
   for (const provider of providers.slice(0, controls.providerLimit ?? providers.length)) {
     try {
-      const providerArticles = await requestFeed(provider.url, normalizedTicker, provider.source, fetcher, now);
+      const providerArticles = await requestFeed(provider.url, normalizedTicker, provider.source, fetcher, now, controls.maxAttempts ?? 2);
       combined.push(...providerArticles);
       successfulProviders++;
       if (providerArticles.length === 0) failures.push(provider.name + ": successful feed returned no usable articles");
@@ -212,7 +214,7 @@ export async function fetchGoogleNewsRss(
   if (combined.length === 0 && controls.yahooFallback !== false) {
     const yahooUrl = "https://feeds.finance.yahoo.com/rss/2.0/headline?" + new URLSearchParams({ s: normalizedTicker, region: "US", lang: "en-US" }).toString();
     try {
-      const yahooArticles = await requestFeed(yahooUrl, normalizedTicker, "yahoo_finance_rss", fetcher, now);
+      const yahooArticles = await requestFeed(yahooUrl, normalizedTicker, "yahoo_finance_rss", fetcher, now, controls.maxAttempts ?? 2);
       combined.push(...yahooArticles); successfulProviders++;
       if (yahooArticles.length === 0) failures.push("Yahoo Finance RSS: successful feed returned no usable articles");
     } catch (error) {
