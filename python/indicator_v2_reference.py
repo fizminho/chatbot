@@ -206,10 +206,23 @@ def calculate_indicators_v2(bars, benchmark_bars=None):
                 benchmark_end = benchmark_by_date[common[-1]["date"]]
                 if stock_start > 0 and benchmark_start > 0 and benchmark_end > 0:
                     relative_strength = (stock_end / stock_start - 1) - (benchmark_end / benchmark_start - 1)
-        elif not stock_has_dates and not benchmark_has_dates:
-            stock_start, benchmark_start = bars[-61]["close"], benchmark_bars[-61]["close"]
-            if stock_start > 0 and benchmark_start > 0:
-                relative_strength = (bars[-1]["close"] / stock_start - 1) - (benchmark_bars[-1]["close"] / benchmark_start - 1)
+        else:
+            stock_has_timestamps = all(isinstance(bar.get("timestamp"), (int, float)) for bar in bars)
+            benchmark_has_timestamps = all(isinstance(bar.get("timestamp"), (int, float)) for bar in benchmark_bars)
+            if stock_has_timestamps and benchmark_has_timestamps:
+                stock_start, stock_end = bars[-61], bars[-1]
+                benchmark_start = [bar for bar in benchmark_bars if bar["timestamp"] <= stock_start["timestamp"]]
+                benchmark_end = [bar for bar in benchmark_bars if bar["timestamp"] <= stock_end["timestamp"]]
+                if benchmark_start and benchmark_end:
+                    benchmark_start, benchmark_end = benchmark_start[-1], benchmark_end[-1]
+                    if stock_start["close"] > 0 and benchmark_start["close"] > 0:
+                        relative_strength = (stock_end["close"] / stock_start["close"] - 1) - (
+                            benchmark_end["close"] / benchmark_start["close"] - 1
+                        )
+            elif not stock_has_dates and not benchmark_has_dates and not stock_has_timestamps and not benchmark_has_timestamps:
+                stock_start, benchmark_start = bars[-61]["close"], benchmark_bars[-61]["close"]
+                if stock_start > 0 and benchmark_start > 0:
+                    relative_strength = (bars[-1]["close"] / stock_start - 1) - (benchmark_bars[-1]["close"] / benchmark_start - 1)
 
     recent252 = bars[-252:]
     high52 = max(bar["high"] for bar in recent252) if len(bars) >= 252 else None
