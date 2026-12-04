@@ -26,7 +26,7 @@ def update_trailing_v2(data, previous=None):
         elif cost_changed: reason="cost_basis_changed"
         elif ratio!=1: reason="split_adjusted"
         highest=max(adjusted,highest)
-        high_date=high_date if highest>=adjusted else previous.get("high_watermark_high_date",previous["high_watermark_date"])
+        high_date=high_date if (historical_high is not None and historical_high>=adjusted) else previous.get("high_watermark_high_date",previous["high_watermark_date"])
     initial=data.get("initial_risk_per_share")
     tp1=data.get("tp1_filled",False)
     r=(highest-cost)/initial if initial and initial>0 else None
