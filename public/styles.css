@@ -247,3 +247,24 @@ body{background:radial-gradient(ellipse at 50% -24%,rgba(48,91,119,.24),transpar
 
 /* Trade impact preview: before, transaction and projected position. */
 .trade-impact-section{margin-top:14px;padding-top:11px;border-top:1px solid rgba(139,216,191,.22)}.trade-impact-heading{display:block;margin:0 0 4px;color:#7bd8cf;font-size:10px;letter-spacing:.12em}.trade-impact-emphasis strong{color:#8be0d7;font-size:12px}.form-note{margin:9px 0 0;color:#9eb2c8;font-size:10px;line-height:1.5}
+
+
+/* Decision v2 is a collapsed, read-only shadow panel. */
+.decision-v2-queue,.decision-v2-panels{margin:1rem 0;padding:1rem;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.decision-v2-queue h3,.decision-v2-panels h3{margin:0 0 .65rem;font-size:1rem}
+.decision-v2-queue-row{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;padding:.7rem 0;border-top:1px solid var(--border)}
+.decision-v2-queue-copy{display:grid;gap:.2rem;min-width:0}
+.decision-v2-queue-copy small{color:var(--muted);line-height:1.4}
+.decision-v2-priority{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+.decision-v2-disclaimer{font-size:.82rem;color:var(--muted);margin:.7rem 0 0}
+.decision-v2-details{border-top:1px solid var(--border);padding:.7rem 0}
+.decision-v2-details summary{cursor:pointer;font-weight:650}
+.decision-v2-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:.5rem;margin:.8rem 0}
+.decision-v2-metric{display:grid;gap:.15rem;padding:.55rem;border-radius:8px;background:var(--surface-raised,rgba(127,127,127,.08))}
+.decision-v2-metric span{font-size:.75rem;color:var(--muted)}
+.decision-v2-metric strong{font-size:.9rem;overflow-wrap:anywhere}
+.decision-v2-diff{padding:.5rem .65rem;border-left:3px solid var(--accent);background:var(--surface-raised,rgba(127,127,127,.08));font-size:.82rem}
+.decision-v2-evidence{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}
+.decision-v2-list{padding-left:1.2rem;margin:.4rem 0;color:var(--muted);font-size:.84rem;line-height:1.5}
+.decision-v2-invalidation,.decision-v2-next-review{font-size:.85rem;color:var(--muted)}
+@media(max-width:600px){.decision-v2-queue,.decision-v2-panels{padding:.8rem}.decision-v2-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
