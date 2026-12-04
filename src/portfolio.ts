@@ -85,7 +85,18 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
      const indicatorsV2=calculateIndicatorsV2(data.candles,benchmark?.candles??null);
      const previousIndicatorsV2=data.candles.length>1?calculateIndicatorsV2(data.candles.slice(0,-1),benchmark?.candles.slice(0,-1)??null):null;
      const regime=classifyRegime(regimeInputFromIndicators(indicatorsV2),previousIndicatorsV2?regimeInputFromIndicators(previousIndicatorsV2):null);
-     marketData.set(h.ticker,{source:data.source,date:yahooCandleDate(latest.timestamp,data.exchangeTimezone),exchangeTimezone:data.exchangeTimezone,splits:data.splits??[],indicators,indicatorsV2,regime,benchmarkSymbol:benchmark?.symbol??null,benchmarkAsOf:benchmark?.asOf??null,bracket});
+     const volatilityV2=classifyVolatility({close:indicatorsV2.close,atr14:indicatorsV2.atr14,atrPctPercentile:indicatorsV2.atrPctPercentile});
+     const structure=findConfirmedSwingLevels(data.candles);
+     const bracketV2=calculateBracketV2({
+      assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency,last:latest.close,averageCost:h.avg_cost,quantity:h.qty,
+      atr14:indicatorsV2.atr14,volatilityClass:volatilityV2.volatilityClass,regime:regime.regime,
+      swingLow20:indicatorsV2.donchian20.low,confirmedHigherLow:structure.confirmedHigherLow,
+      swingHighs60:structure.swingHighs60.map(item=>item.price),donchian55High:indicatorsV2.donchian55.high,
+      high52Week:indicatorsV2.high52Week,bollingerUpper20:indicators.bollinger20.upper,
+      priorHigh20:structure.priorHigh20,priorLow20:structure.priorLow20,
+      p95AbsGapPct:indicatorsV2.p95AbsGapPct,usdMyrRate:reportFx?.rate??null,
+     });
+     marketData.set(h.ticker,{source:data.source,date:yahooCandleDate(latest.timestamp,data.exchangeTimezone),exchangeTimezone:data.exchangeTimezone,splits:data.splits??[],candles:data.candles,indicators,indicatorsV2,regime,benchmarkSymbol:benchmark?.symbol??null,benchmarkAsOf:benchmark?.asOf??null,bracket,bracketV2,volatilityV2});
     }
    }catch(error){
     failures.push(h.ticker+": "+(error instanceof Error?error.message:"market data unavailable"));
