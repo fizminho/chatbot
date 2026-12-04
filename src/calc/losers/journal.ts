@@ -33,7 +33,11 @@ export interface LoserWatchlistItem {
 }
 export interface LoserOutcomeRecord { journalId: string; outcome: LoserOutcome }
 
-const validDate = (value: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value + "T00:00:00Z"));
+const validDate = (value: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = Date.parse(value + "T00:00:00Z");
+  return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value;
+};
 const finiteOrNull = (value: number | null): boolean => value === null || Number.isFinite(value);
 function addWeekdays(startDate: string, weekdays: number): string {
   const date = new Date(startDate + "T00:00:00Z");
@@ -53,9 +57,9 @@ export async function upsertLoserJournal(db: D1Database, rows: LoserJournalRow[]
     const ticker = row.ticker.trim().toUpperCase();
     const yahooSymbol = row.yahooSymbol.trim().toUpperCase();
     const featuresJson = JSON.stringify(row.features);
-    if (!/^[A-Z0-9.^_-]{1,24}$/.test(ticker) || !/^[A-Z0-9.^=_-]{1,32}$/.test(yahooSymbol) ||
+    if (!["US","MY"].includes(row.market) || !/^[A-Z0-9.^_-]{1,24}$/.test(ticker) || !/^[A-Z0-9.^=_-]{1,32}$/.test(yahooSymbol) ||
         !validDate(row.asOfDate) || !Number.isFinite(row.close) || row.close <= 0 ||
-        !Number.isInteger(row.stabilisationCount) && row.stabilisationCount !== null ||
+        row.stabilisationCount !== null && (!Number.isInteger(row.stabilisationCount) || row.stabilisationCount < 0) ||
         ![row.retDay,row.gapPct,row.relVolume,row.residualZ,row.stop,row.tp1,row.atr].every(finiteOrNull) ||
         featuresJson.length > 20000) throw new Error("Invalid Daily Losers journal row.");
     return db.prepare(`INSERT INTO loser_candidate_journal
@@ -76,7 +80,7 @@ export async function upsertLoserWatchlist(db: D1Database, items: LoserWatchlist
   if (!items.length) return 0;
   const statements = items.map(item => {
     const ticker = item.ticker.trim().toUpperCase();
-    if (!/^[A-Z0-9.^_-]{1,24}$/.test(ticker) || !validDate(item.addedDate) ||
+    if (!["US","MY"].includes(item.market) || !/^[A-Z0-9.^_-]{1,24}$/.test(ticker) || !validDate(item.addedDate) ||
         item.triggerLevel !== null && (!Number.isFinite(item.triggerLevel) || item.triggerLevel <= 0)) {
       throw new Error("Invalid Daily Losers watchlist item.");
     }
@@ -117,7 +121,7 @@ export async function upsertLoserOutcomes(db: D1Database, records: LoserOutcomeR
   if (!records.length) return 0;
   const statements = records.map(({journalId,outcome}) => {
     if (!journalId || ![1,5,10,20].includes(outcome.horizonDays) ||
-        ![outcome.fwdReturnPct,outcome.fwdExcessVsBenchmarkPct,outcome.maePct,outcome.mfePct].every(finiteOrNull) ||
+        ![outcome.fwdReturnPct,outcome.maePct,outcome.mfePct].every(value => Number.isFinite(value)) || !finiteOrNull(outcome.fwdExcessVsBenchmarkPct) || (typeof outcome.stopHit !== "boolean" && outcome.stopHit !== null) ||
         !validDate(outcome.resolvedAt.slice(0,10))) throw new Error("Invalid Daily Losers outcome record.");
     return db.prepare(`INSERT INTO loser_outcome
       (journal_id,horizon_days,fwd_return_pct,fwd_excess_vs_benchmark_pct,mae_pct,mfe_pct,stop_hit,resolved_at)
