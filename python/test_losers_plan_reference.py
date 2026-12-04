@@ -5,7 +5,7 @@ def fixture(cause="market_wide"):
     candles=[{"high":100+i*.2+1,"low":100+i*.2-1,"close":100+i*.2,"volume":1000} for i in range(80)]
     return {"candles":candles,"drop":{"drop_cause":cause},"trend":{"trend_context":"pullback_in_uptrend","atr14":2,"stabilisation_count":2,"required_stabilisation_count":2},
             "sessions_since_drop":5,"earnings_event":False,"material_negative_news":False,"liquidity_passed":True,
-            "relative_strength_ok":True,"capitulation_low":110,"gap_buffer":0,"tick_size":.01,"resistance_candidates":[180]}
+            "relative_strength_ok":True,"capitulation_low":113.5,"gap_buffer":0,"tick_size":.01,"resistance_candidates":[180]}
 class LosersPlanTests(unittest.TestCase):
     def test_liquidity_gate(self):
         data=fixture();data["liquidity_passed"]=False
