@@ -2,7 +2,7 @@ import type { ActionV2, DecisionHistory, DecisionTransition } from "./types";
 
 const DEFENSIVENESS: Record<ActionV2, number> = {
   ADD_CANDIDATE: 0, HOLD: 1, HOLD_NO_ADD: 2, WATCH: 2,
-  TRIM_REVIEW: 3, REDUCE_RISK: 4, EXIT_REVIEW: 5, WAIT: 6, WAIT_DATA: 7,
+  WAIT: 2, WAIT_DATA: 2, TRIM_REVIEW: 3, REDUCE_RISK: 4, EXIT_REVIEW: 5,
 };
 
 export interface TransitionResult {
