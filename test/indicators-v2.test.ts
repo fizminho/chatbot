@@ -57,7 +57,10 @@ describe("indicators v2", () => {
 
   it("uses open-to-previous-close gaps and withholds gap stats without open data", () => {
     const bars = risingBars(80);
-    const withGaps = bars.map((bar, index) => ({ ...bar, open: index === 0 ? bar.close : (bar.close - 1) * 1.01 }));
+    const withGaps = bars.map((bar, index) => {
+      const open = index === 0 ? bar.close : (bar.close - 1) * 1.01;
+      return { ...bar, open, high: Math.max(bar.high, open), low: Math.min(bar.low, open) };
+    });
     const result = calculateIndicatorsV2(withGaps);
     expect(result.medianAbsGapPct).toBeCloseTo(1);
     expect(result.p95AbsGapPct).toBeCloseTo(1);
