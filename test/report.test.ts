@@ -315,3 +315,36 @@ describe("computeReport deterministic orchestration", () => {
     expect(withMissingPrice.combinedPortfolio.totalValueMyr).toBeNull();
   });
 });
+
+describe("v2 add-candidate gate", () => {
+  it("does not recommend additional shares when the v2 reward/risk gate is not met", () => {
+    const report = computeReport({
+      generatedAt: "2026-12-01T00:00:00.000Z",
+      usdMyrRate: 4.5,
+      cash: [{ currency: "USD", amount: 20 }],
+      positions: [{
+        ...base.positions[0],
+        asOf: "2026-12-01",
+        bracketV2: {
+          status: "ready", stopLoss: 115, takeProfit1: 116.5, takeProfit2: 118,
+          riskReward1: 0.875, riskReward2: 2.75, stopBasis: "atr",
+          targetMethod: "structure", target2Method: "structure",
+          support: 110, resistance: 116.5, gapBuffer: null,
+          tickSizeStop: 0.01, tickSizeTp1: 0.01, tickSizeTp2: 0.01,
+          volatilityClass: "low", breakevenWinRate: 1 / 1.875,
+          breakevenWinRateNet: 0.56, addCandidateEligible: false, empiricalSamples: 0,
+          note: "test",
+        },
+        volatilityClassV2: "low",
+        volatilityV2: {
+          volatilityClass: "low", atrPct: 1, atrPctPercentile: 20,
+          source: "absolute_and_percentile", note: "test",
+        },
+      }],
+    });
+    const sizing = report.positions[0].sizingV2!;
+    expect(sizing.status).toBe("ready");
+    expect(sizing.recommendedAdditionalQuantity).toBe(0);
+    expect(sizing.reason).toContain("ADD_CANDIDATE gate not met");
+  });
+});
