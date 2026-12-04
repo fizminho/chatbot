@@ -124,8 +124,8 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
    high:11+i*.01,low:9+i*.01,close:10+i*.01,volume:500000,
   }));
   const daily=(symbol:string)=>({symbol,currency:"USD" as const,exchangeTimezone:"America/New_York",exchangeName:"NMS",fullExchangeName:"NasdaqGS",regularMarketPrice:null,regularMarketTime:null,candles:dailyCandles,source:"cache" as const,fetchedAt:new Date().toISOString(),splits:[]});
-  const candidates=Array.from({length:20},(_,i)=>({ticker:"POOL"+String(i).padStart(2,"0"),price:10,volume:500000,tradedValue:5000000}));
-  candidates.push({ticker:"BASELINE",price:10,volume:500000,tradedValue:4000000});
+  const candidates=Array.from({length:20},(_,i)=>({ticker:"POOL"+String(i).padStart(2,"0"),price:10,volume:500000,tradedValue:5000000,providerAsOf:"2026-12-04T23:00:00Z"}));
+  candidates.push({ticker:"BASELINE",price:10,volume:500000,tradedValue:4000000,providerAsOf:"2026-12-04T23:00:00Z"});
   vi.mocked(getDailyLosers).mockResolvedValueOnce(usSource(candidates));
   vi.mocked(getYahooDailyData).mockImplementation(async(symbol:string)=>daily(symbol));
   const cache={
