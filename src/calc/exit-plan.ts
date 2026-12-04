@@ -1,4 +1,5 @@
 import type { InstrumentConfig } from "./instrument-config";
+import type { VolatilityClassV2 } from "./volatility";
 
 export interface ExitPolicy {
   tp1Fraction: number;
@@ -77,6 +78,33 @@ export function calculateAutomaticExitPolicy(input:{
     ...(fractional?{minimumTp1Quantity:lotSize}:input.currency==="USD"?{minimumTp1Quantity:1}:{}),
     ...(config?.minOrderValue!==null&&config?.minOrderValue!==undefined?{minimumTp1OrderValue:config.minOrderValue}:{})
   };
+}
+
+/** V2 exit allocation uses the regime-derived volatility class and the brief's extension rule. */
+export function calculateAutomaticExitPolicyV2(input:{
+  ticker:string;
+  assetType:"equity"|"etf"|"mmf";
+  currency:"USD"|"MYR";
+  quantity:number;
+  volatilityClassV2:VolatilityClassV2;
+  confidence:"standard"|"moderate"|"low"|"very_low";
+  maturityStage:"ipo_discovery"|"early_technical"|"developing"|"mature";
+  riskReward1:number|null;
+  riskReward2:number|null;
+  distanceSma20Atr:number|null;
+  tp1Filled?:boolean;
+  instrumentConfig?:Pick<InstrumentConfig,"sellable"|"lotSize"|"fractional"|"minOrderValue">|null;
+}):ExitPolicy|null {
+  const base=calculateAutomaticExitPolicy({
+    ticker:input.ticker,assetType:input.assetType,currency:input.currency,quantity:input.quantity,
+    volatilityClass:input.volatilityClassV2,confidence:input.confidence,maturityStage:input.maturityStage,
+    riskReward1:input.riskReward1,riskReward2:input.riskReward2,tp1Filled:input.tp1Filled,
+    instrumentConfig:input.instrumentConfig,
+  });
+  if(!base)return null;
+  const extension=input.tp1Filled!==true&&input.distanceSma20Atr!==null&&
+    Number.isFinite(input.distanceSma20Atr)&&input.distanceSma20Atr>2.5;
+  return extension?{...base,tp1Fraction:Number(Math.min(.65,base.tp1Fraction+.05).toFixed(2))}:base;
 }
 
 function floorToLot(quantity:number,lotSize:number):number {
