@@ -53,7 +53,7 @@ describe("Daily Losers basket planner", () => {
   it("enforces the aggregate stop-exposure cap", () => {
     const result = planLosersBasket({...base([candidate("A",{currency:"MYR",price:10,stopLoss:9})]),currentStopExposureMyr:5000});
     expect(result.allocations).toHaveLength(0);
-    expect(result.excluded[0].reasons.join(" ")).toMatch(/aggregate stop-exposure/);
+    expect(result.excluded[0].reasons.join(" ")).toMatch(/aggregate stop-exposure/i);
   });
   it("caps the number of names and does not exceed risk per idea", () => {
     const result = planLosersBasket({...base([
