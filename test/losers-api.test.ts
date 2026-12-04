@@ -182,6 +182,13 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
   expect(vi.mocked(getYahooDailyData)).toHaveBeenCalledTimes(2);
  });
 
+ it("serves live loser evaluation without requiring browser-provided metrics",async()=>{
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers/evaluation"),{
+   ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud",DB:fakeD1().db,
+  } as Env);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({status:"available",rowsRead:0,buckets:[],minimumSample:30});
+ });
  it("validates the shared basket request before reading portfolio or market data",async()=>{
   const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers/plan",{
    method:"POST",headers:{"Origin":"https://sembang.example","Content-Type":"application/json"},
