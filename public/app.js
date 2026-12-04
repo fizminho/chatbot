@@ -1123,7 +1123,7 @@ function renderLoserMarkets(markets){
   actions.append(refresh);heading.append(title,actions);section.append(heading);
   if(market.error){section.append(el("p","form-warning",market.error));root.append(section);continue}
   const selection=market.selection||{};
-  const meta=el("p","muted","Fetched "+new Date(market.fetchedAt).toLocaleString("en-MY")+(market.asOf?" · Provider timestamp "+market.asOf:"")+" · Pool "+(selection.poolSize??market.candidates.length)+" · Ranked by "+(selection.provider?selection.provider+" AI":"traded value fallback")+(market.analysisBudget?" · Last analysis budget "+money(market.analysisBudget,loserCurrency(market)):""));
+  const meta=el("p","muted","Fetched "+new Date(market.fetchedAt).toLocaleString("en-MY")+(market.asOf?" · Provider timestamp "+market.asOf:"")+" · Retrieved "+(selection.poolSize??market.candidates.length)+" · Eligible "+(selection.eligibleCount??"N/A")+" · Shortlisted "+(selection.selectedCount??market.candidates.length)+" · Ranked by "+(selection.provider?selection.provider+" AI":"traded value fallback")+(market.analysisBudget?" · Last analysis budget "+money(market.analysisBudget,loserCurrency(market)):""));
   section.append(meta);
   const status=el("p","muted",market.analysisAt?"Saved analysis · "+new Date(market.analysisAt).toLocaleString("en-MY"):"Analysis not run yet.");status.className="loser-market-status";section.append(status);
   const table=el("div","loser-table");
