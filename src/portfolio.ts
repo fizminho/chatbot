@@ -351,7 +351,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const riskExposureRows=computedReport.positions.filter(position=>position.assetType!=="mmf"&&position.portfolio.quantity>0).map(position=>{
   const price=position.portfolio.marketPrice,stop=position.bracket.stopLoss;
   const fx=position.portfolio.currency==="MYR"?1:computedReport.combinedPortfolio.usdMyrRate;
-  if(price===null||stop===null||!Number.isFinite(price)||!Number.isFinite(stop)||price<=stop||
+  if(position.freshness.status!=="fresh"||price===null||stop===null||!Number.isFinite(price)||!Number.isFinite(stop)||price<=stop||
      fx===null||!Number.isFinite(fx)||fx<=0)return {ticker:position.portfolio.ticker,exposureMyr:null as number|null};
   return {ticker:position.portfolio.ticker,exposureMyr:(price-stop)*position.portfolio.quantity*fx};
  });
