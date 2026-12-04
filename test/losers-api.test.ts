@@ -117,6 +117,32 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
  });
 
 
+ it("journals cached hard-filter passers outside the visible shortlist without extra Yahoo fetches",async()=>{
+  const dailyCandles=Array.from({length:60},(_,i)=>({
+   timestamp:Math.floor(Date.parse("2026-12-04T12:00:00Z")/1000)-(59-i)*86400,
+   date:new Date(Date.UTC(2026,0,1+i)).toISOString().slice(0,10),
+   high:11+i*.01,low:9+i*.01,close:10+i*.01,volume:500000,
+  }));
+  const daily=(symbol:string)=>({symbol,currency:"USD" as const,exchangeTimezone:"America/New_York",exchangeName:"NMS",fullExchangeName:"NasdaqGS",regularMarketPrice:null,regularMarketTime:null,candles:dailyCandles,source:"cache" as const,fetchedAt:new Date().toISOString(),splits:[]});
+  const candidates=Array.from({length:20},(_,i)=>({ticker:"POOL"+String(i).padStart(2,"0"),price:10,volume:500000,tradedValue:5000000}));
+  candidates.push({ticker:"BASELINE",price:10,volume:500000,tradedValue:4000000});
+  vi.mocked(getDailyLosers).mockResolvedValueOnce(usSource(candidates));
+  vi.mocked(getYahooDailyData).mockImplementation(async(symbol:string)=>daily(symbol));
+  const cache={
+   async get(key:string){if(key==="market:yahoo:daily:v5:^GSPC"||key==="market:yahoo:daily:v5:BASELINE")return JSON.stringify(daily(key.split(":").pop()!));return null;},
+   async put(){},
+  };
+  const state=fakeD1();
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers?market=US"),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud",LOSERS_PIPELINE_V2:"shadow",DB:state.db,CACHE:cache} as unknown as Env);
+  expect(response.status).toBe(200);
+  const body=await response.json() as {markets:Array<{journal:{rowsUpserted:number;baselineRows:number};historyBudget:{used:number;deferred:number}} >};
+  expect(body.markets[0].journal.baselineRows).toBe(1);
+  expect(body.markets[0].journal.rowsUpserted).toBe(13);
+  expect(body.markets[0].historyBudget).toMatchObject({used:12,deferred:8});
+  expect(vi.mocked(getYahooDailyData)).toHaveBeenCalledTimes(12);
+  expect(state.batches[0]).toHaveLength(13);
+ });
+
  it("writes hard-filter-passing shadow candidates to the D1 journal",async()=>{
   const dailyCandles=Array.from({length:60},(_,i)=>({
    timestamp:Math.floor(Date.parse("2026-12-04T12:00:00Z")/1000)-(59-i)*86400,
