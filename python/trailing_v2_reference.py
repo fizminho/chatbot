@@ -21,6 +21,7 @@ def update_trailing_state_v2(data):
     adjusted_stop = previous["trailing_stop"] / ratio if previous and previous["trailing_stop"] is not None else None
     adjusted_entry = previous["initial_entry_price"] / ratio if previous else data["average_cost"]
     adjusted_risk = previous["initial_risk_per_share"] / ratio if previous else None
+    adjusted_lot_entry = previous.get("lot_entry_price") / ratio if previous and previous.get("lot_entry_price") is not None else None
     added = previous is not None and data["quantity"] > previous["quantity"] * ratio + 1e-9
     reset_reason = "new_position" if previous is None else "added_shares" if added else "split_adjusted" if split_adjusted else None
     highest_high = max(adjusted_high, data["high"]) if previous else data["high"]
@@ -43,8 +44,9 @@ def update_trailing_state_v2(data):
     if effective is not None:
         tick = get_tick_size(data["currency"], effective, data["asset_type"], exchange=data.get("exchange"))
         if tick:
-            effective = round_to_tick(effective, tick, "down")
-    lot_entry = previous.get("lot_entry_price") if previous else None
+            rounded = round_to_tick(effective, tick, "up" if floor is not None and effective == floor else "down")
+            effective = max(adjusted_stop or 0, rounded)
+    lot_entry = adjusted_lot_entry
     lot_stop = previous.get("lot_protective_stop") / ratio if previous and previous.get("lot_protective_stop") is not None else None
     lot_basis = previous.get("lot_protective_stop_basis") if previous else None
     if previous is None or added:
