@@ -1,7 +1,7 @@
 import type { Candle } from "../indicators";
 import { calculateIndicators } from "../indicators";
 import { calculateIndicatorsV2 } from "../indicators-v2";
-import { classifyRegime, regimeInputFromIndicators, type MarketRegime } from "../regime";
+import { classifyRegime, regimeInputFromIndicators, type MarketRegime, type RegimeInput } from "../regime";
 import { calculateBracketV2, type BracketV2Result } from "../brackets-v2";
 import { classifyTickMarket } from "../ticks";
 import { classifyDropCause, type DropCauseResult } from "./drop-cause";
@@ -19,6 +19,7 @@ export interface LosersShadowInput {
   earningsEvent?: boolean;
   unexplainedGap?: boolean;
   sessionsSinceDrop?: number;
+  previousRegimeInput?: RegimeInput | null;
 }
 export interface LosersShadowAssessment {
   status: "ready" | "insufficient_data";
@@ -26,6 +27,7 @@ export interface LosersShadowAssessment {
   trend: LoserTrendAssessment;
   regime: MarketRegime;
   regimeCandidate: MarketRegime;
+  regimeEvidence: RegimeInput | null;
   regimeConfirmed: boolean;
   highVol: boolean | null;
   relativeStrength60: number | null;
@@ -53,7 +55,7 @@ export function buildLosersShadowAssessment(input: LosersShadowInput): LosersSha
       targetMethod:null,target2Method:null,resistanceCandidates:[],recentHigherLow:null,breakevenWinRateGross:null,
       breakevenWinRateNet:null,feeEstimateComplete:false,feeNote:null,note:"At least 60 daily bars are required for the shadow assessment.",
     };
-    return {status:"insufficient_data",drop,trend,regime:"UNKNOWN",regimeCandidate:"UNKNOWN",regimeConfirmed:false,highVol:null,
+    return {status:"insufficient_data",drop,trend,regime:"UNKNOWN",regimeCandidate:"UNKNOWN",regimeEvidence:null,regimeConfirmed:false,highVol:null,
       relativeStrength60:null,relativeStrengthOk:null,bracket:emptyBracket,plan:nullPlan,notes:["Insufficient daily history; no candidate status is possible."]};
   }
 
@@ -72,7 +74,8 @@ export function buildLosersShadowAssessment(input: LosersShadowInput): LosersSha
       relativeStrength60:null,relativeStrengthOk:null,bracket:emptyBracket,plan:nullPlan,notes:["Malformed daily candles; no candidate status is possible."]};
   }
 
-  const regimeAssessment = classifyRegime(regimeInputFromIndicators(indicatorsV2));
+  const regimeEvidence = regimeInputFromIndicators(indicatorsV2);
+  const regimeAssessment = classifyRegime(regimeEvidence,input.previousRegimeInput);
   const tickMarket = classifyTickMarket(currency, input.exchangeName, input.fullExchangeName);
   const bracket = calculateBracketV2({
     assetType:"equity",currency,market:tickMarket,last:latest.close,averageCost:latest.close,
@@ -102,7 +105,7 @@ export function buildLosersShadowAssessment(input: LosersShadowInput): LosersSha
     ...(!regimeAssessment.confirmed ? ["Regime candidate is unconfirmed because a prior consecutive-close snapshot is not supplied."] : []),
   ];
   return {
-    status:"ready",drop,trend,regime:regimeAssessment.regime,regimeCandidate:regimeAssessment.candidate,
+    status:"ready",drop,trend,regime:regimeAssessment.regime,regimeCandidate:regimeAssessment.candidate,regimeEvidence,
     regimeConfirmed:regimeAssessment.confirmed,highVol,relativeStrength60,relativeStrengthOk,bracket,plan,notes,
   };
 }
