@@ -103,7 +103,9 @@ describe("computeReport deterministic orchestration", () => {
     expect(report.positions[0].benchmarkSymbol).toBe("SPY");
     expect(report.positions[0].benchmarkAsOf).toBe("2026-12-01");
     expect(report.positions[0].featuresV2?.researchComposite).toBe(featuresV2.researchComposite);
-    expect(report.positions[0].management.actionLabel).toBe(baselineReport.positions[0].management.actionLabel);
+    expect(report.positions[0].management).toEqual(baselineReport.positions[0].management);
+    expect(report.positions[0].bracket).toEqual(baselineReport.positions[0].bracket);
+    expect(report.positions[0].exitPlan).toEqual(baselineReport.positions[0].exitPlan);
   });
 
   it("reports source freshness inputs and completeness without inventing dates", () => {
