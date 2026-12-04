@@ -28,7 +28,7 @@ export interface LoserNewsBatch {
   checked: number;
   skippedMarketWide: number;
   deferredByBudget: number;
-  providerCallsPerTickerMax: 2;
+  providerCallsPerTickerMax: 1;
 }
 
 const NEWS_CAUSES = new Set<DropCause>(["gap_event", "capitulation", "drift_selloff"]);
@@ -36,7 +36,7 @@ const MAX_PER_MARKET = 10;
 const SUCCESS_TTL = 15 * 60;
 const EMPTY_TTL = 5 * 60;
 const ERROR_TTL = 2 * 60;
-const CACHE_PREFIX = "loser-news:v1:";
+const CACHE_PREFIX = "loser-news:v2:";
 
 function materialNegative(articles: NewsArticle[]): boolean {
   // These are hard-risk event categories even when a headline is written neutrally.
@@ -89,6 +89,11 @@ export async function loadLoserNews(
   }
 
   const assessments: LoserNewsAssessment[] = [];
+  const cooldownKey = "loser-news:google-cooldown:v2";
+  let googleCooldownUntil = 0;
+  if (cache) {
+    try { const cachedCooldown = await cache.get(cooldownKey); const parsed = cachedCooldown ? JSON.parse(cachedCooldown) as { until?: number } : null; if (parsed && Number.isFinite(parsed.until)) googleCooldownUntil = parsed.until!; } catch { /* best-effort provider cooldown */ }
+  }
   for (const candidate of selected) {
     const key = CACHE_PREFIX + candidate.market + ":" + encodeURIComponent(candidate.ticker);
     if (cache) {
@@ -107,8 +112,14 @@ export async function loadLoserNews(
     }
     try {
       const articles = await fetchGoogleNewsRss(candidate.ticker, candidate.name, fetcher, now, {
-        providerLimit: 2,
+        providerLimit: 1,
         yahooFallback: false,
+        maxAttempts: 1,
+        googleCooldownUntil,
+        onGoogleFailure: async () => {
+          googleCooldownUntil = now.getTime() + 15 * 60 * 1000;
+          if (cache) await cache.put(cooldownKey, JSON.stringify({ until: googleCooldownUntil }), { expirationTtl: 15 * 60 });
+        },
       });
       const recentArticles = articles.filter(article => article.freshness === "fresh" || article.freshness === "recent");
       const status = recentArticles.length ? "available" : "no_recent_articles";
@@ -134,6 +145,6 @@ export async function loadLoserNews(
 
   return {
     assessments, requested: selected.length, checked: assessments.length,
-    skippedMarketWide, deferredByBudget: 0, providerCallsPerTickerMax: 2,
+    skippedMarketWide, deferredByBudget: 0, providerCallsPerTickerMax: 1,
   };
 }
