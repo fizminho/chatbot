@@ -84,6 +84,15 @@ describe("technical indicators", () => {
     expect(result.adaptive.higherSwingLow).toBe(true);
   });
 
+  it("keeps the legacy indicator output identical when optional open prices are present", () => {
+    const withoutOpen = risingBars(80);
+    const withOpen = withoutOpen.map((candle, index) => ({
+      ...candle,
+      open: index === 0 ? candle.close : withoutOpen[index - 1].close,
+    }));
+    expect(calculateIndicators(withOpen)).toEqual(calculateIndicators(withoutOpen));
+  });
+
   it("rejects malformed OHLC data", () => {
     expect(() => calculateIndicators([{ high: 9, low: 10, close: 10 }]))
       .toThrow("Invalid OHLC candle");
