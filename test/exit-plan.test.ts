@@ -56,9 +56,9 @@ describe("v2 volatility-aware exit allocation", () => {
       confidence: "standard" as const, maturityStage: "mature" as const,
       riskReward1: 1.5, riskReward2: 2.5, tp1Filled: false,
     };
-    const extended = calculateAutomaticExitPolicyV2({ ...base, volatilityClassV2: "low", distanceSma20Atr: 2.6 });
-    const normal = calculateAutomaticExitPolicyV2({ ...base, volatilityClassV2: "low", distanceSma20Atr: 2.5 });
-    const highVol = calculateAutomaticExitPolicyV2({ ...base, volatilityClassV2: "high", distanceSma20Atr: 2.6 });
+    const extended = calculateAutomaticExitPolicyV2({ ...base, volatilityClassV2: "low", distanceSma20AtrAtTp1: 2.6 });
+    const normal = calculateAutomaticExitPolicyV2({ ...base, volatilityClassV2: "low", distanceSma20AtrAtTp1: 2.5 });
+    const highVol = calculateAutomaticExitPolicyV2({ ...base, volatilityClassV2: "high", distanceSma20AtrAtTp1: 2.6 });
     expect(extended?.tp1Fraction).toBe(0.35);
     expect(normal?.tp1Fraction).toBe(0.3);
     expect(highVol?.tp1Fraction).toBe(0.45);
