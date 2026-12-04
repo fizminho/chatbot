@@ -7,6 +7,8 @@ import {calculateIndicatorsV2, type IndicatorSnapshotV2} from "./calc/indicators
 import {classifyRegime,regimeInputFromIndicators,type RegimeAssessment} from "./calc/regime";
 import {calculateV2Features} from "./calc/features";
 import {calculateBracket, type BracketResult} from "./calc/brackets";
+import {calculateBracketV2, type BracketV2Result} from "./calc/brackets-v2";
+import {updateTrailingStateV2, type TrailingStateV2, type TrailingUpdateV2} from "./calc/trailing-v2";
 import {advisePosition, type ManagementAdvice} from "./calc/management";
 import {compareMonitoringSnapshots, type MonitoringSnapshot} from "./calc/monitoring-history";
 import {updateTrailingState, type TrailingState} from "./calc/trailing";
@@ -35,12 +37,15 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const rows=holdings.results??[];
  const configResult=await db.prepare("SELECT ticker,asset_type,sellable,lot_size,fractional,min_order_value,strategy,sector,benchmark,next_event_date,notes,updated_at FROM instrument_config").all<InstrumentConfigRow>().catch(()=>({results:[]}));
  const configByTicker=new Map((configResult.results??[]).map(row=>[row.ticker.toUpperCase(),fromInstrumentConfigRow(row)]));
- const marketData=new Map<string,{source:string;date:string;exchangeTimezone:string|null;splits:Array<{date:string;ratio:number}>;indicators:ReturnType<typeof calculateIndicators>;indicatorsV2:IndicatorSnapshotV2;regime:RegimeAssessment;benchmarkSymbol:string|null;benchmarkAsOf:string|null;bracket:BracketResult}>();
+ const marketData=new Map<string,{source:string;date:string;exchangeTimezone:string|null;splits:Array<{date:string;ratio:number}>;candles:import("./calc/indicators").Candle[];regularMarketPrice:number|null;regularMarketTime:number|null;indicators:ReturnType<typeof calculateIndicators>;indicatorsV2:IndicatorSnapshotV2;regime:RegimeAssessment;benchmarkSymbol:string|null;benchmarkAsOf:string|null;bracket:BracketResult;bracketV2:BracketV2Result}>();
  const trailingByTicker=new Map<string,{state:TrailingState|null;resetReason:"new_position"|"added_shares"|"cost_basis_changed"|"split_adjusted"|null;candidateChandelier:number|null;effectiveStop:number|null;technicalStop:number|null;previousStop:number|null}>();
  const bracketByTicker=new Map<string,BracketResult>();
+ const bracketV2ByTicker=new Map<string,BracketV2Result>();
+ const trailingV2ByTicker=new Map<string,TrailingUpdateV2>();
  const managementByTicker=new Map<string,ManagementAdvice>();
  const priceByTicker=new Map<string,number|null>();
  const failures:string[]=[];
+ const reportFx=await getUsdMyrRate(cache).catch(()=>null);
  const yahooEligible=rows.filter(h=>h.asset_type!=="mmf");
  const benchmarkCurrencies=Array.from(new Set(yahooEligible.map(h=>h.currency)));
  const benchmarkDataByCurrency=new Map<string,Awaited<ReturnType<typeof getBenchmarkDailyData>>>();
@@ -80,7 +85,9 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
      const indicatorsV2=calculateIndicatorsV2(data.candles,benchmark?.candles??null);
      const previousIndicatorsV2=data.candles.length>1?calculateIndicatorsV2(data.candles.slice(0,-1),benchmark?.candles.slice(0,-1)??null):null;
      const regime=classifyRegime(regimeInputFromIndicators(indicatorsV2),previousIndicatorsV2?regimeInputFromIndicators(previousIndicatorsV2):null);
-     marketData.set(h.ticker,{source:data.source,date:yahooCandleDate(latest.timestamp,data.exchangeTimezone),exchangeTimezone:data.exchangeTimezone,splits:data.splits??[],indicators,indicatorsV2,regime,benchmarkSymbol:benchmark?.symbol??null,benchmarkAsOf:benchmark?.asOf??null,bracket});
+     const bracketV2=calculateBracketV2({assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency,last:latest.close,averageCost:h.avg_cost,atr14:indicators.atr14,swingLow20:indicators.swing20.low,candles:data.candles,indicatorsV2,regime:regime.regime,atrPctPercentile:indicatorsV2.atrPctPercentile,p95AbsGapPct:indicatorsV2.p95AbsGapPct,high52Week:indicatorsV2.high52Week,bollingerUpper20:indicators.bollinger20.upper,usdMyrRate:reportFx?.rate??null,feeQuantity:h.qty});
+     bracketV2ByTicker.set(h.ticker,bracketV2);
+     marketData.set(h.ticker,{source:data.source,date:yahooCandleDate(latest.timestamp,data.exchangeTimezone),exchangeTimezone:data.exchangeTimezone,splits:data.splits??[],candles:data.candles,regularMarketPrice:data.regularMarketPrice,regularMarketTime:data.regularMarketTime,indicators,indicatorsV2,regime,benchmarkSymbol:benchmark?.symbol??null,benchmarkAsOf:benchmark?.asOf??null,bracket,bracketV2});
     }
    }catch(error){
     failures.push(h.ticker+": "+(error instanceof Error?error.message:"market data unavailable"));
@@ -109,20 +116,38 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   }));
  }
  const recordedAt=new Date().toISOString();
- // Update persistent trailing state only from valid dated Yahoo daily candles.
+ const transactions=await db.prepare("SELECT id,ticker,side,qty,price,fee,ts FROM transactions ORDER BY id ASC").all<{id:number;ticker:string;side:"buy"|"sell";qty:number;price:number;fee:number;ts:string}>();
+ const latestBuyByTicker=new Map<string,{side:"buy"|"sell";ts:string;price:number;qty:number}>();
+ const latestTradeByTicker=new Map<string,{side:"buy"|"sell";ts:string;price:number;qty:number}>();
+ for(const trade of transactions.results??[]){const key=trade.ticker.toUpperCase();latestTradeByTicker.set(key,trade);if(trade.side==="buy")latestBuyByTicker.set(key,trade);}
+ const positionStartDateByTicker=new Map<string,string>();
+ const replayByTicker=new Map<string,{quantity:number;startDate:string|null}>();
+ for(const trade of transactions.results??[]){
+  const key=trade.ticker.toUpperCase();
+  const state=replayByTicker.get(key)??{quantity:0,startDate:null};
+  if(trade.side==="buy"){if(state.quantity<=1e-9)state.startDate=trade.ts;state.quantity+=trade.qty;}
+  else{state.quantity=Math.max(0,state.quantity-trade.qty);if(state.quantity<=1e-9)state.startDate=null;}
+  replayByTicker.set(key,state);
+ }
+ for(const h of rows){const state=replayByTicker.get(h.ticker.toUpperCase());if(state&&state.quantity>0&&Math.abs(state.quantity-h.qty)<=1e-6&&state.startDate)positionStartDateByTicker.set(h.ticker.toUpperCase(),state.startDate);}
+ for(const h of rows)if(!bracketV2ByTicker.has(h.ticker))bracketV2ByTicker.set(h.ticker,calculateBracketV2({assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency as "USD"|"MYR",last:priceByTicker.get(h.ticker)??null,averageCost:h.avg_cost,atr14:null,swingLow20:null,candles:[],indicatorsV2:null,regime:"UNKNOWN"}));
+ // Update persistent v1 trailing state and v2 high-watermark shadow state only from valid dated Yahoo candles.
  // A position with no new candle retains its last stored watermark and stop.
  for(const h of rows){
   if(h.asset_type==="mmf")continue;
-  const previous=await db.prepare("SELECT ticker,quantity,average_cost,highest_close,high_watermark_date,trailing_stop,last_close,last_candle_date,atr_multiplier,updated_at FROM position_trailing_state WHERE ticker=?").bind(h.ticker).first<{ticker:string;quantity:number;average_cost:number;highest_close:number;high_watermark_date:string;trailing_stop:number|null;last_close:number;last_candle_date:string;atr_multiplier:number;updated_at:string}>();
+  const previous=await db.prepare("SELECT ticker,quantity,average_cost,highest_close,high_watermark_date,trailing_stop,last_close,last_candle_date,atr_multiplier,updated_at,highest_high,high_watermark_high_date,highest_close_v2,high_watermark_close_date,watermark_mode_v2,trailing_stop_v2,initial_risk_per_share_v2 FROM position_trailing_state WHERE ticker=?").bind(h.ticker).first<{ticker:string;quantity:number;average_cost:number;highest_close:number;high_watermark_date:string;trailing_stop:number|null;last_close:number;last_candle_date:string;atr_multiplier:number;updated_at:string;highest_high:number|null;high_watermark_high_date:string|null;highest_close_v2:number|null;high_watermark_close_date:string|null;watermark_mode_v2:string;trailing_stop_v2:number|null;initial_risk_per_share_v2:number|null}>();
   const previousState:TrailingState|null=previous?{ticker:previous.ticker,quantity:previous.quantity,averageCost:previous.average_cost,highestClose:previous.highest_close,highWatermarkDate:previous.high_watermark_date,trailingStop:previous.trailing_stop,lastClose:previous.last_close,lastCandleDate:previous.last_candle_date,atrMultiplier:previous.atr_multiplier,updatedAt:previous.updated_at}:null;
+  const previousStateV2:TrailingStateV2|null=previous?{...previousState!,highestHigh:previous.highest_high??previous.highest_close,highWatermarkHighDate:previous.high_watermark_high_date??previous.high_watermark_date,highestCloseV2:previous.highest_close_v2??previous.highest_close,highWatermarkCloseDate:previous.high_watermark_close_date??previous.high_watermark_date,watermarkMode:previous.watermark_mode_v2==="close"?"close":"high",trailingStop:previous.trailing_stop_v2,initialRiskPerShare:previous.initial_risk_per_share_v2}:null;
   if(h.qty<=0){
    if(previousState)await db.prepare("DELETE FROM position_trailing_state WHERE ticker=?").bind(h.ticker).run();
    trailingByTicker.set(h.ticker,{state:null,resetReason:null,candidateChandelier:null,effectiveStop:null,technicalStop:null,previousStop:null});
+   trailingV2ByTicker.set(h.ticker,{state:null,highestHigh:null,watermarkValue:null,watermarkMode:null,candidateChandelier:null,effectiveStop:null,previousStop:null,atrMultiplier:null,lotProtectiveStop:null,timeStopAdvisory:false,intradayStopBreachPossible:false,resetReason:null,changed:previousStateV2!==null});
    continue;
   }
   const md=marketData.get(h.ticker);
   if(!md){
    trailingByTicker.set(h.ticker,{state:previousState,resetReason:null,candidateChandelier:null,effectiveStop:previousState?.trailingStop??null,technicalStop:null,previousStop:previousState?.trailingStop??null});
+   trailingV2ByTicker.set(h.ticker,{state:previousStateV2,highestHigh:previousStateV2?.highestHigh??null,watermarkValue:previousStateV2?(previousStateV2.watermarkMode==="high"?previousStateV2.highestHigh:previousStateV2.highestCloseV2):null,watermarkMode:previousStateV2?.watermarkMode??null,candidateChandelier:null,effectiveStop:previousStateV2?.trailingStop??null,previousStop:previousStateV2?.trailingStop??null,atrMultiplier:previousStateV2?.atrMultiplier??null,lotProtectiveStop:null,timeStopAdvisory:false,intradayStopBreachPossible:false,resetReason:null,changed:false});
    continue;
   }
   const ipoDiscoveryWithoutBracket=md.indicators.adaptive.mode==="ipo_early_stage"&&md.indicators.barsAvailable<5;
@@ -151,6 +176,21 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    await db.prepare("INSERT INTO position_trailing_state (ticker,quantity,average_cost,highest_close,high_watermark_date,trailing_stop,last_close,last_candle_date,atr_multiplier,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(ticker) DO UPDATE SET quantity=excluded.quantity,average_cost=excluded.average_cost,highest_close=excluded.highest_close,high_watermark_date=excluded.high_watermark_date,trailing_stop=excluded.trailing_stop,last_close=excluded.last_close,last_candle_date=excluded.last_candle_date,atr_multiplier=excluded.atr_multiplier,updated_at=excluded.updated_at")
     .bind(t.ticker,t.quantity,t.averageCost,t.highestClose,t.highWatermarkDate,t.trailingStop,t.lastClose,t.lastCandleDate,t.atrMultiplier,t.updatedAt).run();
   }
+  const v2Bracket=bracketV2ByTicker.get(h.ticker)!;
+  const latestBuy=latestBuyByTicker.get(h.ticker.toUpperCase());
+  const latestTrade=latestTradeByTicker.get(h.ticker.toUpperCase());
+  const initialRisk=v2Bracket.stopLoss!==null?(h.avg_cost>v2Bracket.stopLoss?h.avg_cost-v2Bracket.stopLoss:priceByTicker.get(h.ticker)!-v2Bracket.stopLoss):null;
+  const addedLotEntry=update.resetReason==="added_shares"?latestBuy?.price??null:null;
+  const positionStart=positionStartDateByTicker.get(h.ticker.toUpperCase())??h.updated_at;
+  const historySinceEntry=md.candles.filter(c=>c.date!==undefined&&c.date>=positionStart.slice(0,10));
+  const historicalHighCandle=historySinceEntry.reduce<(typeof md.candles)[number]|null>((best,candle)=>!best||candle.high>best.high?candle:best,null);
+  const historicalCloseCandle=historySinceEntry.reduce<(typeof md.candles)[number]|null>((best,candle)=>!best||candle.close>best.close?candle:best,null);
+  const barsHeld=historySinceEntry.length||null;
+  const updateV2=updateTrailingStateV2({ticker:h.ticker,quantity:h.qty,averageCost:h.avg_cost,close:priceByTicker.get(h.ticker)!,high:md.candles[md.candles.length-1].high,atr14:md.indicators.atr14,technicalStop:v2Bracket.stopLoss,asOf:md.date,updatedAt:recordedAt,previous:previousStateV2,historicalHighestHigh:historicalHighCandle?.high??null,historicalHighestHighDate:historicalHighCandle?.date??null,historicalHighestClose:historicalCloseCandle?.close??null,historicalHighestCloseDate:historicalCloseCandle?.date??null,initialRiskPerShare:initialRisk!==null&&Number.isFinite(initialRisk)&&initialRisk>0?initialRisk:null,tp1Filled:latestTrade?.side==="sell",newLotEntryPrice:addedLotEntry,barsHeld,decisionScore:null,regularMarketPrice:md.regularMarketPrice,regularMarketTime:md.regularMarketTime,nowEpochMs:Date.now(),splitRatioSincePrevious:splitRatio});
+  trailingV2ByTicker.set(h.ticker,updateV2);
+  if(updateV2.state&&updateV2.changed){
+   await db.prepare("UPDATE position_trailing_state SET highest_high=?,high_watermark_high_date=?,highest_close_v2=?,high_watermark_close_date=?,watermark_mode_v2=?,trailing_stop_v2=?,initial_risk_per_share_v2=? WHERE ticker=?").bind(updateV2.state.highestHigh,updateV2.state.highWatermarkHighDate,updateV2.state.highestCloseV2,updateV2.state.highWatermarkCloseDate,updateV2.state.watermarkMode,updateV2.state.trailingStop,updateV2.state.initialRiskPerShare,h.ticker).run();
+  }
  }
  // Apply the persisted/effective stop even when this report has no new candle,
  // then refresh the read-only advisor and monitoring snapshot with that stop.
@@ -178,16 +218,13 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    aboveVwapSessions:md?.indicators.adaptive.aboveVwapSessions??null,
    higherSwingLow:md?.indicators.adaptive.higherSwingLow??null}));
  }
- const transactions=await db.prepare("SELECT id,ticker,side,qty,price,fee,ts FROM transactions ORDER BY id ASC").all<{id:number;ticker:string;side:"buy"|"sell";qty:number;price:number;fee:number;ts:string}>();
- const latestBuyByTicker=new Map<string,string>();
- for(const trade of transactions.results??[])if(trade.side==="buy")latestBuyByTicker.set(trade.ticker.toUpperCase(),trade.ts);
  // Keep the first valid TP ladder recorded after the latest purchase. A sell
  // does not reset the thesis; a new buy starts a new position tranche/anchor.
  for(const h of rows){
   if(!marketData.has(h.ticker))continue;
   // Imported positions may have no transaction ledger; use their creation/update
   // timestamp as the anchor boundary instead of reviving an older closed cycle.
-  const anchorSince=latestBuyByTicker.get(h.ticker.toUpperCase())??h.updated_at;
+  const anchorSince=latestBuyByTicker.get(h.ticker.toUpperCase())?.ts??h.updated_at;
   // Replay this purchase cycle's valid target snapshots in date order.
   // Each update may raise the ladder, but an incoherent pair is never accepted.
   const anchorRows=await db.prepare("SELECT as_of_date,take_profit1,take_profit2 FROM position_monitoring_history WHERE ticker=? AND recorded_at>=? AND take_profit1 IS NOT NULL AND take_profit2 IS NOT NULL ORDER BY as_of_date ASC")
@@ -243,9 +280,6 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const cashRows=await db.prepare("SELECT currency,COALESCE(SUM(amount),0) AS amount FROM cash_movements GROUP BY currency").all<{currency:"USD"|"MYR";amount:number}>();
  const cashMap=new Map((cashRows.results??[]).map(x=>[x.currency,x.amount]));
  await db.prepare("DELETE FROM settings WHERE key GLOB 'exit_policy_*'").run();
- const latestTradeByTicker=new Map<string,{side:"buy"|"sell";ts:string}>();
- for(const trade of transactions.results??[])latestTradeByTicker.set(trade.ticker.toUpperCase(),{side:trade.side,ts:trade.ts});
- const reportFx=await getUsdMyrRate(cache).catch(()=>null);
  const computedReport=computeReport({
   generatedAt:recordedAt,
   usdMyrRate:reportFx?.rate??null,
@@ -264,6 +298,8 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     asOf:market?.date??null,
     exchangeTimezone:market?.exchangeTimezone??null,
     bracket:finalBracket,
+    bracketV2:bracketV2ByTicker.get(h.ticker)??null,
+    trailingV2:(()=>{const t=trailingV2ByTicker.get(h.ticker);return t?.state?{highestHigh:t.state.highestHigh,highWatermarkHighDate:t.state.highWatermarkHighDate,watermarkMode:t.watermarkMode??"high",watermarkValue:t.watermarkValue??t.state.highestHigh,candidateChandelier:t.candidateChandelier,effectiveStop:t.effectiveStop,previousStop:t.previousStop,atrMultiplier:t.atrMultiplier,lotProtectiveStop:t.lotProtectiveStop,timeStopAdvisory:t.timeStopAdvisory,intradayStopBreachPossible:t.intradayStopBreachPossible,resetReason:t.resetReason}:null})(),
     indicators:market?.indicators??null,
     indicatorsV2:market?.indicatorsV2??null,
     regime:market?.regime??null,
@@ -374,6 +410,11 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   lines.push("  - TP1 method: "+(b.takeProfit1Method==="technical_resistance"?"capped by observed technical resistance at "+(b.takeProfit1Reference===null?"N/A":n(b.takeProfit1Reference)):"configured minimum reward/risk multiple from latest close")+".");
   lines.push("  - TP2 method: "+(b.takeProfit2Method==="risk_multiple_capped_by_52_week_high"?"2.5R objective capped by the 52-week high at "+(b.takeProfit2Reference===null?"N/A":n(b.takeProfit2Reference)):"2.5R objective from latest close")+".");
  }
+ lines.push("","","### Brackets v2 (shadow only)","","V2 structural stops and targets are experimental comparison levels. They do not replace the v1 bracket, management status or action label. Gross breakeven win rate is before costs; the fee-adjusted figure is withheld when the configured Moomoo fee estimate is incomplete. No level is an order instruction.","","Ticker | Status | Stop | Stop basis | Higher low | TP1 | TP2 | R/R TP1 | Gross breakeven | Net breakeven | Volatility | Target method | Tick source","--- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---");
+ for(const h of rows){const b=bracketV2ByTicker.get(h.ticker)!;const decimals=b.tickSize===null?(h.currency==="MYR"?3:4):b.tickSize<0.001?4:b.tickSize<0.01?3:2;const n=(v:number|null)=>v===null?"N/A":v.toFixed(decimals);lines.push(h.ticker+" | "+b.status+" | "+n(b.stopLoss)+" | "+(b.stopBasis??"N/A")+(b.lossCapBinding?" (cap binding)":"")+" | "+n(b.recentHigherLow)+" | "+n(b.takeProfit1)+" | "+n(b.takeProfit2)+" | "+(b.riskReward1===null?"N/A":b.riskReward1.toFixed(2))+" | "+(b.breakevenWinRateGross===null?"N/A":(b.breakevenWinRateGross*100).toFixed(1)+"%")+" | "+(b.breakevenWinRateNet===null?"N/A":(b.breakevenWinRateNet*100).toFixed(1)+"%")+" | "+(b.volatilityClass??"N/A")+" | "+(b.targetMethod??"N/A")+" | "+(b.tickSource??"N/A"));if(b.note)lines.push("  - "+h.ticker+": "+b.note);if(b.feeNote)lines.push("  - Fee estimate: "+b.feeNote);}
+ lines.push("","","### Trailing stop v2 (shadow only)","","V2 uses the highest daily high as its Chandelier watermark and never resets that global watermark when shares are added. A new lot's protective stop is shown separately when its entry price is known. The 3.0× / 2.5× / 2.0× ATR stages use the persisted first-available risk-per-share anchor; imported holdings are seeded from the first v2 bracket available after rollout. The breakeven floor is advisory; v1 remains authoritative. Time-stop scoring is withheld until a deterministic decision score exists. Intraday breach flags are informational only and never override daily-close logic.","","Ticker | Highest high | High date | Mode | Watermark value | ATR multiplier | V2 chandelier | Lot protective stop | V2 effective stop | Time stop | Intraday breach possible","--- | ---: | --- | ---: | ---: | ---: | ---: | --- | ---");
+ for(const h of rows){const t=trailingV2ByTicker.get(h.ticker);const lastPrice=priceByTicker.get(h.ticker)??1;const decimals=h.currency==="USD"&&lastPrice<1?4:h.currency==="MYR"&&lastPrice<3?3:2;const n=(v:number|null|undefined)=>v===null||v===undefined?"N/A":v.toFixed(decimals);lines.push(h.ticker+" | "+n(t?.highestHigh??null)+" | "+(t?.state?.highWatermarkHighDate??"N/A")+" | "+(t?.watermarkMode??"high")+" | "+n(t?.watermarkValue??null)+" | "+n(t?.atrMultiplier??null)+" | "+n(t?.candidateChandelier??null)+" | "+n(t?.lotProtectiveStop??null)+" | "+n(t?.effectiveStop??null)+" | "+(t?.timeStopAdvisory?"Yes":"No / not assessed")+" | "+(t?.intradayStopBreachPossible?"Yes":"No"));}
+
  lines.push("","","### Stop protection review","","The indicative gain-lock reference is recalculated from the current close and average cost. It is not persisted as a stop, is not enforced by the trailing-stop ratchet, and does not place or modify broker orders. The effective stop remains the highest applicable technical bracket, chandelier candidate or previously ratcheted stop. A positive reference-to-stop gap means the effective stop is below the indicative gain-lock reference; it is a level difference, not a guaranteed loss or recoverable amount.","","Ticker | Current price | Indicative gain-lock reference | Price to reference | Effective stop | Price to stop | Reference-to-stop gap/share | Gap total | Review","--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---");
  for(const position of computedReport.positions){
   if(position.assetType==="mmf"||!position.sellable)continue;
