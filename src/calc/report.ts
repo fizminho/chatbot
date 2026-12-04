@@ -118,6 +118,9 @@ export interface ComputedReport {
   combinedPerformance: CombinedPortfolioPerformance | null;
   combinedConcentration: Array<{ ticker: string; currency: Currency; weightPct: number }>;
   combinedRisk: RiskScenario | null;
+  decisionV2Enabled?: boolean;
+  decisionV2PolicyVersion?: string | null;
+  actionQueue?: ActionQueueItemV2[];
   risk: CurrencyRiskResult[];
   concentration: Array<{ ticker: string; currency: Currency; weightPct: number }>;
   completeness: {
