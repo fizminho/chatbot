@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { computeReport, type ComputeReportInput } from "../src/calc/report";
+import { calculateIndicatorsV2 } from "../src/calc/indicators-v2";
+import { classifyRegime, regimeInputFromIndicators } from "../src/calc/regime";
 import { calculateBracket } from "../src/calc/brackets";
 import { calculateIndicators } from "../src/calc/indicators";
 
@@ -81,6 +83,24 @@ describe("computeReport deterministic orchestration", () => {
   });
 
   it("marks the user's Maybank fund as non-sellable in the report",()=>{const fund={...base.positions[1],ticker:"18003765.FD",instrumentConfig:{ticker:"18003765.FD",assetType:"mmf" as const,sellable:false,lotSize:null,fractional:false,minOrderValue:null,strategy:"income" as const,sector:null,benchmark:null,nextEventDate:null,notes:null}};const report=computeReport({...base,positions:[fund]});expect(report.positions[0].sellable).toBe(false);expect(report.positions[0].management.status).toBe("cash_equivalent")});
+
+  it("exposes v2 indicators and the confirmed regime as additive shadow fields", () => {
+    const candles = Array.from({ length: 80 }, (_, index) => ({
+      high: 101 + index * 0.2, low: 99 + index * 0.2, close: 100 + index * 0.2,
+    }));
+    const indicatorsV2 = calculateIndicatorsV2(candles);
+    const previousV2 = calculateIndicatorsV2(candles.slice(0, -1));
+    const regime = classifyRegime(regimeInputFromIndicators(indicatorsV2), regimeInputFromIndicators(previousV2));
+    const report = computeReport({
+      ...base,
+      positions: [{ ...base.positions[0], indicatorsV2, regime, benchmarkSymbol: "SPY", benchmarkAsOf: "2026-12-01" }],
+    });
+    expect(report.positions[0].indicatorsV2?.adx14).toBe(indicatorsV2.adx14);
+    expect(report.positions[0].regime).toEqual(regime);
+    expect(report.positions[0].benchmarkSymbol).toBe("SPY");
+    expect(report.positions[0].benchmarkAsOf).toBe("2026-12-01");
+    expect(report.positions[0].management.actionLabel).toBe(base.positions[0].management?.actionLabel ?? report.positions[0].management.actionLabel);
+  });
 
   it("reports source freshness inputs and completeness without inventing dates", () => {
     const report = computeReport(base);
