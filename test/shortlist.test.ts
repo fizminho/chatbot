@@ -17,6 +17,17 @@ describe("deterministic traded-value shortlist",()=>{
   expect(result.candidateCount).toBe(13);
   expect(result.eligibleCount).toBe(13);
  });
+  it("deduplicates repeated provider rows before ranking",async()=>{
+  const pool=[
+   ...candidates,
+   {...candidates[0],ticker:" t0 ",price:9,volume:100,tradedValue:900},
+  ];
+  const result=await selectTradedValueShortlist(pool,"US");
+  expect(result.tickers.filter(ticker=>ticker==="T0")).toHaveLength(1);
+  expect(result.tickers[0]).toBe("T11");
+  expect(result.candidateCount).toBe(13);
+  expect(result.eligibleCount).toBe(12);
+ });
  it("returns at most 20 candidates",async()=>{
   const pool:MarketLoser[]=Array.from({length:25},(_,i)=>({
    ...candidates[i%candidates.length],ticker:"L"+String(i).padStart(2,"0"),tradedValue:1000-i
@@ -32,6 +43,7 @@ describe("deterministic traded-value shortlist",()=>{
    {...candidates[2],volume:0},
    {...candidates[3],price:0},
    {...candidates[4],tradedValue:Number.NaN},
+   {...candidates[5],changePercent:Number.NaN},
   ],"US");
   expect(result.tickers).toEqual([]);
   expect(result.eligibleCount).toBe(0);
