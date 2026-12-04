@@ -60,6 +60,14 @@ describe("high-watermark trailing v2 shadow",()=>{
   expect(r.highestHigh).toBe(150);
   expect(r.state?.highWatermarkHighDate).toBe("2026-11-15");
  });
+ it("rounds Bursa lot stops down and a binding breakeven floor up",()=>{
+  const state={...previous,averageCost:100.01,highestHigh:140,highestCloseV2:140,initialRiskPerShare:20,trailingStop:80};
+  const r=run({previous:state,averageCost:100.01,close:138,high:140,atr14:20,technicalStop:80,
+   initialRiskPerShare:20,tp1Filled:true,newLotEntryPrice:100.01,currency:"MYR",assetType:"equity",market:"BURSA"});
+  expect(r.breakevenFloor).toBe(100.01);
+  expect(r.effectiveStop).toBe(100.02);
+  expect(r.lotProtectiveStop).toBe(60);
+ });
  it("clears state after full exit",()=>{
   expect(run({quantity:0}).state).toBeNull();
  });
