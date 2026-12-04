@@ -13,7 +13,7 @@ This phase adds a deterministic, side-effect-free decision layer using the exist
 3. Apply the confirmed market regime and the already family-capped Phase 2 feature composite.
 4. Calculate a bounded score, feature coverage, family agreement and a conviction bucket.
 5. Map the result to the v2 action vocabulary and apply the two-snapshot hysteresis rules.
-6. Explain the strongest drivers, counter-evidence, invalidation level and review triggers.
+6. Map v2 actions to both legacy management labels and the legacy news-overlay vocabulary, then explain the strongest drivers, counter-evidence, invalidation level and review triggers.
 7. Persist one `decision_v2.0` journal row per ticker and dated candle and build the ranked top-five attention queue.
 
 ## Safety and rollout
