@@ -15,6 +15,7 @@ import {compareMonitoringSnapshots, type MonitoringSnapshot} from "./calc/monito
 import {updateTrailingState, type TrailingState} from "./calc/trailing";
 import {calculateAnchoredTargets} from "./calc/exit-plan";
 import type {ComputedReport} from "./calc/report";
+import {decidePosition,buildDecisionActionQueue,type DecisionHistory,type ActionV2} from "./calc/decision";
 
 import {getYahooDailyData, yahooCandleDate} from "./data/yahoo";
 import {getBenchmarkDailyData,remainingYahooRefreshSlots} from "./data/benchmarks";
@@ -323,6 +324,83 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   ],
   trades:transactions.results??[],
  });
+ // Calculate Decision Engine v2 independently from v1. This remains shadow-only.
+ const decisionEligiblePositions=computedReport.positions.filter(position=>
+  position.assetType!=="mmf"&&(position.source==="yahoo"||position.source==="cache")&&position.asOf!==null&&position.portfolio.quantity>0);
+ const previousDecisionResults=await Promise.all(decisionEligiblePositions.map(async position=>{
+  const asOf=position.asOf!;
+  const result=await db.prepare("SELECT action,score,as_of_date,features_json FROM decision_journal WHERE ticker=? AND policy_version='decision_v2.0' AND as_of_date<? ORDER BY as_of_date DESC LIMIT 2")
+   .bind(position.portfolio.ticker,asOf).all<{action:string;score:number|null;as_of_date:string;features_json:string|null}>();
+  const history:DecisionHistory[]=(result.results??[]).flatMap(row=>{
+   const allowed:ActionV2[]=["ADD_CANDIDATE","HOLD","HOLD_NO_ADD","WATCH","TRIM_REVIEW","REDUCE_RISK","EXIT_REVIEW","WAIT","WAIT_DATA"];
+   if(!allowed.includes(row.action as ActionV2))return [];
+   let entryQualityMet=false;
+   try{entryQualityMet=JSON.parse(row.features_json??"{}").entryQualityMet===true;}catch{/* malformed historical evidence is not trusted */}
+   return [{action:row.action as ActionV2,score:row.score,asOfDate:row.as_of_date,entryQualityMet}];
+  });
+  return [position.portfolio.ticker,history] as const;
+ }));
+ const previousDecisionByTicker=new Map(previousDecisionResults);
+ const combinedWeightByTicker=new Map(computedReport.combinedPortfolio.positions.map(item=>[item.ticker,item.weightPct]));
+ const rankedStopRisk=(computedReport.combinedRisk?.positions??[])
+  .filter(item=>item.grossLoss!==null&&item.grossLoss>0)
+  .slice().sort((a,b)=>(b.grossLoss??0)-(a.grossLoss??0));
+ const riskRankByTicker=new Map(rankedStopRisk.map((item,index)=>[item.ticker,index+1]));
+ const combinedNavComplete=computedReport.combinedPortfolio.valuationComplete&&computedReport.combinedPortfolio.totalValueMyr!==null;
+ for(const position of computedReport.positions){
+  if(position.assetType==="mmf"||!position.asOf||(position.source!=="yahoo"&&position.source!=="cache")||position.portfolio.quantity<=0){
+   position.decisionV2=null;
+   continue;
+  }
+  position.decisionV2=decidePosition({
+   ticker:position.portfolio.ticker,asOfDate:position.asOf,quantity:position.portfolio.quantity,
+   close:position.portfolio.marketPrice,stopLoss:position.bracket.stopLoss,
+   freshness:position.freshness.status==="fresh"?"fresh":position.freshness.status==="stale"?"stale":"unknown",
+   managementStatus:position.management.status,
+   analysisMode:position.indicators?.adaptive.mode??position.bracket.analysisMode,
+   barsAvailable:position.indicatorsV2?.barsAvailable??position.indicators?.barsAvailable??0,
+   strategy:position.instrumentConfig.strategy,
+   regime:position.regime?.regime??"UNKNOWN",
+   indicators:position.indicatorsV2,features:position.featuresV2,bracketV2:position.bracketV2,
+   combinedNavComplete,combinedWeightPct:combinedWeightByTicker.get(position.portfolio.ticker)??null,
+   aggregateStopExposurePct:computedReport.combinedRisk?.worstCaseLossPct??null,
+   riskContributionRank:riskRankByTicker.get(position.portfolio.ticker)??null,
+   nextEventDate:position.instrumentConfig.nextEventDate,
+   // News is not yet wired into the deterministic portfolio calculation. Unknown is not treated as safe.
+   negativeMaterialNews:null,
+   previousDecisions:previousDecisionByTicker.get(position.portfolio.ticker)??[],
+  });
+ }
+ computedReport.actionQueue=buildDecisionActionQueue(computedReport.positions.flatMap(position=>{
+  const decision=position.decisionV2;
+  if(!decision)return [];
+  const close=position.portfolio.marketPrice,stop=position.bracket.stopLoss,atr=position.indicatorsV2?.atr14;
+  return [{
+   ticker:position.portfolio.ticker,decision,
+   stopBreached:position.management.status==="stop_breached",
+   stopWithinHalfAtr:close!==null&&stop!==null&&atr!==null&&atr>0&&close>stop&&close-stop<=0.5*atr,
+   concentrationOver25:(combinedWeightByTicker.get(position.portfolio.ticker)??0)>25,
+   tpPlanPending:position.management.status==="tp1_reached"||position.management.status==="tp2_reached",
+   riskContributionRank:riskRankByTicker.get(position.portfolio.ticker)??null,
+   staleData:position.freshness.status!=="fresh",
+  }];
+ }));
+ const v2JournalPositions=computedReport.positions.filter(position=>position.decisionV2&&
+  (position.source==="yahoo"||position.source==="cache")&&position.asOf!==null&&
+  position.portfolio.marketPrice!==null&&Number.isFinite(position.portfolio.marketPrice)&&position.portfolio.marketPrice>0);
+ if(v2JournalPositions.length)await db.batch(v2JournalPositions.map(position=>{
+  const decision=position.decisionV2!;
+  return db.prepare("INSERT INTO decision_journal (id,ticker,as_of_date,policy_version,action,legacy_action,news_decision,score,conviction,coverage,regime,close,stop,tp1,tp2,atr,features_json,gates_json,created_at) VALUES (?,?,?,?,?,?,NULL,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(ticker,as_of_date,policy_version) DO UPDATE SET action=excluded.action,legacy_action=excluded.legacy_action,score=excluded.score,conviction=excluded.conviction,coverage=excluded.coverage,regime=excluded.regime,close=excluded.close,stop=excluded.stop,tp1=excluded.tp1,tp2=excluded.tp2,atr=excluded.atr,features_json=excluded.features_json,gates_json=excluded.gates_json")
+   .bind("decision_v2.0:"+position.portfolio.ticker+":"+position.asOf,position.portfolio.ticker,position.asOf,
+    "decision_v2.0",decision.action,decision.legacyActionLabel,decision.score,decision.conviction,decision.coverage,
+    decision.regime,position.portfolio.marketPrice,position.bracketV2?.stopLoss??position.bracket.stopLoss,
+    position.bracketV2?.takeProfit1??position.bracket.takeProfit1,position.bracketV2?.takeProfit2??position.bracket.takeProfit2,
+    position.indicatorsV2?.atr14??null,
+    JSON.stringify({features:position.featuresV2?.values??null,families:position.featuresV2?.families??null,
+     entryQualityMet:decision.entryQualityMet,transition:decision.transition,dataQualityFlags:decision.dataQualityFlags,
+     drivers:decision.drivers,counterEvidence:decision.counterEvidence}),
+    JSON.stringify(decision.gatesTriggered),recordedAt);
+ }));
  // Record the existing v1 position decision once per dated candle. This is measurement only:
  // no score is inferred, and repeat /report or cron runs update the same unique row.
  const journalPositions=computedReport.positions.filter(position=>
@@ -392,6 +470,17 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const n=(value:number|null)=>value===null?"N/A":value.toFixed(3);
   lines.push(position.portfolio.ticker+" | "+f.regime+" | "+family("trend")+" | "+family("momentum")+" | "+family("relative_strength")+" | "+family("volume")+" | "+family("risk")+" | "+n(f.researchComposite)+" | "+(f.weightCoverage*100).toFixed(1)+"% | "+n(f.news));
  }
+ lines.push("","","### Decision v2 (shadow)","","This deterministic research assessment is experimental and is not a probability of profit. It does not change v1 management, stops, sizing or exit plans. Missing news assessment blocks ADD_CANDIDATE rather than being treated as no risk.","","Ticker | Action | Score | Conviction | Coverage | Regime | Transition | Gates / data flags","--- | --- | ---: | --- | ---: | --- | --- | ---");
+ for(const position of computedReport.positions){
+  const d=position.decisionV2;if(!d)continue;
+  lines.push(d.ticker+" | "+d.action+" | "+(d.score===null?"N/A":d.score.toFixed(3))+" | "+d.conviction+" | "+(d.coverage*100).toFixed(1)+"% | "+d.regime+" | "+d.transition+" | "+[...d.gatesTriggered,...d.dataQualityFlags].join(", "));
+  if(d.drivers.length)lines.push("  - Drivers: "+d.drivers.map(item=>item.text).join("; ")+".");
+  if(d.counterEvidence.length)lines.push("  - Counter-evidence: "+d.counterEvidence.map(item=>item.text).join("; ")+".");
+  lines.push("  - Invalidation: "+(d.invalidation.level===null?"N/A":d.invalidation.level.toFixed(4))+" ("+d.invalidation.basis+"). Next review: "+d.nextReview+".");
+ }
+ lines.push("","","### Portfolio attention queue (shadow)","","Priority is a deterministic attention ranking, not a probability or expected return.","","Rank | Ticker | Action | Priority | Why it needs attention","---: | --- | --- | ---: | ---");
+ computedReport.actionQueue.forEach((item,index)=>lines.push((index+1)+" | "+item.ticker+" | "+item.action+" | "+item.priority+" | "+item.reasons.join("; ")));
+ if(!computedReport.actionQueue.length)lines.push("No positions currently meet the attention-queue triggers.");
  if(!marketData.size) lines.push("No Yahoo daily price history was available for the current holdings.");
  lines.push("","","### IPO / limited-history analysis","","The standard 20-bar technical model remains unchanged. For shorter histories, the system uses shorter, explicitly labelled lookbacks; these are provisional and lower-confidence, not equivalent to a mature chart.","","Ticker | Bars | Mode / maturity | Confidence | ATR used | Swing range | RSI used | Anchored VWAP | First-session low/high","--- | ---: | --- | --- | --- | --- | --- | ---: | ---:");
  for(const [ticker,data] of marketData){const a=data.indicators.adaptive;lines.push(ticker+" | "+data.indicators.barsAvailable+" | "+a.mode+" / "+a.maturityStage+" | "+a.confidence+" | "+(a.atr===null?"N/A":"ATR("+a.atrPeriod+") "+a.atr.toFixed(4))+" | "+(a.swingLow===null?"N/A":"Low "+a.swingLow.toFixed(4)+" / High "+(a.swingHigh??0).toFixed(4)+" ("+a.swingPeriod+" bars)")+" | "+(a.rsi===null?"N/A":"RSI("+a.rsiPeriod+") "+a.rsi.toFixed(1))+" | "+(a.anchoredVwap===null?"N/A":a.anchoredVwap.toFixed(4))+" | "+(a.listingDayLow===null?"N/A":a.listingDayLow.toFixed(4)+" / "+(a.listingDayHigh??0).toFixed(4)));}
