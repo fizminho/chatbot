@@ -1,6 +1,6 @@
 import type { MarketLoser } from "../data/movers";
 import { getGeminiModelCandidates } from "./gemini";
-type Selection={tickers:string[];provider?:"gemini"|"ilmu";model?:string;reason?:string;candidateCount:number;eligibleCount:number};
+type Selection={tickers:string[];provider?:"gemini"|"ilmu";model?:string;reason?:string;candidateCount?:number;eligibleCount?:number};
 function parseSelection(text:string,candidates:MarketLoser[]):string[]|null{
  const cleaned=text.trim().replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,"");
  let value:unknown;try{value=JSON.parse(cleaned)}catch{return null}
