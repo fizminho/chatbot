@@ -37,6 +37,21 @@ describe("Daily Losers plan and verdict", () => {
     expect(buildLosersPlan({...input("gap_event"),sessionsSinceDrop:2}).losersVerdict).toBe("avoid_news_driven");
     expect(buildLosersPlan({...input("gap_event"),sessionsSinceDrop:4,earningsEvent:true}).losersVerdict).toBe("avoid_news_driven");
   });
+  it("fails closed when required recent-news evidence is unavailable", () => {
+    expect(buildLosersPlan({...input("gap_event"),materialNegativeNews:null,sessionsSinceDrop:10}).losersVerdict).toBe("watch_only");
+    expect(buildLosersPlan({...input("drift_selloff"),materialNegativeNews:null}).losersVerdict).toBe("watch_only");
+  });
+  it("extends unexplained large gap events to five sessions", () => {
+    expect(buildLosersPlan({...input("gap_event"),unexplainedGap:true,sessionsSinceDrop:4}).losersVerdict).toBe("avoid_news_driven");
+    expect(buildLosersPlan({...input("gap_event"),unexplainedGap:true,sessionsSinceDrop:5}).losersVerdict).toBe("watch_trigger_pending");
+  });
+  it("halves size in confirmed TREND_DOWN or high-volatility regimes", () => {
+    const trendDown=buildLosersPlan({...input("market_wide"),regime:"TREND_DOWN"});
+    const highVol=buildLosersPlan({...input("market_wide"),highVol:true});
+    expect(trendDown.volatilitySizeFactor).toBe(0.5);
+    expect(highVol.volatilitySizeFactor).toBe(0.5);
+  });
+
   it("requires three stabilisation signals for drift selloffs", () => {
     expect(buildLosersPlan({...input("drift_selloff"),trend:trend({stabilisationCount:2})}).losersVerdict).toBe("avoid_falling_knife");
   });

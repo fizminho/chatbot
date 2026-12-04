@@ -1,0 +1,108 @@
+import type { Candle } from "../indicators";
+import { calculateIndicators } from "../indicators";
+import { calculateIndicatorsV2 } from "../indicators-v2";
+import { classifyRegime, regimeInputFromIndicators, type MarketRegime } from "../regime";
+import { calculateBracketV2, type BracketV2Result } from "../brackets-v2";
+import { classifyTickMarket } from "../ticks";
+import { classifyDropCause, type DropCauseResult } from "./drop-cause";
+import { assessLoserTrendAndStabilisation, type LoserTrendAssessment } from "./stabilisation";
+import { buildLosersPlan, type LosersPlanResult } from "./plan";
+
+export interface LosersShadowInput {
+  market: "US" | "MY";
+  candles: Candle[];
+  benchmarkCandles: Candle[] | null;
+  exchangeName: string | null;
+  fullExchangeName: string | null;
+  liquidityPassed: boolean;
+  materialNegativeNews: boolean | null;
+  earningsEvent?: boolean;
+  unexplainedGap?: boolean;
+  sessionsSinceDrop?: number;
+}
+export interface LosersShadowAssessment {
+  status: "ready" | "insufficient_data";
+  drop: DropCauseResult;
+  trend: LoserTrendAssessment;
+  regime: MarketRegime;
+  regimeCandidate: MarketRegime;
+  regimeConfirmed: boolean;
+  highVol: boolean | null;
+  relativeStrength60: number | null;
+  relativeStrengthOk: boolean | null;
+  bracket: BracketV2Result;
+  plan: LosersPlanResult;
+  notes: string[];
+}
+const nullPlan: LosersPlanResult = {
+  losersVerdict:"insufficient_data",trigger:null,triggerText:"Plan pending sufficient market data.",
+  stopLoss:null,target:null,riskReward:null,volatilitySizeFactor:1,tickSize:null,
+  reasons:["A valid daily candle history is required."],
+};
+
+export function buildLosersShadowAssessment(input: LosersShadowInput): LosersShadowAssessment {
+  const currency = input.market === "MY" ? "MYR" : "USD";
+  const latest = input.candles[input.candles.length - 1];
+  const drop = classifyDropCause(input.candles, input.benchmarkCandles);
+  const trend = assessLoserTrendAndStabilisation(input.candles, drop.dropCause,
+    drop.dropCause === "capitulation" && latest ? { high: latest.high, low: latest.low } : null);
+  if (!latest || input.candles.length < 60) {
+    const emptyBracket: BracketV2Result = {
+      status:"insufficient_data",stopLoss:null,stopBasis:null,lossCapBinding:false,volatilityClass:null,atrMultiplier:null,
+      tickSize:null,tickSource:null,tickNote:null,takeProfit1:null,takeProfit2:null,riskReward1:null,riskReward2:null,
+      targetMethod:null,target2Method:null,resistanceCandidates:[],recentHigherLow:null,breakevenWinRateGross:null,
+      breakevenWinRateNet:null,feeEstimateComplete:false,feeNote:null,note:"At least 60 daily bars are required for the shadow assessment.",
+    };
+    return {status:"insufficient_data",drop,trend,regime:"UNKNOWN",regimeCandidate:"UNKNOWN",regimeConfirmed:false,highVol:null,
+      relativeStrength60:null,relativeStrengthOk:null,bracket:emptyBracket,plan:nullPlan,notes:["Insufficient daily history; no candidate status is possible."]};
+  }
+
+  let legacy, indicatorsV2;
+  try {
+    legacy = calculateIndicators(input.candles);
+    indicatorsV2 = calculateIndicatorsV2(input.candles, input.benchmarkCandles);
+  } catch {
+    const emptyBracket: BracketV2Result = {
+      status:"insufficient_data",stopLoss:null,stopBasis:null,lossCapBinding:false,volatilityClass:null,atrMultiplier:null,
+      tickSize:null,tickSource:null,tickNote:null,takeProfit1:null,takeProfit2:null,riskReward1:null,riskReward2:null,
+      targetMethod:null,target2Method:null,resistanceCandidates:[],recentHigherLow:null,breakevenWinRateGross:null,
+      breakevenWinRateNet:null,feeEstimateComplete:false,feeNote:null,note:"Invalid OHLCV evidence; structural levels are withheld.",
+    };
+    return {status:"insufficient_data",drop,trend,regime:"UNKNOWN",regimeCandidate:"UNKNOWN",regimeConfirmed:false,highVol:null,
+      relativeStrength60:null,relativeStrengthOk:null,bracket:emptyBracket,plan:nullPlan,notes:["Malformed daily candles; no candidate status is possible."]};
+  }
+
+  const regimeAssessment = classifyRegime(regimeInputFromIndicators(indicatorsV2));
+  const tickMarket = classifyTickMarket(currency, input.exchangeName, input.fullExchangeName);
+  const bracket = calculateBracketV2({
+    assetType:"equity",currency,market:tickMarket,last:latest.close,averageCost:latest.close,
+    atr14:indicatorsV2.atr14,swingLow20:indicatorsV2.donchian20.low,candles:input.candles,
+    indicatorsV2,regime:regimeAssessment.regime,atrPctPercentile:indicatorsV2.atrPctPercentile,
+    p95AbsGapPct:indicatorsV2.p95AbsGapPct,high52Week:indicatorsV2.high52Week,
+    bollingerUpper20:legacy.bollinger20.upper,
+  });
+  const relativeStrength60 = indicatorsV2.relativeStrength60;
+  // Initial research threshold: no worse than -10 percentage points of 60-session excess return.
+  const relativeStrengthOk = relativeStrength60 === null ? null : relativeStrength60 >= -0.10;
+  const highVol = regimeAssessment.highVol;
+  const plan = buildLosersPlan({
+    candles:input.candles,market:tickMarket,currency,assetType:"equity",drop,trend,
+    sessionsSinceDrop:input.sessionsSinceDrop ?? 0,earningsEvent:input.earningsEvent ?? false,
+    materialNegativeNews:input.materialNegativeNews,unexplainedGap:input.unexplainedGap ?? false,
+    liquidityPassed:input.liquidityPassed,relativeStrengthOk,
+    capitulationLow:latest.low,
+    gapBuffer:drop.dropCause === "gap_event" ? Math.abs(drop.gapPct ?? 0) * latest.close : 0,
+    resistanceCandidates:bracket.resistanceCandidates,
+    regime:regimeAssessment.regime,highVol:highVol === true,
+  });
+  const notes = [
+    "Shadow research only; legacy Daily Losers verdict remains authoritative.",
+    "Market-wide relative-strength gate uses an initial -10 percentage-point 60-session excess-return threshold.",
+    ...(input.benchmarkCandles ? [] : ["Benchmark unavailable; market-relative cause and relative strength are not assumed."]),
+    ...(!regimeAssessment.confirmed ? ["Regime candidate is unconfirmed because a prior consecutive-close snapshot is not supplied."] : []),
+  ];
+  return {
+    status:"ready",drop,trend,regime:regimeAssessment.regime,regimeCandidate:regimeAssessment.candidate,
+    regimeConfirmed:regimeAssessment.confirmed,highVol,relativeStrength60,relativeStrengthOk,bracket,plan,notes,
+  };
+}
