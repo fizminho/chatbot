@@ -187,12 +187,9 @@ function macdSnapshot(closes: number[]): MacdSnapshot {
   const fast = emaSeries(closes, 12);
   const slow = emaSeries(closes, 26);
   const lineValues: number[] = [];
-  const lineIndexes: number[] = [];
   for (let i = 0; i < closes.length; i++) {
-    if (finite(fast[i]) && finite(slow[i])) {
-      lineValues.push(fast[i] - slow[i]);
-      lineIndexes.push(i);
-    }
+    const fastValue = fast[i], slowValue = slow[i];
+    if (finite(fastValue) && finite(slowValue)) lineValues.push(fastValue - slowValue);
   }
   const signalValues = emaSeries(lineValues, 9);
   const line = lineValues.length ? lineValues[lineValues.length - 1] : null;
