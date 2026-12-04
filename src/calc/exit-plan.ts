@@ -91,7 +91,7 @@ export function calculateAutomaticExitPolicyV2(input:{
   maturityStage:"ipo_discovery"|"early_technical"|"developing"|"mature";
   riskReward1:number|null;
   riskReward2:number|null;
-  distanceSma20Atr:number|null;
+  distanceSma20AtrAtTp1:number|null;
   tp1Filled?:boolean;
   instrumentConfig?:Pick<InstrumentConfig,"sellable"|"lotSize"|"fractional"|"minOrderValue">|null;
 }):ExitPolicy|null {
@@ -102,8 +102,8 @@ export function calculateAutomaticExitPolicyV2(input:{
     instrumentConfig:input.instrumentConfig,
   });
   if(!base)return null;
-  const extension=input.tp1Filled!==true&&input.distanceSma20Atr!==null&&
-    Number.isFinite(input.distanceSma20Atr)&&input.distanceSma20Atr>2.5;
+  const extension=input.tp1Filled!==true&&input.distanceSma20AtrAtTp1!==null&&
+    Number.isFinite(input.distanceSma20AtrAtTp1)&&input.distanceSma20AtrAtTp1>2.5;
   return extension?{...base,tp1Fraction:Number(Math.min(.65,base.tp1Fraction+.05).toFixed(2))}:base;
 }
 
