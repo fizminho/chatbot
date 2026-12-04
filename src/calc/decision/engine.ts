@@ -200,8 +200,8 @@ export function calculateDecisionV2(input: DecisionV2Input): DecisionV2 {
 
   const reviewTriggers = buildReviewTriggers({
     stopDistanceAtr,
-    tp1Reached: input.managementStatus === "tp1_filled",
-    tp2Reached: input.managementStatus === "tp2_filled",
+    tp1Reached: input.managementStatus === "tp1_reached",
+    tp2Reached: input.managementStatus === "tp2_reached",
     concentrationPct: input.combinedWeightPct,
     portfolioStopExposurePct: input.portfolioStopExposurePct,
     eventWithin3TradingDays: eventWithin3,
