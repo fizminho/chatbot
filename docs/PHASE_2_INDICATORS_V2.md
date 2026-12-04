@@ -21,7 +21,7 @@
 | Relative strength 60 | Stock 60-bar return minus its currency benchmark return | 61 bars for both |
 | Overnight gaps | Median and nearest-rank P95 absolute open-to-previous-close gap over the last 60 bars | 60 bars; at least 40 valid opens |
 
-Missing inputs produce `null`; no synthetic volume, gap or benchmark values are filled in. Optional `open` is added to `Candle` and parsed from Yahoo only when it is a valid value inside that day's high/low range. The Yahoo daily cache key is versioned to v3 so cached candles without `open` cannot silently suppress gap calculations.
+Missing inputs produce `null`; no synthetic volume, gap or benchmark values are filled in. Optional `open` is added to `Candle` and parsed from Yahoo only when it is a valid value inside that day's high/low range. The Yahoo daily cache key is versioned to v4 so cached candles without `open` cannot silently suppress gap calculations.
 
 ## Benchmarks and request budget
 
