@@ -61,6 +61,13 @@ describe("deterministic news-aware decision overlay", () => {
     const result = buildNewsAwarePortfolioDecision(fixture(), news("potentially_negative", "capital_raise"));
     expect(result.positions[0].decision).toBe("review_thesis");
     expect(result.positions[0].newsImpact).toBe("review_thesis");
+    expect(result.positions[0].materialNegative).toBe(true);
+  });
+
+  it("does not classify non-material negative keyword tone as a material-news gate", () => {
+    const result = buildNewsAwarePortfolioDecision(fixture(), news("potentially_negative", "other"));
+    expect(result.positions[0].decision).toBe("review_thesis");
+    expect(result.positions[0].materialNegative).toBe(false);
   });
 
   it("does not turn positive headlines into a buy/add instruction", () => {
