@@ -768,7 +768,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
       ...(suspensionBlocked?["security is explicitly marked "+suspensionStatus+" by provider"]:[]),
       ...(suspensionUnknown?["provider did not report trading status and no positive current-volume evidence is available"]:[])
      ]:[];
-     const immediateFailure=market==="MY"&&(deferredReasons.length>0||suspensionBlocked);
+     const immediateFailure=market==="MY"&&((candidate.tradedValue??0)<BURSA_LIQUIDITY_RULES.todayTradedValue||(tickToPriceRatioPct!==null&&tickToPriceRatioPct>BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct)||suspensionBlocked);
      return {...candidate,yahooSymbol,providerAsOf:candidate.providerAsOf??(market==="MY"?source.asOf:null),suspensionStatus,avgDailyTradedValue20d:null,tradingSessions20d:0,activeTradingDays20d:0,liquidityStatus:immediateFailure?"illiquid" as const:"insufficient_data" as const,tickToPriceRatioPct,tickRatioStatus,liquidityReasons:[...deferredReasons,"Yahoo history deferred by the 12-symbol per-request budget; refresh this market to continue"],historyStatus:"deferred_by_budget" as const,dataFreshnessStatus:"unavailable" as const,dataSkewSessions:null,liquidityDataAsOf:null};
     }
     if(needsYahooNetwork)marketYahooSymbolsUsed++;
