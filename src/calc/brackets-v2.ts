@@ -132,10 +132,10 @@ export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
       ? last + (channelHigh - channelLow) : null;
   const measuredMove = input.measuredMoveTarget ?? derivedMeasuredMove;
   const high52 = input.high52Week ?? input.indicatorsV2?.high52Week ?? null;
+  const donchian55High = input.indicatorsV2?.donchian55.high ?? null;
   const candidateRecords: Array<{ price: number; method: "structure" | "measured_move" }> = [
     ...pivotHighs(input.candles).map(price => ({ price, method: "structure" as const })),
-    ...(input.indicatorsV2?.donchian55.high !== null && input.indicatorsV2?.donchian55.high !== undefined
-      ? [{ price: input.indicatorsV2.donchian55.high, method: "structure" as const }] : []),
+    ...(finitePositive(donchian55High) ? [{ price: donchian55High, method: "structure" as const }] : []),
     ...(finitePositive(high52) ? [{ price: high52, method: "structure" as const }] : []),
     ...(input.regime === "RANGE" && finitePositive(input.bollingerUpper20)
       ? [{ price: input.bollingerUpper20, method: "structure" as const }] : []),
