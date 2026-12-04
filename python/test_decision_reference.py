@@ -1,0 +1,37 @@
+import unittest
+from decision_reference import decision_conviction, confirm_action
+
+
+class DecisionReferenceTests(unittest.TestCase):
+    def test_conviction_is_coverage_and_agreement_adjusted(self):
+        self.assertEqual(decision_conviction(0.9, 0.9, 0.9), "high")
+        self.assertEqual(decision_conviction(0.9, 0.5, 1.0), "low")
+        self.assertEqual(decision_conviction(None, 1.0, 1.0), "none")
+
+    def test_add_candidate_requires_two_confirmed_snapshots(self):
+        self.assertEqual(confirm_action("ADD_CANDIDATE", 0.6, "WATCH", 0.5, True, False),
+                         ("WATCH", "held_by_hysteresis"))
+        self.assertEqual(confirm_action("ADD_CANDIDATE", 0.6, "WATCH", 0.5, True, True),
+                         ("ADD_CANDIDATE", "escalated"))
+
+    def test_defensive_escalation_requires_two_snapshots_unless_severe(self):
+        self.assertEqual(confirm_action("TRIM_REVIEW", -0.3, "HOLD", -0.1),
+                         ("HOLD", "held_by_hysteresis"))
+        self.assertEqual(confirm_action("TRIM_REVIEW", -0.3, "HOLD", -0.3),
+                         ("TRIM_REVIEW", "escalated"))
+        self.assertEqual(confirm_action("REDUCE_RISK", -0.5, "HOLD", 0.1),
+                         ("REDUCE_RISK", "escalated"))
+
+    def test_de_escalation_requires_recovery_on_two_snapshots(self):
+        self.assertEqual(confirm_action("HOLD", 0.2, "REDUCE_RISK", -0.1),
+                         ("REDUCE_RISK", "held_by_hysteresis"))
+        self.assertEqual(confirm_action("HOLD", 0.2, "REDUCE_RISK", 0.2),
+                         ("HOLD", "de-escalated"))
+
+    def test_gate_escalation_is_immediate(self):
+        self.assertEqual(confirm_action("REDUCE_RISK", 0.0, "HOLD", 0.0, forced=True),
+                         ("REDUCE_RISK", "escalated"))
+
+
+if __name__ == "__main__":
+    unittest.main()
