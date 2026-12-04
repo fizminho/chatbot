@@ -64,7 +64,7 @@ def calculate_bracket_v2(data):
         return {"status": "no_valid_bracket", "stop_loss": None, "take_profit1": None, "take_profit2": None}
     risk = last - stop
     candidates = _pivots(candles)
-    for key in ("donchian55_high", "high52_week"):
+    for key in ("donchian55_high",):
         if data.get(key) is not None:
             candidates.append(data[key])
     if data.get("regime") == "RANGE" and data.get("bollinger_upper20") is not None:
