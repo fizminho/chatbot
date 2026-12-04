@@ -13,6 +13,7 @@ import {calculateAnchoredTargets} from "./calc/exit-plan";
 import type {ComputedReport} from "./calc/report";
 
 import {getYahooDailyData, yahooCandleDate} from "./data/yahoo";
+import {getBenchmarkDailyData} from "./data/benchmarks";
 import {resolveBursaYahooSymbol} from "./data/yahoo-symbol";
 import {getUsdMyrRate} from "./data/fx";
 
@@ -41,15 +42,12 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const failures:string[]=[];
  const yahooEligible=rows.filter(h=>h.asset_type!=="mmf");
  const benchmarkCurrencies=Array.from(new Set(yahooEligible.map(h=>h.currency)));
- const benchmarkSymbolForCurrency=(currency:string)=>currency==="USD"?"SPY":currency==="MYR"?"^KLSE":null;
- const benchmarkDataByCurrency=new Map<string,{symbol:string;asOf:string|null;candles:import("./calc/indicators").Candle[]}>();
+ const benchmarkDataByCurrency=new Map<string,Awaited<ReturnType<typeof getBenchmarkDailyData>>>();
  await Promise.all(benchmarkCurrencies.map(async currency=>{
-  const symbol=benchmarkSymbolForCurrency(currency);if(!symbol)return;
   try{
-   const data=await getYahooDailyData(symbol,cache,fetch,21600);
-   const latest=data.candles[data.candles.length-1];
-   benchmarkDataByCurrency.set(currency,{symbol,asOf:latest?yahooCandleDate(latest.timestamp,data.exchangeTimezone):null,candles:data.candles});
-  }catch(error){failures.push("Benchmark "+symbol+": "+(error instanceof Error?error.message:"market data unavailable"));}
+   const data=await getBenchmarkDailyData(currency as "USD"|"MYR",cache);
+   benchmarkDataByCurrency.set(currency,data);
+  }catch(error){failures.push("Benchmark "+currency+": "+(error instanceof Error?error.message:"market data unavailable"));}
  }));
  // Reserve one of the 12 Yahoo request slots for each benchmark that this report needs.
  const refreshSlots=Math.max(0,12-benchmarkCurrencies.length);
