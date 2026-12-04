@@ -3,6 +3,7 @@ import type { TrailingState } from "./trailing";
 export interface TrailingStateV2 extends TrailingState {
   highestHigh: number;
   highWatermarkHighDate: string;
+  initialRiskPerShare: number | null;
 }
 
 export interface TrailingUpdateV2Input {
@@ -101,12 +102,14 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
     previousStop = adjustedStop;
   }
 
-  const multiplier = stageMultiplier(highestHigh, input.averageCost, input.initialRiskPerShare, input.tp1Filled);
+  const initialRiskPerShare = previous?.initialRiskPerShare !== null && previous?.initialRiskPerShare !== undefined
+    ? previous.initialRiskPerShare / splitRatio : input.initialRiskPerShare;
+  const multiplier = stageMultiplier(highestHigh, input.averageCost, initialRiskPerShare, input.tp1Filled);
   const candidate = input.atr14 === null ? null : highestHigh - multiplier * input.atr14;
   const lotProtectiveStop = input.newLotEntryPrice !== null && input.newLotEntryPrice !== undefined &&
     input.atr14 !== null ? input.newLotEntryPrice - multiplier * input.atr14 : null;
-  const breakevenFloor = input.tp1Filled && input.initialRiskPerShare !== null &&
-    (highestHigh - input.averageCost) / input.initialRiskPerShare >= 1.5 ? input.averageCost : null;
+  const breakevenFloor = input.tp1Filled && initialRiskPerShare !== null &&
+    (highestHigh - input.averageCost) / initialRiskPerShare >= 1.5 ? input.averageCost : null;
   const candidates = [previousStop, candidate, input.technicalStop, breakevenFloor]
     .filter((value): value is number => value !== null && Number.isFinite(value) && value > 0);
   const effectiveStop = candidates.length ? Math.max(...candidates) : null;
@@ -114,11 +117,11 @@ export function updateTrailingStateV2(input: TrailingUpdateV2Input): TrailingUpd
     ticker: input.ticker, quantity: input.quantity, averageCost: input.averageCost,
     highestClose: previous?.highestClose ?? input.close,
     highWatermarkDate: previous?.highWatermarkDate ?? input.asOf,
-    highestHigh, highWatermarkHighDate, trailingStop: effectiveStop, lastClose: input.close,
+    highestHigh, highWatermarkHighDate, initialRiskPerShare, trailingStop: effectiveStop, lastClose: input.close,
     lastCandleDate: input.asOf, atrMultiplier: multiplier, updatedAt: input.updatedAt,
   };
   const changed = !previous || previous.quantity !== state.quantity || previous.averageCost !== state.averageCost ||
-    previous.highestHigh !== state.highestHigh || previous.highWatermarkHighDate !== state.highWatermarkHighDate ||
+    previous.highestHigh !== state.highestHigh || previous.highWatermarkHighDate !== state.highWatermarkHighDate || previous.initialRiskPerShare !== state.initialRiskPerShare ||
     previous.trailingStop !== state.trailingStop || previous.lastCandleDate !== state.lastCandleDate ||
     previous.lastClose !== state.lastClose || previous.atrMultiplier !== state.atrMultiplier;
   const elapsed = input.nowEpochMs !== null && input.nowEpochMs !== undefined &&
