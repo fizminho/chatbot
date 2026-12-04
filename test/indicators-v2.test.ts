@@ -69,6 +69,22 @@ describe("indicators v2", () => {
     expect(result.relativeStrength60).toBeCloseTo(0.1);
   });
 
+  it("aligns relative strength on shared session dates across market holidays", () => {
+    const stock = Array.from({ length: 80 }, (_, index) => {
+      const close = 100 + index;
+      return { date: new Date(Date.UTC(2026, 0, 1 + index)).toISOString().slice(0, 10), high: close + 1, low: close - 1, close };
+    });
+    const benchmark = stock.filter((_, index) => index % 9 !== 0).map((bar, index) => ({
+      ...bar, close: 200 + Number(bar.date.slice(-2)) + index * 0.5,
+    }));
+    const benchmarkDates = new Set(benchmark.map(bar => bar.date));
+    const common = stock.filter(bar => benchmarkDates.has(bar.date)).slice(-61);
+    const benchmarkByDate = new Map(benchmark.map(bar => [bar.date, bar.close]));
+    const expected = (common[common.length - 1].close / common[0].close - 1) -
+      (benchmarkByDate.get(common[common.length - 1].date)! / benchmarkByDate.get(common[0].date)! - 1);
+    expect(calculateIndicatorsV2(stock, benchmark).relativeStrength60).toBeCloseTo(expected);
+  });
+
   it("uses open-to-previous-close gaps and withholds gap stats without open data", () => {
     const bars = risingBars(80);
     const withGaps = bars.map((bar, index) => {
