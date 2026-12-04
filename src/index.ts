@@ -1173,12 +1173,13 @@ async function planLosersBasketEndpoint(request:Request,env:Env):Promise<Respons
   const journalByKey=new Map((journal.results??[]).map(row=>[row.market+":"+row.ticker,row]));
   const configRows=await env.DB.prepare("SELECT ticker,lot_size,sector FROM instrument_config").all<{ticker:string;lot_size:number|null;sector:string|null}>();
   const configByTicker=new Map((configRows.results??[]).map(row=>[row.ticker.toUpperCase(),row]));
-  const holdings=await env.DB.prepare(\`SELECT h.ticker,h.currency,h.qty,h.asset_type,h.manual_price,
-    m.as_of_date,m.close_price,m.stop_loss
+  const holdings=await env.DB.prepare(`SELECT h.ticker,h.currency,h.qty,h.asset_type,h.manual_price,
+    m.as_of_date,m.close_price,m.stop_loss,t.trailing_stop,t.trailing_stop_v2
     FROM holdings h LEFT JOIN position_monitoring_history m ON m.ticker=h.ticker
      AND m.as_of_date=(SELECT MAX(m2.as_of_date) FROM position_monitoring_history m2 WHERE m2.ticker=h.ticker)
-    ORDER BY h.ticker\`)
-   .all<{ticker:string;currency:"USD"|"MYR";qty:number;asset_type:string;manual_price:number|null;as_of_date:string|null;close_price:number|null;stop_loss:number|null}>();
+    LEFT JOIN position_trailing_state t ON t.ticker=h.ticker
+    ORDER BY h.ticker`)
+   .all<{ticker:string;currency:"USD"|"MYR";qty:number;asset_type:string;manual_price:number|null;as_of_date:string|null;close_price:number|null;stop_loss:number|null;trailing_stop:number|null;trailing_stop_v2:number|null}>();
   const cashRows=await env.DB.prepare("SELECT currency,COALESCE(SUM(amount),0) AS amount FROM cash_movements GROUP BY currency")
    .all<{currency:"USD"|"MYR";amount:number}>();
   const cashByCurrency:{USD:number;MYR:number}={USD:0,MYR:0};
@@ -1204,13 +1205,14 @@ async function planLosersBasketEndpoint(request:Request,env:Env):Promise<Respons
     price=holding.manual_price;
    }else{
     const market=holding.currency==="MYR"?"MY":"US";
+    const effectiveStop=Math.max(holding.stop_loss??0,holding.trailing_stop??0,holding.trailing_stop_v2??0);
     if(!holding.as_of_date||holding.as_of_date!==latestExpectedByMarket.get(market)||!Number.isFinite(holding.close_price)||holding.close_price===null||
-       !Number.isFinite(holding.stop_loss)||holding.stop_loss===null||holding.stop_loss<=0){
-     return json({error:"portfolio_valuation_incomplete",message:"Fresh dated close and stop evidence are required for every existing equity before basket sizing."},422);
+       !Number.isFinite(effectiveStop)||effectiveStop<=0){
+     return json({error:"portfolio_valuation_incomplete",message:"Fresh dated close and effective stop evidence are required for every existing equity before basket sizing."},422);
     }
     price=holding.close_price;
-    if(price<=holding.stop_loss)return json({error:"existing_stop_breach",message:"An existing holding is at or below its stored stop. Review that position before adding basket risk."},422);
-    const exposure=(price-holding.stop_loss)*holding.qty*(holding.currency==="USD"?fx.rate:1);
+    if(price<=effectiveStop)return json({error:"existing_stop_breach",message:"An existing holding is at or below its effective trailing stop. Review that position before adding basket risk."},422);
+    const exposure=(price-effectiveStop)*holding.qty*(holding.currency==="USD"?fx.rate:1);
     currentStopExposureMyr+=exposure;
     portfolioDates.push(holding.as_of_date);
    }
