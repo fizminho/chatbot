@@ -31,6 +31,8 @@ export interface TrailingReportData {
 export interface TrailingV2ReportData {
   highestHigh: number;
   highWatermarkHighDate: string;
+  watermarkMode: "close" | "high";
+  watermarkValue: number;
   candidateChandelier: number | null;
   effectiveStop: number | null;
   previousStop: number | null;
