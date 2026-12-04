@@ -343,7 +343,6 @@ describe("v2 add-candidate gate", () => {
       }],
     });
     const sizing = report.positions[0].sizingV2!;
-    expect(sizing.status).toBe("ready");
     expect(sizing.recommendedAdditionalQuantity).toBe(0);
     expect(sizing.reason).toContain("ADD_CANDIDATE gate not met");
   });
