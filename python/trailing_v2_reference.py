@@ -16,7 +16,7 @@ def _round(value, tick, direction):
     if tick is None:
         return value
     units = (value + tick * 1e-9) / tick if direction == "down" else (value - tick * 1e-9) / tick
-    return (floor(units) if direction == "down" else ceil(units)) * tick
+    return round((floor(units) if direction == "down" else ceil(units)) * tick, 8)
 
 def update_trailing_v2(data, previous=None):
     qty=float(data["quantity"]); close=float(data["close"]); high=float(data["high"]); mode=data.get("watermark", previous.get("watermark_mode","high") if previous else "high")
