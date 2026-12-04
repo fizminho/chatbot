@@ -1176,7 +1176,8 @@ async function planLosersBasketEndpoint(request:Request,env:Env):Promise<Respons
   await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{captured.report=report;return "";},env.DECISION_ENGINE_V2);
   const report=captured.report;
   if(!report||!report.combinedPortfolio.valuationComplete||report.combinedPortfolio.totalValueMyr===null||
-     !report.combinedRisk||report.combinedRisk.incompleteTickers.length>0){
+     report.combinedRisk!==null&&report.combinedRisk.incompleteTickers.length>0||
+     report.combinedRisk===null&&report.positions.some(position=>position.assetType!=="mmf"&&position.portfolio.quantity>0)){
    return json({error:"portfolio_valuation_incomplete",message:"A complete fresh portfolio valuation and stop-risk coverage are required before planning a shared basket."},422);
   }
   const fx=await getUsdMyrRate(env.CACHE).catch(()=>null);
@@ -1218,7 +1219,7 @@ async function planLosersBasketEndpoint(request:Request,env:Env):Promise<Respons
    });
   }
   if(!candidates.length)return json({error:"no_current_candidates",message:"No selected name has a current-session candidate verdict with complete trigger, stop and target evidence.",excludedTickers:missing},422);
-  const currentStopExposureMyr=report.combinedRisk.positions.reduce((sum,position)=>sum+(position.priceToStopExposure??0),0);
+  const currentStopExposureMyr=report.combinedRisk?.positions.reduce((sum,position)=>sum+(position.priceToStopExposure??0),0)??0;
   const plan=planLosersBasket({
    candidates,totalBudget,budgetCurrency,cashByCurrency,combinedNavMyr:report.combinedPortfolio.totalValueMyr,
    usdMyrRate:fx.rate,fxAsOf:fx.asOf,currentStopExposureMyr,maxNames,perNameCapPct,
