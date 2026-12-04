@@ -4,7 +4,7 @@
 
 ## Scope
 
-This phase adds a deterministic, side-effect-free decision layer using the existing Phase 2 regime and feature-family calculations and Phase 3 structural brackets. It does not replace existing management labels, stops, exit plans, sizing or API fields.
+This phase adds a deterministic, side-effect-free decision layer using the existing Phase 2 regime and feature-family calculations and Phase 3 structural brackets. Decision-specific risk-room and reward-room features are recomputed from v2 structural stop/target levels; the existing Phase 2 report fields remain unchanged. It does not replace existing management labels, stops, exit plans, sizing or API fields.
 
 ## Pipeline
 
