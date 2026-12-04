@@ -8,7 +8,7 @@ const stock: Candle[] = Array.from({length:22},(_,i)=>({
 }));
 const benchmark: Candle[] = [
   {date:"2026-12-04",high:100,low:100,close:100},
-  ...Array.from({length:22},(_,i)=>({date:new Date(Date.UTC(2026,11,5+i)).toISOString().slice(0,10),high:100+i*.2,low:99+i*.2,close:100+i*.2})),
+  ...Array.from({length:22},(_,i)=>({date:new Date(Date.UTC(2026,11,5+i)).toISOString().slice(0,10),high:100.2+i*.2,low:99.2+i*.2,close:100.2+i*.2})),
 ];
 
 describe("Daily Losers forward outcomes",()=>{
