@@ -119,6 +119,16 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const latestBuyByTicker=new Map<string,{side:"buy"|"sell";ts:string;price:number;qty:number}>();
  const latestTradeByTicker=new Map<string,{side:"buy"|"sell";ts:string;price:number;qty:number}>();
  for(const trade of transactions.results??[]){const key=trade.ticker.toUpperCase();latestTradeByTicker.set(key,trade);if(trade.side==="buy")latestBuyByTicker.set(key,trade);}
+ const positionStartDateByTicker=new Map<string,string>();
+ const replayByTicker=new Map<string,{quantity:number;startDate:string|null}>();
+ for(const trade of transactions.results??[]){
+  const key=trade.ticker.toUpperCase();
+  const state=replayByTicker.get(key)??{quantity:0,startDate:null};
+  if(trade.side==="buy"){if(state.quantity<=1e-9)state.startDate=trade.ts;state.quantity+=trade.qty;}
+  else{state.quantity=Math.max(0,state.quantity-trade.qty);if(state.quantity<=1e-9)state.startDate=null;}
+  replayByTicker.set(key,state);
+ }
+ for(const h of rows){const state=replayByTicker.get(h.ticker.toUpperCase());if(state&&state.quantity>0&&Math.abs(state.quantity-h.qty)<=1e-6&&state.startDate)positionStartDateByTicker.set(h.ticker.toUpperCase(),state.startDate);}
  for(const h of rows)if(!bracketV2ByTicker.has(h.ticker))bracketV2ByTicker.set(h.ticker,calculateBracketV2({assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency as "USD"|"MYR",last:priceByTicker.get(h.ticker)??null,averageCost:h.avg_cost,atr14:null,swingLow20:null,candles:[],indicatorsV2:null,regime:"UNKNOWN"}));
  // Update persistent v1 trailing state and v2 high-watermark shadow state only from valid dated Yahoo candles.
  // A position with no new candle retains its last stored watermark and stop.
@@ -170,8 +180,11 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const latestTrade=latestTradeByTicker.get(h.ticker.toUpperCase());
   const initialRisk=v2Bracket.stopLoss!==null?(h.avg_cost>v2Bracket.stopLoss?h.avg_cost-v2Bracket.stopLoss:priceByTicker.get(h.ticker)!-v2Bracket.stopLoss):null;
   const addedLotEntry=update.resetReason==="added_shares"?latestBuy?.price??null:null;
-  const barsHeld=latestBuy?.ts?md.candles.filter(c=>c.date!==undefined&&c.date>=latestBuy.ts.slice(0,10)).length:null;
-  const updateV2=updateTrailingStateV2({ticker:h.ticker,quantity:h.qty,averageCost:h.avg_cost,close:priceByTicker.get(h.ticker)!,high:md.candles[md.candles.length-1].high,atr14:md.indicators.atr14,technicalStop:v2Bracket.stopLoss,asOf:md.date,updatedAt:recordedAt,previous:previousStateV2,initialRiskPerShare:initialRisk!==null&&Number.isFinite(initialRisk)&&initialRisk>0?initialRisk:null,tp1Filled:latestTrade?.side==="sell",newLotEntryPrice:addedLotEntry,barsHeld,decisionScore:null,regularMarketPrice:md.regularMarketPrice,regularMarketTime:md.regularMarketTime,nowEpochMs:Date.now(),splitRatioSincePrevious:splitRatio});
+  const positionStart=positionStartDateByTicker.get(h.ticker.toUpperCase())??h.updated_at;
+  const historySinceEntry=md.candles.filter(c=>c.date!==undefined&&c.date>=positionStart.slice(0,10));
+  const historicalHighCandle=historySinceEntry.reduce<(typeof md.candles)[number]|null>((best,candle)=>!best||candle.high>best.high?candle:best,null);
+  const barsHeld=historySinceEntry.length||null;
+  const updateV2=updateTrailingStateV2({ticker:h.ticker,quantity:h.qty,averageCost:h.avg_cost,close:priceByTicker.get(h.ticker)!,high:md.candles[md.candles.length-1].high,atr14:md.indicators.atr14,technicalStop:v2Bracket.stopLoss,asOf:md.date,updatedAt:recordedAt,previous:previousStateV2,historicalHighestHigh:historicalHighCandle?.high??null,historicalHighestHighDate:historicalHighCandle?.date??null,initialRiskPerShare:initialRisk!==null&&Number.isFinite(initialRisk)&&initialRisk>0?initialRisk:null,tp1Filled:latestTrade?.side==="sell",newLotEntryPrice:addedLotEntry,barsHeld,decisionScore:null,regularMarketPrice:md.regularMarketPrice,regularMarketTime:md.regularMarketTime,nowEpochMs:Date.now(),splitRatioSincePrevious:splitRatio});
   trailingV2ByTicker.set(h.ticker,updateV2);
   if(updateV2.state&&updateV2.changed){
    await db.prepare("UPDATE position_trailing_state SET highest_high=?,high_watermark_high_date=?,trailing_stop_v2=? WHERE ticker=?").bind(updateV2.state.highestHigh,updateV2.state.highWatermarkHighDate,updateV2.state.trailingStop,h.ticker).run();
