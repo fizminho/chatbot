@@ -7,7 +7,7 @@
 - Offline Node 22 runner in `scripts/backtest/`, excluded from the Worker bundle.
 - Explicit Yahoo history download; current exchange-local daily candles are excluded; no network fetch in CI.
 - Production TypeScript V1/V2 calculations loaded by the runner, not reimplemented.
-- Chronological 60/20/20 calibration, validation and untouched hold-out split.
+- Eight-year historical window with 2020/2022 stress slices, plus chronological 60/20/20 calibration, validation and untouched hold-out split.
 - Calibration restricted to one global `rel_strength` weight multiplier (0.75, 1.0, 1.25) from §4.5, selected on A only; all other weights and the 20% max-loss cap stay fixed.
 - Four-way comparison: V1, V2, buy-and-hold and close-above-SMA200.
 - Next-session-open execution, gap-aware slippage, stop/TP1 handling, terminal liquidation and Moomoo fee estimates.
