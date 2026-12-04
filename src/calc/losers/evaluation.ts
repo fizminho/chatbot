@@ -5,6 +5,7 @@ export interface LoserEvaluationRow {
   horizonDays: 5 | 10 | 20;
   excessPct: number | null;
   maePct: number | null;
+  maeVsStopPct: number | null;
   stopHit: boolean | null;
 }
 export interface LoserEvaluationBucket {
@@ -18,6 +19,7 @@ export interface LoserEvaluationBucket {
   medianExcessPct: number | null;
   hitRatePct: number | null;
   meanMaePct: number | null;
+  meanMaeVsStopPct: number | null;
   stopHitRatePct: number | null;
   baselineN: number;
   baselineMeanExcessPct: number | null;
@@ -49,6 +51,7 @@ export function buildLoserEvaluation(rows:LoserEvaluationRow[]):LoserEvaluationB
   const horizonDays=Number(horizonText) as 5|10|20;
   const excess=group.map(row=>row.excessPct).filter(finite);
   const mae=group.map(row=>row.maePct).filter(finite);
+  const maeVsStop=group.map(row=>row.maeVsStopPct).filter(finite);
   const stopHits=group.map(row=>row.stopHit).filter((value):value is boolean=>typeof value==="boolean");
   const baselineValues=baseline.get(market+":"+horizonDays)??[];
   const ready=excess.length>=30;
@@ -61,6 +64,7 @@ export function buildLoserEvaluation(rows:LoserEvaluationRow[]):LoserEvaluationB
    meanExcessPct:ready?average:null,medianExcessPct:ready?median(excess):null,
    hitRatePct:ready?excess.filter(value=>value>0).length/excess.length*100:null,
    meanMaePct:ready?mean(mae):null,
+   meanMaeVsStopPct:ready?mean(maeVsStop):null,
    stopHitRatePct:ready&&stopHits.length?stopHits.filter(Boolean).length/stopHits.length*100:null,
    baselineN:baselineValues.length,baselineMeanExcessPct:baselineMean,
    excessVsBaselinePct:ready&&baselineMean!==null&&average!==null?average-baselineMean:null,
