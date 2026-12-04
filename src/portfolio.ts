@@ -216,12 +216,21 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const latestBuyByTicker=new Map<string,string>();
  const latestBuyTradeByTicker=new Map<string,{ts:string;price:number}>();
  const latestTradeByTicker=new Map<string,{side:"buy"|"sell";ts:string}>();
+ const openQuantityByTicker=new Map<string,number>();
+ const positionOpenedAtByTicker=new Map<string,string>();
  for(const trade of transactions.results??[]){
   const ticker=trade.ticker.toUpperCase();
   latestTradeByTicker.set(ticker,{side:trade.side,ts:trade.ts});
+  const openQty=openQuantityByTicker.get(ticker)??0;
   if(trade.side==="buy"){
    latestBuyByTicker.set(ticker,trade.ts);
    latestBuyTradeByTicker.set(ticker,{ts:trade.ts,price:trade.price});
+   if(openQty<=0)positionOpenedAtByTicker.set(ticker,trade.ts);
+   openQuantityByTicker.set(ticker,openQty+trade.qty);
+  }else{
+   const remaining=Math.max(0,openQty-trade.qty);
+   openQuantityByTicker.set(ticker,remaining);
+   if(remaining<=1e-9)positionOpenedAtByTicker.delete(ticker);
   }
  }
  // V2 high-watermark state is isolated in KV. No D1 migration or v1 trailing-state mutation is required.
@@ -251,9 +260,10 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   }
   const latest=md.candles[md.candles.length-1];
   const latestBuy=latestBuyTradeByTicker.get(h.ticker.toUpperCase())??null;
-  const latestBuyDate=latestBuy&&Number.isFinite(Date.parse(latestBuy.ts))
-   ?yahooCandleDate(Math.floor(Date.parse(latestBuy.ts)/1000),md.exchangeTimezone):null;
-  const barsHeld=latestBuyDate?md.candles.filter(candle=>(candle.date??yahooCandleDate(candle.timestamp,md.exchangeTimezone))>=latestBuyDate).length:null;
+  const openedAt=positionOpenedAtByTicker.get(h.ticker.toUpperCase())??null;
+  const openedDate=openedAt&&Number.isFinite(Date.parse(openedAt))
+   ?yahooCandleDate(Math.floor(Date.parse(openedAt)/1000),md.exchangeTimezone):null;
+  const barsHeld=openedDate?md.candles.filter(candle=>(candle.date??yahooCandleDate(candle.timestamp,md.exchangeTimezone))>=openedDate).length:null;
   const tp1Filled=latestTradeByTicker.get(h.ticker.toUpperCase())?.side==="sell";
   const v2Features=calculateV2Features({indicators:md.indicatorsV2,regime:md.regime.regime,stopLoss:md.bracketV2.stopLoss,riskReward1:md.bracketV2.riskReward1});
   const splitRatio=md.splits.filter(split=>previous&&split.date>previous.lastCandleDate&&split.date<=md.date).reduce((ratio,split)=>ratio*split.ratio,1);
