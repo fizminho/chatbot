@@ -6,6 +6,7 @@ import {calculateIndicators} from "./calc/indicators";
 import {calculateIndicatorsV2, type IndicatorSnapshotV2} from "./calc/indicators-v2";
 import {classifyRegime,regimeInputFromIndicators,type RegimeAssessment} from "./calc/regime";
 import {calculateV2Features} from "./calc/features";
+import type {TickMarket} from "./calc/ticks";
 import {calculateBracket, type BracketResult} from "./calc/brackets";
 import {calculateBracketV2, type BracketV2Result} from "./calc/brackets-v2";
 import {updateTrailingStateV2, type TrailingStateV2, type TrailingUpdateV2} from "./calc/trailing-v2";
@@ -28,6 +29,14 @@ interface Holding{ticker:string;yahoo_symbol:string|null;name:string;asset_type:
 const stamp=()=>new Date().toISOString();
 async function one(db:D1Database,ticker:string):Promise<Holding|null>{return db.prepare("SELECT ticker,yahoo_symbol,name,asset_type,currency,qty,avg_cost,manual_price,vol_class,updated_at FROM holdings WHERE ticker=?").bind(ticker).first<Holding>()}
 function missing(ticker:string):never{throw new CommandInputError(`${ticker} is not defined. Add it first with /newpos.`)}
+function tickMarketFor(currency:string,exchangeName:string|null,fullExchangeName:string|null):TickMarket{
+ if(currency==="MYR")return "BURSA";
+ const name=(exchangeName??"")+" "+(fullExchangeName??"");
+ if(!name.trim())return "UNKNOWN";
+ if(/(OTC|PINK|GREY|\\bPNK\\b)/i.test(name))return "US_OTC";
+ if(/(\\bKLS\\b|KUALA LUMPUR|BURSA)/i.test(name))return "BURSA";
+ return "US_NMS";
+}
 export type ReportFormatter=(report:ComputedReport,fallbackText:string)=>Promise<string>;
 export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter):Promise<string>{
  switch(command.kind){
@@ -37,7 +46,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const rows=holdings.results??[];
  const configResult=await db.prepare("SELECT ticker,asset_type,sellable,lot_size,fractional,min_order_value,strategy,sector,benchmark,next_event_date,notes,updated_at FROM instrument_config").all<InstrumentConfigRow>().catch(()=>({results:[]}));
  const configByTicker=new Map((configResult.results??[]).map(row=>[row.ticker.toUpperCase(),fromInstrumentConfigRow(row)]));
- const marketData=new Map<string,{source:string;date:string;exchangeTimezone:string|null;splits:Array<{date:string;ratio:number}>;candles:import("./calc/indicators").Candle[];regularMarketPrice:number|null;regularMarketTime:number|null;indicators:ReturnType<typeof calculateIndicators>;indicatorsV2:IndicatorSnapshotV2;regime:RegimeAssessment;benchmarkSymbol:string|null;benchmarkAsOf:string|null;bracket:BracketResult;bracketV2:BracketV2Result}>();
+ const marketData=new Map<string,{source:string;date:string;exchangeTimezone:string|null;exchangeName:string|null;fullExchangeName:string|null;splits:Array<{date:string;ratio:number}>;candles:import("./calc/indicators").Candle[];regularMarketPrice:number|null;regularMarketTime:number|null;indicators:ReturnType<typeof calculateIndicators>;indicatorsV2:IndicatorSnapshotV2;regime:RegimeAssessment;benchmarkSymbol:string|null;benchmarkAsOf:string|null;bracket:BracketResult;bracketV2:BracketV2Result}>();
  const trailingByTicker=new Map<string,{state:TrailingState|null;resetReason:"new_position"|"added_shares"|"cost_basis_changed"|"split_adjusted"|null;candidateChandelier:number|null;effectiveStop:number|null;technicalStop:number|null;previousStop:number|null}>();
  const bracketByTicker=new Map<string,BracketResult>();
  const bracketV2ByTicker=new Map<string,BracketV2Result>();
@@ -85,9 +94,9 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
      const indicatorsV2=calculateIndicatorsV2(data.candles,benchmark?.candles??null);
      const previousIndicatorsV2=data.candles.length>1?calculateIndicatorsV2(data.candles.slice(0,-1),benchmark?.candles.slice(0,-1)??null):null;
      const regime=classifyRegime(regimeInputFromIndicators(indicatorsV2),previousIndicatorsV2?regimeInputFromIndicators(previousIndicatorsV2):null);
-     const bracketV2=calculateBracketV2({assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency,last:latest.close,averageCost:h.avg_cost,atr14:indicators.atr14,swingLow20:indicators.swing20.low,candles:data.candles,indicatorsV2,regime:regime.regime,atrPctPercentile:indicatorsV2.atrPctPercentile,p95AbsGapPct:indicatorsV2.p95AbsGapPct,high52Week:indicatorsV2.high52Week,bollingerUpper20:indicators.bollinger20.upper,usdMyrRate:reportFx?.rate??null,feeQuantity:h.qty});
+     const bracketV2=calculateBracketV2({assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency,market:tickMarketFor(h.currency,data.exchangeName??null,data.fullExchangeName??null),last:latest.close,averageCost:h.avg_cost,atr14:indicators.atr14,swingLow20:indicators.swing20.low,candles:data.candles,indicatorsV2,regime:regime.regime,atrPctPercentile:indicatorsV2.atrPctPercentile,p95AbsGapPct:indicatorsV2.p95AbsGapPct,high52Week:indicatorsV2.high52Week,bollingerUpper20:indicators.bollinger20.upper,usdMyrRate:reportFx?.rate??null,feeQuantity:h.qty});
      bracketV2ByTicker.set(h.ticker,bracketV2);
-     marketData.set(h.ticker,{source:data.source,date:yahooCandleDate(latest.timestamp,data.exchangeTimezone),exchangeTimezone:data.exchangeTimezone,splits:data.splits??[],candles:data.candles,regularMarketPrice:data.regularMarketPrice,regularMarketTime:data.regularMarketTime,indicators,indicatorsV2,regime,benchmarkSymbol:benchmark?.symbol??null,benchmarkAsOf:benchmark?.asOf??null,bracket,bracketV2});
+     marketData.set(h.ticker,{source:data.source,date:yahooCandleDate(latest.timestamp,data.exchangeTimezone),exchangeTimezone:data.exchangeTimezone,exchangeName:data.exchangeName??null,fullExchangeName:data.fullExchangeName??null,splits:data.splits??[],candles:data.candles,regularMarketPrice:data.regularMarketPrice,regularMarketTime:data.regularMarketTime,indicators,indicatorsV2,regime,benchmarkSymbol:benchmark?.symbol??null,benchmarkAsOf:benchmark?.asOf??null,bracket,bracketV2});
     }
    }catch(error){
     failures.push(h.ticker+": "+(error instanceof Error?error.message:"market data unavailable"));
@@ -180,13 +189,16 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const latestBuy=latestBuyByTicker.get(h.ticker.toUpperCase());
   const latestTrade=latestTradeByTicker.get(h.ticker.toUpperCase());
   const initialRisk=v2Bracket.stopLoss!==null?(h.avg_cost>v2Bracket.stopLoss?h.avg_cost-v2Bracket.stopLoss:priceByTicker.get(h.ticker)!-v2Bracket.stopLoss):null;
-  const addedLotEntry=update.resetReason==="added_shares"?latestBuy?.price??null:null;
+  const latestBuyDate=latestBuy&&Number.isFinite(Date.parse(latestBuy.ts))
+   ?yahooCandleDate(Math.floor(Date.parse(latestBuy.ts)/1000),md.exchangeTimezone):null;
+  const splitRatioSinceLatestBuy=latestBuyDate?md.splits.filter(split=>split.date>latestBuyDate&&split.date<=md.date).reduce((ratio,split)=>ratio*split.ratio,1):1;
+  const latestLotEntryPrice=latestBuy?latestBuy.price/splitRatioSinceLatestBuy:h.avg_cost;
   const positionStart=positionStartDateByTicker.get(h.ticker.toUpperCase())??h.updated_at;
   const historySinceEntry=md.candles.filter(c=>c.date!==undefined&&c.date>=positionStart.slice(0,10));
   const historicalHighCandle=historySinceEntry.reduce<(typeof md.candles)[number]|null>((best,candle)=>!best||candle.high>best.high?candle:best,null);
   const historicalCloseCandle=historySinceEntry.reduce<(typeof md.candles)[number]|null>((best,candle)=>!best||candle.close>best.close?candle:best,null);
   const barsHeld=historySinceEntry.length||null;
-  const updateV2=updateTrailingStateV2({ticker:h.ticker,quantity:h.qty,averageCost:h.avg_cost,close:priceByTicker.get(h.ticker)!,high:md.candles[md.candles.length-1].high,atr14:md.indicators.atr14,technicalStop:v2Bracket.stopLoss,asOf:md.date,updatedAt:recordedAt,previous:previousStateV2,historicalHighestHigh:historicalHighCandle?.high??null,historicalHighestHighDate:historicalHighCandle?.date??null,historicalHighestClose:historicalCloseCandle?.close??null,historicalHighestCloseDate:historicalCloseCandle?.date??null,initialRiskPerShare:initialRisk!==null&&Number.isFinite(initialRisk)&&initialRisk>0?initialRisk:null,tp1Filled:latestTrade?.side==="sell",newLotEntryPrice:addedLotEntry,barsHeld,decisionScore:null,regularMarketPrice:md.regularMarketPrice,regularMarketTime:md.regularMarketTime,nowEpochMs:Date.now(),splitRatioSincePrevious:splitRatio});
+  const updateV2=updateTrailingStateV2({ticker:h.ticker,quantity:h.qty,averageCost:h.avg_cost,close:priceByTicker.get(h.ticker)!,high:md.candles[md.candles.length-1].high,atr14:md.indicators.atr14,technicalStop:v2Bracket.stopLoss,asOf:md.date,updatedAt:recordedAt,previous:previousStateV2,historicalHighestHigh:historicalHighCandle?.high??null,historicalHighestHighDate:historicalHighCandle?.date??null,historicalHighestClose:historicalCloseCandle?.close??null,historicalHighestCloseDate:historicalCloseCandle?.date??null,initialRiskPerShare:initialRisk!==null&&Number.isFinite(initialRisk)&&initialRisk>0?initialRisk:null,tp1Filled:latestTrade?.side==="sell",newLotEntryPrice:latestLotEntryPrice,barsHeld,decisionScore:null,regularMarketPrice:md.regularMarketPrice,regularMarketTime:md.regularMarketTime,nowEpochMs:Date.now(),splitRatioSincePrevious:splitRatio,currency:h.currency as "USD"|"MYR",assetType:h.asset_type as "equity"|"etf",market:tickMarketFor(h.currency,md.exchangeName,md.fullExchangeName)});
   trailingV2ByTicker.set(h.ticker,updateV2);
   if(updateV2.state&&updateV2.changed){
    await db.prepare("UPDATE position_trailing_state SET highest_high=?,high_watermark_high_date=?,highest_close_v2=?,high_watermark_close_date=?,watermark_mode_v2=?,trailing_stop_v2=?,initial_risk_per_share_v2=? WHERE ticker=?").bind(updateV2.state.highestHigh,updateV2.state.highWatermarkHighDate,updateV2.state.highestCloseV2,updateV2.state.highWatermarkCloseDate,updateV2.state.watermarkMode,updateV2.state.trailingStop,updateV2.state.initialRiskPerShare,h.ticker).run();
