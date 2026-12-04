@@ -1,3 +1,26 @@
+# Portfolio Advisor v2 delivery status (5 December 2026)
+
+> This is the current status for the Decision Engine v2 workstream. It supersedes older phase-status notes below where their dates or checkboxes conflict. The legacy product phases later in this file describe the original v1 build and are not the same numbering.
+
+| Workstream | Repository status | Evidence |
+|---|---|---|
+| Phase 0: deterministic report safety net | Complete and merged | PR #82; eight `computeReport` regression goldens |
+| Phase 1: instrument configuration and v1 journal | Complete and merged | PR #83; migrations 0011/0012, `instrument_config`, `decision_v1` idempotent journal |
+| Phase 2: indicators, regimes and feature families | Complete and merged | PR #84; TypeScript and Python references |
+| Phase 3: structural brackets and trailing v2 | Complete and merged | PR #85; exchange-aware ticks, structural targets and high-watermark trailing |
+| Phase 4: Decision Engine v2 shadow | Complete and merged | PR #88; hard gates, score, conviction, hysteresis, journal and attention queue |
+| Phase 4b: Daily Losers v2 shadow | Complete and merged | PRs #102 and #106; deterministic assessment, journal/baseline, watchlist, outcomes, basket planner and evaluation endpoint |
+| Phase 5: backtest and calibration | Tooling in progress; empirical run pending data | `scripts/backtest/`, metrics tests and `docs/DECISION_V2_EVALUATION.md`; no historical dataset is committed |
+| Phase 6: authority switch | Not started; gated by Phase 5 | V1 remains authoritative; V2 remains shadow-only |
+
+## Phase 5 evidence requirements
+
+The offline runner requires a fixed 30–60 instrument universe, at least 800 daily observations per instrument, aligned SPY/^KLSE benchmarks and MYR=X history. Historical news evidence is required to measure V2 `ADD_CANDIDATE` expectancy because unknown news correctly blocks entry qualification. No synthetic test fixtures may be reported as performance evidence.
+
+CI validates the runner's syntax and pure statistics only. Market-data download is an explicit local command and is never run in CI or the Worker. A passing CI run is not a completed backtest, and no V2 switch is authorised by Phase 5 tooling alone.
+
+---
+
 # Portfolio Bracket Advisor Bot — Design & Build Plan
 
 **Target:** Cloudflare free tier + Gemini free tier, with an optional ILMU API provider funded by an explicitly approved RM20 PAYG budget and a hard application-side spend cap. The Worker itself is the chatbot: it serves the chat web page and the `/api/chat` endpoint. No Telegram. No Moomoo link in v1 (holdings are entered manually).
