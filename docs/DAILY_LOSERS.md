@@ -72,3 +72,8 @@ The 60-session relative-strength gate uses an initial -10 percentage-point exces
 ## Shared basket planning
 
 The authenticated `POST /api/opportunities/losers/plan` endpoint accepts only selected current-session `candidate_stabilising` journal rows. It derives portfolio NAV, native cash, existing stop exposure and the fresh USD/MYR quote from the server-side report, then greedily applies a shared budget, native-wallet cash, per-name weight, aggregate stop-risk, lot-size and one-name-per-sector constraints. Sector is read from `instrument_config`; candidates without a configured sector share an `unknown` cluster, so at most one such name is allocated. Ranking is a deterministic research ordering from stabilisation count, structural reward/risk and relative strength, not a probability. Allocations are illustrative only and never create orders. The UI displays a single shared basket, excluded-name reasons, triggered watchlist entries and a short explanation of provider ranking.
+
+
+## Live evaluation
+
+`GET /api/opportunities/losers/evaluation` groups completed 5/10/20-session outcomes by market, verdict and drop cause, and compares each bucket's mean excess return with the full `in_pool` provider-decliner cohort for the same market and horizon. It reports mean/median excess return, hit rate, mean MAE, MAE relative to the journaled stop, and stop-hit rate only when the bucket has at least 30 benchmark-complete observations. Smaller buckets expose only their sample count and `insufficient sample`. This is live journal evidence, not a historical backtest; it has no survivorship adjustment and does not authorize switching v1 off.
