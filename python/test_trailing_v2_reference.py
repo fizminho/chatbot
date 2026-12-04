@@ -23,6 +23,14 @@ class TrailingV2ReferenceTests(unittest.TestCase):
         r=run(high=140,close=138,atr14=2,tp1_filled=True,initial_risk_per_share=20)
         self.assertEqual(r["atr_multiplier"],2)
         self.assertGreaterEqual(r["effective_stop"],100)
+    def test_historical_lifecycle_high_seeds_watermark(self):
+        data={"ticker":"AAPL","quantity":10,"average_cost":100,"close":120,"high":122,"atr14":2,
+              "technical_stop":108,"as_of":"2026-12-01","historical_highest_high":150,
+              "historical_highest_high_date":"2026-11-15","initial_risk_per_share":10,"tp1_filled":False}
+        result=update_trailing_v2(data)
+        self.assertEqual(result["highest_high"],150)
+        self.assertEqual(result["state"]["high_watermark_high_date"],"2026-11-15")
+
     def test_out_of_order(self):
         r=run(as_of="2026-11-29",high=200,close=190)
         self.assertEqual(r["state"],PREVIOUS)
