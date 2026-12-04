@@ -1,5 +1,15 @@
 import type { ComputedReport } from "../report";
 
+/** Visible one-line queue summary so urgent attention items lead the report. */
+export function formatDecisionV2AttentionSummary(report: ComputedReport): string {
+  if (!report.actionQueue.length) return "";
+  const items = report.actionQueue.slice(0, 5).map(item =>
+    item.ticker + ": " + item.action + " (priority " + item.priority + ")",
+  );
+  return "**Attention queue (Decision v2 shadow):** " + items.join("; ") +
+    ". Priority is an attention ranking, not expected return or probability.";
+}
+
 /** Safe Markdown fragment rendered as a collapsed, text-only details panel by the chat UI. */
 export function formatDecisionV2ShadowPanel(report: ComputedReport): string {
   if (!report.positions.some(position => position.decisionV2 !== null) && report.actionQueue.length === 0) return "";
