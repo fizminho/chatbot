@@ -99,7 +99,7 @@ export function evaluateDecisionGates(input: DecisionInput): GateAssessment {
     dataQualityFlags.push("v2_features_or_regime_unavailable");
     blockAdd = true;
   }
-  if (input.bracketV2?.status !== "ready" || input.bracketV2.riskReward1 === null) {
+  if (!input.bracketV2 || input.bracketV2.status !== "ready" || input.bracketV2.riskReward1 === null) {
     dataQualityFlags.push("structural_bracket_unavailable");
     blockAdd = true;
   }
