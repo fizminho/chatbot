@@ -2,7 +2,7 @@ import {describe,expect,it,vi} from "vitest";
 import {runLoserResearchBackfill} from "../src/index";
 import type {Env} from "../src/types";
 
-function tradingCandles(latestDate:string){
+function tradingCandles(latestDate:string,my:boolean){
  const dates:string[]=[];
  const cursor=new Date("2026-07-01T00:00:00Z");
  const end=new Date(latestDate+"T00:00:00Z");
@@ -13,7 +13,7 @@ function tradingCandles(latestDate:string){
  }
  return dates.map((date,index)=>{
   const close=30+index*.08;
-  return {date,timestamp:Math.floor(Date.parse(date+"T16:00:00Z")/1000),open:close,high:close+1,low:close-1,close,volume:500000};
+  return {date,timestamp:Math.floor(Date.parse(date+(my?"T09:00:00Z":"T21:00:00Z"))/1000),open:close,high:close+1,low:close-1,close,volume:500000};
  });
 }
 function daily(symbol:string){
@@ -21,7 +21,7 @@ function daily(symbol:string){
  const latestDate=my?"2026-12-04":"2026-12-03";
  return {symbol,currency:my?"MYR":"USD",exchangeTimezone:my?"Asia/Kuala_Lumpur":"America/New_York",
   exchangeName:my?"KLS":"NMS",fullExchangeName:my?"Kuala Lumpur":"NasdaqGS",regularMarketPrice:null,
-  regularMarketTime:null,candles:tradingCandles(latestDate),source:"cache",fetchedAt:new Date().toISOString(),splits:[]};
+  regularMarketTime:null,candles:tradingCandles(latestDate,my),source:"cache",fetchedAt:new Date().toISOString(),splits:[]};
 }
 function researchDb(watchlistRows:unknown[],pendingRows:unknown[]){
  const batches:unknown[][]=[];
