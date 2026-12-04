@@ -10,14 +10,14 @@ The repository does not contain a five-year historical dataset for a 30–60 nam
 
 ## Current blockers
 
-1. **Historical OHLCV:** use a fixed 30–60 symbol universe with at least five years of daily OHLCV. The local downloader uses Yahoo Finance chart data and stores it under git-ignored `data/backtest/`.
+1. **Historical OHLCV:** use a fixed 30–60 symbol universe with at least eight years of daily OHLCV. The local downloader uses Yahoo Finance chart data and stores it under git-ignored `data/backtest/`.
 2. **Historical news:** the production decision engine treats missing news as unknown and blocks `ADD_CANDIDATE`. Without dated historical news evidence, V2 candidate expectancy cannot be measured. An empty news search must not be converted to `negativeMaterialNews: false`.
 3. **Historical FX and fee context:** USD candidates need date-aligned MYR-per-USD observations for fee completeness. The harness requires `MYR=X` and applies the current Moomoo MY fee profile across the sample; it does not claim historical fee-rate accuracy.
 4. **Point-in-time universe:** a current liquid-name list has survivorship bias. Results cannot be presented as unbiased market-wide performance.
 
 ## Locked methodology
 
-- 60% calibration window A, 20% validation window B and 20% untouched hold-out.
+- Eight-year history includes 2020 and 2022 stress slices. The main sample is split 60% calibration window A, 20% validation window B and 20% untouched hold-out; stress slices overlap A and are diagnostic only.
 - The only calibration parameter is the max-loss cap, selected from 15%, 20% and 25% on A. If A has fewer than 30 completed V1 trades, retain 20%.
 - V1 entry trigger uses the existing `analyseOpportunity` `potential_setup` verdict; V1 management and bracket functions provide exit context.
 - V2 uses `decidePosition`, hard gates and two-snapshot hysteresis. The research adapter uses a one-lot probe when flat because the production decision engine is position-based.
