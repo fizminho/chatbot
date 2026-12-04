@@ -9,7 +9,7 @@ function candles(count=80): Candle[] {
     return {open:close-0.1,high:close+0.5,low:close-0.5,close,volume:1000};
   });
 }
-const base={assetType:"equity" as const,currency:"USD" as const,last:115.8,averageCost:105,atr14:2,swingLow20:110,candles:candles(),indicatorsV2:null,regime:"TREND_UP" as const};
+const base={assetType:"equity" as const,currency:"USD" as const,last:130,averageCost:105,atr14:2,swingLow20:110,candles:candles(),indicatorsV2:null,regime:"TREND_UP" as const};
 
 describe("brackets v2 shadow",()=>{
   it("builds a structural stop and volatility-projection targets when price is at highs",()=>{
@@ -35,7 +35,7 @@ describe("brackets v2 shadow",()=>{
     const data=candles();
     data[65]={...data[65],high:116};
     const result=calculateBracketV2({...base,last:115.8,candles:data,atr14:2,swingLow20:115.2});
-    expect(["no_clean_target","ready"]).toContain(result.status);
+    expect(result.status).toBe("no_clean_target");
   });
   it("uses gap buffer and identifies a binding max-loss cap",()=>{
     const result=calculateBracketV2({...base,last:100,atr14:10,swingLow20:50,p95AbsGapPct:5,maxLossPct:10});
