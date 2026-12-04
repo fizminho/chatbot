@@ -1,0 +1,97 @@
+"""Independent reference for the structural bracket v2 calculations."""
+from math import ceil, floor, sqrt
+
+
+def _tick(currency, price, asset_type, etf_class=None):
+    if currency == "USD":
+        return 0.0001 if price < 1 else 0.01
+    if asset_type == "etf":
+        if etf_class in ("bond", "commodity"):
+            return 0.001
+        if etf_class == "equity":
+            return 0.001 if price < 1 else 0.005 if price < 3 else 0.01
+        return None
+    return 0.005 if price < 1 else 0.01 if price < 10 else 0.02 if price < 100 else 0.1
+
+
+def _down(value, tick):
+    return value if tick is None else floor((value + tick * 1e-9) / tick) * tick
+
+
+def _up(value, tick):
+    return value if tick is None else ceil((value - tick * 1e-9) / tick) * tick
+
+
+def _pivots(candles):
+    sample = candles[-60:]
+    values = []
+    for i in range(2, len(sample) - 2):
+        high = sample[i]["high"]
+        if high >= sample[i-1]["high"] and high >= sample[i-2]["high"] and high > sample[i+1]["high"] and high > sample[i+2]["high"]:
+            values.append(high)
+    return values
+
+
+def calculate_bracket_v2(data):
+    if data["asset_type"] == "mmf":
+        return {"status": "cash_equivalent", "stop_loss": None, "take_profit1": None, "take_profit2": None}
+    last, cost, atr, swing = (data.get(k) for k in ("last", "average_cost", "atr14", "swing_low20"))
+    candles = data.get("candles", [])
+    if any(v is None or v <= 0 for v in (last, cost, atr, swing)) or len(candles) < 20:
+        return {"status": "insufficient_data", "stop_loss": None, "take_profit1": None, "take_profit2": None}
+    max_loss = data.get("max_loss_pct", 20)
+    if not 0 < max_loss <= 100:
+        raise ValueError("Invalid maximum loss")
+    atr_pct = atr / last * 100
+    percentile = data.get("atr_pct_percentile")
+    vol = "high" if atr_pct >= 4 or (percentile is not None and percentile >= 80) else "low" if atr_pct < 1.5 or (percentile is not None and percentile <= 20) else "normal"
+    multiplier = {"low": 2, "normal": 2.5, "high": 3}[vol]
+    atr_stop, structure_stop = last - multiplier * atr, swing - 0.25 * atr
+    higher = max(atr_stop, structure_stop)
+    basis = "atr" if higher == atr_stop else "structure"
+    raw_stop = higher if last - higher >= atr else structure_stop
+    if last - higher < atr:
+        basis = "structure"
+    gap = data.get("p95_abs_gap_pct")
+    if gap is not None and gap > 0:
+        raw_stop -= raw_stop * 0.5 * gap / 100
+    loss_cap = last * (1 - max_loss / 100)
+    cap_binding = loss_cap > raw_stop
+    if cap_binding:
+        basis = "loss_cap"
+    stop = _down(max(raw_stop, loss_cap), _tick(data["currency"], last, data["asset_type"], data.get("bursa_etf_class")))
+    if stop <= 0 or stop >= last:
+        return {"status": "no_valid_bracket", "stop_loss": None, "take_profit1": None, "take_profit2": None}
+    risk = last - stop
+    candidates = _pivots(candles)
+    for key in ("donchian55_high", "high52_week"):
+        if data.get(key) is not None:
+            candidates.append(data[key])
+    if data.get("regime") == "RANGE" and data.get("bollinger_upper20") is not None:
+        candidates.append(data["bollinger_upper20"])
+    candidates = sorted(set(round(v, 8) for v in candidates if v > last))
+    eligible = [v + 0.1 * atr for v in candidates if v + 0.1 * atr >= last + 0.75 * risk]
+    tp1_raw = eligible[0] if eligible else None
+    method = "structure" if tp1_raw is not None else None
+    if tp1_raw is None and not candidates:
+        tp1_raw, method = last + atr * sqrt(20), "volatility_projection"
+    if tp1_raw is None:
+        return {"status": "no_clean_target", "stop_loss": stop, "take_profit1": None, "take_profit2": None,
+                "stop_basis": basis, "loss_cap_binding": cap_binding, "resistance_candidates": candidates}
+    tick = _tick(data["currency"], last, data["asset_type"], data.get("bursa_etf_class"))
+    tp1 = _up(tp1_raw, tick)
+    later = [v + 0.1 * atr for v in candidates if v + 0.1 * atr > tp1 and v + 0.1 * atr >= tp1 + 0.75 * risk]
+    tp2_raw = later[0] if later else data.get("measured_move_target")
+    tp2_method = "structure" if later else "measured_move" if tp2_raw is not None and tp2_raw > tp1 else None
+    if tp2_raw is not None and data.get("high52_week") is not None:
+        tp2_raw = min(tp2_raw, data["high52_week"])
+    if tp2_raw is None and method == "volatility_projection":
+        tp2_raw, tp2_method = last + 1.6 * atr * sqrt(20), "volatility_projection"
+    tp2 = _up(tp2_raw, tick) if tp2_raw is not None else None
+    rr1 = (tp1 - last) / risk
+    rr2 = (tp2 - last) / risk if tp2 is not None and tp2 > tp1 else None
+    return {"status": "ready" if rr1 >= 0.75 else "no_clean_target", "stop_loss": stop,
+            "take_profit1": tp1, "take_profit2": tp2, "risk_reward1": rr1, "risk_reward2": rr2,
+            "stop_basis": basis, "loss_cap_binding": cap_binding, "volatility_class": vol,
+            "atr_multiplier": multiplier, "target_method": method, "target2_method": tp2_method,
+            "breakeven_win_rate_gross": 1 / (1 + rr1), "resistance_candidates": candidates}
