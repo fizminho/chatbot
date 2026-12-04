@@ -91,6 +91,7 @@ describe("computeReport deterministic orchestration", () => {
     const indicatorsV2 = calculateIndicatorsV2(candles);
     const previousV2 = calculateIndicatorsV2(candles.slice(0, -1));
     const regime = classifyRegime(regimeInputFromIndicators(indicatorsV2), regimeInputFromIndicators(previousV2));
+    const baselineReport = computeReport({ ...base, positions: [base.positions[0]] });
     const report = computeReport({
       ...base,
       positions: [{ ...base.positions[0], indicatorsV2, regime, benchmarkSymbol: "SPY", benchmarkAsOf: "2026-12-01" }],
@@ -99,7 +100,7 @@ describe("computeReport deterministic orchestration", () => {
     expect(report.positions[0].regime).toEqual(regime);
     expect(report.positions[0].benchmarkSymbol).toBe("SPY");
     expect(report.positions[0].benchmarkAsOf).toBe("2026-12-01");
-    expect(report.positions[0].management.actionLabel).toBe(base.positions[0].management?.actionLabel ?? report.positions[0].management.actionLabel);
+    expect(report.positions[0].management.actionLabel).toBe(baselineReport.positions[0].management.actionLabel);
   });
 
   it("reports source freshness inputs and completeness without inventing dates", () => {
