@@ -1181,7 +1181,7 @@ function renderLoserMarkets(markets){
   actions.append(refresh);heading.append(title,actions);section.append(heading);
   if(market.error){section.append(el("p","form-warning",market.error));root.append(section);continue}
   const selection=market.selection||{};
-  const meta=el("p","muted","Fetched "+new Date(market.fetchedAt).toLocaleString("en-MY")+(market.asOf?" · Provider timestamp "+market.asOf:"")+" · Retrieved "+(selection.poolSize??market.candidates.length)+" · Eligible "+(selection.eligibleCount??"N/A")+" · Shortlisted "+(selection.selectedCount??market.candidates.length)+" · Ranked by "+(selection.provider?selection.provider+" AI":"traded value fallback")+(market.analysisBudget?" · Last analysis budget "+money(market.analysisBudget,loserCurrency(market)):""));
+  const meta=el("p","muted","Fetched "+new Date(market.fetchedAt).toLocaleString("en-MY")+(market.asOf?" · Provider timestamp "+market.asOf:"")+" · Retrieved "+(selection.poolSize??market.candidates.length)+" · Eligible "+(selection.eligibleCount??"N/A")+" · Shortlisted "+(selection.selectedCount??market.candidates.length)+" · Ranked by "+(selection.provider?selection.provider+" AI":"traded value fallback")+(market.historyBudget?" · Yahoo history budget "+market.historyBudget.used+"/"+market.historyBudget.limit+(market.historyBudget.deferred?" · "+market.historyBudget.deferred+" deferred":""):"")+(market.analysisBudget?" · Last analysis budget "+money(market.analysisBudget,loserCurrency(market)):""));
   section.append(meta);
   const status=el("p","muted",market.analysisAt?"Saved analysis · "+new Date(market.analysisAt).toLocaleString("en-MY"):"Analysis not run yet.");status.className="loser-market-status";section.append(status);
   const table=el("div","loser-table");
@@ -1190,7 +1190,7 @@ function renderLoserMarkets(markets){
    const row=el("div","loser-row"),tickerCell=el("strong","","");
    tickerCell.textContent=candidate.ticker;tickerCell.title=candidate.name||candidate.ticker;
    const resultCell=el("span","loser-analysis");renderSavedLoserResult(resultCell,candidate.analysisResult,market);
-   const volume=el("span","loser-metric",candidate.volume===null?"N/A":number(candidate.volume,0));const todayValue=el("span","loser-metric",candidate.tradedValue===null?"N/A":money(candidate.tradedValue,loserCurrency(market),0));const average=el("span","loser-metric",candidate.avgDailyTradedValue20d===null||candidate.avgDailyTradedValue20d===undefined?"N/A":money(candidate.avgDailyTradedValue20d,loserCurrency(market),0));const liquidityLabel=market.market!=="MY"?"Not filtered":candidate.liquidityStatus==="liquid"?"Pass":candidate.liquidityStatus==="illiquid"?"Low":"Insufficient data";const tickLabel=market.market==="MY"&&Number.isFinite(candidate.tickToPriceRatioPct)?" · tick "+number(candidate.tickToPriceRatioPct,2)+"%":"";const liquidity=el("span","status-chip "+(candidate.liquidityStatus==="liquid"?"positive":candidate.liquidityStatus==="illiquid"?"warning":"neutral"),liquidityLabel+tickLabel);row.append(tickerCell,el("span","loser-change",number(candidate.changePercent,2)+"%"),volume,todayValue,average,liquidity,resultCell);
+   const volume=el("span","loser-metric",candidate.volume===null?"N/A":number(candidate.volume,0));const todayValue=el("span","loser-metric",candidate.tradedValue===null?"N/A":money(candidate.tradedValue,loserCurrency(market),0));const average=el("span","loser-metric",candidate.avgDailyTradedValue20d===null||candidate.avgDailyTradedValue20d===undefined?"N/A":money(candidate.avgDailyTradedValue20d,loserCurrency(market),0));const liquidityLabel=candidate.liquidityStatus==="liquid"?"Pass":candidate.liquidityStatus==="illiquid"?"Low":"Insufficient data";const tickLabel=market.market==="MY"&&Number.isFinite(candidate.tickToPriceRatioPct)?" · tick "+number(candidate.tickToPriceRatioPct,2)+"%":"";const liquidity=el("span","status-chip "+(candidate.liquidityStatus==="liquid"?"positive":candidate.liquidityStatus==="illiquid"?"warning":"neutral"),liquidityLabel+tickLabel);row.append(tickerCell,el("span","loser-change",number(candidate.changePercent,2)+"%"),volume,todayValue,average,liquidity,resultCell);
    table.append(row);candidate._row=row;
   }
   section.append(table);root.append(section);
@@ -1208,9 +1208,9 @@ async function analyseLoserMarket(market,button=null){
  for(let offset=0;offset<candidates.length;offset+=2){
   await Promise.all(candidates.slice(offset,offset+2).map(async candidate=>{
    const cell=candidate._row?.querySelector(".loser-analysis");if(!cell)return;
-   if(market.market==="MY"&&candidate.liquidityStatus!=="liquid"){
+   if(candidate.liquidityStatus!=="liquid"){
     const insufficient=candidate.liquidityStatus==="insufficient_data";
-    const reason=insufficient?"20 trading sessions of Yahoo volume history are unavailable.":Array.isArray(candidate.liquidityReasons)&&candidate.liquidityReasons.length?"Bursa hard filters not met: "+candidate.liquidityReasons.join("; ")+".":"Bursa liquidity or tick-to-price filter not met. Review the market data before proceeding.";
+    const reason=Array.isArray(candidate.liquidityReasons)&&candidate.liquidityReasons.length?(market.market==="MY"?"Bursa hard filters not met: ":"US hard filters not met: ")+candidate.liquidityReasons.join("; ")+".":candidate.symbolResolutionError|| (insufficient?"Required Yahoo historical data is unavailable.":"Liquidity hard filters not met. Review the market data before proceeding.");
     candidate.analysisResult={status:"blocked",label:"Watchlist only",message:reason};renderSavedLoserResult(cell,candidate.analysisResult,market);done++;persistLoserSnapshot();return;
    }
    if(candidate.symbolResolutionError||!candidate.yahooSymbol){

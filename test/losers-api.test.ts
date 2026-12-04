@@ -1,6 +1,7 @@
 import {describe,it,expect,vi} from "vitest";
 import worker from "../src/index";
 import {getDailyLosers} from "../src/data/movers";
+import {getYahooDailyData} from "../src/data/yahoo";
 import type {Env} from "../src/types";
 
 vi.mock("../src/auth",()=>({isAccessConfigured:()=>true,authenticateAccess:vi.fn(async()=>({subject:"owner"}))}));
@@ -22,6 +23,12 @@ vi.mock("../src/data/yahoo-symbol",()=>({resolveBursaYahooSymbol:vi.fn(async()=>
 const source=(price:number)=>({
  market:"MY" as const,source:"Oanor Bursa Malaysia Screener",fetchedAt:new Date().toISOString(),asOf:"2026-12-04T08:00:00Z",
  candidates:[{ticker:"TEST",yahooSymbol:"TEST.KL",name:"Test Berhad",price,changePercent:-5,volume:500000,tradedValue:price*500000,market:"MY" as const}]
+});
+
+
+const usSource=(candidates:Array<{ticker:string;price:number;volume:number;tradedValue:number}>)=>({
+ market:"US" as const,source:"Yahoo Finance Day Losers",fetchedAt:new Date().toISOString(),asOf:null,
+ candidates:candidates.map(candidate=>({...candidate,yahooSymbol:candidate.ticker,name:candidate.ticker,changePercent:-5,market:"US" as const}))
 });
 
 describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
@@ -48,4 +55,55 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
   expect(candidate.tickRatioStatus).toBe("pass");
   expect(candidate.liquidityReasons).toEqual([]);
  });
+
+ it("passes a US counter only when price, 60-bar history and 20-session liquidity pass",async()=>{
+  const dailyCandles=Array.from({length:60},(_,i)=>({timestamp:Math.floor(Date.now()/1000)-(59-i)*86400,high:10.5,low:9.5,close:10,volume:500000}));
+  vi.mocked(getDailyLosers).mockResolvedValueOnce(usSource([{ticker:"GOOD",price:10,volume:500000,tradedValue:5000000}]));
+  vi.mocked(getYahooDailyData).mockResolvedValueOnce({symbol:"GOOD",currency:"USD",exchangeTimezone:"America/New_York",exchangeName:"NMS",fullExchangeName:"NasdaqGS",regularMarketPrice:null,regularMarketTime:null,candles:dailyCandles,source:"cache",fetchedAt:new Date().toISOString(),splits:[]});
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers?market=US"),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud"} as Env);
+  expect(response.status).toBe(200);
+  const body=await response.json() as {markets:Array<{candidates:Array<{liquidityStatus:string;avgDailyTradedValue20d:number;tradingSessions20d:number;activeTradingDays20d:number;liquidityReasons:string[]}>}>};
+  const candidate=body.markets[0].candidates[0];
+  expect(candidate.liquidityStatus).toBe("liquid");
+  expect(candidate.avgDailyTradedValue20d).toBe(5000000);
+  expect(candidate.tradingSessions20d).toBe(20);
+  expect(candidate.activeTradingDays20d).toBe(20);
+  expect(candidate.liquidityReasons).toEqual([]);
+ });
+
+ it("blocks US counters below USD5 even when turnover history passes",async()=>{
+  const dailyCandles=Array.from({length:60},(_,i)=>({timestamp:Math.floor(Date.now()/1000)-(59-i)*86400,high:10.5,low:9.5,close:10,volume:500000}));
+  vi.mocked(getDailyLosers).mockResolvedValueOnce(usSource([{ticker:"LOW",price:4.99,volume:2000000,tradedValue:9980000}]));
+  vi.mocked(getYahooDailyData).mockResolvedValueOnce({symbol:"LOW",currency:"USD",exchangeTimezone:"America/New_York",exchangeName:"NMS",fullExchangeName:"NasdaqGS",regularMarketPrice:null,regularMarketTime:null,candles:dailyCandles,source:"cache",fetchedAt:new Date().toISOString(),splits:[]});
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers?market=US"),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud"} as Env);
+  expect(response.status).toBe(200);
+  const body=await response.json() as {markets:Array<{candidates:Array<{liquidityStatus:string;liquidityReasons:string[]}>}>};
+  expect(body.markets[0].candidates[0].liquidityStatus).toBe("illiquid");
+  expect(body.markets[0].candidates[0].liquidityReasons).toContain("price below USD5");
+ });
+
+ it("limits fresh Yahoo history to 12 symbols per request and defers the rest",async()=>{
+  const candidates=Array.from({length:20},(_,i)=>({ticker:"US"+String(i).padStart(2,"0"),price:10,volume:500000,tradedValue:5000000}));
+  vi.mocked(getDailyLosers).mockResolvedValueOnce(usSource(candidates));
+  vi.mocked(getYahooDailyData).mockClear();
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers?market=US"),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud"} as Env);
+  expect(response.status).toBe(200);
+  const body=await response.json() as {markets:Array<{historyBudget:{limit:number;used:number;deferred:number};candidates:Array<{historyStatus:string}>}>};
+  expect(vi.mocked(getYahooDailyData)).toHaveBeenCalledTimes(12);
+  expect(body.markets[0].historyBudget).toMatchObject({limit:12,used:12,deferred:8});
+  expect(body.markets[0].candidates.filter(candidate=>candidate.historyStatus==="deferred_by_budget")).toHaveLength(8);
+ });
+
+
+ it("requires at least 60 daily bars even when the 20-session liquidity test passes",async()=>{
+  const dailyCandles=Array.from({length:45},(_,i)=>({timestamp:Math.floor(Date.now()/1000)-(44-i)*86400,high:10.5,low:9.5,close:10,volume:500000}));
+  vi.mocked(getDailyLosers).mockResolvedValueOnce(usSource([{ticker:"SHORT",price:10,volume:500000,tradedValue:5000000}]));
+  vi.mocked(getYahooDailyData).mockResolvedValueOnce({symbol:"SHORT",currency:"USD",exchangeTimezone:"America/New_York",exchangeName:"NMS",fullExchangeName:"NasdaqGS",regularMarketPrice:null,regularMarketTime:null,candles:dailyCandles,source:"cache",fetchedAt:new Date().toISOString(),splits:[]});
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers?market=US"),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud"} as Env);
+  expect(response.status).toBe(200);
+  const body=await response.json() as {markets:Array<{candidates:Array<{liquidityStatus:string;liquidityReasons:string[]}>}>};
+  expect(body.markets[0].candidates[0].liquidityStatus).toBe("insufficient_data");
+  expect(body.markets[0].candidates[0].liquidityReasons).toContain("fewer than 60 daily bars available");
+ });
+
 });
