@@ -346,18 +346,29 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  }));
  const previousDecisionByTicker=new Map(previousDecisionResults);
  const combinedWeightByTicker=new Map(computedReport.combinedPortfolio.positions.map(item=>[item.ticker,item.weightPct]));
- const rankedStopRisk=(computedReport.combinedRisk?.positions??[])
-  .filter(item=>item.grossLoss!==null&&item.grossLoss>0)
-  .slice().sort((a,b)=>(b.grossLoss??0)-(a.grossLoss??0));
+ const navMyr=computedReport.combinedPortfolio.totalValueMyr;
+ const combinedNavComplete=computedReport.combinedPortfolio.valuationComplete&&navMyr!==null;
+ const riskExposureRows=computedReport.positions.filter(position=>position.assetType!=="mmf"&&position.portfolio.quantity>0).map(position=>{
+  const price=position.portfolio.marketPrice,stop=position.bracket.stopLoss;
+  const fx=position.portfolio.currency==="MYR"?1:computedReport.combinedPortfolio.usdMyrRate;
+  if(price===null||stop===null||!Number.isFinite(price)||!Number.isFinite(stop)||price<=stop||
+     fx===null||!Number.isFinite(fx)||fx<=0)return {ticker:position.portfolio.ticker,exposureMyr:null as number|null};
+  return {ticker:position.portfolio.ticker,exposureMyr:(price-stop)*position.portfolio.quantity*fx};
+ });
+ const aggregateStopExposureComplete=combinedNavComplete&&riskExposureRows.every(item=>item.exposureMyr!==null);
+ const aggregateStopExposureMyr=aggregateStopExposureComplete
+  ?riskExposureRows.reduce((sum,item)=>sum+(item.exposureMyr??0),0):null;
+ const aggregateStopExposurePct=aggregateStopExposureMyr!==null&&navMyr!==null&&navMyr>0
+  ?aggregateStopExposureMyr/navMyr*100:null;
+ const rankedStopRisk=riskExposureRows.filter(item=>item.exposureMyr!==null&&item.exposureMyr>0)
+  .slice().sort((a,b)=>(b.exposureMyr??0)-(a.exposureMyr??0));
  const riskRankByTicker=new Map(rankedStopRisk.map((item,index)=>[item.ticker,index+1]));
- const combinedNavComplete=computedReport.combinedPortfolio.valuationComplete&&computedReport.combinedPortfolio.totalValueMyr!==null;
  const decisionFeaturesByTicker=new Map<string,ReturnType<typeof calculateV2Features>|null>();
  for(const position of computedReport.positions){
   if(position.assetType==="mmf"||!position.asOf||(position.source!=="yahoo"&&position.source!=="cache")||position.portfolio.quantity<=0){
    position.decisionV2=null;
    continue;
   }
-  const navMyr=computedReport.combinedPortfolio.totalValueMyr;
   const currentWeight=combinedWeightByTicker.get(position.portfolio.ticker)??null;
   const currentValueMyr=navMyr!==null&&currentWeight!==null?navMyr*currentWeight/100:null;
   const fxToMyr=position.portfolio.currency==="MYR"?1:computedReport.combinedPortfolio.usdMyrRate;
@@ -365,13 +376,12 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const additionalQuantity=position.sizing?.status==="ready"?position.sizing.recommendedAdditionalQuantity:null;
   const projectedCombinedWeightPct=navMyr!==null&&navMyr>0&&currentValueMyr!==null&&priceMyr!==null&&
    additionalQuantity!==null&&additionalQuantity>0?((currentValueMyr+priceMyr*additionalQuantity)/navMyr)*100:null;
-  const currentWorstCaseLoss=computedReport.combinedRisk?.worstCaseLoss??null;
   const v2Stop=position.bracketV2?.stopLoss??null;
   const additionalStopLossMyr=position.portfolio.marketPrice!==null&&v2Stop!==null&&
    additionalQuantity!==null&&additionalQuantity>0&&fxToMyr!==null
     ?Math.max(0,position.portfolio.marketPrice-v2Stop)*additionalQuantity*fxToMyr:null;
-  const projectedStopExposurePct=navMyr!==null&&navMyr>0&&currentWorstCaseLoss!==null&&additionalStopLossMyr!==null
-   ?((currentWorstCaseLoss+additionalStopLossMyr)/navMyr)*100:null;
+  const projectedStopExposurePct=navMyr!==null&&navMyr>0&&aggregateStopExposureMyr!==null&&additionalStopLossMyr!==null
+   ?((aggregateStopExposureMyr+additionalStopLossMyr)/navMyr)*100:null;
   const decisionFeatures=position.indicatorsV2?calculateV2Features({indicators:position.indicatorsV2,regime:position.regime?.regime??"UNKNOWN",stopLoss:position.bracketV2?.stopLoss??null,riskReward1:position.bracketV2?.riskReward1??null}):null;
   decisionFeaturesByTicker.set(position.portfolio.ticker,decisionFeatures);
   position.decisionV2=decidePosition({
@@ -385,7 +395,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    regime:position.regime?.regime??"UNKNOWN",
    indicators:position.indicatorsV2,features:decisionFeatures,bracketV2:position.bracketV2,
    combinedNavComplete,combinedWeightPct:currentWeight,
-   aggregateStopExposurePct:computedReport.combinedRisk?.worstCaseLossPct??null,
+   aggregateStopExposurePct,
    projectedAddQuantity:additionalQuantity,
    projectedCombinedWeightPct,
    projectedStopExposurePct,
