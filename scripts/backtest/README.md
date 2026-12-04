@@ -18,13 +18,14 @@ node scripts/backtest/run.mjs --download --years 5
 node scripts/backtest/run.mjs --input data/backtest/dataset.json
 ```
 
-Download is explicit and local. CI never fetches market data. Raw data and generated reports are git-ignored. Yahoo Finance is unofficial and may throttle requests.
+Download is explicit and local. CI never fetches market data. Raw data and generated reports are git-ignored. Yahoo Finance is unofficial and may throttle requests. The downloader excludes each exchange's current local date so an in-progress daily candle is never included. For supplied datasets, set `completedBarsOnly: true` only after removing all incomplete sessions.
 
 ## Dataset schema
 
 ```json
 {
   "schemaVersion": 1,
+  "completedBarsOnly": true,
   "source": "Yahoo Finance chart API",
   "generatedAt": "2026-12-05T00:00:00.000Z",
   "universe": [
