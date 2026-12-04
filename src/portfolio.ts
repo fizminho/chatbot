@@ -44,14 +44,16 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const yahooEligible=rows.filter(h=>h.asset_type!=="mmf");
  const benchmarkCurrencies=Array.from(new Set(yahooEligible.map(h=>h.currency)));
  const benchmarkDataByCurrency=new Map<string,Awaited<ReturnType<typeof getBenchmarkDailyData>>>();
+ let benchmarkRequestCount=0;
  await Promise.all(benchmarkCurrencies.map(async currency=>{
   try{
    const data=await getBenchmarkDailyData(currency as "USD"|"MYR",cache);
+   if(data.source==="yahoo")benchmarkRequestCount++;
    benchmarkDataByCurrency.set(currency,data);
-  }catch(error){failures.push("Benchmark "+currency+": "+(error instanceof Error?error.message:"market data unavailable"));}
+  }catch(error){benchmarkRequestCount++;failures.push("Benchmark "+currency+": "+(error instanceof Error?error.message:"market data unavailable"));}
  }));
- // Reserve one of the 12 Yahoo request slots for each benchmark that this report needs.
- const refreshSlots=remainingYahooRefreshSlots(benchmarkCurrencies.length);
+ // Only cache misses consume a Yahoo request slot; cached benchmarks are free for this invocation.
+ const refreshSlots=remainingYahooRefreshSlots(benchmarkRequestCount);
  const refreshSymbols=new Set(yahooEligible.slice(0,refreshSlots).map(h=>h.ticker));
  await Promise.all(rows.map(async h=>{
   let price=h.manual_price;
@@ -71,7 +73,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     if(latest){
      price=latest.close;
      const indicators=calculateIndicators(data.candles);
-     const high52Week=data.candles.length>=252?Math.max(...data.candles.slice(-252).map(c=>c.high)):null;
+     const high52Week=data.candles.length>=200?Math.max(...data.candles.map(c=>c.high)):null;
      const bracket=calculateBracket({assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency,last:latest.close,averageCost:h.avg_cost,volatilityClass:h.vol_class,atr14:indicators.atr14,swingLow20:indicators.swing20.low,bollingerUpper20:indicators.bollinger20.upper,sma30:indicators.sma[30],high52Week,adaptive:{...indicators.adaptive,barsAvailable:indicators.barsAvailable}});
      bracketByTicker.set(h.ticker,bracket);
      const benchmark=benchmarkDataByCurrency.get(h.currency);
@@ -479,7 +481,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   }else lines.push("- Combined NAV withheld because a holding valuation or validated USD/MYR rate is missing.");
 if(failures.length) lines.push("","Market-data notes: "+failures.join("; ")+".");
  if(!rows.length) lines.push("","No holdings yet.");
- lines.push("","Technical indicators use daily OHLCV candles ordered oldest to newest. The standard model uses ATR(14), RSI(14), 20-bar swing levels and Bollinger/SMA resistance. With fewer than 20 bars, provisional management uses the explicitly labelled adaptive ATR, RSI and swing periods; fewer than five bars still withholds a bracket. Anchored VWAP is shown only when valid volume exists for every available session. The 52-week high/low uses the true 252-bar high/low and remains unavailable before 252 daily bars. The indicative gain-lock reference is 50% of current unrealised gain above average cost, rounded down to the instrument tick. It recalculates from the latest close and is not a realised gain, guaranteed protection, persisted stop or high-watermark trailing stop. Stop vs avg cost is signed: a positive value means the stop remains above cost. The simple signal is a rule count, not a buy/sell recommendation. These are educational reference levels, not order instructions.","","Realised P/L is shown only when the stored transaction history reconciles to the current quantity and average cost. Imported positions without a complete trade history are marked incomplete.");
+ lines.push("","Technical indicators use daily OHLCV candles ordered oldest to newest. The standard model uses ATR(14), RSI(14), 20-bar swing levels and Bollinger/SMA resistance. With fewer than 20 bars, provisional management uses the explicitly labelled adaptive ATR, RSI and swing periods; fewer than five bars still withholds a bracket. Anchored VWAP is shown only when valid volume exists for every available session. The legacy bracket 52-week high uses the existing 200-bar threshold. The separate v2 52-week high/low uses a true 252-bar high/low and remains unavailable before 252 daily bars. The indicative gain-lock reference is 50% of current unrealised gain above average cost, rounded down to the instrument tick. It recalculates from the latest close and is not a realised gain, guaranteed protection, persisted stop or high-watermark trailing stop. Stop vs avg cost is signed: a positive value means the stop remains above cost. The simple signal is a rule count, not a buy/sell recommendation. These are educational reference levels, not order instructions.","","Realised P/L is shown only when the stored transaction history reconciles to the current quantity and average cost. Imported positions without a complete trade history are marked incomplete.");
   const fallbackText=lines.join("\n");
   return reportFormatter?reportFormatter(computedReport,fallbackText):fallbackText;
 }
