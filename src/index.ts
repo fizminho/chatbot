@@ -11,6 +11,7 @@ import {resolveBursaYahooSymbol} from "./data/yahoo-symbol";
 import {selectTradedValueShortlist} from "./ai/shortlist";
 import {calculateIndicators} from "./calc/indicators";
 import {buildLosersShadowAssessment} from "./calc/losers/assessment";
+import {calculateLoserOutcomes} from "./calc/losers/outcomes";
 import {classifyDropCause} from "./calc/losers/drop-cause";
 import {assessLoserTrendAndStabilisation} from "./calc/losers/stabilisation";
 import {upsertLoserJournal,upsertLoserWatchlist,markLoserWatchlistTriggered,listActiveLoserWatchlist} from "./calc/losers/journal";
@@ -834,7 +835,10 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
      const usHardFailure=market==="US"&&(candidate.price<US_LIQUIDITY_RULES.minimumPrice||(liquidity.tradingSessions20d>=US_LIQUIDITY_RULES.lookbackSessions&&liquidity.activeTradingDays20d<US_LIQUIDITY_RULES.minimumActiveDays)||(liquidity.avgDailyTradedValue20d!==null&&liquidity.avgDailyTradedValue20d<US_LIQUIDITY_RULES.averageDailyTradedValue20d));
      const usInsufficient=market==="US"&&(daily.candles.length<US_LIQUIDITY_RULES.minimumCandles||liquidity.tradingSessions20d<US_LIQUIDITY_RULES.lookbackSessions||liquidity.avgDailyTradedValue20d===null||freshness.status!=="pass");
      const liquidityStatus=market==="MY"?(hardLiquidityFailure?"illiquid":freshness.status!=="pass"||tickToPriceRatioPct===null||suspensionUnknown?"insufficient_data":liquidity.liquidityStatus):usHardFailure?"illiquid":usInsufficient?"insufficient_data":"liquid";
-     const shadowInput:Parameters<typeof buildLosersShadowAssessment>[0]={market,candles:daily.candles,benchmarkCandles,exchangeName:daily.exchangeName??null,fullExchangeName:daily.fullExchangeName??null,liquidityPassed:liquidityStatus==="liquid",materialNegativeNews:null};
+     const previousRegimeInput=shadowEnabled&&env.DB&&freshness.latestSessionDate
+      ?await getPreviousLoserRegimeInput(env.DB,market,candidate.ticker,freshness.latestSessionDate).catch(()=>null)
+      :null;
+     const shadowInput:Parameters<typeof buildLosersShadowAssessment>[0]={market,candles:daily.candles,benchmarkCandles,exchangeName:daily.exchangeName??null,fullExchangeName:daily.fullExchangeName??null,liquidityPassed:liquidityStatus==="liquid",materialNegativeNews:null,previousRegimeInput};
      if(shadowEnabled)shadowInputs.set(candidate.ticker,shadowInput);
      const losersV2=shadowEnabled?buildLosersShadowAssessment(shadowInput):null;
      return {...candidate,yahooSymbol,providerAsOf,suspensionStatus,...liquidity,liquidityStatus,tickToPriceRatioPct,tickRatioStatus,liquidityReasons,historyStatus:"loaded" as const,dataFreshnessStatus:freshness.status,dataSkewSessions:freshness.sessionSkew,dataProviderSessionDate:freshness.providerSessionDate,dataYahooSessionDate:freshness.latestSessionDate,liquidityDataAsOf,losersV2};
@@ -893,7 +897,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
       stabilisationCount:shadow.trend.stabilisationCount,trendContext:shadow.trend.trendContext,
       close:latest.close,stop:shadow.plan.stopLoss,tp1:shadow.plan.target,atr:shadow.trend.atr14,
       features:{shortlisted:true,hardFiltersPassed:true,source:"provider_ranked_decliner",liquidityStatus:candidate.liquidityStatus,
-       benchmarkStatus:benchmarkStatus,benchmarkAvailable:shadow.drop.benchmarkAvailable,regime:shadow.regime,
+       benchmarkStatus:benchmarkStatus,benchmarkAvailable:shadow.drop.benchmarkAvailable,regime:shadow.regime,regimeEvidence:shadow.regimeEvidence,
        regimeCandidate:shadow.regimeCandidate,relativeStrength60:shadow.relativeStrength60,highVol:shadow.highVol,
        newsStatus:(shadow as typeof shadow & {news?:{status?:string}}).news?.status??"not_checked",
        planReasons:shadow.plan.reasons},
