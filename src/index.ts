@@ -714,7 +714,7 @@ async function createCashMovement(request:Request,env:Env):Promise<Response>{
    }else{
     await env.DB!.prepare("INSERT INTO cash_movements(currency,movement_type,amount,description,reference_ticker,ts,actor) VALUES(?,?,?,?,?,?,?)").bind(currency,type,signedAmount,description,null,ts,user.subject).run();
    }
-   return json({message:"Cash movement recorded.",currency,amount:signedAmount,...(type==="dividend"?{ticker,netDividend:amount,payDate}:{})},201);
+   return json({message:"Cash movement recorded.",currency,amount:signedAmount,...(referenceTicker?{ticker:referenceTicker,netDividend:amount,payDate}:{})},201);
   }catch{return json({error:"cash_movement_failed",message:"The cash movement could not be recorded."},500)}
  });
 }
