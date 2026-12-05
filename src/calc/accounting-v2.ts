@@ -49,11 +49,12 @@ export interface FifoReplayResult {
 }
 export interface PortfolioSnapshotV2 {
   snapshotDate: string;
+  recordedAt?: string;
   totalValue: number | null;
   netExternalFlow: number;
   completeness: "complete" | "incomplete" | "manual_data";
 }
-export interface ExternalCashFlowV2 { date: string; amount: number }
+export interface ExternalCashFlowV2 { date: string; amount: number; timestamp?: string }
 export interface ReturnMetricV2 {
   status: "ready" | "insufficient_history" | "incomplete_data";
   annualizedReturnPct: number | null;
@@ -253,8 +254,10 @@ export function calculateXirrFromSnapshotsV2(
   const first=rows[0],last=rows[rows.length-1];
   const flows:ExternalCashFlowV2[]=[{date:first.snapshotDate,amount:-first.totalValue!}];
   for(const flow of externalFlows??[]){
-    if(!validDate(flow.date)||!finite(flow.amount))return {status:"incomplete_data",annualizedReturnPct:null,totalReturnPct:null,...base};
-    if(flow.date>first.snapshotDate&&flow.date<=last.snapshotDate)flows.push({date:flow.date,amount:-flow.amount});
+    if(!validDate(flow.date)||!finite(flow.amount)||(flow.timestamp!==undefined&&!Number.isFinite(Date.parse(flow.timestamp))))
+      return {status:"incomplete_data",annualizedReturnPct:null,totalReturnPct:null,...base};
+    const afterStart=flow.timestamp&&first.recordedAt?flow.timestamp>first.recordedAt:flow.date>first.snapshotDate;
+    if(afterStart&&flow.date<=last.snapshotDate)flows.push({date:flow.date,amount:-flow.amount});
   }
   flows.push({date:last.snapshotDate,amount:last.totalValue!});
   const xirr=calculateXirrV2(flows);
