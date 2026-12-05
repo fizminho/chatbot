@@ -63,7 +63,7 @@ export interface RiskV2Cluster {
 export interface RiskV2PositionMetric {
   ticker: string; annualizedVolatilityPct: number | null; beta: number | null;
   betaObservations: number; weightPctNav: number | null;
-  riskContributionPct: number | null; shareOfPortfolioRiskPct: number | null;
+  riskContributionPct: number | null; shareOfPortfolioRiskPct: number | null; highRiskContribution: boolean;
   clusterId: string | null; clusterStopExposurePctNav: number | null;
   clusterCapExceeded: boolean; volatilityScale: number | null;
 }
