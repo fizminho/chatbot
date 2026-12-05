@@ -10,7 +10,7 @@ export interface UsdMyrRate {
   fetchedAt: string;
 }
 
-/** USD/MYR is quoted as MYR per 1 USD. Used for indicative combined-wallet estimates only; it never mutates wallet balances. Cached for one hour. */
+/** USD/MYR is quoted as MYR per 1 USD. The current quote is cached for one hour; the same fetched daily history is retained in KV for up to one year for historical MYR risk calculations. It never mutates wallet balances. */
 export async function getUsdMyrRate(
   cache?: KVNamespace,
   fetcher: typeof fetch = fetch,
