@@ -104,7 +104,7 @@ function hasIncompleteEvidence(report: AnyRecord, positions: AnyRecord[]): boole
       const p = record(position.portfolio);
       const b = record(position.bracket);
       const f = record(position.freshness);
-      return f.status !== "fresh" || p.marketPrice === null || b.stopLoss === null;
+      return f.status !== "fresh" || p.marketPrice === null || p.marketPrice === undefined || b.stopLoss === null || b.stopLoss === undefined;
     });
 }
 
@@ -168,7 +168,7 @@ export function parseAndResolveStructuredAiOutput(
     const newsPositions = Array.isArray(record(evidence.newsDecision).positions) ? record(evidence.newsDecision).positions as unknown[] : [];
     const newsDecision = newsPositions.find(item => String(record(item).ticker).toUpperCase() === ticker)?.decision;
     const decision = String(record(position.decisionV2).action ?? record(position.management).actionLabel ?? newsDecision ?? "");
-    const reduceRisk = decision === "REDUCE_RISK" || decision === "reduce_risk";
+    const reduceRisk = decision === "REDUCE_RISK" || decision === "reduce_risk" || decision === "Reduce Risk";
     if (reduceRisk && /\b(?:HOLD|maintain|keep holding|continue holding)\b/i.test(resolved) && !resolved.includes(REDUCE_CORRECTION)) {
       return { ok:false, markdown:null, reasonCode:"decision_conflict" };
     }
