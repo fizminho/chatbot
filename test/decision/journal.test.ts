@@ -34,7 +34,7 @@ describe("decision outcome journal persistence", () => {
 
   it("upserts outcome rows by journal and horizon", async () => {
     const state=fakeDb();
-    const records=[5,20,60].map(horizonDays=>({
+    const records=([5,20,60] as const).map(horizonDays=>({
       journalId:"j1",
       outcome:{horizonDays,fwdReturnPct:2,maePct:-3,mfePct:5,stopHit:false,tp1Hit:true,tp2Hit:false,resolvedAt:"2026-12-04T00:00:00.000Z"},
     }));
