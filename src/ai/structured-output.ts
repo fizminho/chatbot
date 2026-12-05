@@ -167,7 +167,7 @@ export function parseAndResolveStructuredAiOutput(
     if (!noLiteralDigits(withoutPlaceholders,dates,true)) return { ok:false, markdown:null, reasonCode:"literal_numeric_claim" };
     if (unsafeInstruction(resolved)) return { ok:false, markdown:null, reasonCode:"unsafe_trade_instruction" };
     const newsPositions = Array.isArray(record(evidence.newsDecision).positions) ? record(evidence.newsDecision).positions as unknown[] : [];
-    const newsDecision = newsPositions.find(item => String(record(item).ticker).toUpperCase() === ticker)?.decision;
+    const newsDecision = record(newsPositions.find(item => String(record(item).ticker).toUpperCase() === ticker)).decision;
     const decision = String(record(position.decisionV2).action ?? "");
     const managementAction = String(record(position.management).actionLabel ?? "");
     const reduceRisk = decision === "REDUCE_RISK" || newsDecision === "reduce_risk" || managementAction === "Reduce Risk";
