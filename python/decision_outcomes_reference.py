@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from math import isfinite
 from typing import Any
 
 HORIZONS = (5, 20, 60)
@@ -11,7 +12,7 @@ def calculate_decision_outcomes(as_of_date: str, decision_close: float, stop: fl
         decision_date = date.fromisoformat(as_of_date)
         if decision_date.isoformat() != as_of_date or not isinstance(decision_close, (int, float)) or decision_close <= 0:
             return []
-        if any(value is not None and (not isinstance(value, (int, float)) or value <= 0) for value in (stop, tp1, tp2)):
+        if any(value is not None and (not isinstance(value, (int, float)) or not isfinite(value) or value <= 0) for value in (stop, tp1, tp2)):
             return []
         datetime.fromisoformat(resolved_at.replace("Z", "+00:00"))
     except (TypeError, ValueError):
@@ -22,7 +23,7 @@ def calculate_decision_outcomes(as_of_date: str, decision_close: float, stop: fl
             day = date.fromisoformat(candle.get("date", ""))
             high, low, close = candle.get("high"), candle.get("low"), candle.get("close")
             if (day.isoformat() != candle.get("date") or day <= decision_date or
-                any(not isinstance(value, (int, float)) or value <= 0 for value in (high, low, close)) or
+                any(not isinstance(value, (int, float)) or not isfinite(value) or value <= 0 for value in (high, low, close)) or
                 high < low or close < low or close > high):
                 continue
             future_by_date[day.isoformat()] = candle
