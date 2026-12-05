@@ -28,6 +28,7 @@
 .performance-metric{min-width:0;padding:13px;border:1px solid var(--line);border-radius:13px;background:#152438}
 .performance-metric span{display:block;color:var(--muted);font-size:10px}
 .performance-metric strong{display:block;margin-top:6px;font-size:18px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.performance-note{grid-column:1/-1;margin:0;color:var(--muted);font-size:10px;line-height:1.5}
 .history-currency-switch{max-width:240px}
 .history-status{margin-top:10px}
 .history-status-note{margin:6px 0;color:var(--muted);font-size:10px;line-height:1.5;overflow-wrap:anywhere}
