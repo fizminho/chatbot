@@ -37,7 +37,7 @@ function missing(ticker:string):never{throw new CommandInputError(`${ticker} is 
 export type ReportFormatter=(report:ComputedReport,fallbackText:string)=>Promise<string>;
 export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter,decisionEngineV2Mode="off"):Promise<string>{
  switch(command.kind){
- case"help":return ["Commands:","/newpos TICKER YAHOO_SYMBOL TYPE CCY NAME","/add TICKER QTY PRICE [FEE]","/sell TICKER QTY PRICE [FEE]","/holdings","/nav TICKER PRICE (money-market funds only)","/cash USD|MYR AMOUNT","/import followed by CSV: ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class","/report (combined MYR portfolio basis; native trading amounts retained)","/instrument TICKER [sellable=true|false lot_size=N fractional=true|false min_order_value=N strategy=trend|pullback|value|income|unknown sector=TEXT benchmark=SYMBOL next_event_date=YYYY-MM-DD notes=TEXT]",].join("\n");
+ case"help":return ["Commands:","/newpos TICKER YAHOO_SYMBOL TYPE CCY NAME","/add TICKER QTY PRICE [FEE]","/sell TICKER QTY PRICE [FEE]","/holdings","/nav TICKER PRICE (money-market funds only)","/cash USD|MYR AMOUNT","/fxrate TRANSACTION_ID USD_MYR_RATE (fills a missing rate for an older USD trade)","/import followed by CSV: ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class","/report (combined MYR portfolio basis; native trading amounts retained)","/instrument TICKER [sellable=true|false lot_size=N fractional=true|false min_order_value=N strategy=trend|pullback|value|income|unknown sector=TEXT benchmark=SYMBOL next_event_date=YYYY-MM-DD notes=TEXT]",].join("\n");
  case"report":{
  const holdings=await db.prepare("SELECT ticker,name,yahoo_symbol,asset_type,currency,qty,avg_cost,manual_price,vol_class,updated_at FROM holdings ORDER BY ticker").all<{ticker:string;name:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR";qty:number;avg_cost:number;manual_price:number|null;vol_class:VolClass;updated_at:string}>();
  const rows=holdings.results??[];
@@ -770,9 +770,10 @@ if(failures.length) lines.push("","Market-data notes: "+failures.join("; ")+".")
  case"add":{
   const h=await one(db,command.ticker);if(!h)missing(command.ticker);
   const now=stamp();
+  const tradeFx=h.currency==="USD"?await getUsdMyrRate(cache).catch(()=>null):null;
   const result=await db.batch([
    db.prepare("UPDATE holdings SET avg_cost=((qty*avg_cost)+(?*?)+?)/(qty+?),qty=qty+?,updated_at=? WHERE ticker=?").bind(command.qty,command.price,command.fee,command.qty,command.qty,now,command.ticker),
-   db.prepare("INSERT INTO transactions(ticker,side,qty,price,fee,ts,currency) SELECT ?,'buy',?,?,?,?,? WHERE changes()>0").bind(command.ticker,command.qty,command.price,command.fee,now,h.currency),
+   db.prepare("INSERT INTO transactions(ticker,side,qty,price,fee,ts,currency,usd_myr_rate) SELECT ?,'buy',?,?,?,?,?,? WHERE changes()>0").bind(command.ticker,command.qty,command.price,command.fee,now,h.currency,tradeFx?.rate??null),
    db.prepare("INSERT INTO cash_movements(currency,movement_type,amount,description,reference_ticker,ts) SELECT ?,'trade_buy',-(?*?+?),?,?,? WHERE changes()>0").bind(h.currency,command.qty,command.price,command.fee,"Buy "+command.ticker,command.ticker,now),
   ]);
   if((result[0]?.meta?.changes??0)!==1)throw new CommandInputError("The buy could not be recorded. Please retry.");
@@ -785,9 +786,10 @@ if(failures.length) lines.push("","Market-data notes: "+failures.join("; ")+".")
   if(instrument?.sellable===0)throw new CommandInputError(command.ticker+" is marked non-sellable. Sembang will not record a sell or redemption for this holding.");
   if(command.qty>h.qty)throw new CommandInputError("Cannot sell "+command.qty+"; current quantity is "+h.qty+".");
   const now=stamp();
+  const tradeFx=h.currency==="USD"?await getUsdMyrRate(cache).catch(()=>null):null;
   const result=await db.batch([
    db.prepare("UPDATE holdings SET qty=qty-?,updated_at=? WHERE ticker=? AND qty>=?").bind(command.qty,now,command.ticker,command.qty),
-   db.prepare("INSERT INTO transactions(ticker,side,qty,price,fee,ts,currency) SELECT ?,'sell',?,?,?,?,? WHERE changes()>0").bind(command.ticker,command.qty,command.price,command.fee,now,h.currency),
+   db.prepare("INSERT INTO transactions(ticker,side,qty,price,fee,ts,currency,usd_myr_rate) SELECT ?,'sell',?,?,?,?,?,? WHERE changes()>0").bind(command.ticker,command.qty,command.price,command.fee,now,h.currency,tradeFx?.rate??null),
    db.prepare("INSERT INTO cash_movements(currency,movement_type,amount,description,reference_ticker,ts) SELECT ?,'trade_sell',(?*?-?),?,?,? WHERE changes()>0").bind(h.currency,command.qty,command.price,command.fee,"Sell "+command.ticker,command.ticker,now),
    db.prepare("DELETE FROM holdings WHERE ticker=? AND qty<=0").bind(command.ticker),
    db.prepare("DELETE FROM position_trailing_state WHERE ticker=? AND NOT EXISTS (SELECT 1 FROM holdings WHERE ticker=?)").bind(command.ticker,command.ticker),
@@ -795,6 +797,15 @@ if(failures.length) lines.push("","Market-data notes: "+failures.join("; ")+".")
   if((result[0]?.meta?.changes??0)!==1)throw new CommandInputError("The sell was not recorded. Quantity may have changed; check /holdings.");
   const updated=await one(db,command.ticker);
   return updated?"Sold "+command.qty+" "+command.ticker+". Remaining quantity: "+updated.qty+"; average cost remains "+updated.avg_cost.toFixed(4)+". Cash ledger updated.":"Sold "+command.qty+" "+command.ticker+". The position is now closed and removed from holdings. Cash ledger updated.";
+ }
+ case"fxrate":{
+  const row=await db.prepare("SELECT t.id,t.ticker,t.currency,t.usd_myr_rate,h.currency AS holding_currency FROM transactions t LEFT JOIN holdings h ON h.ticker=t.ticker WHERE t.id=?").bind(command.transactionId).first<{id:number;ticker:string;currency:"USD"|"MYR"|null;usd_myr_rate:number|null;holding_currency:"USD"|"MYR"|null}>();
+  if(!row)throw new CommandInputError("Transaction "+command.transactionId+" was not found.");
+  if((row.currency??row.holding_currency)!=="USD")throw new CommandInputError("Transaction "+command.transactionId+" is not identified as a USD trade.");
+  if(row.usd_myr_rate!==null)throw new CommandInputError("A USD/MYR rate is already recorded for transaction "+command.transactionId+".");
+  const result=await db.prepare("UPDATE transactions SET currency='USD',usd_myr_rate=? WHERE id=? AND usd_myr_rate IS NULL").bind(command.rate,command.transactionId).run();
+  if((result.meta?.changes??0)!==1)throw new CommandInputError("The manual FX rate was not saved. Refresh the activity list and retry.");
+  return "Saved manual USD/MYR rate "+command.rate.toFixed(4)+" for "+row.ticker+" transaction #"+command.transactionId+".";
  }
  case"holdings":{const result=await db.prepare("SELECT ticker,name,asset_type,currency,qty,avg_cost,manual_price FROM holdings ORDER BY ticker").all<Holding>();const rows=result.results??[];if(!rows.length)return "No holdings yet. Create a position with /newpos, then record a purchase with /add.";const lines=["Ticker | Name | Type | CCY | Qty | Avg cost | Manual price","--- | --- | --- | --- | ---: | ---: | ---:"];for(const h of rows)lines.push(`${h.ticker} | ${h.name} | ${h.asset_type} | ${h.currency} | ${h.qty} | ${h.avg_cost.toFixed(4)} | ${h.manual_price??"-"}`);const cashRows=await db.prepare("SELECT currency,COALESCE(SUM(amount),0) AS amount FROM cash_movements GROUP BY currency").all<{currency:string;amount:number}>();const cash=new Map((cashRows.results??[]).map(x=>[x.currency,String(x.amount)]));lines.push("","Cash: USD "+(cash.get("USD")??"0")+" | MYR "+(cash.get("MYR")??"0"));return lines.join("\n")}
  case"instrument":{
