@@ -41,7 +41,7 @@ describe("shared AI evidence validation", () => {
   });
 
   it("keeps prompt sections deduplicated, versioned and free of the known hard-coded ticker literals", () => {
-    expect(PROMPT_VERSION).toBe("portfolio_prompt_v2.2");
+    expect(PROMPT_VERSION).toBe("portfolio_prompt_v2.3");
     expect(new Set(PORTFOLIO_PROMPT_SENTENCES).size).toBe(PORTFOLIO_PROMPT_SENTENCES.length);
     expect(PORTFOLIO_SYSTEM_INSTRUCTION).not.toContain("18003765.FD");
     expect(PORTFOLIO_SYSTEM_INSTRUCTION).not.toContain("SPUS");
