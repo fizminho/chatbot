@@ -329,7 +329,7 @@ function readActionPayload(){
  if(actionMode==="trade")return{side:formData.get("side"),quantity:Number(formData.get("quantity")),price:Number(formData.get("price")),fee:formData.get("fee")===""?null:Number(formData.get("fee"))};
  if(actionMode==="nav")return{price:Number(formData.get("price"))};
  if(actionMode==="edit"){const value={};const name=String(formData.get("name")||"").trim(),volClass=formData.get("volClass");if(name)value.name=name;if(volClass&&volClass!=="unchanged")value.volClass=volClass;return value}
- if(actionMode==="cash"){const type=formData.get("type"),value={currency:formData.get("currency"),type,amount:Number(formData.get("amount")),description:String(formData.get("description")||"").trim()};if(type==="dividend"){value.ticker=String(formData.get("ticker")||"").trim().toUpperCase();for(const name of ["grossAmount","taxAmount","shares","perShare"]){const raw=formData.get(name);if(raw!=="")value[name]=Number(raw)}for(const name of ["exDate","payDate"]){const raw=formData.get(name);if(raw)value[name]=String(raw)}}return value}
+ if(actionMode==="cash"){const type=formData.get("type"),value={currency:formData.get("currency"),type,amount:Number(formData.get("amount")),description:String(formData.get("description")||"").trim()};if(type==="dividend"){value.ticker=String(formData.get("ticker")||"").trim().toUpperCase();for(const name of ["grossAmount","taxAmount","shares","perShare"]){const raw=formData.get(name);if(raw!==""&&raw!==null)value[name]=Number(raw)}for(const name of ["exDate","payDate"]){const raw=formData.get(name);if(raw)value[name]=String(raw)}}return value}
  return null;
 }
 function fieldsFeeValue(value){const input=$("#action-fields [name='fee']");if(input)input.value=String(value)}
