@@ -5,12 +5,14 @@ import type { ReportPositionScenarioContext } from "../calc/position-scenarios";
 import type { Env } from "../types";
 import { generateIlmuPortfolioAdvice } from "./ilmu";
 import { generatePortfolioAdvice } from "./gemini";
+import type { AiOutputValidationMode } from "./validation";
 
 type ContextOptions = {
   newsContext?: PortfolioNewsContext;
   newsDecision?: NewsAwarePortfolioDecision;
   positionScenarios?: ReportPositionScenarioContext[];
   conversationHistory?: Array<{ role: "user" | "assistant"; content: string }>;
+  validationMode?: AiOutputValidationMode;
 };
 export type RoutedAdviceResult = {
   ok: boolean;
@@ -50,6 +52,7 @@ export async function generateRoutedPortfolioAdvice(
           return Number.isFinite(configured) ? Math.max(0, configured) : 0.35;
         })(),
         ...options,
+        validationMode: env.AI_OUTPUT_VALIDATION === "on" ? "on" : env.AI_OUTPUT_VALIDATION === "shadow" ? "shadow" : "off",
       });
       if (ilmuFailure.ok && ilmuFailure.text) return { ...ilmuFailure, provider: "ilmu" };
     } catch (error) {
@@ -69,6 +72,7 @@ export async function generateRoutedPortfolioAdvice(
       primaryModel: env.GEMINI_MODEL,
       fallbackModels: env.GEMINI_MODEL_FALLBACKS,
       ...options,
+      validationMode: env.AI_OUTPUT_VALIDATION === "on" ? "on" : env.AI_OUTPUT_VALIDATION === "shadow" ? "shadow" : "off",
     });
     if (result.ok && result.text) {
       const reason = ilmuFailure?.fallbackReason ?? (ilmuFailure ? "ILMU did not return usable output." : "ILMU_API_KEY is not configured.");
