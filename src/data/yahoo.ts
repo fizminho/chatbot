@@ -29,6 +29,7 @@ interface YahooChartResponse {
 }
 
 const CACHE_TTL_SECONDS = 900;
+const EVALUATION_CACHE_TTL_SECONDS = 31536000;
 const MAX_CANDLES = 260;
 export function yahooCandleDate(timestamp: number, exchangeTimezone: string | null): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -47,16 +48,9 @@ function validSymbol(symbol: string): boolean {
 }
 
 
-/** Read an already cached daily series without falling through to Yahoo network access. */
-export async function getCachedYahooDailyData(
-  rawSymbol: string,
-  cache?: KVNamespace,
-): Promise<YahooDailyData | null> {
-  if (!cache) return null;
-  const symbol = rawSymbol.trim().toUpperCase();
-  if (!validSymbol(symbol)) return null;
-  const cacheKey = `market:yahoo:daily:v5:${symbol}`;
-  const cached = await cache.get(cacheKey);
+const evaluationCacheKey = (symbol: string) => `market:yahoo:evaluation:v1:${symbol}`;
+
+function parseCachedDailyData(cached: string | null, symbol: string): YahooDailyData | null {
   if (!cached) return null;
   try {
     const parsed = JSON.parse(cached) as YahooDailyData;
@@ -65,6 +59,33 @@ export async function getCachedYahooDailyData(
   } catch {
     return null;
   }
+}
+
+/** Read cached daily data, preferring the short-lived live cache before the retained evaluation copy. */
+export async function getCachedYahooDailyData(
+  rawSymbol: string,
+  cache?: KVNamespace,
+): Promise<YahooDailyData | null> {
+  if (!cache) return null;
+  const symbol = rawSymbol.trim().toUpperCase();
+  if (!validSymbol(symbol)) return null;
+  const live = await cache.get(`market:yahoo:daily:v5:${symbol}`);
+  const liveData = parseCachedDailyData(live, symbol);
+  if (liveData) return liveData;
+  return parseCachedDailyData(await cache.get(evaluationCacheKey(symbol)), symbol);
+}
+
+/** Retain a validated daily series for deterministic outcome measurement for up to one year. */
+export async function persistYahooDailyDataForEvaluation(
+  data: YahooDailyData,
+  cache?: KVNamespace,
+): Promise<void> {
+  const symbol = data.symbol.trim().toUpperCase();
+  if (!cache || !validSymbol(symbol) || data.symbol !== symbol ||
+      !Array.isArray(data.candles) || !data.candles.length) return;
+  await cache.put(evaluationCacheKey(symbol), JSON.stringify({ ...data, source: "cache" }), {
+    expirationTtl: EVALUATION_CACHE_TTL_SECONDS,
+  });
 }
 
 export async function getYahooDailyData(

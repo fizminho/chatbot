@@ -1,5 +1,5 @@
 import type { D1Database, KVNamespace } from "../../types";
-import { getCachedYahooDailyData } from "../../data/yahoo";
+import { getCachedYahooDailyData, persistYahooDailyDataForEvaluation } from "../../data/yahoo";
 import { calculateDecisionOutcomes, type DecisionOutcome } from "./outcomes";
 
 export interface PendingDecisionOutcomeTicker {
@@ -107,6 +107,8 @@ export async function upsertDecisionOutcomes(db: D1Database, records: DecisionOu
 /**
  * Uses only Yahoo daily data already cached by the report refresh. It never calls
  * Yahoo directly, so it cannot consume or exceed the report's 12-symbol fetch budget.
+ * A validated copy is retained separately for up to one year so the 15-minute live
+ * market cache can expire without destroying the historical evaluation series.
  */
 export async function runDecisionOutcomeBackfill(
   db: D1Database | undefined, cache: KVNamespace | undefined, scheduledTime: number,
@@ -129,6 +131,11 @@ export async function runDecisionOutcomeBackfill(
       if (!symbol) { summary.tickersDeferred++; continue; }
       const daily = await getCachedYahooDailyData(symbol, cache);
       if (!daily) { summary.tickersDeferred++; continue; }
+      // Preserve the daily series before the short-lived market cache expires.
+      // A KV retention failure must not block otherwise-valid outcome calculations.
+      await persistYahooDailyDataForEvaluation(daily, cache).catch(error => {
+        console.warn("Decision outcome candle retention failed", error instanceof Error ? error.message : "unknown error");
+      });
       summary.tickersLoaded++;
       const rows = await listPendingDecisionOutcomeRows(db, ticker, asOfDate, 50-summary.journalRowsProcessed);
       for (const row of rows) {

@@ -39,6 +39,7 @@ describe("decision outcome scheduled backfill",()=>{
   it("uses only cached Yahoo candles and caps work at fifty journal rows",async()=>{
     const rows=Array.from({length:51},(_,i)=>({id:"j"+i,ticker:"AAA",as_of_date:"2026-01-02",close:100,stop:95,tp1:105,tp2:110}));
     const state=database(rows);
+    const retainedKeys:string[]=[];
     const cache={
       async get(key:string) {
         if(key==="market:yahoo:daily:v5:AAA") return JSON.stringify({
@@ -48,13 +49,14 @@ describe("decision outcome scheduled backfill",()=>{
         });
         return null;
       },
-      async put(){},
+      async put(key:string){retainedKeys.push(key);},
     };
     const fetchSpy=vi.spyOn(globalThis,"fetch").mockRejectedValue(new Error("network must not be used"));
     const result=await runDecisionOutcomeBackfill(state.db,cache,Date.parse("2026-04-30T00:30:00Z"));
     expect(result).toMatchObject({status:"complete",tickersSelected:1,tickersLoaded:1,journalRowsProcessed:50});
     expect(result.outcomeRowsUpserted).toBeGreaterThan(0);
     expect(fetchSpy).not.toHaveBeenCalled();
+    expect(retainedKeys).toContain("market:yahoo:evaluation:v1:AAA");
     fetchSpy.mockRestore();
   });
 });
