@@ -12,6 +12,7 @@ export function remainingYahooRefreshSlots(benchmarkCount: number): number {
 export interface BenchmarkDailyData {
   symbol: string;
   asOf: string | null;
+  exchangeTimezone: string | null;
   candles: YahooDailyData["candles"];
   source: YahooDailyData["source"];
   fetchedAt: string;
@@ -33,6 +34,7 @@ export async function getBenchmarkDailyData(
   return {
     symbol,
     asOf: latest ? yahooCandleDate(latest.timestamp, data.exchangeTimezone) : null,
+    exchangeTimezone: data.exchangeTimezone,
     candles: data.candles,
     source: data.source,
     fetchedAt: data.fetchedAt,
