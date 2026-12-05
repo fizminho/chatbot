@@ -224,8 +224,7 @@ export function calculateXirrV2(cashFlows:ExternalCashFlowV2[]):number|null {
 export function calculateTimeWeightedReturnV2(snapshots:PortfolioSnapshotV2[],asOfDate?:string,maxGapDays=7):ReturnMetricV2 {
   const rows=(snapshots??[]).filter(s=>!asOfDate||s.snapshotDate<=asOfDate).slice().sort((a,b)=>a.snapshotDate.localeCompare(b.snapshotDate));
   const invalid=rows.some((s,i)=>!validDate(s.snapshotDate)||!finite(s.totalValue)||s.totalValue!<=0||
-    !finite(s.netExternalFlow)||s.completeness!=="complete"||(i>0&&
-    (Date.parse(s.snapshotDate+"T00:00:00Z")-Date.parse(rows[i-1].snapshotDate+"T00:00:00Z"))/86400000>maxGapDays||s.snapshotDate<=rows[i-1].snapshotDate));
+    !finite(s.netExternalFlow)||s.completeness!=="complete"||(i>0&&((Date.parse(s.snapshotDate+"T00:00:00Z")-Date.parse(rows[i-1].snapshotDate+"T00:00:00Z"))/86400000>maxGapDays||s.snapshotDate<=rows[i-1].snapshotDate)));
   if(rows.length<2)return {status:"insufficient_history",annualizedReturnPct:null,totalReturnPct:null,observationCount:rows.length,startDate:rows[0]?.snapshotDate??null,endDate:rows[rows.length-1]?.snapshotDate??null};
   if(invalid)return {status:"incomplete_data",annualizedReturnPct:null,totalReturnPct:null,observationCount:rows.length,startDate:rows[0].snapshotDate,endDate:rows[rows.length-1].snapshotDate};
   let growth=1;
