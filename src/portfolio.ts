@@ -19,10 +19,11 @@ import {decidePosition,buildDecisionActionQueue,type DecisionHistory,type Action
 import {applyDecisionV2Authority} from "./calc/decision/authority";
 import {formatDecisionV2AttentionSummary,formatDecisionV2ShadowPanel} from "./calc/decision/format";
 
-import {getYahooDailyData, yahooCandleDate} from "./data/yahoo";
+import {getYahooDailyData, getCachedYahooDailyData, yahooCandleDate} from "./data/yahoo";
 import {getBenchmarkDailyData,remainingYahooRefreshSlots} from "./data/benchmarks";
 import {resolveBursaYahooSymbol} from "./data/yahoo-symbol";
 import {getUsdMyrRate} from "./data/fx";
+import {calculatePortfolioRiskV2,buildRiskV2Returns,type RiskV2PositionInput,type RiskV2BenchmarkInput} from "./calc/portfolio-risk-v2";
 
 import type {KVNamespace} from "./types";
 import type {VolClass} from "./commands";
@@ -42,7 +43,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const rows=holdings.results??[];
  const configResult=await db.prepare("SELECT ticker,asset_type,sellable,lot_size,fractional,min_order_value,strategy,sector,benchmark,next_event_date,notes,updated_at FROM instrument_config").all<InstrumentConfigRow>().catch(()=>({results:[]}));
  const configByTicker=new Map((configResult.results??[]).map(row=>[row.ticker.toUpperCase(),fromInstrumentConfigRow(row)]));
- const marketData=new Map<string,{source:string;date:string;exchangeTimezone:string|null;exchangeName:string|null;fullExchangeName:string|null;splits:Array<{date:string;ratio:number}>;candles:import("./calc/indicators").Candle[];regularMarketPrice:number|null;regularMarketTime:number|null;indicators:ReturnType<typeof calculateIndicators>;indicatorsV2:IndicatorSnapshotV2;regime:RegimeAssessment;benchmarkSymbol:string|null;benchmarkAsOf:string|null;bracket:BracketResult;bracketV2:BracketV2Result}>();
+ const marketData=new Map<string,{source:string;date:string;exchangeTimezone:string|null;exchangeName:string|null;fullExchangeName:string|null;splits:Array<{date:string;ratio:number}>;candles:import("./data/yahoo").DatedCandle[];regularMarketPrice:number|null;regularMarketTime:number|null;indicators:ReturnType<typeof calculateIndicators>;indicatorsV2:IndicatorSnapshotV2;regime:RegimeAssessment;benchmarkSymbol:string|null;benchmarkAsOf:string|null;bracket:BracketResult;bracketV2:BracketV2Result}>();
  const trailingByTicker=new Map<string,{state:TrailingState|null;resetReason:"new_position"|"added_shares"|"cost_basis_changed"|"split_adjusted"|null;candidateChandelier:number|null;effectiveStop:number|null;technicalStop:number|null;previousStop:number|null}>();
  const bracketByTicker=new Map<string,BracketResult>();
  const bracketV2ByTicker=new Map<string,BracketV2Result>();
