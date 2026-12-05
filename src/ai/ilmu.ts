@@ -3,7 +3,9 @@ import type { PortfolioNewsContext } from "../news/context";
 import type { NewsAwarePortfolioDecision } from "../calc/news-assessment";
 import type { ReportPositionScenarioContext } from "../calc/position-scenarios";
 import type { D1Database } from "../types";
-import { PORTFOLIO_SYSTEM_INSTRUCTION } from "./prompt";
+import { PORTFOLIO_SYSTEM_INSTRUCTION, PORTFOLIO_STRUCTURED_OUTPUT_INSTRUCTION } from "./prompt";
+import type { AiContextPayload } from "./context";
+import { parseAndResolveStructuredAiOutput } from "./structured-output";
 import { validateAiText, type AiOutputValidationMode } from "./validation";
 
 export type IlmuTask = "portfolio_analysis" | "summary" | "classification" | "coding";
@@ -33,6 +35,8 @@ type AdviceOptions = {
   maxRequestCostRm?: number;
   timeoutMs?: number;
   validationMode?: AiOutputValidationMode;
+  aiContext?: AiContextPayload;
+  outputFormat?: "legacy" | "structured";
 };
 type ModelRate = { input: number; cached: number; output: number };
 const RATES: Record<string, ModelRate> = {
@@ -117,11 +121,15 @@ export async function generateIlmuPortfolioAdvice(
   const task = options.task ?? "portfolio_analysis";
   const payload = JSON.stringify({
     user_question: question,
+    question_route: options.aiContext?.route ?? null,
+    context_scope: options.aiContext?.scope ?? "portfolio",
+    what_changed: options.aiContext?.whatChanged ?? [],
+    context_limitations: options.aiContext?.limitations ?? [],
     conversation_context: (options.conversationHistory ?? []).slice(-4).map(item => ({ role: item.role, content: item.content.slice(0, 1200) })),
-    computed_portfolio_report: report,
-    news_context: options.newsContext ?? null,
-    deterministic_news_decision: options.newsDecision ?? null,
-    deterministic_position_scenarios: options.positionScenarios ?? null,
+    computed_portfolio_report: options.aiContext?.report ?? report,
+    news_context: options.aiContext?.newsContext ?? options.newsContext ?? null,
+    deterministic_news_decision: options.aiContext?.newsDecision ?? options.newsDecision ?? null,
+    deterministic_position_scenarios: options.aiContext?.positionScenarios ?? options.positionScenarios ?? null,
   });
   if (payload.length > 180_000) return { ok: false, text: null, reason: "invalid_response", providerMessage: "Portfolio context exceeds the supported request size." };
 
@@ -160,7 +168,7 @@ export async function generateIlmuPortfolioAdvice(
         body: JSON.stringify({
           model,
           messages: [
-            { role: "system", content: PORTFOLIO_SYSTEM_INSTRUCTION },
+            { role: "system", content: options.outputFormat === "structured" ? PORTFOLIO_SYSTEM_INSTRUCTION + "\\n" + PORTFOLIO_STRUCTURED_OUTPUT_INSTRUCTION : PORTFOLIO_SYSTEM_INSTRUCTION },
             { role: "user", content: payload },
           ],
           temperature: 0.2,
@@ -216,7 +224,7 @@ export async function generateIlmuPortfolioAdvice(
     const usage = tokenUsage(data);
     const cost = estimateCost(model, usage.prompt, usage.completion, usage.cached);
     const settledCost = usage.prompt + usage.completion > 0 ? cost : model === paidModel ? reserveRm : 0;
-    const text = responseText(data);
+    let text = responseText(data);
     if (!text || text.length > 12_000) {
       if (model === paidModel && reservationId) {
         await settleUsage(db, reservationId, { status: "failed", promptTokens: usage.prompt, completionTokens: usage.completion, cachedTokens: usage.cached, costRm: settledCost, fallbackReason: "invalid_output" });
@@ -224,10 +232,33 @@ export async function generateIlmuPortfolioAdvice(
       }
       return { ok: false, text: null, reason: "invalid_response", attemptedModels, providerStatus: response.status, providerMessage: "ILMU returned an empty or oversized response.", fallbackReason: "ILMU returned empty or oversized output; deterministic report fallback required." };
     }
+    const evidence = {
+      report: options.aiContext?.report ?? report,
+      newsContext: options.aiContext?.newsContext ?? options.newsContext,
+      newsDecision: options.aiContext?.newsDecision ?? options.newsDecision,
+      positionScenarios: options.aiContext?.positionScenarios ?? options.positionScenarios,
+    };
+    if (options.outputFormat === "structured") {
+      const parsed = parseAndResolveStructuredAiOutput(text, evidence.report, evidence);
+      if (!parsed.ok || !parsed.markdown) {
+        console.warn("[ai] structured output rejected", { provider: "ilmu", reasonCode: parsed.reasonCode ?? "invalid_output" });
+        if (model === paidModel && reservationId) {
+          await settleUsage(db, reservationId, {
+            status: "failed", promptTokens: usage.prompt, completionTokens: usage.completion,
+            cachedTokens: usage.cached, costRm: settledCost, fallbackReason: "structured_output_rejected",
+          });
+          reservationId = null;
+        }
+        return { ok: false, text: null, reason: "invalid_response", attemptedModels, providerStatus: response.status,
+          providerMessage: "AI structured output failed validation.",
+          fallbackReason: "ILMU structured output failed validation; deterministic report fallback required." };
+      }
+      text = parsed.markdown;
+    }
     if (options.validationMode === "shadow" || options.validationMode === "on") {
       const validation = validateAiText(text, {
-        report, newsContext: options.newsContext, newsDecision: options.newsDecision,
-        positionScenarios: options.positionScenarios,
+        report: evidence.report, newsContext: evidence.newsContext, newsDecision: evidence.newsDecision,
+        positionScenarios: evidence.positionScenarios,
       });
       if (!validation.valid) {
         console.warn("[ai] output evidence validation", {
