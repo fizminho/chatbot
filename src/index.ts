@@ -1,4 +1,5 @@
 import {authenticateAccess,isAccessConfigured} from "./auth";
+import {runDecisionOutcomeBackfill} from "./calc/decision/journal";
 import {executeCommand} from "./portfolio";
 import type {ComputedReport} from "./calc/report";
 import {formatDecisionV2AttentionSummary,formatDecisionV2ShadowPanel} from "./calc/decision/format";
@@ -47,6 +48,8 @@ export async function runDailyPortfolioSnapshot(env:Env,scheduledTime:number):Pr
  // The same deterministic report path records position monitoring and trailing state.
  await executeCommand(env.DB,{kind:"report"},env.CACHE,async computed=>{captured.report=computed;return "";},env.DECISION_ENGINE_V2);
  if(!captured.report)throw new Error("Daily portfolio value snapshot skipped: report unavailable.");
+ const outcomes=await runDecisionOutcomeBackfill(env.DB,env.CACHE,scheduledTime);
+ console.info("Decision Engine outcome backfill completed",outcomes);
  await persistPortfolioValueSnapshots(env.DB,captured.report,scheduledTime);
  console.info("Daily portfolio and position snapshots completed",{scheduledAt:new Date(scheduledTime).toISOString()});
 }
