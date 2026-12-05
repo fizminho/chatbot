@@ -301,7 +301,19 @@ function openAction(mode,ticker){
  }else if(mode==="cash"){
   fields.append(field("Currency","currency","select",[{value:"USD",label:"USD"},{value:"MYR",label:"MYR"}]),field("Movement type","type","select",[{value:"deposit",label:"Deposit"},{value:"withdrawal",label:"Withdrawal"},{value:"dividend",label:"Dividend"},{value:"interest",label:"Interest"},{value:"fee",label:"Fee"},{value:"adjustment",label:"Balance adjustment"}]),field("Amount","amount","number"),field("Description","description"));
   const type=fields.querySelector('[name="type"]'),amount=fields.querySelector('[name="amount"]');
-  type.addEventListener("change",()=>{amount.min=type.value==="adjustment"?"-1000000000":"0";amount.placeholder=type.value==="adjustment"?"Use negative to reduce cash":"Enter a positive amount"});
+  const optionalField=(label,name,inputType)=>{const node=field(label,name,inputType);node.dataset.dividendField="true";node.querySelector("input").required=false;return node};
+  const addDividendFields=()=>{
+   fields.querySelectorAll('[data-dividend-field="true"]').forEach(node=>node.remove());
+   if(type.value==="dividend"){
+    const nodes=[field("Ticker","ticker"),optionalField("Gross amount (optional)","grossAmount","number"),optionalField("Tax withheld (optional)","taxAmount","number"),optionalField("Shares (optional)","shares","number"),optionalField("Dividend per share (optional)","perShare","number"),optionalField("Ex-date (optional)","exDate","date"),optionalField("Pay date (optional)","payDate","date")];
+    fields.append(...nodes);
+   }
+   const caption=amount.closest(".form-field")?.querySelector("span");
+   if(caption)caption.textContent=type.value==="dividend"?"Net dividend received":"Amount";
+   amount.min=type.value==="adjustment"?"-1000000000":"0";
+   amount.placeholder=type.value==="adjustment"?"Use negative to reduce cash":type.value==="dividend"?"Net cash received":"Enter a positive amount";
+  };
+  type.addEventListener("change",addDividendFields);addDividendFields();
   amount.min="0";
  }
  $("#action-submit").textContent="Review";$("#action-submit").disabled=false;
@@ -317,7 +329,7 @@ function readActionPayload(){
  if(actionMode==="trade")return{side:formData.get("side"),quantity:Number(formData.get("quantity")),price:Number(formData.get("price")),fee:formData.get("fee")===""?null:Number(formData.get("fee"))};
  if(actionMode==="nav")return{price:Number(formData.get("price"))};
  if(actionMode==="edit"){const value={};const name=String(formData.get("name")||"").trim(),volClass=formData.get("volClass");if(name)value.name=name;if(volClass&&volClass!=="unchanged")value.volClass=volClass;return value}
- if(actionMode==="cash")return{currency:formData.get("currency"),type:formData.get("type"),amount:Number(formData.get("amount")),description:String(formData.get("description")||"").trim()};
+ if(actionMode==="cash"){const type=formData.get("type"),value={currency:formData.get("currency"),type,amount:Number(formData.get("amount")),description:String(formData.get("description")||"").trim()};if(type==="dividend"){value.ticker=String(formData.get("ticker")||"").trim().toUpperCase();for(const name of ["grossAmount","taxAmount","shares","perShare"]){const raw=formData.get(name);if(raw!=="")value[name]=Number(raw)}for(const name of ["exDate","payDate"]){const raw=formData.get(name);if(raw)value[name]=String(raw)}}return value}
  return null;
 }
 function fieldsFeeValue(value){const input=$("#action-fields [name='fee']");if(input)input.value=String(value)}
@@ -505,7 +517,7 @@ function renderActivityFeed(){
   const amountNode=el("strong","activity-entry-amount",item.currency?money(amount,item.currency):number(amount,2));
   amountNode.classList.add(amount<0?"pnl-negative":"pnl-positive");
   const details=item.kind==="trade"
-   ?item.side.toUpperCase()+" "+number(item.qty,4)+" × "+number(item.price,4)+(item.currency?" "+item.currency:" · currency not recorded on this legacy transaction")+" · Fee "+number(item.fee,2)
+   ?"#"+item.id+" · "+item.side.toUpperCase()+" "+number(item.qty,4)+" × "+number(item.price,4)+(item.currency?" "+item.currency:" · currency not recorded on this legacy transaction")+" · Fee "+number(item.fee,2)+(item.currency==="USD"?" · FX MYR/USD "+(item.usd_myr_rate==null?"missing · set with /fxrate "+item.id+" RATE:number":number(item.usd_myr_rate,4)):"")
    :item.currency+" · "+item.description+(item.reference_ticker?" · "+item.reference_ticker:"");
   row.append(main,amountNode,el("p","",details),el("small","",new Date(item.ts).toLocaleString("en-MY",{dateStyle:"medium",timeStyle:"short"})));root.append(row);
  }
@@ -604,7 +616,7 @@ async function loadPositionTransactions(ticker){
   if(!response.ok)throw new Error(data.message||data.error||"Position activity could not be loaded.");
   root.replaceChildren();const rows=data.transactions||[];
   if(!rows.length){root.append(el("p","empty-note","No buy or sell transactions recorded for this position."));return}
-  const positionCurrency=dashboardData?.report.positions.find(item=>item.portfolio.ticker===ticker)?.portfolio.currency||"USD";for(const item of rows){const row=el("article","activity-row"),main=el("div","activity-main"),currency=item.currency||positionCurrency;main.append(el("strong","",item.ticker),el("span","status-chip "+(item.side==="buy"?"positive":"warning"),item.side.toUpperCase()));row.append(main,el("strong","",money(item.qty*item.price,currency)),el("p","",number(item.qty,4)+" units × "+money(item.price,currency)+" · Fee "+number(item.fee,2)),el("small","",new Date(item.ts).toLocaleString("en-MY",{dateStyle:"medium",timeStyle:"short"})));root.append(row)}
+  const positionCurrency=dashboardData?.report.positions.find(item=>item.portfolio.ticker===ticker)?.portfolio.currency||"USD";for(const item of rows){const row=el("article","activity-row"),main=el("div","activity-main"),currency=item.currency||positionCurrency;main.append(el("strong","",item.ticker),el("span","status-chip "+(item.side==="buy"?"positive":"warning"),item.side.toUpperCase()));row.append(main,el("strong","",money(item.qty*item.price,currency)),el("p","", "#"+item.id+" · "+number(item.qty,4)+" units × "+money(item.price,currency)+" · Fee "+number(item.fee,2)+(currency==="USD"?" · FX MYR/USD "+(item.usd_myr_rate==null?"missing · set with /fxrate "+item.id+" RATE:number":number(item.usd_myr_rate,4)):"")),el("small","",new Date(item.ts).toLocaleString("en-MY",{dateStyle:"medium",timeStyle:"short"})));root.append(row)}
  }catch(error){root.replaceChildren(el("p","form-error",error instanceof Error?error.message:"Position activity could not be loaded."))}
 }
 
