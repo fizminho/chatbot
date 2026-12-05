@@ -8,8 +8,15 @@ def simulate(entry_date, exit_date, quantity, candles):
     if len(window) < 2:
         return None
     entry, exit_row = rows[entry_date]["close"], rows[exit_date]["close"]
-    peak, peak_date, drawdown, trough_date = window[0]["high"], entry_date, 0.0, entry_date
-    for row in window:
+    # Entry is filled at the entry-date close. Its earlier intraday high/low
+    # must not affect post-entry excursions or drawdown.
+    peak, peak_date, drawdown, trough_date = entry, entry_date, 0.0, entry_date
+    highest = lowest = entry
+    for row in window[1:]:
+        highest = max(highest, row["high"])
+        lowest = min(lowest, row["low"])
+        # OHLC does not reveal the order of the day's high and low. Compare
+        # the low with the prior-session peak, then advance the peak to high.
         current = (row["low"] / peak - 1) * 100
         if current < drawdown:
             drawdown, trough_date = current, row["date"]
@@ -17,4 +24,8 @@ def simulate(entry_date, exit_date, quantity, candles):
             peak, peak_date = row["high"], row["date"]
     return {"entry_price": entry, "exit_price": exit_row, "profit_loss": (exit_row-entry)*quantity,
             "return_pct": (exit_row/entry-1)*100, "max_drawdown_pct": drawdown,
-            "peak_date": peak_date, "trough_date": trough_date}
+            "peak_date": peak_date, "trough_date": trough_date,
+            "highest_price": highest, "lowest_price": lowest,
+            "max_favourable_excursion_pct": (highest/entry-1)*100,
+            "max_adverse_excursion_pct": (lowest/entry-1)*100,
+            "trading_intervals": len(window)-1}
