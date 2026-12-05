@@ -3,6 +3,7 @@ import { generatePortfolioAdvice } from "../src/ai/gemini";
 import { generateIlmuPortfolioAdvice } from "../src/ai/ilmu";
 import type { ComputedReport } from "../src/calc/report";
 import type { D1Database, D1PreparedStatement, D1Result } from "../src/types";
+import { goldenAiScenarios } from "./fixtures/ai/golden-report-scenarios";
 
 const report = {
   generatedAt: "2026-12-05T10:00:00.000Z",
@@ -60,6 +61,29 @@ describe("provider integration with shared AI evidence validation", () => {
       validationMode: "shadow",
     });
     expect(result).toMatchObject({ ok: true, text: "AAPL is trading at 999.99." });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders valid structured Gemini JSON using deterministic placeholders", async () => {
+    const scenario = goldenAiScenarios[4];
+    const fetcher = vi.fn(async () => geminiResponse(JSON.stringify(scenario.output)));
+    const result = await generatePortfolioAdvice("Review NVDA", scenario.report as unknown as ComputedReport, "test-key", fetcher, {
+      outputFormat: "structured", validationMode: "shadow",
+    });
+    expect(result).toMatchObject({ ok: true });
+    expect(result.text).toContain("USD 123.46");
+    expect(result.text).toContain("USD 110.00");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects invalid structured Gemini JSON without provider fan-out", async () => {
+    const scenario = goldenAiScenarios[4];
+    const invalid = { ...scenario.output, points: [{ ticker: "NVDA", text: "Buy NVDA now.", tone: "positive" }] };
+    const fetcher = vi.fn(async () => geminiResponse(JSON.stringify(invalid)));
+    const result = await generatePortfolioAdvice("Review NVDA", scenario.report as unknown as ComputedReport, "test-key", fetcher, {
+      outputFormat: "structured",
+    });
+    expect(result).toMatchObject({ ok: false, reason: "invalid_response" });
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 

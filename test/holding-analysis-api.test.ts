@@ -64,8 +64,8 @@ describe("per-holding saved AI analysis",()=>{
   expect(generateRoutedPortfolioAdvice).toHaveBeenCalledTimes(1);
   expect(inserted).toHaveLength(1);
   expect(inserted[0]).toHaveLength(12);
-  expect(inserted[0][5]).toBe("portfolio_prompt_v2.1");
-  expect(body.analysis).toMatchObject({provider:"gemini",model:"gemini-3.8-flash",promptVersion:"portfolio_prompt_v2.1"});
+  expect(inserted[0][5]).toBe("portfolio_prompt_v2.4");
+  expect(body.analysis).toMatchObject({provider:"gemini",model:"gemini-3.8-flash",promptVersion:"portfolio_prompt_v2.4"});
  });
  it("returns an empty saved-history collection when a holding has no previous run",async()=>{
   const {db}=makeDb();

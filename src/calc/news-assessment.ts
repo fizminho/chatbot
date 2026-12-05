@@ -26,6 +26,8 @@ export interface NewsAwarePositionDecision {
     materiality: string;
     thesisRelevance: string;
     primarySourceVerified: false;
+    classificationSource: "keyword" | "ilmu" | null;
+    needsPrimarySource: boolean | null;
     url: string;
   }>;
   sl: number | null;
@@ -176,6 +178,8 @@ function positionDecision(position: ComputedReportPosition, news: PortfolioNewsC
       materiality: article.materiality,
       thesisRelevance: article.thesisRelevance,
       primarySourceVerified: article.primarySourceVerified,
+      classificationSource: article.classificationSource ?? "keyword",
+      needsPrimarySource: article.needsPrimarySource ?? null,
       url: article.url,
     })),
     sl: position.bracket.stopLoss,

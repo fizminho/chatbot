@@ -125,3 +125,13 @@ The operator explicitly activated `DECISION_ENGINE_V2=on`, `LOSERS_PIPELINE_V2=o
 - Saved holding reviews record the prompt version in additive migration `0017_ai_prompt_version.sql`; older review rows remain readable with a null version.
 - A shared numeric-evidence validator is called by both ILMU and Gemini. `AI_OUTPUT_VALIDATION=shadow` logs only the count of unsupported numeric claims and preserves current output; `on` rejects the response and returns the deterministic report fallback without provider fan-out.
 - This first Phase 9 change does not introduce another model call, change provider order, increase ILMU budget limits, or switch the output format. Placeholder JSON and context slimming remain follow-up work.
+
+
+## Phase 9 AI structured output and context routing (2026-12-05)
+
+- The deterministic question router classifies position review, portfolio risk, news, opportunity and what-changed questions before any model call. A ticker-specific question receives only that position, while the complete combined-MYR portfolio summary remains intact.
+- Portfolio-wide questions receive the top attention queue and risk contributors (maximum five positions). News, scenarios, accounting rows, risk correlations and concentration rows are scoped to the same ticker set. Daily Losers results are not inferred when discovery data is absent.
+- The deterministic what-changed digest is built from `DecisionV2` previous action, current action, transition, gates and review triggers. The model only phrases supplied changes.
+- The structured output path accepts exactly `headline`, `points`, `watch` and `missing_data`. Numeric claims in point text must use ticker-scoped placeholders from an explicit allow-list; application code formats and resolves them. Unknown/malformed placeholders, literal numeric claims, unsafe trade instructions, conflicting HOLD language and missing-data/FX omissions are rejected.
+- The renderer converts validated JSON back to Markdown for the existing UI. `AI_OUTPUT_FORMAT_V2=shadow` enables the structured path; set it to `off` to roll back to the legacy Markdown prompt. Prompt version is now `portfolio_prompt_v2.4`.
+- The optional ILMU news classifier is implemented behind `AI_NEWS_CLASSIFIER=off`. When enabled, it uses the classification task's mini model, a per-request RM0.05 cap, a 24-hour D1 cache, strict schema validation and keyword fallback. Audit rows retain only title, publisher, URL and classification fields; `primarySourceVerified` always remains false unless a separate host-verification path is added. It is disabled by default to avoid extra model calls. The optional second-pass Devil's Advocate remains deferred because it adds another model call.
