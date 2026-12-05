@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { runDecisionOutcomeBackfill } from "../src/calc/decision/journal";
-import type { D1Database, D1PreparedStatement, Env } from "../src/types";
+import type { D1Database, D1PreparedStatement } from "../src/types";
 
 function weekdayCandles(latestDate: string) {
   const result=[];
