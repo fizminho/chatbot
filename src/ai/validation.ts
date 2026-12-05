@@ -13,7 +13,7 @@ export interface AiTextValidationResult {
 }
 
 const NUMBER_TOKEN = /(?<![A-Za-z0-9_.])[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?(?![A-Za-z0-9_])/g;
-const ISO_DATE = /\b(\d{4})-(\d{2})-(\d{2})\b/g;
+const ISO_DATE = /\b(\d{4})-(\d{2})-(\d{2})/g;
 const TECHNICAL_LABELS = /\b(?:SMA|EMA|RSI|ATR|ADX|MACD)\s*\(?\d+(?:\s*,\s*\d+)*\)?/gi;
 
 function normalizedNumber(value: number): string {
