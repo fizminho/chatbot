@@ -480,6 +480,26 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    staleData:position.freshness.status!=="fresh",
   }];
  }));
+ const riskV2RankByTicker=new Map((computedReport.portfolioRiskV2?.status==="ready"
+  ?computedReport.portfolioRiskV2.positions.filter(position=>position.shareOfPortfolioRiskPct!==null&&position.shareOfPortfolioRiskPct>0)
+   .slice().sort((a,b)=>(b.shareOfPortfolioRiskPct??0)-(a.shareOfPortfolioRiskPct??0))
+  :[]).map((position,index)=>[position.ticker,index+1] as const));
+ computedReport.portfolioRiskV2ActionQueue=computedReport.portfolioRiskV2?.status==="ready"
+  ?buildDecisionActionQueue(computedReport.positions.flatMap(position=>{
+   const decision=position.decisionV2;
+   if(!decision)return [];
+   const close=position.portfolio.marketPrice,stop=position.bracket.stopLoss,atr=position.indicatorsV2?.atr14;
+   return [{
+    ticker:position.portfolio.ticker,decision,
+    stopBreached:position.management.status==="stop_breached",
+    stopWithinHalfAtr:close!==null&&stop!==null&&atr!==null&&atr!==undefined&&atr>0&&close>stop&&close-stop<=0.5*atr,
+    concentrationOver25:(combinedWeightByTicker.get(position.portfolio.ticker)??0)>25,
+    tpPlanPending:position.management.status==="tp1_reached"||position.management.status==="tp2_reached",
+    riskContributionRank:riskV2RankByTicker.get(position.portfolio.ticker)??null,
+    staleData:position.freshness.status!=="fresh",
+   }];
+  }))
+  :null;
  const v2JournalPositions=computedReport.positions.filter(position=>position.decisionV2&&
   (position.source==="yahoo"||position.source==="cache")&&position.asOf!==null&&
   position.portfolio.marketPrice!==null&&Number.isFinite(position.portfolio.marketPrice)&&position.portfolio.marketPrice>0);
