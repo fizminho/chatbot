@@ -77,7 +77,7 @@ export interface DividendIncomeV2 {
 
 const EPSILON=1e-8;
 const finite=(value:unknown):value is number=>typeof value==="number"&&Number.isFinite(value);
-const validDate=(value:string)=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+"T00:00:00Z"));
+const validDate=(value:string)=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;const parsed=new Date(value+"T00:00:00Z");return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value;};
 const dateOf=(value:string|null|undefined)=>typeof value==="string"&&value.length>=10&&validDate(value.slice(0,10))?value.slice(0,10):null;
 const round=(value:number,digits=6)=>Number(value.toFixed(digits));
 
@@ -247,7 +247,7 @@ export function calculateXirrFromSnapshotsV2(
   const rows=(snapshots??[]).filter(s=>!asOfDate||s.snapshotDate<=asOfDate).slice().sort((a,b)=>a.snapshotDate.localeCompare(b.snapshotDate));
   const invalid=rows.some((s,i)=>!validDate(s.snapshotDate)||!finite(s.totalValue)||s.totalValue!<=0||
     !finite(s.netExternalFlow)||s.completeness!=="complete"||(i>0&&
-    (Date.parse(s.snapshotDate+"T00:00:00Z")-Date.parse(rows[i-1].snapshotDate+"T00:00:00Z"))/86400000>maxGapDays));
+    ((Date.parse(s.snapshotDate+"T00:00:00Z")-Date.parse(rows[i-1].snapshotDate+"T00:00:00Z"))/86400000>maxGapDays||s.snapshotDate<=rows[i-1].snapshotDate)));
   const base={observationCount:rows.length,startDate:rows[0]?.snapshotDate??null,endDate:rows[rows.length-1]?.snapshotDate??null};
   if(rows.length<2)return {status:"insufficient_history",annualizedReturnPct:null,totalReturnPct:null,...base};
   if(invalid)return {status:"incomplete_data",annualizedReturnPct:null,totalReturnPct:null,...base};
