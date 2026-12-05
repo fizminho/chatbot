@@ -1,6 +1,6 @@
 # Architecture Decisions and Foundation Baseline
 
-**Status:** Worker foundation and Phases 0–4b implementation are present; Phase 5 automated scenario/replay tests are merged, but the required multi-week live evaluation is incomplete. Decision Engine v2 and Daily Losers v2 were activated early by operator decision. Production journal operation still requires runtime verification.
+**Status (2026-12-05):** The implementation work described in the V2 agent brief, Phases 0–10, is merged to `main`. The owner approved early release without a mandatory multi-week shadow period. Decision Engine V2, Accounting V2 and Daily Losers V2 are active by explicit operator decision. Multi-week outcome evaluation is post-release monitoring, not a release gate; no predictive edge or improved returns are claimed. Production deployment and live D1 journal/migration operation must still be verified independently of GitHub CI.
 
 ## Architecture
 
@@ -35,10 +35,12 @@ Workers Builds: production branch `main`, root directory repository root, build 
 - [x] Phase 3 structural brackets v2 and high-watermark trailing v2 (shadow/additive only)
 - [x] Phase 4 Decision Engine v2 with hard gates, hysteresis, v2 journal and attention queue (initially implemented in shadow mode; later activated early for eligible action labels)
 
-## Next phases
+## Post-release work
 
-1. Phase 5 live validation: verify production journal/backfill operation, then review policy-separated 5/20/60-session outcomes, paired v1/v2 action changes and flip rates over several weeks. V2 is already active by operator choice; this evaluation remains a rollback/quality gate, not a completed switch gate.
-2. Phase 7 portfolio risk V2 is implemented as a shadow report layer; verify production cache coverage and observe the metrics before considering any sizing integration. Phase 8 accounting upgrades, Phase 9 AI reliability work and Phase 10 engineering hygiene remain later work.
+1. Verify the Cloudflare Workers Builds deployment from `main` and confirm remote D1 migrations, including migration 0019, are applied. GitHub Actions CI/Validate are validation-only and do not prove production deployment.
+2. Verify live journal writes, outcome backfill, portfolio-risk cache coverage and the new atomic D1 chat rate limiter through the deployed Worker.
+3. Continue 5/20/60-session outcome collection, paired V1/V2 comparisons and action-flip monitoring after release. Treat this as operational quality monitoring and a rollback signal, not a release gate.
+4. Keep `AI_OUTPUT_VALIDATION=shadow` and `AI_OUTPUT_FORMAT_V2=shadow` separately controlled until their own production evidence and explicit rollout decision.
 
 Phase 4b Daily Losers V2 is activated by operator choice. The V2 verdict is authoritative while its flag is on; the multi-week baseline evaluation in §16.11 remains incomplete. See `AGENT_IMPROVEMENT_BRIEFv2.md` and `docs/DAILY_LOSERS.md` for acceptance criteria and rollout constraints.
 
