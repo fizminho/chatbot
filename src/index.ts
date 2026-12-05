@@ -124,20 +124,24 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number):Pro
     if(!resolved){await markLoserBaselineQueue(env.DB,queued.id,"rejected","Bursa Yahoo symbol could not be resolved.");summary.baselineQueueRejected++;continue;}
     yahooSymbol=resolved;
    }
-   const cachedText=env.CACHE?await env.CACHE.get("market:yahoo:daily:v5:"+yahooSymbol):null;
-   if(!cachedText&&summary.yahooSymbolsUsed>=12){summary.baselineQueueDeferred++;continue;}
-   if(!cachedText)summary.yahooSymbolsUsed++;
+   let hasDailyCache=false;
+   if(env.CACHE){
+    const cachedText=await env.CACHE.get("market:yahoo:daily:v5:"+yahooSymbol);
+    if(cachedText){try{const parsed=JSON.parse(cachedText) as {symbol?:string;candles?:unknown};hasDailyCache=parsed.symbol===yahooSymbol&&Array.isArray(parsed.candles)&&parsed.candles.length>0;}catch{/* refresh malformed history */}}
+   }
+   if(!hasDailyCache&&summary.yahooSymbolsUsed>=12){summary.baselineQueueDeferred++;continue;}
+   summary.yahooSymbolsUsed++;
    let daily:Awaited<ReturnType<typeof getYahooDailyData>>;
    try{daily=await getYahooDailyData(yahooSymbol,env.CACHE);}
    catch(error){await markLoserBaselineQueue(env.DB,queued.id,"retry",error instanceof Error?error.message:"Yahoo history unavailable.");summary.baselineQueueDeferred++;continue;}
    const candles=daily.candles.filter(candle=>yahooCandleDate(candle.timestamp,daily.exchangeTimezone)<=queued.provider_session_date);
    const latest=candles[candles.length-1],latestDate=latest?yahooCandleDate(latest.timestamp,daily.exchangeTimezone):null;
    if(!latest||latestDate!==queued.provider_session_date){
-    await markLoserBaselineQueue(env.DB,queued.id,"rejected","Yahoo history does not contain the original provider session.");summary.baselineQueueRejected++;continue;
+    await markLoserBaselineQueue(env.DB,queued.id,"retry","Yahoo history does not contain the original provider session yet.");summary.baselineQueueDeferred++;continue;
    }
    const benchmarkCandles=benchmark.candles.filter(candle=>yahooCandleDate(candle.timestamp,benchmark.exchangeTimezone)<=queued.provider_session_date);
    const benchmarkDate=benchmarkCandles.length?yahooCandleDate(benchmarkCandles[benchmarkCandles.length-1].timestamp,benchmark.exchangeTimezone):null;
-   if(benchmarkDate!==queued.provider_session_date){await markLoserBaselineQueue(env.DB,queued.id,"retry","Benchmark history is not aligned to the original provider session.");summary.baselineQueueDeferred++;continue;}
+   if(benchmarkDate!==queued.provider_session_date){await markLoserBaselineQueue(env.DB,queued.id,"retry","Benchmark history is not aligned to the original provider session yet.");summary.baselineQueueDeferred++;continue;}
    const liquidity=calculateLiquidityMetrics(candles);
    const tickRatio=queued.market==="MY"?getBursaEquityTickToPriceRatioPct(queued.provider_price):null;
    const hardPass=queued.market==="US"

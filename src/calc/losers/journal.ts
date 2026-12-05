@@ -221,6 +221,6 @@ export async function listPendingLoserBaselineQueue(db:D1Database,limit=5):Promi
  return result.results??[];
 }
 export async function markLoserBaselineQueue(db:D1Database,id:string,action:"processed"|"rejected"|"retry",reason:string|null,now=new Date()):Promise<void>{
- await db.prepare("UPDATE loser_baseline_queue SET status=?,attempts=attempts+1,last_error=?,updated_at=? WHERE id=? AND status='pending'")
-  .bind(action==="retry"?"pending":action,reason?.slice(0,500)??null,now.toISOString(),id).run();
+ await db.prepare("UPDATE loser_baseline_queue SET status=CASE WHEN ?='retry' AND attempts+1>=5 THEN 'rejected' WHEN ?='retry' THEN 'pending' ELSE ? END,attempts=attempts+1,last_error=?,updated_at=? WHERE id=? AND status='pending'")
+  .bind(action,action,action,reason?.slice(0,500)??null,now.toISOString(),id).run();
 }
