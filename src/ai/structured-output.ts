@@ -144,21 +144,22 @@ export function parseAndResolveStructuredAiOutput(
     if (!position || usedTickers.has(ticker)) return { ok:false, markdown:null, reasonCode:"unknown_or_duplicate_ticker" };
     usedTickers.add(ticker);
     let resolved = String(item.text);
-    let placeholderCount = 0;
+    let placeholderError: string | null = null;
     resolved = resolved.replace(PLACEHOLDER, (_match, inner: string) => {
       const parsedPath = inner.match(PLACEHOLDER_SHAPE);
-      if (!parsedPath) throw new Error("malformed_placeholder");
+      if (!parsedPath) { placeholderError = "malformed_placeholder"; return ""; }
       const placeholderTicker = parsedPath[1].toUpperCase();
       const path = parsedPath[2];
       const sourcePosition = byTicker.get(placeholderTicker);
-      if (!sourcePosition) throw new Error("unknown_placeholder_ticker");
+      if (!sourcePosition) { placeholderError = "unknown_placeholder_ticker"; return ""; }
+      if (placeholderTicker !== ticker) { placeholderError = "cross_ticker_placeholder"; return ""; }
       const values = valuesForPosition(sourcePosition);
-      if (!Object.prototype.hasOwnProperty.call(values,path)) throw new Error("unknown_placeholder_path");
+      if (!Object.prototype.hasOwnProperty.call(values,path)) { placeholderError = "unknown_placeholder_path"; return ""; }
       const replacement = values[path];
-      if (replacement === null || replacement === undefined) throw new Error("unavailable_placeholder");
-      placeholderCount++;
+      if (replacement === null || replacement === undefined) { placeholderError = "unavailable_placeholder"; return ""; }
       return replacement;
     });
+    if (placeholderError) return { ok:false, markdown:null, reasonCode:placeholderError };
     if (resolved.includes("{{") || resolved.includes("}}")) return { ok:false, markdown:null, reasonCode:"malformed_placeholder" };
     const withoutPlaceholders = String(item.text).replace(PLACEHOLDER," ");
     if (withoutPlaceholders.includes("{{") || withoutPlaceholders.includes("}}")) return { ok:false, markdown:null, reasonCode:"malformed_placeholder" };
