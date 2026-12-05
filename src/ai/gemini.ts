@@ -182,7 +182,7 @@ export async function generatePortfolioAdvice(
           body: JSON.stringify({
             model,
             store: false,
-            system_instruction: options.outputFormat === "structured" ? PORTFOLIO_SYSTEM_INSTRUCTION + "\\n" + PORTFOLIO_STRUCTURED_OUTPUT_INSTRUCTION : PORTFOLIO_SYSTEM_INSTRUCTION,
+            system_instruction: options.outputFormat === "structured" ? PORTFOLIO_SYSTEM_INSTRUCTION + " " + PORTFOLIO_STRUCTURED_OUTPUT_INSTRUCTION : PORTFOLIO_SYSTEM_INSTRUCTION,
             input: payload,
             generation_config: generationConfigForModel(),
           }),
