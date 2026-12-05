@@ -81,6 +81,7 @@ Create D1 database `chatbot-db` and KV namespace `CACHE`; add IDs to Wrangler co
 
 ## Phase 8 accounting V2 integration (2026-12-05, PR 2 of 2)
 
+- `ACCOUNTING_V2=on` activates the additive report and history metrics. The calculation/display path remains flag-gated; the new trade FX and dividend fields are data capture only.
 - Migration `0016_accounting_v2.sql` adds `transactions.usd_myr_rate` and the ticker-linked `dividends` ledger. The existing cash movement ledger remains the cash source of truth.
 - New USD buy/sell records capture the latest validated USD/MYR rate when KV is available. If no rate is available, the trade is still recorded and the FX decomposition is withheld. Older USD trades can receive a missing rate through `/fxrate TRANSACTION_ID USD_MYR_RATE`; the command does not overwrite an existing captured rate.
 - Dividend entries add one positive `dividend` cash movement and one ticker-linked ledger row in a single D1 batch. Legacy untickered dividend movements remain supported and count toward currency-level performance, but cannot be attributed to a ticker.
