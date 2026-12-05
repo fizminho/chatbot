@@ -7,6 +7,15 @@
 <div class="grid"><label>Entry date<input id="entry-date" type="date" value="2026-06-01" required></label><label>Exit date<input id="exit-date" type="date" value="2026-11-30" required></label></div>
 <label>Quantity / shares<input id="quantity" type="number" min="0.000001" step="any" value="1" required></label>
 <button id="run" type="submit">Run historical simulation</button><p class="hint">Dates must be completed trading sessions. For Bursa, enter the numeric ticker, such as 1155.</p></form></section>
+<section class="panel universe-panel"><form id="universe-form">
+<div><p class="eyebrow">BATCH RESEARCH</p><h2>Multi-ticker historical research</h2><p class="hint">Compare up to 8 symbols in one run. Symbols are sampled every 5 trading sessions to keep the replay efficient.</p></div>
+<label>Market<select id="universe-market" required><option value="US">US market · USD</option><option value="MY">Bursa Malaysia · MYR</option></select></label>
+<label>Ticker list<textarea id="universe-tickers" rows="4" maxlength="240" placeholder="AAPL, MSFT, NVDA&#10;AMZN&#10;GOOGL" required></textarea></label>
+<div class="grid"><label>Research from<input id="universe-from" type="date" value="2025-12-08" required></label><label>Research to<input id="universe-to" type="date" value="2026-08-31" required></label></div>
+<button id="universe-run" type="submit">Run multi-ticker research</button>
+<p class="hint">Enter 1 to 8 unique tickers. Bursa symbols can be numeric (1155) or Yahoo format (1155.KL). Average metrics remain hidden until each pooled bucket has at least 30 completed observations.</p>
+</form></section>
+<section id="universe-status" class="status" role="status" aria-live="polite"></section><section id="universe-results" hidden></section>
 <section id="status" class="status" role="status" aria-live="polite"></section><section id="results" hidden></section>
 <section class="disclaimer"><strong>What this simulation includes</strong><ul><li>Entry and exit at the selected daily closing prices.</li><li>Maximum favourable and adverse price excursions.</li><li>Largest peak-to-trough intraperiod drawdown.</li></ul><strong>What it excludes</strong><ul><li>Fees, taxes, dividends and interest.</li><li>Historical FX conversion.</li><li>Historical fundamentals, news, events, portfolio context and a full Sembang decision verdict.</li><li>Historical signal research is a technical comparison only, not a reconstruction of the full V1/V2 decision policies.</li></ul></section>
 </main><script src="/historical-simulator.js" defer></script></body></html>
