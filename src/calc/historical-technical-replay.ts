@@ -40,7 +40,7 @@ function posture(score:number|null):HistoricalTechnicalSnapshot["posture"]{
 }
 /** Each snapshot is rebuilt from a strict candle prefix ending on its as-of date. */
 export function calculateHistoricalTechnicalTimeline(candles:Candle[],entryDate:string,exitDate:string):HistoricalTechnicalTimeline{
-  const validDate=(v:string)=>/^\\d{4}-\\d{2}-\\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+"T00:00:00Z"))&&new Date(v+"T00:00:00Z").toISOString().slice(0,10)===v;
+  const validDate=(v:string)=>/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(v)&&Number.isFinite(Date.parse(v+"T00:00:00Z"))&&new Date(v+"T00:00:00Z").toISOString().slice(0,10)===v;
   if(!validDate(entryDate)||!validDate(exitDate)||exitDate<entryDate)throw new Error("Invalid historical technical replay dates.");
   const ordered=candles.filter(c=>typeof c.date==="string"&&validDate(c.date)&&c.date<=exitDate)
     .map(c=>c).sort((a,b)=>(a.date??"").localeCompare(b.date??""));
