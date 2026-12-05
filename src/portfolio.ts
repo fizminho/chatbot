@@ -775,7 +775,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   else{
    for(const performance of accounting.performanceByCurrency){
     const twr=performance.twr,xirr=performance.xirr;
-    lines.push("- "+performance.currency+" performance: TWR "+(twr.status==="ready"?twr.totalReturnPct!.toFixed(2)+"% total / "+twr.annualizedReturnPct!.toFixed(2)+"% annualized":"unavailable ("+twr.status+")")+
+    lines.push("- "+performance.currency+" performance: TWR "+(twr.status==="ready"?twr.totalReturnPct!.toFixed(2)+"% total / "+(twr.annualizedReturnPct===null?"annualization withheld (<30 days)":twr.annualizedReturnPct.toFixed(2)+"% annualized"):"unavailable ("+twr.status+")")+
      "; XIRR "+(xirr.status==="ready"?xirr.annualizedReturnPct!.toFixed(2)+"% annualized":"unavailable ("+xirr.status+")")+
      "; dividend income "+performance.dividendIncomeNative.toFixed(2)+" "+performance.currency+".");
    }
