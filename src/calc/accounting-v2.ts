@@ -150,7 +150,7 @@ export function replayFifoTradesV2(input:FifoReplayInput):FifoReplayResult {
   if(!trades.length)notes.push("No trade history is available for FIFO replay.");
 
   const currentPrice=finite(input.currentPrice)&&input.currentPrice>0?input.currentPrice:null;
-  const unrealizedPnl=currentPrice!==null
+  const unrealizedPnl=lots.length===0?0:currentPrice!==null
     ?lots.reduce((sum,lot)=>sum+(currentPrice-lot.costPrice)*lot.quantity,0):null;
   let unrealizedPrice=0,unrealizedFx=0,unrealizedPriceAvailable=true,unrealizedFxAvailable=true;
   if(input.currency==="USD"&&lots.length>0&&currentPrice===null){unrealizedPriceAvailable=false;unrealizedFxAvailable=false;}
