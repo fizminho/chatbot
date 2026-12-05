@@ -32,3 +32,33 @@ statusNode.textContent="Historical prices: "+data.historyRange.from+" to "+data.
 results.innerHTML='<div class="result-head"><div><h2>'+safe(data.ticker)+' · '+safe(data.market)+'</h2><div class="hint">'+safe(data.entryDate)+' → '+safe(data.exitDate)+' · '+data.tradingSessions+' close-to-close trading intervals (entry close excluded from interval count)</div></div><div class="return '+(ret>=0?"positive":"negative")+'">'+pct(ret)+'</div></div><div class="metrics">'+metric("Entry close",money(data.entryPrice,c))+metric("Exit close",money(data.exitPrice,c))+metric("Hypothetical capital",money(data.investedValue,c))+metric("Ending value",money(data.endingValue,c))+metric("Profit / loss",money(pl,c),(pl>=0?"positive":"negative"))+metric("Maximum favourable excursion",pct(data.maxFavourableExcursionPct),"positive")+metric("Maximum adverse excursion",pct(data.maxAdverseExcursionPct),"negative")+metric("Peak-to-trough drawdown",pct(data.maxPeakToTroughDrawdownPct),"negative")+metric("Highest post-entry daily high",money(data.highestPrice,c))+metric("Lowest post-entry daily low",money(data.lowestPrice,c))+metric("Peak date",safe(data.peakDate))+metric("Drawdown trough date",safe(data.troughDate))+'</div>'+renderTechnicalTimeline(data.technicalTimeline,c)+renderResearch(data.researchReplay)+'<div class="limitations"><strong>Price simulation limitations</strong><ul>'+data.limitations.map(x=>"<li>"+safe(x)+"</li>").join("")+'</ul></div>';
 results.hidden=false;
 }catch(error){statusNode.className="status error";statusNode.textContent=error.message||"Simulation unavailable.";}finally{button.disabled=false;}});
+
+
+const universeForm=document.getElementById("universe-form"),universeButton=document.getElementById("universe-run"),universeStatus=document.getElementById("universe-status"),universeResults=document.getElementById("universe-results");
+function renderUniverseResearch(data){
+ const label=group=>group.basis==="legacy_technical_signal"?"Legacy technical signal · "+group.bucket:"V2 research score · "+group.bucket;
+ const value=v=>v===null?"Withheld":pct(v);
+ const groups=(data.groups||[]).map(group=>{
+  const rows=(group.horizons||[]).map(row=>'<tr><td>'+row.horizonDays+' sessions</td><td>'+row.sampleCount+'</td><td>'+safe(row.status.replace(/_/g," "))+'</td><td>'+value(row.averageForwardReturnPct)+'</td><td>'+value(row.averageMaePct)+'</td><td>'+value(row.averageMfePct)+'</td></tr>').join("");
+  return '<details class="research-group"><summary>'+safe(label(group))+'</summary><div class="table-scroll"><table><thead><tr><th>Horizon</th><th>Samples</th><th>Status</th><th>Avg return</th><th>Avg MAE</th><th>Avg MFE</th></tr></thead><tbody>'+rows+'</tbody></table></div></details>';
+ }).join("");
+ const tickers=(data.tickers||[]).map(row=>'<tr><td>'+safe(row.ticker)+'</td><td>'+safe(row.yahooSymbol||"—")+'</td><td>'+safe(row.status.replace(/_/g," "))+'</td><td>'+row.snapshotsEvaluated+'</td><td>'+row.legacySignalSnapshots+'</td><td>'+row.v2ScoreSnapshots+'</td></tr>').join("");
+ return '<section class="research"><div class="technical-head"><div><h2>Pooled historical signal research</h2><p class="hint">'+data.successfulTickerCount+' of '+data.requestedTickerCount+' tickers · '+data.totalSnapshotsEvaluated+' sampled ticker-dates · '+data.fromDate+' to '+data.toDate+'</p></div><span class="pill">'+safe(data.status.toUpperCase())+' · RESEARCH ONLY</span></div>'+
+ '<div class="metrics">'+metric("Tickers loaded",data.successfulTickerCount+" / "+data.requestedTickerCount)+metric("Failed tickers",data.failedTickerCount)+metric("Legacy signal dates",data.legacySignalSnapshots)+metric("V2 score dates",data.v2ScoreSnapshots)+'</div>'+
+ '<div class="limitations"><strong>Sampling method</strong><p>One point-in-time snapshot every '+data.samplingIntervalSessions+' trading sessions per ticker. Forward outcome windows use the next 5, 20 and 60 available trading sessions.</p><p>Average metrics are shown only after at least '+data.minimumSampleCount+' pooled completed observations in a bucket and horizon.</p><ul>'+(data.notes||[]).map(note=>'<li>'+safe(note)+'</li>').join("")+'</ul></div>'+
+ '<h3 class="research-subhead">Pooled results across tickers</h3>'+groups+
+ '<h3 class="research-subhead">Ticker coverage</h3><div class="table-scroll coverage-table"><table><thead><tr><th>Ticker</th><th>Yahoo symbol</th><th>Status</th><th>Dates</th><th>Legacy</th><th>V2</th></tr></thead><tbody>'+tickers+'</tbody></table></div></section>';
+}
+universeForm.addEventListener("submit",async event=>{
+ event.preventDefault();universeButton.disabled=true;universeStatus.className="status";universeStatus.textContent="Loading ticker histories and replaying point-in-time signals…";universeResults.hidden=true;
+ try{
+  const raw=document.getElementById("universe-tickers").value;
+  const tickers=[...new Set(raw.split(/[\s,;]+/).map(value=>value.trim().toUpperCase()).filter(Boolean))];
+  const payload={market:document.getElementById("universe-market").value,tickers,fromDate:document.getElementById("universe-from").value,toDate:document.getElementById("universe-to").value};
+  const response=await fetch("/api/research/historical-universe",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify(payload)});
+  const data=await response.json();if(!response.ok)throw new Error(data.message||data.error||"Multi-ticker research failed.");
+  universeStatus.textContent="Research completed: "+data.successfulTickerCount+" tickers loaded, "+data.failedTickerCount+" unavailable.";
+  universeResults.innerHTML=renderUniverseResearch(data);universeResults.hidden=false;
+ }catch(error){universeStatus.className="status error";universeStatus.textContent=error.message||"Multi-ticker research unavailable.";}
+ finally{universeButton.disabled=false;}
+});

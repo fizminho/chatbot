@@ -30,6 +30,7 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm run build
       - run: node --check public/app.js
+      - run: node --check public/historical-simulator.js
       - run: npm test
       - run: python -m unittest discover -s python -p "test_*.py"
       - run: npx wrangler deploy --dry-run
