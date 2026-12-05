@@ -1,5 +1,6 @@
 import {authenticateAccess,isAccessConfigured} from "./auth";
 import {calculateHistoricalSimulation} from "./calc/historical-simulation";
+import {calculateHistoricalTechnicalTimeline} from "./calc/historical-technical-replay";
 import {runDecisionOutcomeBackfill,getDecisionOutcomeReadiness} from "./calc/decision/journal";
 import {executeCommand} from "./portfolio";
 import type {ComputedReport} from "./calc/report";
@@ -1534,10 +1535,11 @@ async function historicalSimulation(request:Request,env:Env):Promise<Response>{
   const daily=await getYahooDailyData(yahooSymbol,env.CACHE);
   const expectedCurrency=market==="MY"?"MYR":"USD";
   if(daily.currency&&daily.currency!==expectedCurrency)return json({error:"market_currency_mismatch",message:"Yahoo Finance reports "+daily.currency+" for this symbol; selected market expects "+expectedCurrency+"."},422);
-  const candles=daily.candles.map(candle=>({date:yahooCandleDate(candle.timestamp,daily.exchangeTimezone),high:candle.high,low:candle.low,close:candle.close}));
+  const candles=daily.candles.map(candle=>({date:yahooCandleDate(candle.timestamp,daily.exchangeTimezone),open:candle.open,high:candle.high,low:candle.low,close:candle.close,volume:candle.volume}));
   const result=calculateHistoricalSimulation({ticker,market,currency:expectedCurrency,entryDate,exitDate,quantity,candles});
   if(!result)return json({error:"historical_prices_unavailable",message:"Exact completed daily candles were not found for both dates. Choose dates with a trading session inside the available Yahoo history.",availableFrom:candles[0]?.date??null,availableTo:candles[candles.length-1]?.date??null},422);
-  return json({...result,yahooSymbol,exchangeName:daily.fullExchangeName??daily.exchangeName??null,source:daily.source,historyRange:{from:candles[0]?.date??null,to:candles[candles.length-1]?.date??null},limitations:["Price-only simulation using daily Yahoo OHLC data.","Excludes broker fees, taxes, dividends and cash interest.","Does not reconstruct historical fundamentals, news or the full Sembang decision verdict.","Results are in the instrument's native currency; no historical MYR/USD conversion is applied."]});
+  let technicalTimeline;try{technicalTimeline=calculateHistoricalTechnicalTimeline(candles,entryDate,exitDate);}catch(error){return json({error:"historical_technical_replay_unavailable",message:error instanceof Error?error.message:"Historical technical replay is unavailable."},422);}
+  return json({...result,technicalTimeline,yahooSymbol,exchangeName:daily.fullExchangeName??daily.exchangeName??null,source:daily.source,historyRange:{from:candles[0]?.date??null,to:candles[candles.length-1]?.date??null},limitations:["Price-only simulation using daily Yahoo OHLC data.","Excludes broker fees, taxes, dividends and cash interest.","Does not reconstruct historical fundamentals, news or the full Sembang decision verdict.","Results are in the instrument's native currency; no historical MYR/USD conversion is applied."]});
  }catch(error){
   console.warn("Historical simulation failed",error instanceof Error?error.message:"unknown error");
   return json({error:"historical_simulation_unavailable",message:"Yahoo historical prices could not be loaded for this ticker."},502);
