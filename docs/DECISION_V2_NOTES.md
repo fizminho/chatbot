@@ -4,7 +4,7 @@
 
 ## Scope and safety
 
-Decision Engine v2 is an additive, deterministic research layer. V1 remains authoritative for the user-facing management action, stop, target, exit plan and sizing. The v2 score is bounded research evidence, **not a probability of profit**. The application remains read-only: no order placement or broker execution is introduced.
+Decision Engine v2 is deterministic and is active for eligible user-facing management action labels through the V2-to-legacy mapping. Existing hard safety overrides remain in force. V1 is retained in the journal as a same-date comparison and rollback reference. This activation does not replace the legacy stop, target, trailing-stop, sizing or exit-quantity calculations. The V2 score is bounded research evidence, **not a probability of profit**. The application remains read-only: no order placement or broker execution is introduced.
 
 The rollout flags remain:
 
@@ -12,7 +12,7 @@ The rollout flags remain:
 - `LOSERS_PIPELINE_V2=on`
 - `LOSERS_AUTO_VOLATILITY=on`
 
-The operator chose early activation before the multi-week validation gates were met. Keep V1 calculations and journal comparison available for rollback and review.
+The operator chose early activation before the multi-week validation gates were met. Keep V1 calculations and journal comparison available for rollback and review. This is an early rollout, not evidence that V2 improves outcomes.
 
 ## Documented defaults
 
@@ -42,7 +42,7 @@ The Vitest and Python suites remain separate CI steps; the Validate workflow run
 
 ## Live journal review
 
-The Phase 1 `decision_journal` upserts are idempotent for both `decision_v1` and `decision_v2.0`. The `decision_outcome` backfill is also implemented: the weekday portfolio snapshot runs it after the normal report refresh, and the protected `POST /api/decision-outcomes/backfill` endpoint can trigger a bounded measurement-only run. It reads cached Yahoo daily candles only, selects at most 12 ticker groups and processes at most 50 journal rows per run. It records completed 5/20/60-trading-bar forward returns, MAE/MFE and stop/TP hits; horizons without enough future bars remain unresolved.
+The Phase 1 `decision_journal` upserts are idempotent for both `decision_v1` and `decision_v2.0`. With `DECISION_ENGINE_V2=on`, the V2 action is mapped to the user-facing management label for eligible positions; the legacy V1 row remains available for same-date comparison. The `decision_outcome` backfill is also implemented: the weekday portfolio snapshot runs it after the normal report refresh, and the protected `POST /api/decision-outcomes/backfill` endpoint can trigger a bounded measurement-only run. It reads cached Yahoo daily candles only, selects at most 12 ticker groups and processes at most 50 journal rows per run. It records completed 5/20/60-trading-bar forward returns, MAE/MFE and stop/TP hits; horizons without enough future bars remain unresolved.
 
 `GET /api/decision-outcomes/readiness` reports cache and horizon readiness. `GET /api/decision-outcomes/evaluation` reports outcomes separately for `decision_v1` and `decision_v2.0`, paired same-date action comparisons (v1 `action` versus v2 `legacy_action`), and consecutive per-ticker action flip rates. These metrics are descriptive observations, not predictions or evidence of a profitable edge.
 
