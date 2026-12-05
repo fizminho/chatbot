@@ -1393,8 +1393,8 @@ async function loserBaselineQueueStatus(request:Request,env:Env):Promise<Respons
  try{
   const table=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='loser_baseline_queue'").first<{name:string}>();
   if(!table)return json({status:"migration_required",workerVersion:env.APP_VERSION??"unversioned",checkedAt:new Date().toISOString(),
-   migration:"0014_loser_baseline_queue.sql",queue:{tableExists:false,total:0,pending:0,processed:0,rejected:0,exhaustedPending:0,maxAttempts:0,oldestPendingAt:null},
-   note:"The baseline validation queue table is not present in this D1 database. Apply migration 0014 before the queue can operate."},503);
+   migration:"0015_loser_baseline_retry_cooldown.sql",queue:{tableExists:false,total:0,pending:0,processed:0,rejected:0,exhaustedPending:0,maxAttempts:0,oldestPendingAt:null},
+   note:"The baseline validation queue table is not present in this D1 database. Apply migration 0015 before the queue can operate."},503);
   const columns=await env.DB.prepare("PRAGMA table_info(loser_baseline_queue)").all<{name:string}>();
   const present=new Set((columns.results??[]).map(column=>column.name));
   const required=["id","market","ticker","provider_session_date","status","attempts","created_at","updated_at","last_error","next_attempt_at"];
@@ -1410,8 +1410,8 @@ async function loserBaselineQueueStatus(request:Request,env:Env):Promise<Respons
    COALESCE(SUM(CASE WHEN status='pending' AND attempts>=5 THEN 1 ELSE 0 END),0) AS exhausted_pending,
    COALESCE(MAX(attempts),0) AS max_attempts,
    MIN(CASE WHEN status='pending' THEN created_at END) AS oldest_pending_at,
-   MIN(CASE WHEN status='pending' THEN next_attempt_at END) AS next_retry_at
-   FROM loser_baseline_queue`).bind(checkedAt).first<{total:number;pending:number;eligible_pending:number;processed:number;rejected:number;exhausted_pending:number;max_attempts:number;oldest_pending_at:string|null;next_retry_at:string|null}>();
+   MIN(CASE WHEN status='pending' AND next_attempt_at>? THEN next_attempt_at END) AS next_retry_at
+   FROM loser_baseline_queue`).bind(checkedAt,checkedAt).first<{total:number;pending:number;eligible_pending:number;processed:number;rejected:number;exhausted_pending:number;max_attempts:number;oldest_pending_at:string|null;next_retry_at:string|null}>();
   const rejectedRows=await env.DB.prepare("SELECT market,attempts,last_error FROM loser_baseline_queue WHERE status='rejected'").all<{market:"US"|"MY";attempts:number;last_error:string|null}>();
   const rejectionDiagnostics=summariseLoserBaselineRejections(rejectedRows.results??[]);
   if(!counts)throw new Error("Queue aggregate returned no result.");
