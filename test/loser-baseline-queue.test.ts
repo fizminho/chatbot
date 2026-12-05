@@ -53,7 +53,7 @@ describe("Daily Losers baseline validation queue",()=>{
  });
  it("bounds pending reads and excludes exhausted retry rows",async()=>{
   const state=fakeD1();
-  await listPendingLoserBaselineQueue(state.db,500);
+  await listPendingLoserBaselineQueue(state.db,500,new Date("2026-12-05T00:00:00.000Z"));
   expect(state.prepared[0].sql).toContain("attempts<5");
   expect(state.prepared[0].sql).toContain("status='pending'");
   expect(state.prepared[0].sql).toContain("next_attempt_at<=?");
