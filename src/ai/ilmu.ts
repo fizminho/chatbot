@@ -168,7 +168,7 @@ export async function generateIlmuPortfolioAdvice(
         body: JSON.stringify({
           model,
           messages: [
-            { role: "system", content: options.outputFormat === "structured" ? PORTFOLIO_SYSTEM_INSTRUCTION + "\\n" + PORTFOLIO_STRUCTURED_OUTPUT_INSTRUCTION : PORTFOLIO_SYSTEM_INSTRUCTION },
+            { role: "system", content: options.outputFormat === "structured" ? PORTFOLIO_SYSTEM_INSTRUCTION + " " + PORTFOLIO_STRUCTURED_OUTPUT_INSTRUCTION : PORTFOLIO_SYSTEM_INSTRUCTION },
             { role: "user", content: payload },
           ],
           temperature: 0.2,
