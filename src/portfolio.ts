@@ -122,7 +122,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   }));
  }
  const recordedAt=new Date().toISOString();
- const transactions=await db.prepare("SELECT id,ticker,side,qty,price,fee,ts FROM transactions ORDER BY id ASC").all<{id:number;ticker:string;side:"buy"|"sell";qty:number;price:number;fee:number;ts:string}>();
+ const transactions=await db.prepare("SELECT id,ticker,side,qty,price,fee,ts,currency,usd_myr_rate FROM transactions ORDER BY id ASC").all<{id:number;ticker:string;side:"buy"|"sell";qty:number;price:number;fee:number;ts:string}>();
  const latestBuyByTicker=new Map<string,{side:"buy"|"sell";ts:string;price:number;qty:number}>();
  const latestTradeByTicker=new Map<string,{side:"buy"|"sell";ts:string;price:number;qty:number}>();
  for(const trade of transactions.results??[]){const key=trade.ticker.toUpperCase();latestTradeByTicker.set(key,trade);if(trade.side==="buy")latestBuyByTicker.set(key,trade);}
