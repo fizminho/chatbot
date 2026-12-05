@@ -94,7 +94,7 @@ export function calculateHistoricalSignalResearch(
   const ordered = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
   const snapshots: HistoricalResearchSnapshot[] = [];
   const makeHorizonBuckets = (names: string[]) => new Map(names.map(name =>
-    [name, new Map(HORIZONS.map(horizon => [horizon, [] as Observation[]]))] as const
+    [name, new Map(HORIZONS.map(horizon => [horizon, [] as Observation[]] as const))] as const
   ));
   const legacyGroups = makeHorizonBuckets(["Positive", "Neutral", "Negative"]);
   const v2Groups = makeHorizonBuckets(["positive", "mixed", "negative"]);
