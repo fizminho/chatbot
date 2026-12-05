@@ -50,6 +50,22 @@ describe("v2 UX additions", () => {
 });
 
 
+describe("accounting V2 interface", () => {
+  it("exposes per-currency TWR and XIRR without a combined return label", () => {
+    expect(appJs).toContain("Time-weighted return");
+    expect(appJs).toContain("Money-weighted return (XIRR)");
+    expect(appJs).toContain("Unavailable");
+  });
+
+  it("captures ticker-linked dividend details and offers manual historical FX rates", () => {
+    for (const label of ["Ticker", "Gross amount (optional)", "Tax withheld (optional)", "Pay date (optional)"]) {
+      expect(appJs).toContain(label);
+    }
+    expect(appJs).toContain("/fxrate ");
+    expect(appJs).toContain("usd_myr_rate");
+  });
+});
+
 describe("transaction action modal", () => {
   it("restores the form fields whenever a new action is opened", () => {
     const openAction = appJs.slice(appJs.indexOf("function openAction("), appJs.indexOf("\nfunction closeAction("));
