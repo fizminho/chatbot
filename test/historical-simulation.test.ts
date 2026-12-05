@@ -1,0 +1,25 @@
+import {describe,expect,it} from "vitest";
+import {calculateHistoricalSimulation} from "../src/calc/historical-simulation";
+const candles=[
+ {date:"2026-06-01",open:10,high:10.5,low:9.8,close:10},
+ {date:"2026-06-02",open:10,high:11,low:9.9,close:10.8},
+ {date:"2026-06-03",open:10.8,high:11.2,low:10.2,close:10.5},
+ {date:"2026-06-04",open:10.5,high:10.7,low:9.5,close:10},
+ {date:"2026-06-05",open:10,high:12,low:9.9,close:11.5},
+];
+describe("historical price simulation",()=>{
+ it("calculates close-to-close P/L and path excursions",()=>{
+  const r=calculateHistoricalSimulation({ticker:"TEST",market:"US",currency:"USD",entryDate:"2026-06-01",exitDate:"2026-06-05",quantity:10,candles});
+  expect(r).not.toBeNull();
+  expect(r).toMatchObject({entryPrice:10,exitPrice:11.5,investedValue:100,endingValue:115,profitLoss:15,tradingSessions:4});
+  expect(r!.returnPct).toBeCloseTo(15,10);
+  expect(r!.maxFavourableExcursionPct).toBeCloseTo(20);
+  expect(r!.maxAdverseExcursionPct).toBeCloseTo(-5);
+  expect(r!.maxPeakToTroughDrawdownPct).toBeCloseTo(-15.1785714286);
+ });
+ it("requires exact entry and exit sessions and rejects invalid inputs",()=>{
+  expect(calculateHistoricalSimulation({ticker:"TEST",market:"US",currency:"USD",entryDate:"2026-06-06",exitDate:"2026-06-05",quantity:1,candles})).toBeNull();
+  expect(calculateHistoricalSimulation({ticker:"TEST",market:"US",currency:"USD",entryDate:"2026-06-02",exitDate:"2026-06-05",quantity:1,candles})).not.toBeNull();
+  expect(calculateHistoricalSimulation({ticker:"TEST",market:"US",currency:"USD",entryDate:"2026-06-01",exitDate:"2026-06-05",quantity:0,candles})).toBeNull();
+ });
+});
