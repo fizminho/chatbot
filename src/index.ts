@@ -1378,7 +1378,7 @@ async function runLoserBaselineResearchNow(request:Request,env:Env):Promise<Resp
  try{
   const result=await runLoserResearchBackfill(env,Date.now(),{baselineQueueOnly:true,baselineQueueBatchSize:batchSize});
   if(result.status!=="complete")return json({status:result.status,error:"baseline_research_not_completed",mode:"shadow",measurementOnly:true,result},503);
-  return json({status:"complete",mode:"shadow",measurementOnly:true,requestedBatchSize:batchSize,...result,
+  return json({...result,status:"complete",mode:"shadow",measurementOnly:true,requestedBatchSize:batchSize,
    note:"Manual baseline-only research run. Existing original-session checks, hard liquidity gates, Yahoo symbol budget and retry limit remain enforced. No holdings, cash or trades are changed."});
  }catch(error){
   console.error("Manual Daily Losers baseline research failed",error instanceof Error?error.message:"unknown error");
