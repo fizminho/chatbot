@@ -6,7 +6,6 @@ export interface RateLimitDecision {
 }
 
 const HOUR_MS = 60 * 60 * 1000;
-const COUNTER_TTL_SECONDS = 2 * 60 * 60;
 
 /**
  * Atomically consumes one request from a per-subject hourly bucket.
