@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculatePortfolioRiskV2, type RiskV2PositionInput, type RiskV2ReturnPoint } from "../src/calc/portfolio-risk-v2";
+import { buildRiskV2Returns, calculatePortfolioRiskV2, type RiskV2PositionInput, type RiskV2ReturnPoint } from "../src/calc/portfolio-risk-v2";
 
 function series(fn:(i:number)=>number,count=60,start="2026-01-01"):RiskV2ReturnPoint[]{
   const [year,month,day]=start.split("-").map(Number);
@@ -25,6 +25,15 @@ const benchmarks=[
 ];
 
 describe("portfolio risk V2",()=>{
+  it("converts USD price history using the FX rate on each matching date",()=>{
+    const prices=[{date:"2026-01-01",close:100},{date:"2026-01-02",close:100},{date:"2026-01-03",close:102}];
+    const fx=[{date:"2026-01-01",myrPerUsd:4},{date:"2026-01-02",myrPerUsd:4.1},{date:"2026-01-03",myrPerUsd:4.1}];
+    expect(buildRiskV2Returns(prices,fx).map(x=>x.returnPct)).toEqual([2.5,2]);
+    expect(buildRiskV2Returns(prices).map(x=>x.returnPct)).toEqual([0,2]);
+    expect(buildRiskV2Returns(prices,[fx[0],fx[2]])).toHaveLength(1);
+  });
+
+
   it("calculates historical portfolio risk, correlated clusters, FX exposure and sizing flags",()=>{
     const result=calculatePortfolioRiskV2({
       asOfDate:"2026-12-31",totalNavMyr:1000,investedValueMyr:800,fxAvailable:true,
