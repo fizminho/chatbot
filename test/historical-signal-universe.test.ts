@@ -50,6 +50,36 @@ describe("multi-ticker historical research aggregation", () => {
     expect(result.totalSnapshotsEvaluated).toBe(30);
   });
 
+
+  it("reports completed, pending, and distinct ticker/date coverage per bucket and horizon", () => {
+    const a = fixture(2, 3);
+    a.snapshots = [
+      { asOfDate: "2026-01-05", legacyTechnicalSignal: "Positive", v2ResearchScore: 0.4, v2Coverage: 1, regime: "TREND", futureBarsAvailable: 60 },
+      { asOfDate: "2026-01-12", legacyTechnicalSignal: "Positive", v2ResearchScore: 0.1, v2Coverage: 1, regime: "TREND", futureBarsAvailable: 2 },
+    ];
+    const b = fixture(1, 2);
+    b.snapshots = [
+      { asOfDate: "2026-01-05", legacyTechnicalSignal: "Positive", v2ResearchScore: -0.4, v2Coverage: 1, regime: "TREND", futureBarsAvailable: 60 },
+    ];
+    const result = aggregateHistoricalSignalResearch({
+      fromDate: "2026-01-01",
+      toDate: "2026-01-31",
+      tickers: [
+        { ticker: "AAA", yahooSymbol: "AAA", source: "cache", historyFrom: null, historyTo: null, research: a },
+        { ticker: "BBB", yahooSymbol: "BBB", source: "cache", historyFrom: null, historyTo: null, research: b },
+      ],
+      failed: [],
+    });
+    const positive = result.groups.find(group => group.basis === "legacy_technical_signal" && group.bucket === "Positive")!;
+    expect(positive.horizons[0]).toMatchObject({
+      completedObservations: 2, pendingObservations: 1,
+      distinctTickerCount: 2, distinctDateCount: 1,
+      status: "below_minimum", averageForwardReturnPct: null,
+    });
+    expect(positive.horizons[1].pendingObservations).toBe(3);
+    expect(positive.horizons[2].completedObservations).toBe(2);
+  });
+
   it("keeps failed tickers visible without counting them as successful", () => {
     const result = aggregateHistoricalSignalResearch({
       fromDate: "2025-12-01",
