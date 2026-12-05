@@ -24,6 +24,7 @@ import {getBenchmarkDailyData,remainingYahooRefreshSlots} from "./data/benchmark
 import {resolveBursaYahooSymbol} from "./data/yahoo-symbol";
 import {getUsdMyrRate} from "./data/fx";
 import {calculatePortfolioRiskV2,buildRiskV2Returns,type RiskV2PositionInput,type RiskV2BenchmarkInput} from "./calc/portfolio-risk-v2";
+import {replayFifoTradesV2,aggregateDividendIncomeV2,calculateTimeWeightedReturnV2,calculateXirrFromSnapshotsV2} from "./calc/accounting-v2";
 
 import type {KVNamespace} from "./types";
 import type {VolClass} from "./commands";
@@ -500,6 +501,79 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    }];
   }))
   :null;
+ try{
+  const accountingAsOfDate=riskV2AsOfDate;
+  const [dividendRows,historyRows,externalFlowRows,dividendCashRows]=await Promise.all([
+   db.prepare("SELECT ticker,currency,gross_amount,tax_amount,net_amount,pay_date FROM dividends WHERE pay_date<=? ORDER BY pay_date,ticker")
+    .bind(accountingAsOfDate).all<{ticker:string;currency:"USD"|"MYR";gross_amount:number;tax_amount:number;net_amount:number;pay_date:string}>(),
+   db.prepare("SELECT currency,snapshot_date,recorded_at,total_value,net_external_flow,completeness FROM portfolio_value_history WHERE snapshot_date>=date(?,'-365 day') AND snapshot_date<=? ORDER BY currency,snapshot_date")
+    .bind(accountingAsOfDate,accountingAsOfDate).all<{currency:"USD"|"MYR";snapshot_date:string;recorded_at:string;total_value:number|null;net_external_flow:number;completeness:"complete"|"incomplete"|"manual_data"}>(),
+   db.prepare("SELECT currency,substr(ts,1,10) AS date,ts AS timestamp,amount FROM cash_movements WHERE movement_type IN ('opening_balance','deposit','withdrawal','adjustment') AND substr(ts,1,10)>=date(?,'-365 day') AND substr(ts,1,10)<=? ORDER BY ts")
+    .bind(accountingAsOfDate,accountingAsOfDate).all<{currency:"USD"|"MYR";date:string;timestamp:string;amount:number}>(),
+   db.prepare("SELECT currency,SUM(amount) AS amount FROM cash_movements WHERE movement_type='dividend' AND substr(ts,1,10)<=? GROUP BY currency")
+    .bind(accountingAsOfDate).all<{currency:"USD"|"MYR";amount:number}>(),
+  ]);
+  const dividendSummary=aggregateDividendIncomeV2((dividendRows.results??[]).map(row=>({
+   ticker:row.ticker,currency:row.currency,grossAmount:row.gross_amount,taxAmount:row.tax_amount,
+   netAmount:row.net_amount,payDate:row.pay_date,
+  })),accountingAsOfDate);
+  const dividendByTicker=new Map(dividendSummary.byTicker.map(row=>[row.currency+":"+row.ticker,row]));
+  const accountingPositions=computedReport.positions.map(position=>{
+   const ticker=position.portfolio.ticker,currency=position.portfolio.currency;
+   const tradeRows=transactions.results.filter(trade=>trade.ticker===ticker).map(trade=>({
+    id:trade.id,ticker:trade.ticker,side:trade.side,qty:trade.qty,price:trade.price,fee:trade.fee,
+    ts:trade.ts,currency:trade.currency??currency,usdMyrRate:trade.usd_myr_rate??null,
+   }));
+   const md=marketData.get(ticker);
+   const fifo=replayFifoTradesV2({
+    ticker,currency,asOfDate:accountingAsOfDate,currentQuantity:position.portfolio.quantity,
+    currentPrice:position.portfolio.marketPrice,currentFxRate:reportFx?.rate??null,
+    trades:tradeRows,splits:md?.splits??[],
+   });
+   const dividend=dividendByTicker.get(currency+":"+ticker);
+   const dividendIncomeNative=dividend?.netAmount??0;
+   const totalPriceEffectMyr=fifo.realizedPriceEffectMyr!==null&&fifo.unrealizedPriceEffectMyr!==null
+    ?fifo.realizedPriceEffectMyr+fifo.unrealizedPriceEffectMyr:null;
+   const totalFxEffectMyr=fifo.realizedFxEffectMyr!==null&&fifo.unrealizedFxEffectMyr!==null
+    ?fifo.realizedFxEffectMyr+fifo.unrealizedFxEffectMyr:null;
+   return {
+    ticker,currency,fifoHistoryComplete:fifo.historyComplete,
+    fifoRealizedPnlNative:fifo.realizedPnlNative,fifoUnrealizedPnlNative:fifo.unrealizedPnlNative,
+    fifoTotalReturnPnlNative:fifo.totalReturnPnlNative===null?null:fifo.totalReturnPnlNative+dividendIncomeNative,
+    dividendGrossNative:dividend?.grossAmount??0,dividendTaxNative:dividend?.taxAmount??0,dividendIncomeNative,
+    splitAdjustedTradeCount:fifo.splitAdjustedTradeCount,fxEffectAvailable:fifo.fxEffectAvailable,
+    realizedPriceEffectMyr:fifo.realizedPriceEffectMyr,realizedFxEffectMyr:fifo.realizedFxEffectMyr,
+    realizedSellFeesMyr:fifo.realizedSellFeesMyr,unrealizedPriceEffectMyr:fifo.unrealizedPriceEffectMyr,
+    unrealizedFxEffectMyr:fifo.unrealizedFxEffectMyr,totalPriceEffectMyr,totalFxEffectMyr,notes:fifo.notes,
+   };
+  });
+  const performanceByCurrency=(["USD","MYR"] as const).map(currency=>{
+   const snapshots=(historyRows.results??[]).filter(row=>row.currency===currency).map(row=>({
+    snapshotDate:row.snapshot_date,recordedAt:row.recorded_at,totalValue:row.total_value,
+    netExternalFlow:row.net_external_flow,completeness:row.completeness,
+   }));
+   const externalFlows=(externalFlowRows.results??[]).filter(row=>row.currency===currency).map(row=>({
+    date:row.date,timestamp:row.timestamp,amount:row.amount,
+   }));
+   return {
+    currency,twr:calculateTimeWeightedReturnV2(snapshots,accountingAsOfDate),
+    xirr:calculateXirrFromSnapshotsV2(snapshots,externalFlows,accountingAsOfDate),
+    dividendIncomeNative:dividendCashRows.results?.find(row=>row.currency===currency)?.amount??0,
+   };
+  });
+  computedReport.accountingV2={
+   positions:accountingPositions,performanceByCurrency,
+   notes:[
+    "FIFO is an alternative lot-accounting view; the existing average-cost fields remain primary and unchanged.",
+    "XIRR and TWR are reported separately by native currency. No combined MYR return is inferred from today's FX rate.",
+    "TWR chain-links complete snapshots using end-of-period external-flow timing; gaps over seven calendar days or incomplete snapshots withhold TWR.",
+    "XIRR uses the exact external cash-flow ledger. Trades and dividends are internal portfolio movements, not external investor flows.",
+    "USD price/FX decomposition is withheld when any required trade-date rate is missing. Older trades can be completed with /fxrate TRANSACTION_ID USD_MYR_RATE.",
+   ],
+  };
+ }catch{
+  computedReport.accountingV2=null;
+ }
  const v2JournalPositions=computedReport.positions.filter(position=>position.decisionV2&&
   (position.source==="yahoo"||position.source==="cache")&&position.asOf!==null&&
   position.portfolio.marketPrice!==null&&Number.isFinite(position.portfolio.marketPrice)&&position.portfolio.marketPrice>0);
