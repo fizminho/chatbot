@@ -357,10 +357,16 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   });
  const riskV2Benchmarks:RiskV2BenchmarkInput[]=[...benchmarkDataByCurrency.entries()].flatMap(([currency,data])=>{
   if(currency!=="USD"&&currency!=="MYR")return [];
-  return [{currency,returns:buildRiskV2Returns(data.candles.map(candle=>({
-   date:yahooCandleDate(candle.timestamp,data.exchangeTimezone),
-   close:candle.close,
-  })))}];
+  const currencyDates=computedReport.positions.filter(position=>position.portfolio.currency===currency&&position.asOf!==null)
+   .map(position=>position.asOf!).sort();
+  const latestPositionDate=currencyDates[currencyDates.length-1];
+  const benchmarkAgeDays=data.asOf&&latestPositionDate
+   ?Math.abs(Date.parse(latestPositionDate+"T00:00:00Z")-Date.parse(data.asOf+"T00:00:00Z"))/86400000
+   :Infinity;
+  const returns=benchmarkAgeDays<=3?buildRiskV2Returns(data.candles.map(candle=>({
+   date:yahooCandleDate(candle.timestamp,data.exchangeTimezone),close:candle.close,
+  }))):[];
+  return [{currency,returns}];
  });
  const riskDates=computedReport.positions.flatMap(position=>position.asOf?[position.asOf]:[]).sort();
  const riskV2AsOfDate=riskDates[riskDates.length-1]??recordedAt.slice(0,10);
