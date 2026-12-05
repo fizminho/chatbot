@@ -54,7 +54,7 @@ The deploy script runs typecheck/tests, applies remote D1 migrations, then deplo
 
 ## Security
 
-Every API endpoint requires a valid Access JWT. Chat writes require a same-origin Origin header. Messages are capped at 4,000 characters. KV's read/modify/write rate counter is best-effort under concurrent requests and should be strengthened before material multi-user traffic. Message bodies are not logged. UI uses textContent, not HTML. No trades are placed.
+Every API endpoint requires a valid Access JWT. Chat writes require a same-origin Origin header. Messages are capped at 4,000 characters. Chat requests use an atomic D1 hourly counter keyed by a SHA-256 hash of the Access subject; missing D1 or counter errors fail closed. Expired counters are removed by scheduled maintenance. Message bodies are not logged. UI uses textContent, not HTML. No trades are placed.
 
 
 ## Position monitoring history
