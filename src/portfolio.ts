@@ -503,7 +503,8 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   :null;
  if(env.ACCOUNTING_V2==="on"){
  try{
-  const accountingAsOfDate=riskV2AsOfDate;
+  const accountingAsOfDate=recordedAt.slice(0,10);
+  const fifoAsOfDate=riskV2AsOfDate;
   const [dividendRows,historyRows,externalFlowRows,dividendCashRows]=await Promise.all([
    db.prepare("SELECT ticker,currency,gross_amount,tax_amount,net_amount,pay_date FROM dividends WHERE pay_date<=? ORDER BY pay_date,ticker")
     .bind(accountingAsOfDate).all<{ticker:string;currency:"USD"|"MYR";gross_amount:number;tax_amount:number;net_amount:number;pay_date:string}>(),
@@ -517,7 +518,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const dividendSummary=aggregateDividendIncomeV2((dividendRows.results??[]).map(row=>({
    ticker:row.ticker,currency:row.currency,grossAmount:row.gross_amount,taxAmount:row.tax_amount,
    netAmount:row.net_amount,payDate:row.pay_date,
-  })),accountingAsOfDate);
+  })),fifoAsOfDate);
   const dividendByTicker=new Map(dividendSummary.byTicker.map(row=>[row.currency+":"+row.ticker,row]));
   const accountingPositions=computedReport.positions.map(position=>{
    const ticker=position.portfolio.ticker,currency=position.portfolio.currency;
@@ -527,7 +528,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    }));
    const md=marketData.get(ticker);
    const fifo=replayFifoTradesV2({
-    ticker,currency,asOfDate:accountingAsOfDate,currentQuantity:position.portfolio.quantity,
+    ticker,currency,asOfDate:fifoAsOfDate,currentQuantity:position.portfolio.quantity,
     currentPrice:position.portfolio.marketPrice,currentFxRate:reportFx?.rate??null,
     trades:tradeRows,splits:md?.splits??[],
    });
