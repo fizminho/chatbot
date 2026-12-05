@@ -198,4 +198,62 @@ describe("Decision Engine v2 shadow", () => {
     expect(queue[0].priority).toBe(170);
     expect(queue[0].reasons).toHaveLength(3);
   });
+
+  it("keeps positive news from creating or upgrading an ADD_CANDIDATE", () => {
+    const baseFeatures = { ...features, researchComposite: 0.4, news: null, values: { ...features.values, news: null } };
+    const positiveNews = { ...baseFeatures, news: 0.15, values: { ...baseFeatures.values, news: 0.15 } };
+    const withoutNews = decidePosition(base({ features: baseFeatures }));
+    const withPositiveNews = decidePosition(base({ features: positiveNews }));
+    expect(withPositiveNews.score).toBe(withoutNews.score);
+    expect(withPositiveNews.action).toBe(withoutNews.action);
+    expect(withPositiveNews.action).not.toBe("ADD_CANDIDATE");
+
+    const negativeNews = decidePosition(base({ negativeMaterialNews: true }));
+    expect(negativeNews.entryQualityMet).toBe(false);
+    expect(negativeNews.action).toBe("TRIM_REVIEW");
+  });
+
+  it("preserves the complete v2-to-legacy action mapping contract", () => {
+    const rows = [
+      { expected: "ADD_CANDIDATE", result: decidePosition(base({
+        previousDecisions: [{ action: "WATCH", score: 0.5, asOfDate: "2026-11-30", entryQualityMet: true }],
+      })) },
+      { expected: "HOLD", result: decidePosition(base({ features: { ...features, researchComposite: 0.2 } })) },
+      { expected: "HOLD_NO_ADD", result: decidePosition(base({ combinedWeightPct: 26 })) },
+      { expected: "WATCH", result: decidePosition(base({ features: { ...features, researchComposite: 0 } })) },
+      { expected: "TRIM_REVIEW", result: decidePosition(base({ negativeMaterialNews: true })) },
+      { expected: "REDUCE_RISK", result: decidePosition(base({ managementStatus: "stop_breached" })) },
+      { expected: "EXIT_REVIEW", result: decidePosition(base({
+        features: { ...features, researchComposite: -0.8 },
+        previousDecisions: [{ action: "HOLD", score: -0.2, asOfDate: "2026-11-30" }],
+      })) },
+      { expected: "WAIT", result: decidePosition(base({ freshness: "stale" })) },
+      { expected: "WAIT_DATA", result: decidePosition(base({ quantity: 0 })) },
+    ];
+    const expectedLegacy: Record<string, [string, string]> = {
+      ADD_CANDIDATE: ["Add Candidate", "hold"],
+      HOLD: ["Hold", "hold"],
+      HOLD_NO_ADD: ["Hold", "hold"],
+      WATCH: ["Hold", "hold"],
+      TRIM_REVIEW: ["Reduce Risk", "review_thesis"],
+      REDUCE_RISK: ["Reduce Risk", "reduce_risk"],
+      EXIT_REVIEW: ["Exit Review", "review_thesis"],
+      WAIT: ["Wait", "wait"],
+      WAIT_DATA: ["Wait", "wait"],
+    };
+    for (const row of rows) {
+      expect(row.result.action).toBe(row.expected);
+      expect([row.result.legacyActionLabel, row.result.legacyNewsDecision]).toEqual(expectedLegacy[row.expected]);
+    }
+  });
+
+  it("keeps hard gates above a strong score and news context", () => {
+    const stop = decidePosition(base({ managementStatus: "stop_breached" }));
+    expect(stop.score).toBe(0.6);
+    expect(stop.action).toBe("REDUCE_RISK");
+    const stale = decidePosition(base({ freshness: "stale" }));
+    expect(stale.score).toBe(0.6);
+    expect(stale.action).toBe("WAIT");
+  });
+
 });

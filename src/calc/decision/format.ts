@@ -15,7 +15,7 @@ export function formatDecisionV2ShadowPanel(report: ComputedReport): string {
   if (!report.positions.some(position => position.decisionV2 !== null) && report.actionQueue.length === 0) return "";
   const lines = [
     ":::details Decision v2 (shadow)",
-    "Deterministic research assessment only. It is not a probability of profit and does not change v1 management, stops, sizing or exit plans. Missing news assessment blocks ADD_CANDIDATE rather than being treated as no risk.",
+    "Deterministic research assessment only. It is not a probability of profit and does not change v1 management, stops, sizing or exit plans. Thresholds and weights are documented starting defaults, not backtested or calibrated values and not evidence of predictive edge. Missing news assessment blocks ADD_CANDIDATE rather than being treated as no risk.",
     "",
     "Ticker | Action | Score | Conviction | Coverage | Regime | Transition | Gates / data flags",
     "--- | --- | ---: | --- | ---: | --- | --- | ---",
