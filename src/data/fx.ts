@@ -1,5 +1,5 @@
 import type { KVNamespace } from "../types";
-import { getYahooDailyData, yahooCandleDate } from "./yahoo";
+import { getYahooDailyData, persistYahooDailyDataForEvaluation, yahooCandleDate } from "./yahoo";
 import { isFxRateFresh } from "../calc/fx";
 
 export interface UsdMyrRate {
@@ -22,6 +22,8 @@ export async function getUsdMyrRate(
   }
   const asOf = yahooCandleDate(latest.timestamp, data.exchangeTimezone);
   if (!isFxRateFresh(asOf, new Date(), 3, data.exchangeTimezone ?? "UTC")) throw new Error("Yahoo USD/MYR daily close is stale.");
+  // Retain the same fetched daily series for risk analytics; this does not make another Yahoo request.
+  await persistYahooDailyDataForEvaluation(data, cache);
   return {
     symbol: "MYR=X",
     rate: latest.close,
