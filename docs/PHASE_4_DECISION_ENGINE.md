@@ -45,7 +45,7 @@ The existing `decision_journal` table stores `decision_v2.0` with score, convict
 
 ## Not yet in scope
 
-- Daily Losers pipeline overhaul (Phase 4b).
+- Daily Losers pipeline overhaul was delivered separately in Phase 4b; see `docs/DAILY_LOSERS.md`.
 - Historical outcome backfill and decision-quality report (Phase 5 / journal outcome work).
 - Live journal comparison over several weeks. Thresholds and weights are documented defaults, not backtested values; v2 remains shadow-only until the comparison supports a change.
 - News classification and AI prompt changes (Phase 9).
