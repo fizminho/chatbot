@@ -131,7 +131,7 @@ export function aggregateHistoricalSignalResearch(input: {
       "This pools technical research across the submitted tickers; it is not a full historical V1/V2 decision-policy replay.",
       "Legacy technical signals are indicator labels only. V2 buckets use the production technical feature score, not the full decision_v2.0 action.",
       "Each ticker's score uses only candles dated on or before its as-of date; forward outcomes use only later candles.",
-      "Daily forward windows overlap, and the same market regime may affect several tickers. Pooled sample counts are not independent observations or statistical significance.",
+      "Longer forward windows overlap across sampled ticker dates, and the same market regime may affect several tickers. Pooled sample counts are not independent observations or statistical significance.",
       "Average metrics are withheld until the pooled bucket has at least 30 completed ticker-date observations per horizon.",
       "No historical fundamentals, news, event calendar, portfolio sizing, trailing stops, fees or historical FX are reconstructed.",
       "Results are descriptive research, not probabilities, trade instructions or activation evidence. Keep decision flags in shadow mode.",
