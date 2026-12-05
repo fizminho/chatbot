@@ -742,7 +742,7 @@ async function portfolioHistory(request:Request,env:Env):Promise<Response>{
   const points=snapshots.map((row,index)=>({...row,cumulativeExternalFlow:enriched[index].cumulativeExternalFlow,changeExcludingExternalFlows:enriched[index].changeExcludingExternalFlows}));
   const baseline=points.find(point=>point.changeExcludingExternalFlows!==null);
   let externalFlows:{date:string;amount:number;timestamp:string}[]=[];
-  if(snapshots.length>=2){
+  if(env.ACCOUNTING_V2==="on"&&snapshots.length>=2){
    const first=snapshots[0],last=snapshots[snapshots.length-1];
    const flowResult=await env.DB.prepare("SELECT substr(ts,1,10) AS date,ts AS timestamp,amount FROM cash_movements WHERE currency=? AND movement_type IN ('opening_balance','deposit','withdrawal','adjustment') AND ts>? AND ts<=? ORDER BY ts").bind(currency,first.recordedAt,last.recordedAt).all<{date:string;timestamp:string;amount:number}>();
    externalFlows=flowResult.results??[];
