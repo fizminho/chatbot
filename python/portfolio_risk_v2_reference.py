@@ -93,3 +93,13 @@ def build_myr_returns_reference(prices, fx_rates=None):
             result.append({"date": current[0], "returnPct": (current[1] / previous[1] - 1) * 100})
         previous = current
     return result
+
+def market_down_10_stress_reference(positions, total_nav_myr):
+    if not isinstance(total_nav_myr, (int, float)) or not math.isfinite(total_nav_myr) or total_nav_myr <= 0:
+        return None
+    if not positions or any(not isinstance(p.get("beta"), (int, float)) or not math.isfinite(p["beta"])
+                            or not isinstance(p.get("marketValueMyr"), (int, float)) or
+                            not math.isfinite(p["marketValueMyr"]) or p["marketValueMyr"] < 0
+                            for p in positions):
+        return None
+    return sum((p["marketValueMyr"] / total_nav_myr) * p["beta"] * -10 for p in positions)
