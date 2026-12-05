@@ -187,7 +187,7 @@ describe("portfolio management APIs", () => {
     expect(response.headers.get("Content-Disposition")).toContain("sembang-portfolio-backup.json");
     const backup = await response.json() as { format: string; schemaVersion: number; data: Record<string, unknown> };
     expect(backup).toMatchObject({ format: "sembang-portfolio-backup", schemaVersion: 1 });
-    expect(Object.keys(backup.data)).toEqual(["holdings", "transactions", "cashMovements", "settings", "monitoringHistory", "trailingState", "portfolioValueHistory"]);
+    expect(Object.keys(backup.data)).toEqual(["holdings", "transactions", "cashMovements", "dividends", "settings", "monitoringHistory", "trailingState", "portfolioValueHistory"]);
   });
 
   const validPortfolioBackup = () => ({
@@ -198,11 +198,36 @@ describe("portfolio management APIs", () => {
       holdings: [{ ticker: "NVDA", yahoo_symbol: "NVDA", name: "NVIDIA", asset_type: "equity", currency: "USD", qty: 2, avg_cost: 150, manual_price: null, vol_class: "normal", updated_at: "2026-12-01T00:00:00.000Z" }],
       transactions: [{ id: 7, ticker: "NVDA", side: "buy", qty: 2, price: 150, fee: 1, ts: "2026-12-01T00:00:00.000Z", currency: "USD" }],
       cashMovements: [{ id: 3, currency: "USD", movement_type: "trade_buy", amount: -301, description: "Buy NVDA", reference_ticker: "NVDA", ts: "2026-12-01T00:00:00.000Z", actor: "owner" }],
+      dividends: [{ id: 4, ticker: "NVDA", currency: "USD", gross_amount: 2, tax_amount: 0, net_amount: 2, shares: null, per_share: null, ex_date: null, pay_date: "2026-12-01", ts: "2026-12-01T00:00:00.000Z", actor: "owner" }],
       settings: [{ key: "base_currency", value: "USD" }, { key: "max_loss_pct", value: "20" }, { key: "rr_min", value: "1.5" }],
       monitoringHistory: [],
       trailingState: [],
       portfolioValueHistory: [],
     },
+  });
+
+  it("accepts older schema-v1 backups without a dividend array or captured FX rates", async () => {
+    const backup = validPortfolioBackup();
+    delete (backup.data as Record<string, unknown>).dividends;
+    const response = await worker.fetch(new Request("https://sembang.example/api/restore/preview", {
+      method: "POST",
+      headers: { Origin: "https://sembang.example", "Content-Type": "application/json" },
+      body: JSON.stringify({ backup }),
+    }), requestEnv());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ valid: true, counts: { dividends: 0 } });
+  });
+
+  it("keeps transaction history for tickers no longer held", async () => {
+    const backup = validPortfolioBackup();
+    backup.data.transactions[0].ticker = "CLOSED";
+    const response = await worker.fetch(new Request("https://sembang.example/api/restore/preview", {
+      method: "POST",
+      headers: { Origin: "https://sembang.example", "Content-Type": "application/json" },
+      body: JSON.stringify({ backup }),
+    }), requestEnv());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ valid: true });
   });
 
   it("previews a complete backup and reports the current portfolio counts", async () => {
@@ -217,14 +242,14 @@ describe("portfolio management APIs", () => {
 
   it("rejects unsupported, incomplete or cross-reference-invalid backups", async () => {
     const backup = validPortfolioBackup();
-    backup.data.transactions[0].ticker = "MISSING";
+    backup.data.transactions[0].ticker = "BAD TICKER";
     const response = await worker.fetch(new Request("https://sembang.example/api/restore/preview", {
       method: "POST",
       headers: { Origin: "https://sembang.example", "Content-Type": "application/json" },
       body: JSON.stringify({ backup }),
     }), requestEnv());
     expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ valid: false, errors: [expect.stringContaining("missing holding")] });
+    expect(await response.json()).toMatchObject({ valid: false, errors: [expect.stringContaining("invalid fields")] });
   });
 
   it("requires the explicit restore phrase before any restore write", async () => {
@@ -246,12 +271,13 @@ describe("portfolio management APIs", () => {
       body: JSON.stringify({ backup: validPortfolioBackup(), confirmation: "RESTORE PORTFOLIO" }),
     }), requestEnv(db));
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ restored: true, counts: { holdings: 1, transactions: 1, cashMovements: 1 } });
+    expect(await response.json()).toMatchObject({ restored: true, counts: { holdings: 1, transactions: 1, cashMovements: 1, dividends: 1 } });
     expect(batch).toHaveBeenCalledTimes(1);
     const statements = batch.mock.calls[0][0];
     expect(statements.some(statement => String(statement).includes("DELETE FROM holdings"))).toBe(true);
     expect(statements.some(statement => String(statement).includes("INSERT INTO transactions"))).toBe(true);
     expect(statements.some(statement => String(statement).includes("INSERT INTO cash_movements"))).toBe(true);
+    expect(statements.some(statement => String(statement).includes("INSERT INTO dividends"))).toBe(true);
   });
 
   it("serves paginated activity without requiring a GET Origin header", async () => {
