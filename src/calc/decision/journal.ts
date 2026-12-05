@@ -4,7 +4,7 @@ import { calculateDecisionOutcomes, type DecisionOutcome } from "./outcomes";
 
 export interface PendingDecisionOutcomeTicker {
   ticker: string;
-  unresolved_count: number;
+  unresolved_rows: number;
   oldest_date: string;
 }
 export interface PendingDecisionOutcomeJournalRow {
@@ -50,13 +50,13 @@ export async function listPendingDecisionOutcomeTickers(
   if (!validDate(asOfDate)) throw new Error("Invalid decision outcomes as-of date.");
   const bounded = Math.max(1, Math.min(12, Math.trunc(limit)));
   const result = await db.prepare(`WITH horizons(horizon_days) AS (SELECT 5 UNION ALL SELECT 20 UNION ALL SELECT 60)
-    SELECT j.ticker,COUNT(*) AS unresolved_count,MIN(j.as_of_date) AS oldest_date
+    SELECT j.ticker,COUNT(DISTINCT j.id) AS unresolved_rows,MIN(j.as_of_date) AS oldest_date
     FROM decision_journal j
     CROSS JOIN horizons
     LEFT JOIN decision_outcome o ON o.journal_id=j.id AND o.horizon_days=horizons.horizon_days
     WHERE j.as_of_date<? AND o.journal_id IS NULL
     GROUP BY j.ticker
-    ORDER BY unresolved_count DESC,oldest_date ASC,j.ticker ASC LIMIT ?`)
+    ORDER BY unresolved_rows DESC,oldest_date ASC,j.ticker ASC LIMIT ?`)
     .bind(asOfDate, bounded).all<PendingDecisionOutcomeTicker>();
   return result.results ?? [];
 }
@@ -149,7 +149,7 @@ export async function runDecisionOutcomeBackfill(
         for (const outcome of outcomes) records.push({ journalId: row.id, outcome });
       }
       if (summary.journalRowsProcessed >= 50) {
-        summary.rowsDeferred = tickers.slice(i+1).reduce((sum,item)=>sum+item.unresolved_count,0);
+        summary.rowsDeferred = tickers.slice(i+1).reduce((sum,item)=>sum+item.unresolved_rows,0);
         break;
       }
     }
@@ -214,7 +214,7 @@ export async function getDecisionOutcomeEvaluation(db: D1Database): Promise<Deci
       .all<{horizon_days:5|20|60;sample_count:number;latest_decision_date:string|null;latest_resolved_at:string|null;
         avg_forward_return_pct:number|null;avg_mae_pct:number|null;avg_mfe_pct:number|null;
         stop_hit_rate_pct:number|null;tp1_hit_rate_pct:number|null;tp2_hit_rate_pct:number|null}>(),
-    db.prepare(`SELECT j.policy_version,j.horizon_days,COUNT(*) AS sample_count,
+    db.prepare(`SELECT j.policy_version,o.horizon_days,COUNT(*) AS sample_count,
       MAX(j.as_of_date) AS latest_decision_date,MAX(o.resolved_at) AS latest_resolved_at,
       AVG(o.fwd_return_pct) AS avg_forward_return_pct,AVG(o.mae_pct) AS avg_mae_pct,
       AVG(o.mfe_pct) AS avg_mfe_pct,
@@ -386,7 +386,7 @@ export async function getDecisionOutcomeReadiness(
         if (futureBars >= 60 && !row.resolved_60) summary.eligibleUnresolvedRowsByHorizon.sixty++;
       }
     }
-    summary.journalRowsDeferred = Math.max(0, tickers.reduce((total, item) => total + item.unresolved_count, 0) - summary.journalRowsScanned);
+    summary.journalRowsDeferred = Math.max(0, tickers.reduce((total, item) => total + item.unresolved_rows, 0) - summary.journalRowsScanned);
     return summary;
   } catch {
     return { ...summary, status: "unavailable", note: "Readiness diagnostic query failed; no data was changed." };
