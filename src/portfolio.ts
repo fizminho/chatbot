@@ -501,6 +501,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    }];
   }))
   :null;
+ if(env.ACCOUNTING_V2==="on"){
  try{
   const accountingAsOfDate=riskV2AsOfDate;
   const [dividendRows,historyRows,externalFlowRows,dividendCashRows]=await Promise.all([
@@ -577,6 +578,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  }catch{
   computedReport.accountingV2=null;
  }
+ }else computedReport.accountingV2=null;
  const v2JournalPositions=computedReport.positions.filter(position=>position.decisionV2&&
   (position.source==="yahoo"||position.source==="cache")&&position.asOf!==null&&
   position.portfolio.marketPrice!==null&&Number.isFinite(position.portfolio.marketPrice)&&position.portfolio.marketPrice>0);
