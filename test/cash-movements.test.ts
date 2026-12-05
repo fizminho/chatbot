@@ -76,6 +76,28 @@ describe("GET /api/cash-movements", () => {
     expect(await response.json()).toMatchObject({ ticker: "AAPL", netDividend: 9, currency: "USD" });
   });
 
+  it("preserves legacy untickered dividend cash entries without inventing a ticker", async () => {
+    const { db, calls } = database();
+    const response = await worker.fetch(
+      new Request("https://sembang.example/api/cash-movements", {
+        method: "POST",
+        headers: {
+          Origin: "https://sembang.example",
+          "Content-Type": "application/json",
+          "Idempotency-Key": "dividend-legacy-0001",
+        },
+        body: JSON.stringify({
+          currency: "MYR", type: "dividend", amount: 5,
+          description: "Legacy dividend entry",
+        }),
+      }),
+      { DB: db, ACCESS_TEAM_DOMAIN: "team.example", ACCESS_AUD: "aud" } as Env,
+    );
+    expect(response.status).toBe(201);
+    expect(calls.some(call => call.sql.includes("INSERT INTO cash_movements") && call.values[1] === "dividend")).toBe(true);
+    expect(calls.some(call => call.sql.includes("INSERT INTO dividends"))).toBe(false);
+  });
+
   it("rejects a dividend when gross less tax does not equal net cash received", async () => {
     const { db, calls } = database();
     const response = await worker.fetch(
