@@ -242,15 +242,15 @@ export function calculateTimeWeightedReturnV2(snapshots:PortfolioSnapshotV2[],as
 
 /** Cash-flow ledger amounts use portfolio perspective: deposits are positive and withdrawals negative. */
 export function calculateXirrFromSnapshotsV2(
-  snapshots:PortfolioSnapshotV2[],externalFlows:ExternalCashFlowV2[],asOfDate?:string,maxGapDays=7,
+  snapshots:PortfolioSnapshotV2[],externalFlows:ExternalCashFlowV2[],asOfDate?:string,
 ):ReturnMetricV2 {
-  const rows=(snapshots??[]).filter(s=>!asOfDate||s.snapshotDate<=asOfDate).slice().sort((a,b)=>a.snapshotDate.localeCompare(b.snapshotDate));
-  const invalid=rows.some((s,i)=>!validDate(s.snapshotDate)||!finite(s.totalValue)||s.totalValue!<=0||
-    !finite(s.netExternalFlow)||s.completeness!=="complete"||(i>0&&
-    ((Date.parse(s.snapshotDate+"T00:00:00Z")-Date.parse(rows[i-1].snapshotDate+"T00:00:00Z"))/86400000>maxGapDays||s.snapshotDate<=rows[i-1].snapshotDate)));
+  // XIRR uses the exact external cash-flow ledger, so intermediate snapshot gaps do not invalidate it.
+  // Only the initial and terminal valuation anchors must be complete.
+  const rows=(snapshots??[]).filter(s=>(!asOfDate||s.snapshotDate<=asOfDate)&&validDate(s.snapshotDate)&&
+    s.completeness==="complete"&&finite(s.totalValue)&&s.totalValue>0)
+    .slice().sort((a,b)=>a.snapshotDate.localeCompare(b.snapshotDate));
   const base={observationCount:rows.length,startDate:rows[0]?.snapshotDate??null,endDate:rows[rows.length-1]?.snapshotDate??null};
   if(rows.length<2)return {status:"insufficient_history",annualizedReturnPct:null,totalReturnPct:null,...base};
-  if(invalid)return {status:"incomplete_data",annualizedReturnPct:null,totalReturnPct:null,...base};
   const first=rows[0],last=rows[rows.length-1];
   const flows:ExternalCashFlowV2[]=[{date:first.snapshotDate,amount:-first.totalValue!}];
   for(const flow of externalFlows??[]){
