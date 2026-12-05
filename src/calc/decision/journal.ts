@@ -26,7 +26,6 @@ export interface DecisionOutcomeBackfillSummary {
   tickersDeferred: number;
   rowsDeferred: number;
 }
-const HORIZON_VALUES = "(5),(20),(60)";
 const validDate = (value: string): boolean => {
   if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
   const parsed = Date.parse(value + "T00:00:00Z");
@@ -58,9 +57,10 @@ export async function listPendingDecisionOutcomeTickers(
 ): Promise<PendingDecisionOutcomeTicker[]> {
   if (!validDate(asOfDate)) throw new Error("Invalid decision outcomes as-of date.");
   const bounded = Math.max(1, Math.min(12, Math.trunc(limit)));
-  const result = await db.prepare(`SELECT j.ticker,COUNT(*) AS unresolved_count,MIN(j.as_of_date) AS oldest_date
+  const result = await db.prepare(`WITH horizons(horizon_days) AS (SELECT 5 UNION ALL SELECT 20 UNION ALL SELECT 60)
+    SELECT j.ticker,COUNT(*) AS unresolved_count,MIN(j.as_of_date) AS oldest_date
     FROM decision_journal j
-    CROSS JOIN (VALUES ${HORIZON_VALUES}) AS horizons(horizon_days)
+    CROSS JOIN horizons
     LEFT JOIN decision_outcome o ON o.journal_id=j.id AND o.horizon_days=horizons.horizon_days
     WHERE j.as_of_date<? AND o.journal_id IS NULL
     GROUP BY j.ticker
@@ -74,10 +74,11 @@ export async function listPendingDecisionOutcomeRows(
 ): Promise<PendingDecisionOutcomeJournalRow[]> {
   if (!validDate(asOfDate) || !/^[A-Z0-9.^=_-]{1,32}$/.test(ticker)) throw new Error("Invalid decision outcome query.");
   const bounded = Math.max(1, Math.min(50, Math.trunc(limit)));
-  const result = await db.prepare(`SELECT j.id,j.ticker,j.as_of_date,j.close,j.stop,j.tp1,j.tp2
+  const result = await db.prepare(`WITH horizons(horizon_days) AS (SELECT 5 UNION ALL SELECT 20 UNION ALL SELECT 60)
+    SELECT j.id,j.ticker,j.as_of_date,j.close,j.stop,j.tp1,j.tp2
     FROM decision_journal j
     WHERE j.ticker=? AND j.as_of_date<? AND EXISTS (
-      SELECT 1 FROM (VALUES ${HORIZON_VALUES}) AS horizons(horizon_days)
+      SELECT 1 FROM horizons
       LEFT JOIN decision_outcome o ON o.journal_id=j.id AND o.horizon_days=horizons.horizon_days
       WHERE o.journal_id IS NULL
     )
