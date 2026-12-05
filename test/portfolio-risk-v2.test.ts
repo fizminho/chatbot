@@ -60,6 +60,8 @@ describe("portfolio risk V2",()=>{
     expect(result.clusters.find(x=>x.tickers.includes("AAA"))?.tickers).toContain("BBB");
     expect(result.clusters.find(x=>x.tickers.includes("AAA"))?.overStopExposureCap).toBe(true);
     expect(result.positions.find(x=>x.ticker==="AAA")?.beta).not.toBeNull();
+    expect(result.marketDown10PctStressNavImpact).not.toBeNull();
+    expect(result.marketDown10PctStressNavImpact).toBeLessThan(0);
   });
 
   it("uses complete USD NAV exposure including cash for static FX stress",()=>{
@@ -92,6 +94,14 @@ describe("portfolio risk V2",()=>{
     });
     expect(result.status).toBe("incomplete_fx");
     expect(result.portfolioVolatilityAnnualizedPct).toBeNull();
+  });
+
+  it("withholds beta-based market stress when currency benchmarks are unavailable",()=>{
+    const result=calculatePortfolioRiskV2({
+      asOfDate:"2026-12-31",totalNavMyr:1000,investedValueMyr:800,fxAvailable:true,positions:fixture(),benchmarks:[],
+    });
+    expect(result.marketDown10PctStressNavImpact).toBeNull();
+    expect(result.portfolioBetaByCurrency.every(item=>item.beta===null)).toBe(true);
   });
 
   it("withholds portfolio metrics when NAV or a position valuation is incomplete",()=>{
