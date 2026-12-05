@@ -22,8 +22,9 @@ export async function getUsdMyrRate(
   }
   const asOf = yahooCandleDate(latest.timestamp, data.exchangeTimezone);
   if (!isFxRateFresh(asOf, new Date(), 3, data.exchangeTimezone ?? "UTC")) throw new Error("Yahoo USD/MYR daily close is stale.");
-  // Retain the same fetched daily series for risk analytics; this does not make another Yahoo request.
-  await persistYahooDailyDataForEvaluation(data, cache);
+  // Retain a refreshed series once; avoid rewriting the one-year KV copy on every report.
+  const retainedHistory = cache ? await cache.get("market:yahoo:evaluation:v1:MYR=X") : null;
+  if (data.source === "yahoo" || !retainedHistory) await persistYahooDailyDataForEvaluation(data, cache);
   return {
     symbol: "MYR=X",
     rate: latest.close,
