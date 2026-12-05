@@ -52,7 +52,7 @@ describe("multi-ticker historical research aggregation", () => {
 
 
   it("reports completed, pending, and distinct ticker/date coverage per bucket and horizon", () => {
-    const a = fixture(2, 3);
+    const a = fixture(1, 3);
     a.snapshots = [
       { asOfDate: "2026-01-05", legacyTechnicalSignal: "Positive", v2ResearchScore: 0.4, v2Coverage: 1, regime: "TREND", futureBarsAvailable: 60 },
       { asOfDate: "2026-01-12", legacyTechnicalSignal: "Positive", v2ResearchScore: 0.1, v2Coverage: 1, regime: "TREND", futureBarsAvailable: 2 },
