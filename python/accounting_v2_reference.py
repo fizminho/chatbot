@@ -159,7 +159,7 @@ def calculate_twr_reference(snapshots, max_gap_days=7):
         if (row.get("completeness") != "complete" or not isinstance(row.get("totalValue"), (int, float)) or
                 row["totalValue"] <= 0 or not isinstance(row.get("netExternalFlow"), (int, float))):
             return {"status": "incomplete_data", "total_return_pct": None, "annualized_return_pct": None}
-        if i and (_date(row["snapshotDate"]) - _date(rows[i-1]["snapshotDate"])).days > max_gap_days:
+        if i and (_date(row["snapshotDate"]) - _date(rows[i-1]["snapshotDate"])).days > max_gap_days or (i and row["snapshotDate"] <= rows[i-1]["snapshotDate"]):
             return {"status": "incomplete_data", "total_return_pct": None, "annualized_return_pct": None}
     growth = 1.0
     for i in range(1, len(rows)):
