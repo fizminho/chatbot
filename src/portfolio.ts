@@ -565,6 +565,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    positions:accountingPositions,performanceByCurrency,
    notes:[
     "FIFO is an alternative lot-accounting view; the existing average-cost fields remain primary and unchanged.",
+    "FIFO quantity reconciliation is a consistency check, not proof that broker history contains every trade or transfer.",
     "XIRR and TWR are reported separately by native currency. No combined MYR return is inferred from today's FX rate.",
     "TWR chain-links complete snapshots using end-of-period external-flow timing; gaps over seven calendar days or incomplete snapshots withhold TWR.",
     "XIRR uses the exact external cash-flow ledger. Trades and dividends are internal portfolio movements, not external investor flows.",
