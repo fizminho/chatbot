@@ -537,7 +537,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    const totalFxEffectMyr=fifo.realizedFxEffectMyr!==null&&fifo.unrealizedFxEffectMyr!==null
     ?fifo.realizedFxEffectMyr+fifo.unrealizedFxEffectMyr:null;
    return {
-    ticker,currency,fifoHistoryComplete:fifo.historyComplete,
+    ticker,currency,fifoQuantityReconciled:fifo.historyComplete,
     fifoRealizedPnlNative:fifo.realizedPnlNative,fifoUnrealizedPnlNative:fifo.unrealizedPnlNative,
     fifoTotalReturnPnlNative:fifo.totalReturnPnlNative===null?null:fifo.totalReturnPnlNative+dividendIncomeNative,
     dividendGrossNative:dividend?.grossAmount??0,dividendTaxNative:dividend?.taxAmount??0,dividendIncomeNative,
@@ -781,13 +781,13 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
      "; dividend income "+performance.dividendIncomeNative.toFixed(2)+" "+performance.currency+".");
    }
    lines.push("","Ticker | FIFO realized P/L | FIFO unrealized P/L | Net dividends | FIFO total return | Price effect MYR | FX effect MYR | Realized sell fees MYR | FX decomposition");
-   lines.push("--- | ---: | ---: | ---: | ---: | ---: | ---: | ---");
+   lines.push("--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---");
    for(const position of accounting.positions){
     const fmt=(value:number|null)=>value===null?"N/A":value.toFixed(2);
     lines.push(position.ticker+" | "+fmt(position.fifoRealizedPnlNative)+" | "+fmt(position.fifoUnrealizedPnlNative)+" | "+
      position.dividendIncomeNative.toFixed(2)+" | "+fmt(position.fifoTotalReturnPnlNative)+" | "+fmt(position.totalPriceEffectMyr)+" | "+
      fmt(position.totalFxEffectMyr)+" | "+fmt(position.realizedSellFeesMyr)+" | "+(position.currency==="MYR"?"Not applicable":position.fxEffectAvailable?"Available":"Unavailable"));
-    if(!position.fifoHistoryComplete&&position.notes.length)lines.push("  - "+position.notes.join(" "));
+    if(!position.fifoQuantityReconciled&&position.notes.length)lines.push("  - "+position.notes.join(" "));
    }
    for(const note of accounting.notes)lines.push("- "+note);
   }
