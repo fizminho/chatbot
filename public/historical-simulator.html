@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080f1b"><title>Historical Simulator | Sembang</title><link rel="stylesheet" href="/historical-simulator.css"></head>
+<body><main class="shell"><a class="back" href="/">← Back to Sembang</a><header><p class="eyebrow">RESEARCH WORKSPACE</p><h1>Historical Simulator</h1><p class="intro">Replay a hypothetical buy-and-hold position between two historical trading sessions. This is price performance, not a reconstructed Sembang verdict.</p></header>
+<section class="panel"><form id="simulation-form">
+<label>Market<select id="market" required><option value="US">US market · USD</option><option value="MY">Bursa Malaysia · MYR</option></select></label>
+<label>Ticker<input id="ticker" maxlength="24" placeholder="e.g. AAPL or 1155" required autocomplete="off"></label>
+<div class="grid"><label>Entry date<input id="entry-date" type="date" value="2026-06-01" required></label><label>Exit date<input id="exit-date" type="date" value="2026-11-30" required></label></div>
+<label>Quantity / shares<input id="quantity" type="number" min="0.000001" step="any" value="1" required></label>
+<button id="run" type="submit">Run historical simulation</button><p class="hint">Dates must be completed trading sessions. For Bursa, enter the numeric ticker, such as 1155.</p></form></section>
+<section id="status" class="status" role="status" aria-live="polite"></section><section id="results" hidden></section>
+<section class="disclaimer"><strong>What this simulation includes</strong><ul><li>Entry and exit at the selected daily closing prices.</li><li>Maximum favourable and adverse price excursions.</li><li>Largest peak-to-trough intraperiod drawdown.</li></ul><strong>What it excludes</strong><ul><li>Fees, taxes, dividends and interest.</li><li>Historical FX conversion.</li><li>Historical fundamentals, news and the full Sembang decision engine.</li></ul></section>
+</main><script src="/historical-simulator.js" defer></script></body></html>
