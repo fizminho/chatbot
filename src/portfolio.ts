@@ -569,6 +569,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     "TWR chain-links complete snapshots using end-of-period external-flow timing; gaps over seven calendar days or incomplete snapshots withhold TWR.",
     "XIRR uses the exact external cash-flow ledger. Trades and dividends are internal portfolio movements, not external investor flows.",
     "USD price/FX decomposition is withheld when any required trade-date rate is missing. Older trades can be completed with /fxrate TRANSACTION_ID USD_MYR_RATE.",
+    "Per-position dividend detail starts with the ticker-linked dividend ledger. Older untickered dividend entries remain included in currency-level portfolio returns only.",
    ],
   };
  }catch{
@@ -784,7 +785,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     const fmt=(value:number|null)=>value===null?"N/A":value.toFixed(2);
     lines.push(position.ticker+" | "+fmt(position.fifoRealizedPnlNative)+" | "+fmt(position.fifoUnrealizedPnlNative)+" | "+
      position.dividendIncomeNative.toFixed(2)+" | "+fmt(position.fifoTotalReturnPnlNative)+" | "+fmt(position.totalPriceEffectMyr)+" | "+
-     fmt(position.totalFxEffectMyr)+" | "+(position.fxEffectAvailable?"Available":"Unavailable"));
+     fmt(position.totalFxEffectMyr)+" | "+(position.currency==="MYR"?"Not applicable":position.fxEffectAvailable?"Available":"Unavailable"));
     if(!position.fifoHistoryComplete&&position.notes.length)lines.push("  - "+position.notes.join(" "));
    }
    for(const note of accounting.notes)lines.push("- "+note);
