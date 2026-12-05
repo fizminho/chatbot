@@ -19,9 +19,10 @@ describe("decision forward outcomes", () => {
       candles:candles(60), resolvedAt:"2026-04-01T00:00:00.000Z",
     });
     expect(result.map(item=>item.horizonDays)).toEqual([5,20,60]);
-    expect(result[0]).toMatchObject({
-      fwdReturnPct:4, maePct:-4, mfePct:7, stopHit:false, tp1Hit:true, tp2Hit:false,
-    });
+    expect(result[0].fwdReturnPct).toBeCloseTo(4, 10);
+    expect(result[0].maePct).toBeCloseTo(-4, 10);
+    expect(result[0].mfePct).toBeCloseTo(7, 10);
+    expect(result[0]).toMatchObject({ stopHit:false, tp1Hit:true, tp2Hit:false });
   });
 
   it("uses only bars strictly after the decision date and their highs/lows", () => {
