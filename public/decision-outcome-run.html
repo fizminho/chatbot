@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Decision Engine outcome backfill</title>
+  <style>
+    :root { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    body { max-width: 34rem; margin: 0 auto; padding: 2rem 1.25rem; line-height: 1.55; }
+    main { border: 1px solid #8885; border-radius: 1rem; padding: 1.25rem; }
+    button { width: 100%; min-height: 3rem; border: 0; border-radius: .7rem; padding: .8rem 1rem; font: inherit; font-weight: 650; background: #2563eb; color: white; }
+    a { overflow-wrap: anywhere; }
+    .muted { opacity: .75; font-size: .92rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Decision Engine outcome backfill</h1>
+    <p>Run the protected, measurement-only backfill now. The normal portfolio report refresh runs first to populate the existing Yahoo daily-data cache.</p>
+    <form method="post" action="/api/decision-outcomes/backfill" onsubmit="return confirm('Run the Decision Engine outcome backfill now? This refreshes the normal report and records completed historical outcomes only.');">
+      <button type="submit">Run backfill now</button>
+    </form>
+    <p class="muted">The run is bounded and safe to repeat. It does not change decisions, holdings, trades, or shadow settings. Horizons without enough complete future trading bars remain pending.</p>
+    <p><a href="/api/decision-outcomes/evaluation">View aggregate outcome results</a></p>
+  </main>
+</body>
+</html>
