@@ -92,7 +92,6 @@ export function calculateHistoricalSignalResearch(
     byDate.set(candle.date, candle);
   }
   const ordered = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
-  const decisionRows = ordered.filter(candle => candle.date >= fromDate && candle.date <= toDate);
   const snapshots: HistoricalResearchSnapshot[] = [];
   const makeHorizonBuckets = (names: string[]) => new Map(names.map(name =>
     [name, new Map(HORIZONS.map(horizon => [horizon, [] as Observation[]]))] as const
