@@ -38,7 +38,7 @@ Workers Builds: production branch `main`, root directory repository root, build 
 ## Next phases
 
 1. Phase 5 live validation: verify production journal/backfill operation, then review policy-separated 5/20/60-session outcomes, paired v1/v2 action changes and flip rates over several weeks. V2 is already active by operator choice; this evaluation remains a rollback/quality gate, not a completed switch gate.
-2. Phase 7 portfolio risk analytics, Phase 8 accounting upgrades, Phase 9 AI improvements and Phase 10 engineering hygiene remain later work.
+2. Phase 7 portfolio risk V2 is implemented as a shadow report layer; verify production cache coverage and observe the metrics before considering any sizing integration. Phase 8 accounting upgrades, Phase 9 AI reliability work and Phase 10 engineering hygiene remain later work.
 
 Phase 4b Daily Losers V2 is activated by operator choice. The V2 verdict is authoritative while its flag is on; the multi-week baseline evaluation in §16.11 remains incomplete. See `AGENT_IMPROVEMENT_BRIEFv2.md` and `docs/DAILY_LOSERS.md` for acceptance criteria and rollout constraints.
 
@@ -64,7 +64,7 @@ Create D1 database `chatbot-db` and KV namespace `CACHE`; add IDs to Wrangler co
 
 ## Phase 4 implementation notes (initial shadow implementation)
 
-- `DECISION_ENGINE_V2=shadow` enables the engine; any other value (including `off`) disables v2 calculation and journal writes. Wrangler defaults the flag to `shadow`.
+- `DECISION_ENGINE_V2=shadow` and `on` enable calculation and journaling; `on` also maps V2 actions into eligible user-facing management labels. `off` disables V2 calculation and journal writes. Wrangler is now configured as `on` by early operator activation.
 - Decision-specific features are recomputed using the v2 structural stop and targets. The existing Phase 2 feature/report fields are not changed.
 - The first matching hard gate owns the action. Gate-driven escalation is immediate and cannot weaken a stronger prior action. Score-driven defensive changes use the two-snapshot thresholds; de-escalation uses action-specific entry thresholds plus a 0.10 buffer and requires the previous snapshot to have no active gate.
 - The engine writes idempotent `decision_v2.0` rows to the existing `decision_journal`; it reads prior gate state and entry-quality qualification for hysteresis. It does not change the v1 journal policy.
@@ -76,6 +76,18 @@ Create D1 database `chatbot-db` and KV namespace `CACHE`; add IDs to Wrangler co
 - TypeScript build, Vitest, Python reference tests, dependency audit, UI syntax check and Wrangler deployment dry-run pass in PR #88. This does not prove that the production D1 migration state or deployed Worker has been verified.
 - The current weekday cron persists monitoring and decision snapshots; there is no separate outbound scheduled-digest channel yet.
 
+
+
+## Phase 7 portfolio risk V2 (2026-12-05)
+
+- PR #138 adds the pure deterministic calculation core and TypeScript/Python reference tests. The report integration adds an optional `portfolioRiskV2` field and a clearly labelled shadow section.
+- Historical MYR returns use the existing dated Yahoo position candles. USD positions are converted with same-date historical `MYR=X` closes retained in the existing KV evaluation cache by the normal FX fetch. No additional Yahoo request or D1 migration is introduced.
+- If the current FX quote is unavailable, the historical FX series is missing/stale, a holding lacks fresh dated prices, combined MYR valuation is incomplete, or at least 40 aligned observations are unavailable, combined risk metrics are withheld. Today's FX rate is never substituted for historical FX.
+- The engine calculates portfolio volatility, historical 95% VaR/ES, drawdown, effective bets, pairwise correlation (80% overlap requirement), correlation clusters (correlation >= 0.70), risk contribution, currency-matched benchmark beta and static USD/MYR +/-5% exposure stress.
+- Ten-day VaR/ES are explicitly approximate square-root-of-time scalings. Historical risk measures are not forecasts or predictive guarantees.
+- Cluster stop-exposure uses a 2.5% NAV diagnostic cap. Volatility scaling remains unconfigured until a target annual volatility policy is explicitly approved; the report leaves that scale unavailable rather than inventing a target. Existing position sizing, management decisions, stops and trade quantities are unchanged.
+- Benchmark beta is withheld when the benchmark close is more than three calendar days away from the latest position close in that currency.
+- Production runtime data coverage still requires verification. CI and Wrangler dry-run do not prove that the deployed Worker is reading the expected KV history or displaying non-null metrics.
 
 ## Decision Engine V2 production activation (2026-12-05)
 
