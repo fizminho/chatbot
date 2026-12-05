@@ -20,7 +20,7 @@ function normalizedNumber(value: number): string {
   return Object.is(value, -0) ? "0" : Number(value.toPrecision(12)).toString();
 }
 
-function collectEvidence(value: unknown, allowed: Set<string>, visited: Set<object>): void {
+function collectEvidence(value: unknown, allowed: Set<string>, dates: Set<string>, visited: Set<object>): void {
   if (typeof value === "number" && Number.isFinite(value)) {
     for (let digits = 0; digits <= 4; digits++) {
       allowed.add(normalizedNumber(Number(value.toFixed(digits))));
@@ -28,34 +28,33 @@ function collectEvidence(value: unknown, allowed: Set<string>, visited: Set<obje
     return;
   }
   if (typeof value === "string") {
-    for (const match of value.matchAll(ISO_DATE)) {
-      allowed.add(normalizedNumber(Number(match[1])));
-      allowed.add(normalizedNumber(Number(match[2])));
-      allowed.add(normalizedNumber(Number(match[3])));
-    }
+    for (const match of value.matchAll(ISO_DATE)) dates.add(match[0]);
     return;
   }
   if (!value || typeof value !== "object" || visited.has(value)) return;
   visited.add(value);
   if (Array.isArray(value)) {
-    for (const item of value) collectEvidence(item, allowed, visited);
+    for (const item of value) collectEvidence(item, allowed, dates, visited);
     return;
   }
-  for (const item of Object.values(value as Record<string, unknown>)) collectEvidence(item, allowed, visited);
+  for (const item of Object.values(value as Record<string, unknown>)) collectEvidence(item, allowed, dates, visited);
 }
 
 /** Checks numeric tokens against deterministic report and evidence values only. */
 export function validateAiText(text: string, evidence: AiValidationEvidence): AiTextValidationResult {
   if (typeof text !== "string" || !text.trim()) return { valid: false, unsupportedCount: 1 };
   const allowed = new Set<string>();
+  const dates = new Set<string>();
   const visited = new Set<object>();
-  collectEvidence(evidence.report, allowed, visited);
-  collectEvidence(evidence.newsContext, allowed, visited);
-  collectEvidence(evidence.newsDecision, allowed, visited);
-  collectEvidence(evidence.positionScenarios, allowed, visited);
+  collectEvidence(evidence.report, allowed, dates, visited);
+  collectEvidence(evidence.newsContext, allowed, dates, visited);
+  collectEvidence(evidence.newsDecision, allowed, dates, visited);
+  collectEvidence(evidence.positionScenarios, allowed, dates, visited);
 
-  const scanText = text
-    .replace(/[−–]/g, "-")
+  let scanText = text
+    .replace(/[−–]/g, "-");
+  for (const date of dates) scanText = scanText.split(date).join(" ");
+  scanText = scanText
     .replace(/\b\d{1,8}\.[A-Z]{1,5}\b/g, " ")
     .replace(TECHNICAL_LABELS, " ")
     .replace(/\bTP[12]\b|\bSL\b/gi, " ");
