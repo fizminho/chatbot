@@ -513,7 +513,7 @@ const BACKUP_ARRAYS=["holdings","transactions","cashMovements","dividends","sett
 const RESTORE_CONFIRMATION="RESTORE PORTFOLIO";
 function isRecord(value:unknown):value is BackupRecord{return !!value&&typeof value==="object"&&!Array.isArray(value)}
 function finite(value:unknown,nullable=false):boolean{return(nullable&&value===null)||(typeof value==="number"&&Number.isFinite(value))}
-function validIsoDateString(value:unknown):value is string{if(typeof value!=="string"||!/^\\d{4}-\\d{2}-\\d{2}$/.test(value))return false;const parsed=new Date(value+"T00:00:00Z");return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value}
+function validIsoDateString(value:unknown):value is string{if(typeof value!=="string"||! /^\d{4}-\d{2}-\d{2}$/.test(value))return false;const parsed=new Date(value+"T00:00:00Z");return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value}
 function validId(value:unknown):boolean{return typeof value==="number"&&Number.isSafeInteger(value)&&value>0}
 function parseBackup(value:unknown):{backup:BackupData|null;errors:string[];counts:Record<string,number>}{
  const errors:string[]=[],counts:Record<string,number>={};
