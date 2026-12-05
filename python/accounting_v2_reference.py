@@ -172,8 +172,10 @@ def calculate_twr_reference(snapshots, max_gap_days=7):
     return {"status": "ready", "total_return_pct": (growth - 1) * 100, "annualized_return_pct": annualized}
 
 def calculate_xirr_from_snapshots_reference(snapshots, external_flows):
-    rows = sorted(snapshots or [], key=lambda s: s.get("snapshotDate", ""))
-    if len(rows) < 2 or any(s.get("completeness") != "complete" or not isinstance(s.get("totalValue"), (int, float)) or s["totalValue"] <= 0 for s in rows):
+    rows = sorted([s for s in (snapshots or []) if s.get("completeness") == "complete" and
+                   isinstance(s.get("totalValue"), (int, float)) and s["totalValue"] > 0 and _date(s.get("snapshotDate"))],
+                  key=lambda s: s["snapshotDate"])
+    if len(rows) < 2:
         return None
     flows = [{"date": rows[0]["snapshotDate"], "amount": -rows[0]["totalValue"]}]
     for flow in external_flows or []:
