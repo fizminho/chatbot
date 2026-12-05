@@ -72,6 +72,13 @@ class AccountingV2ReferenceTests(unittest.TestCase):
         self.assertEqual(result["status"], "ready")
         self.assertAlmostEqual(result["total_return_pct"], 5)
 
+    def test_twr_withholds_metrics_when_snapshots_have_large_gaps(self):
+        result = calculate_twr_reference([
+            {"snapshotDate": "2025-01-01", "totalValue": 1000, "netExternalFlow": 0, "completeness": "complete"},
+            {"snapshotDate": "2025-01-20", "totalValue": 1100, "netExternalFlow": 0, "completeness": "complete"},
+        ])
+        self.assertEqual(result["status"], "incomplete_data")
+
     def test_xirr_from_snapshots_uses_external_cash_flows(self):
         result = calculate_xirr_from_snapshots_reference([
             {"snapshotDate": "2025-01-01", "totalValue": 1000, "netExternalFlow": 0, "completeness": "complete"},
