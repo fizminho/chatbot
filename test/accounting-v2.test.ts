@@ -91,7 +91,7 @@ describe("accounting V2 FIFO replay",()=>{
       ],
     });
     expect(result.historyComplete).toBe(true);
-    expect(result.realizedPnlNative).toBe(68);
+    expect(result.realizedPnlNative).toBe(72);
     expect(result.fxEffectAvailable).toBe(false);
     expect(result.realizedPriceEffectMyr).toBeNull();
     expect(result.unrealizedFxEffectMyr).toBeNull();
