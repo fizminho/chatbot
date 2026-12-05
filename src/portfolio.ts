@@ -332,9 +332,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const fxHistory=await getCachedYahooDailyData("MYR=X",cache);
  const fxHistoryLatest=fxHistory?.candles[fxHistory.candles.length-1];
  const fxHistoryAsOf=fxHistoryLatest?yahooCandleDate(fxHistoryLatest.timestamp,fxHistory?.exchangeTimezone??null):null;
- const fxPoints=reportFx&&fxHistory?.currency==="MYR"&&fxHistoryAsOf===reportFx.asOf
-  ?fxHistory.candles.map(candle=>({date:yahooCandleDate(candle.timestamp,fxHistory.exchangeTimezone),myrPerUsd:candle.close}))
-  :null;
+ const fxHistoryAvailable=reportFx!==null&&fxHistory?.currency==="MYR"&&fxHistoryAsOf===reportFx.asOf;
  const combinedMarketValueByTicker=new Map(computedReport.combinedPortfolio.positions.map(position=>[position.ticker,position.marketValueMyr]));
  const riskV2Positions:RiskV2PositionInput[]=computedReport.positions
   .filter(position=>position.assetType!=="mmf"&&position.portfolio.quantity>0)
@@ -343,8 +341,11 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    const fresh=position.freshness.status==="fresh"&&md!==undefined;
    const prices=(md?.candles??[]).map(candle=>({date:yahooCandleDate(candle.timestamp,md?.exchangeTimezone??null),close:candle.close}));
    const nativeReturns=fresh?buildRiskV2Returns(prices):[];
+   const localFxPoints=fxHistoryAvailable&&md&&position.portfolio.currency==="USD"
+    ?fxHistory!.candles.map(candle=>({date:yahooCandleDate(candle.timestamp,md.exchangeTimezone),myrPerUsd:candle.close}))
+    :null;
    const returnsMyr=!fresh?[]:position.portfolio.currency==="USD"
-    ?(fxPoints?buildRiskV2Returns(prices,fxPoints):[])
+    ?(localFxPoints?buildRiskV2Returns(prices,localFxPoints):[])
     :buildRiskV2Returns(prices);
    const fx=position.portfolio.currency==="MYR"?1:reportFx?.rate??null;
    const current=position.portfolio.marketPrice,stop=position.bracket.stopLoss;
@@ -361,11 +362,12 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    close:candle.close,
   })))}];
  });
- const riskV2AsOfDate=computedReport.positions.flatMap(position=>position.asOf?[position.asOf]:[]).sort().at(-1)??recordedAt.slice(0,10);
+ const riskDates=computedReport.positions.flatMap(position=>position.asOf?[position.asOf]:[]).sort();
+ const riskV2AsOfDate=riskDates[riskDates.length-1]??recordedAt.slice(0,10);
  computedReport.portfolioRiskV2=calculatePortfolioRiskV2({
   asOfDate:riskV2AsOfDate,totalNavMyr:computedReport.combinedPortfolio.totalValueMyr,
   investedValueMyr:computedReport.combinedPortfolio.investedValueMyr,
-  fxAvailable:fxPoints!==null,positions:riskV2Positions,benchmarks:riskV2Benchmarks,
+  fxAvailable:fxHistoryAvailable,positions:riskV2Positions,benchmarks:riskV2Benchmarks,
   clusterStopExposureCapPct:2.5,
  });
  const v1ManagementByTicker=new Map(managementByTicker);
