@@ -28,7 +28,7 @@ describe("decision outcome journal persistence", () => {
     await listPendingDecisionOutcomeTickers(state.db,"2026-12-04",12);
     expect(state.sql[0]).toContain("decision_journal");
     expect(state.sql[0]).toContain("decision_outcome");
-    expect(state.sql[0]).toContain("ORDER BY unresolved_count DESC");
+    expect(state.sql[0]).toContain("ORDER BY unresolved_rows DESC");
     expect(state.bound[0]).toEqual(["2026-12-04",12]);
   });
 
@@ -102,5 +102,8 @@ describe("Decision Engine v1/v2 evaluation comparison", () => {
     ]);
     expect(queries.some(query=>query.includes("LAG(comparable_action)"))).toBe(true);
     expect(queries.some(query=>query.includes("v1.action=v2.legacy_action"))).toBe(true);
+    const policyQuery=queries.find(query=>query.includes("GROUP BY j.policy_version,o.horizon_days"))??"";
+    expect(policyQuery).toContain("SELECT j.policy_version,o.horizon_days");
+    expect(policyQuery).not.toContain("j.horizon_days");
   });
 });
