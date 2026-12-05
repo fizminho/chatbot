@@ -140,7 +140,7 @@ def calculate_xirr_reference(cash_flows):
         high_value = npv(high)
     if low_value * high_value > 0:
         return None
-    for _ in range(200):
+    for _ in range(100):
         mid = (low + high) / 2
         value = npv(mid)
         if abs(value) < 1e-7 or abs(high - low) < 1e-9:
@@ -168,7 +168,7 @@ def calculate_twr_reference(snapshots, max_gap_days=7):
             return {"status": "incomplete_data", "total_return_pct": None, "annualized_return_pct": None}
         growth *= 1 + period
     days = (_date(rows[-1]["snapshotDate"]) - _date(rows[0]["snapshotDate"])).days
-    annualized = (growth ** (365 / days) - 1) * 100 if days > 0 else None
+    annualized = (growth ** (365 / days) - 1) * 100 if days >= 30 else None
     return {"status": "ready", "total_return_pct": (growth - 1) * 100, "annualized_return_pct": annualized}
 
 def calculate_xirr_from_snapshots_reference(snapshots, external_flows):
