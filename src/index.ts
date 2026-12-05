@@ -728,8 +728,9 @@ async function portfolioHistory(request:Request,env:Env):Promise<Response>{
  const url=new URL(request.url),currency=url.searchParams.get("currency");
  if(currency!=="USD"&&currency!=="MYR")return json({error:"invalid_currency"},400);
  const rawLimit=Number(url.searchParams.get("limit")??"180"),limit=Number.isInteger(rawLimit)?Math.max(2,Math.min(365,rawLimit)):180;
+ const asOfDate=new Date().toISOString().slice(0,10);
  try{
-  const result=await env.DB.prepare("SELECT snapshot_date,recorded_at,total_value,invested_value,cash_balance,net_external_flow,position_count,priced_positions,unpriced_positions,completeness FROM portfolio_value_history WHERE currency=? ORDER BY snapshot_date DESC LIMIT ?").bind(currency,limit).all<{
+  const result=await env.DB.prepare("SELECT snapshot_date,recorded_at,total_value,invested_value,cash_balance,net_external_flow,position_count,priced_positions,unpriced_positions,completeness FROM portfolio_value_history WHERE currency=? AND snapshot_date<=? ORDER BY snapshot_date DESC LIMIT ?").bind(currency,asOfDate,limit).all<{
    snapshot_date:string;recorded_at:string;total_value:number|null;invested_value:number;cash_balance:number;net_external_flow:number;position_count:number;priced_positions:number;unpriced_positions:number;completeness:"complete"|"incomplete"|"manual_data";
   }>();
   const snapshots=(result.results??[]).reverse().map(row=>({
@@ -748,8 +749,8 @@ async function portfolioHistory(request:Request,env:Env):Promise<Response>{
   }
   const returnSnapshots=snapshots.map(row=>({snapshotDate:row.snapshotDate,recordedAt:row.recordedAt,totalValue:row.totalValue,netExternalFlow:row.netExternalFlow,completeness:row.completeness}));
   const performance=env.ACCOUNTING_V2==="on"?{
-   twr:calculateTimeWeightedReturnV2(returnSnapshots),
-   xirr:calculateXirrFromSnapshotsV2(returnSnapshots,externalFlows),
+   twr:calculateTimeWeightedReturnV2(returnSnapshots,asOfDate),
+   xirr:calculateXirrFromSnapshotsV2(returnSnapshots,externalFlows,asOfDate),
   }:null;
   return json({currency,points,baselineDate:baseline?.snapshotDate??null,summary:points.length?{
    latestValue:points[points.length-1].totalValue,
