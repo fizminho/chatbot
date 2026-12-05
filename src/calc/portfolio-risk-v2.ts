@@ -282,7 +282,7 @@ export function calculatePortfolioRiskV2(input:PortfolioRiskV2Input):PortfolioRi
     ?round(marketDown10PctStressByCurrency.reduce((sum,item)=>sum+(item.impactPctNav??0),0)):null;
   const notes=[
     "Historical MYR-denominated daily returns for quoted non-MMF positions; not a forecast.",
-    "Cash and money-market funds are excluded from the return matrix and treated as zero-return NAV weight; USD exposure stress includes USD holdings and USD cash when fully valued.",
+    "Cash and money-market funds are excluded from the return matrix and treated as zero-return NAV weight; USD exposure stress includes USD holdings, MMFs and cash when fully valued.",
     "Annualized volatility uses 252 sessions. Ten-day VaR/ES use square-root-of-time scaling and are approximations.",
     "Correlation clusters use pairwise correlation >= 0.70; unavailable pairs are not assumed uncorrelated.",
     "FX exposure stress is a static +/-5% USD/MYR shock applied to current USD NAV weight; it is not a forecast.",
