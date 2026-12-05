@@ -4,9 +4,9 @@ export interface RiskV2FxPoint { date: string; myrPerUsd: number }
 
 /** Build dated returns. Supplying FX converts USD prices into MYR before returns are calculated. */
 export function buildRiskV2Returns(prices:RiskV2PricePoint[],fxRates?:RiskV2FxPoint[]):RiskV2ReturnPoint[] {
-  const fx=new Map((fxRates??[]).filter(p=>/^\\d{4}-\\d{2}-\\d{2}$/.test(p.date)&&valid(p.myrPerUsd)&&p.myrPerUsd>0)
+  const fx=new Map((fxRates??[]).filter(p=>/^\d{4}-\d{2}-\d{2}$/.test(p.date)&&valid(p.myrPerUsd)&&p.myrPerUsd>0)
     .map(p=>[p.date,p.myrPerUsd]));
-  const values=(prices??[]).filter(p=>/^\\d{4}-\\d{2}-\\d{2}$/.test(p.date)&&valid(p.close)&&p.close>0)
+  const values=(prices??[]).filter(p=>/^\d{4}-\d{2}-\d{2}$/.test(p.date)&&valid(p.close)&&p.close>0)
     .sort((a,b)=>a.date.localeCompare(b.date))
     .flatMap(p=>{
       const rate=fxRates===undefined?1:fx.get(p.date);
