@@ -4,7 +4,7 @@ Mobile-first, read-only portfolio assistant on Cloudflare Workers. One Worker se
 
 ## Current implementation
 
-- Cloudflare Access authentication, same-origin validation, D1 chat/portfolio storage and KV rate limiting.
+- Cloudflare Access authentication, same-origin validation, D1 chat/portfolio storage and atomic D1 chat rate limiting.
 - Holdings commands: `/newpos`, `/add`, `/sell`, `/holdings`, `/cash`, `/fxrate`, `/nav`, `/import`.
 - Deterministic `computeReport` orchestration returns one structured report containing native-currency position metrics, transaction-history reconciliation, source/as-of metadata, indicators, brackets, management advice, concentration and stop-level risk. USD and MYR remain separate.
 - Portfolio Risk V2 diagnostics in shadow mode: correlation clusters, volatility, historical VaR/ES, drawdown, beta, risk contribution, effective bets and a separate attention queue. Missing history/FX withholds portfolio-wide metrics; existing sizing and decisions are unchanged.
