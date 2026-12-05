@@ -15,8 +15,28 @@ class HistoricalSimulationReferenceTests(unittest.TestCase):
         self.assertAlmostEqual(result["profit_loss"], 15)
         self.assertAlmostEqual(result["return_pct"], 15)
         self.assertAlmostEqual(result["max_drawdown_pct"], -15.1785714286)
+        self.assertAlmostEqual(result["max_favourable_excursion_pct"], 20)
+        self.assertAlmostEqual(result["max_adverse_excursion_pct"], -5)
+        self.assertEqual(result["trading_intervals"], 4)
+
+    def test_entry_day_intraday_extremes_are_excluded(self):
+        rows = [
+            {"date":"2026-07-01","high":15,"low":5,"close":10},
+            {"date":"2026-07-02","high":10,"low":9,"close":9.5},
+            {"date":"2026-07-03","high":9.8,"low":9.2,"close":9.6},
+        ]
+        result = simulate("2026-07-01", "2026-07-03", 1, rows)
+        self.assertEqual(result["highest_price"], 10)
+        self.assertEqual(result["lowest_price"], 9)
+        self.assertAlmostEqual(result["max_favourable_excursion_pct"], 0)
+        self.assertAlmostEqual(result["max_adverse_excursion_pct"], -10)
+        self.assertAlmostEqual(result["max_drawdown_pct"], -10)
+        self.assertEqual(result["peak_date"], "2026-07-01")
+        self.assertEqual(result["trading_intervals"], 2)
+
     def test_exact_sessions_required(self):
         self.assertIsNone(simulate("2026-06-06", "2026-06-05", 1, self.rows))
         self.assertIsNone(simulate("2026-06-01", "2026-06-06", 1, self.rows))
+
 if __name__ == "__main__":
     unittest.main()
