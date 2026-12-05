@@ -686,10 +686,10 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    lines.push("","**Correlation clusters**","Cluster | Holdings | Combined NAV exposure | Stop exposure | 2.5% stop-risk cap");
    lines.push("--- | --- | ---: | ---: | ---");
    for(const cluster of riskV2.clusters)lines.push(cluster.id+" | "+cluster.tickers.join(", ")+" | "+n(cluster.exposurePctNav)+" | "+n(cluster.stopExposurePctNav)+" | "+(cluster.stopExposurePctNav===null?"Not assessed":cluster.overStopExposureCap?"Exceeded":"Within cap"));
-   lines.push("","**Position risk and sizing diagnostics**","Ticker | Annualized volatility | Beta | Risk contribution | Share of portfolio risk | Cluster cap | Volatility scale");
+   lines.push("","**Position risk and sizing diagnostics**","Ticker | Annualized volatility | Beta | Risk contribution | Share of portfolio risk | >35% contributor | Cluster cap | Volatility scale");
    lines.push("--- | ---: | ---: | ---: | ---: | --- | ---:");
    for(const position of [...riskV2.positions].sort((a,b)=>(b.shareOfPortfolioRiskPct??-Infinity)-(a.shareOfPortfolioRiskPct??-Infinity))){
-    lines.push(position.ticker+" | "+n(position.annualizedVolatilityPct)+" | "+count(position.beta)+" | "+n(position.riskContributionPct)+" | "+n(position.shareOfPortfolioRiskPct)+" | "+(position.clusterStopExposurePctNav===null?"Not assessed":position.clusterCapExceeded?"Exceeded":"Within cap")+" | "+count(position.volatilityScale));
+    lines.push(position.ticker+" | "+n(position.annualizedVolatilityPct)+" | "+count(position.beta)+" | "+n(position.riskContributionPct)+" | "+n(position.shareOfPortfolioRiskPct)+" | "+(position.highRiskContribution?"Yes":"No")+" | "+(position.clusterStopExposurePctNav===null?"Not assessed":position.clusterCapExceeded?"Exceeded":"Within cap")+" | "+count(position.volatilityScale));
    }
    for(const beta of riskV2.portfolioBetaByCurrency)lines.push("- "+beta.currency+" sleeve beta: "+count(beta.beta)+" ("+beta.observations+" aligned observations).");
    for(const note of riskV2.notes)lines.push("- "+note);
