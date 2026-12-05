@@ -46,6 +46,27 @@ function validSymbol(symbol: string): boolean {
   return /^[A-Z0-9.^=_-]{1,32}$/.test(symbol);
 }
 
+
+/** Read an already cached daily series without falling through to Yahoo network access. */
+export async function getCachedYahooDailyData(
+  rawSymbol: string,
+  cache?: KVNamespace,
+): Promise<YahooDailyData | null> {
+  if (!cache) return null;
+  const symbol = rawSymbol.trim().toUpperCase();
+  if (!validSymbol(symbol)) return null;
+  const cacheKey = `market:yahoo:daily:v5:${symbol}`;
+  const cached = await cache.get(cacheKey);
+  if (!cached) return null;
+  try {
+    const parsed = JSON.parse(cached) as YahooDailyData;
+    if (parsed.symbol !== symbol || !Array.isArray(parsed.candles) || !parsed.candles.length) return null;
+    return { ...parsed, source: "cache" };
+  } catch {
+    return null;
+  }
+}
+
 export async function getYahooDailyData(
   rawSymbol: string,
   cache?: KVNamespace,
