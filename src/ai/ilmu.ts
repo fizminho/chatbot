@@ -37,6 +37,9 @@ type AdviceOptions = {
   validationMode?: AiOutputValidationMode;
   aiContext?: AiContextPayload;
   outputFormat?: "legacy" | "structured";
+  systemInstruction?: string;
+  rawPayload?: unknown;
+  maxOutputTokens?: number;
 };
 type ModelRate = { input: number; cached: number; output: number };
 const RATES: Record<string, ModelRate> = {
@@ -119,7 +122,7 @@ export async function generateIlmuPortfolioAdvice(
 ): Promise<IlmuAdviceResult> {
   if (!apiKey?.trim()) return { ok: false, text: null, reason: "unconfigured" };
   const task = options.task ?? "portfolio_analysis";
-  const payload = JSON.stringify({
+  const payload = JSON.stringify(options.rawPayload ?? {
     user_question: question,
     question_route: options.aiContext?.route ?? null,
     context_scope: options.aiContext?.scope ?? "portfolio",
@@ -138,7 +141,8 @@ export async function generateIlmuPortfolioAdvice(
   const maxRequestCostRm = Math.max(0, options.maxRequestCostRm ?? 0.35);
   // Character-based estimate is deliberately conservative; reserve before calling a paid model.
   const estimatedInputTokens = Math.ceil(payload.length / 3);
-  const reserveRm = estimateCost(paidModel, estimatedInputTokens, MAX_OUTPUT_TOKENS);
+  const maxOutputTokens = Math.max(128, Math.min(MAX_OUTPUT_TOKENS, options.maxOutputTokens ?? MAX_OUTPUT_TOKENS));
+  const reserveRm = estimateCost(paidModel, estimatedInputTokens, maxOutputTokens);
   const attemptedModels: string[] = [];
   let reservationId: string | null = null;
   let fallbackReason: string | undefined;
@@ -168,11 +172,11 @@ export async function generateIlmuPortfolioAdvice(
         body: JSON.stringify({
           model,
           messages: [
-            { role: "system", content: options.outputFormat === "structured" ? PORTFOLIO_SYSTEM_INSTRUCTION + " " + PORTFOLIO_STRUCTURED_OUTPUT_INSTRUCTION : PORTFOLIO_SYSTEM_INSTRUCTION },
+            { role: "system", content: options.systemInstruction ?? (options.outputFormat === "structured" ? PORTFOLIO_SYSTEM_INSTRUCTION + " " + PORTFOLIO_STRUCTURED_OUTPUT_INSTRUCTION : PORTFOLIO_SYSTEM_INSTRUCTION) },
             { role: "user", content: payload },
           ],
           temperature: 0.2,
-          max_tokens: MAX_OUTPUT_TOKENS,
+          max_tokens: maxOutputTokens,
         }),
         signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
       });
