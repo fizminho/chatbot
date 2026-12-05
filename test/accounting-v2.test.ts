@@ -144,6 +144,18 @@ describe("accounting V2 performance",()=>{
     expect(result.annualizedReturnPct).not.toBeNull();
   });
 
+  it("withholds XIRR when the latest valuation snapshot is incomplete",()=>{
+    const snapshots:PortfolioSnapshotV2[]=[
+      {snapshotDate:"2025-01-01",totalValue:1000,netExternalFlow:0,completeness:"complete"},
+      {snapshotDate:"2025-12-30",totalValue:1200,netExternalFlow:0,completeness:"complete"},
+      {snapshotDate:"2025-12-31",totalValue:null,netExternalFlow:0,completeness:"incomplete"},
+    ];
+    const result=calculateXirrFromSnapshotsV2(snapshots,[{date:"2025-06-01",amount:100}]);
+    expect(result.status).toBe("incomplete_data");
+    expect(result.annualizedReturnPct).toBeNull();
+    expect(result.endDate).toBe("2025-12-31");
+  });
+
   it("aggregates dividend income by ticker and currency, excluding future payments",()=>{
     const result=aggregateDividendIncomeV2([
       {ticker:"AAA",currency:"USD",grossAmount:10,taxAmount:1,netAmount:9,payDate:"2025-02-01"},
