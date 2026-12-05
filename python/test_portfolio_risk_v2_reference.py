@@ -1,7 +1,7 @@
 import math
 import unittest
 from datetime import date, timedelta
-from portfolio_risk_v2_reference import calculate_portfolio_risk_v2_reference, build_myr_returns_reference
+from portfolio_risk_v2_reference import calculate_portfolio_risk_v2_reference, build_myr_returns_reference, market_down_10_stress_reference
 
 def fixture():
     positions = []
@@ -41,6 +41,16 @@ class PortfolioRiskV2ReferenceTests(unittest.TestCase):
         self.assertGreaterEqual(result["historical_es_95_one_day_pct"], result["historical_var_95_one_day_pct"])
         self.assertGreaterEqual(result["max_drawdown_pct"], 0)
         self.assertGreater(result["effective_bets_value_weighted"], 1)
+
+    def test_calculates_simultaneous_benchmark_down_10_stress(self):
+        result = market_down_10_stress_reference([
+            {"marketValueMyr": 300, "beta": 1.2},
+            {"marketValueMyr": 200, "beta": 0.8},
+        ], 1000)
+        self.assertAlmostEqual(result, -5.2)
+        self.assertIsNone(market_down_10_stress_reference([
+            {"marketValueMyr": 300, "beta": None},
+        ], 1000))
 
     def test_excludes_future_observations(self):
         rows = fixture()
