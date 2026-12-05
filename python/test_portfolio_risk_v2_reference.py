@@ -1,7 +1,7 @@
 import math
 import unittest
 from datetime import date, timedelta
-from portfolio_risk_v2_reference import calculate_portfolio_risk_v2_reference, build_myr_returns_reference, market_down_10_stress_reference
+from portfolio_risk_v2_reference import calculate_portfolio_risk_v2_reference, build_myr_returns_reference, market_down_10_stress_reference, high_risk_contributor_reference
 
 def fixture():
     positions = []
@@ -51,6 +51,11 @@ class PortfolioRiskV2ReferenceTests(unittest.TestCase):
         self.assertIsNone(market_down_10_stress_reference([
             {"marketValueMyr": 300, "beta": None},
         ], 1000))
+
+    def test_flags_risk_contributors_above_35_percent(self):
+        self.assertTrue(high_risk_contributor_reference(35.01))
+        self.assertFalse(high_risk_contributor_reference(35.0))
+        self.assertFalse(high_risk_contributor_reference(None))
 
     def test_excludes_future_observations(self):
         rows = fixture()
