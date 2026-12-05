@@ -14,6 +14,8 @@ export interface ClassifiedNewsArticle extends NewsArticle {
   materiality: "high" | "medium" | "low" | "unverified";
   thesisRelevance: "direct_fundamental" | "indirect_context" | "commentary_only" | "unassessed";
   primarySourceVerified: false;
+  classificationSource?: "keyword" | "ilmu";
+  needsPrimarySource?: boolean;
 }
 
 export interface PositionNewsContext {
@@ -76,7 +78,7 @@ function classifyHeadline(article: NewsArticle): ClassifiedNewsArticle {
   const thesisRelevance = eventNature === "company_specific" ? "direct_fundamental" as const
     : eventNature === "sector_or_macro" ? "indirect_context" as const
     : eventNature === "general_commentary" ? "commentary_only" as const : "unassessed" as const;
-  return { ...article, categories, headlineTone, eventNature, materiality, thesisRelevance, primarySourceVerified: false };
+  return { ...article, categories, headlineTone, eventNature, materiality, thesisRelevance, primarySourceVerified: false, classificationSource: "keyword" };
 }
 
 function staleKey(key: string): string { return key.replace("portfolio-news:", "portfolio-news-stale:"); }
