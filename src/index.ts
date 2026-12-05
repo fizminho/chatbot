@@ -8,6 +8,7 @@ import {executeCommand} from "./portfolio";
 import type {ComputedReport} from "./calc/report";
 import {formatDecisionV2AttentionSummary,formatDecisionV2ShadowPanel} from "./calc/decision/format";
 import {enrichPortfolioValueHistory} from "./calc/portfolio-history";
+import {calculateTimeWeightedReturnV2,calculateXirrFromSnapshotsV2} from "./calc/accounting-v2";
 import {getUsdMyrRate} from "./data/fx";
 import {calculateCombinedMyrDisplay,calculateCombinedBuyingPower} from "./calc/fx";
 import {getYahooDailyData,yahooCandleDate} from "./data/yahoo";
@@ -720,16 +721,24 @@ async function portfolioHistory(request:Request,env:Env):Promise<Response>{
   const enriched=enrichPortfolioValueHistory(snapshots.map(row=>({snapshotDate:row.snapshotDate,totalValue:row.totalValue,netExternalFlow:row.netExternalFlow,completeness:row.completeness})));
   const points=snapshots.map((row,index)=>({...row,cumulativeExternalFlow:enriched[index].cumulativeExternalFlow,changeExcludingExternalFlows:enriched[index].changeExcludingExternalFlows}));
   const baseline=points.find(point=>point.changeExcludingExternalFlows!==null);
+  let externalFlows:{date:string;amount:number;timestamp:string}[]=[];
+  if(snapshots.length>=2){
+   const first=snapshots[0],last=snapshots[snapshots.length-1];
+   const flowResult=await env.DB.prepare("SELECT substr(ts,1,10) AS date,ts AS timestamp,amount FROM cash_movements WHERE currency=? AND movement_type IN ('opening_balance','deposit','withdrawal','adjustment') AND ts>? AND ts<=? ORDER BY ts").bind(currency,first.recordedAt,last.recordedAt).all<{date:string;timestamp:string;amount:number}>();
+   externalFlows=flowResult.results??[];
+  }
+  const returnSnapshots=snapshots.map(row=>({snapshotDate:row.snapshotDate,recordedAt:row.recordedAt,totalValue:row.totalValue,netExternalFlow:row.netExternalFlow,completeness:row.completeness}));
+  const twr=calculateTimeWeightedReturnV2(returnSnapshots);
+  const xirr=calculateXirrFromSnapshotsV2(returnSnapshots,externalFlows);
   return json({currency,points,baselineDate:baseline?.snapshotDate??null,summary:points.length?{
    latestValue:points[points.length-1].totalValue,
    latestDate:points[points.length-1].snapshotDate,
    netExternalFlowSinceBaseline:points[points.length-1].cumulativeExternalFlow,
    changeExcludingExternalFlows:points[points.length-1].changeExcludingExternalFlows,
    completeness:points[points.length-1].completeness,
-  }:null});
+  }:null,performance:{twr,xirr}});
  }catch{return json({error:"portfolio_history_unavailable"},500)}
 }
-
 async function dashboard(request:Request,env:Env):Promise<Response>{
  const user=await requireAccess(request,env);
  if(user instanceof Response)return user;
