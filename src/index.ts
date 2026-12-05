@@ -489,16 +489,17 @@ async function exportBackup(request:Request,env:Env):Promise<Response>{
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
  if(!env.DB)return json({error:"database_not_configured"},503);
  try{
-  const [holdings,transactions,cashMovements,settings,monitoring,trailing,history]=await Promise.all([
+  const [holdings,transactions,cashMovements,dividends,settings,monitoring,trailing,history]=await Promise.all([
    env.DB.prepare("SELECT ticker,yahoo_symbol,name,asset_type,currency,qty,avg_cost,manual_price,vol_class,updated_at FROM holdings ORDER BY ticker").all(),
    env.DB.prepare("SELECT id,ticker,side,qty,price,fee,ts,currency,usd_myr_rate FROM transactions ORDER BY id").all(),
    env.DB.prepare("SELECT id,currency,movement_type,amount,description,reference_ticker,ts,actor FROM cash_movements ORDER BY id").all(),
+   env.DB.prepare("SELECT id,ticker,currency,gross_amount,tax_amount,net_amount,shares,per_share,ex_date,pay_date,ts,actor FROM dividends ORDER BY id").all(),
    env.DB.prepare("SELECT key,value FROM settings WHERE key IN ('base_currency','max_loss_pct','rr_min') ORDER BY key").all(),
    env.DB.prepare("SELECT ticker,as_of_date,recorded_at,close_price,status,stop_loss,take_profit1,take_profit2,gain_lock_floor,atr14,rsi14,signal,stop_distance_atr,evidence_score,evidence_confidence,evidence_json FROM position_monitoring_history ORDER BY ticker,as_of_date").all(),
    env.DB.prepare("SELECT ticker,quantity,average_cost,highest_close,high_watermark_date,trailing_stop,last_close,last_candle_date,atr_multiplier,updated_at FROM position_trailing_state ORDER BY ticker").all(),
    env.DB.prepare("SELECT currency,snapshot_date,recorded_at,total_value,invested_value,cash_balance,net_external_flow,position_count,priced_positions,unpriced_positions,completeness FROM portfolio_value_history ORDER BY currency,snapshot_date").all(),
   ]);
-  const backup={format:"sembang-portfolio-backup",schemaVersion:1,exportedAt:new Date().toISOString(),notice:"Contains portfolio financial records. Store securely. Does not include chat history, authentication credentials, API keys or mutation audit records.",data:{holdings:holdings.results??[],transactions:transactions.results??[],cashMovements:cashMovements.results??[],settings:settings.results??[],monitoringHistory:monitoring.results??[],trailingState:trailing.results??[],portfolioValueHistory:history.results??[]}};
+  const backup={format:"sembang-portfolio-backup",schemaVersion:1,exportedAt:new Date().toISOString(),notice:"Contains portfolio financial records. Store securely. Does not include chat history, authentication credentials, API keys or mutation audit records.",data:{holdings:holdings.results??[],transactions:transactions.results??[],cashMovements:cashMovements.results??[],dividends:dividends.results??[],settings:settings.results??[],monitoringHistory:monitoring.results??[],trailingState:trailing.results??[],portfolioValueHistory:history.results??[]}};
   const body=JSON.stringify(backup);
   if(body.length>5_000_000||Object.values(backup.data).some(rows=>rows.length>750))return json({error:"backup_too_large",message:"This portfolio exceeds the current portable restore limits. Export a data report and contact support before attempting a full restore."},413);
   return new Response(body,{headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Disposition":"attachment; filename=\"sembang-portfolio-backup.json\""}});
@@ -507,8 +508,8 @@ async function exportBackup(request:Request,env:Env):Promise<Response>{
 
 
 type BackupRecord=Record<string,unknown>;
-type BackupData={holdings:BackupRecord[];transactions:BackupRecord[];cashMovements:BackupRecord[];settings:BackupRecord[];monitoringHistory:BackupRecord[];trailingState:BackupRecord[];portfolioValueHistory:BackupRecord[]};
-const BACKUP_ARRAYS=["holdings","transactions","cashMovements","settings","monitoringHistory","trailingState","portfolioValueHistory"] as const;
+type BackupData={holdings:BackupRecord[];transactions:BackupRecord[];cashMovements:BackupRecord[];dividends:BackupRecord[];settings:BackupRecord[];monitoringHistory:BackupRecord[];trailingState:BackupRecord[];portfolioValueHistory:BackupRecord[]};
+const BACKUP_ARRAYS=["holdings","transactions","cashMovements","dividends","settings","monitoringHistory","trailingState","portfolioValueHistory"] as const;
 const RESTORE_CONFIRMATION="RESTORE PORTFOLIO";
 function isRecord(value:unknown):value is BackupRecord{return !!value&&typeof value==="object"&&!Array.isArray(value)}
 function finite(value:unknown,nullable=false):boolean{return(nullable&&value===null)||(typeof value==="number"&&Number.isFinite(value))}
@@ -518,11 +519,11 @@ function parseBackup(value:unknown):{backup:BackupData|null;errors:string[];coun
  if(!isRecord(value)||value.format!=="sembang-portfolio-backup"||value.schemaVersion!==1||!isRecord(value.data))return{backup:null,errors:["This is not a supported Sembang portfolio backup (schema version 1)."],counts};
  const data=value.data as BackupRecord,parsed={} as BackupData;
  for(const key of BACKUP_ARRAYS){
-  const rows=data[key];
+  const rows=data[key]??(key==="dividends"?[]:undefined);
   if(!Array.isArray(rows)){errors.push(key+" must be an array.");counts[key]=0;continue}
   if(rows.length>750){errors.push(key+" exceeds the 750-record restore limit.");counts[key]=rows.length;continue}
   if(rows.some(row=>!isRecord(row))){errors.push(key+" contains an invalid record.");counts[key]=rows.length;continue}
-  parsed[key]=(key==="monitoringHistory"?rows.map(row=>({...row,evidence_score:row.evidence_score??null,evidence_confidence:row.evidence_confidence??null,evidence_json:row.evidence_json??null})):rows) as BackupRecord[];counts[key]=rows.length;
+  parsed[key]=(key==="monitoringHistory"?rows.map(row=>({...row,evidence_score:row.evidence_score??null,evidence_confidence:row.evidence_confidence??null,evidence_json:row.evidence_json??null}):key==="transactions"?rows.map(row=>({...row,usd_myr_rate:row.usd_myr_rate??null})):rows) as BackupRecord[];counts[key]=rows.length;
  }
  if(errors.length)return{backup:null,errors,counts};
  const tickers=new Set<string>();
@@ -538,12 +539,23 @@ function parseBackup(value:unknown):{backup:BackupData|null;errors:string[];coun
  const transactionIds=new Set<number>();
  for(const [i,row] of parsed.transactions.entries()){
   if(!validId(row.id)||transactionIds.has(Number(row.id)))errors.push("Transaction row "+(i+1)+" has an invalid or duplicate ID.");else transactionIds.add(Number(row.id));
-  if(typeof row.ticker!=="string"||!tickers.has(row.ticker)||!["buy","sell"].includes(String(row.side))||!finite(row.qty)||Number(row.qty)<=0||!finite(row.price)||Number(row.price)<0||!finite(row.fee)||Number(row.fee)<0||typeof row.ts!=="string"||!(row.currency===null||row.currency==="USD"||row.currency==="MYR"))errors.push("Transaction row "+(i+1)+" has invalid fields or references a missing holding.");
+  if(typeof row.ticker!=="string"||!/^[A-Z0-9.^_-]{1,24}$/.test(row.ticker)||!["buy","sell"].includes(String(row.side))||!finite(row.qty)||Number(row.qty)<=0||!finite(row.price)||Number(row.price)<0||!finite(row.fee)||Number(row.fee)<0||typeof row.ts!=="string"||!(row.currency===null||row.currency==="USD"||row.currency==="MYR")||!(row.usd_myr_rate===null||row.usd_myr_rate===undefined||(finite(row.usd_myr_rate)&&Number(row.usd_myr_rate)>0)))errors.push("Transaction row "+(i+1)+" has invalid fields.");
  }
  const cashIds=new Set<number>();
  for(const [i,row] of parsed.cashMovements.entries()){
   if(!validId(row.id)||cashIds.has(Number(row.id)))errors.push("Cash movement row "+(i+1)+" has an invalid or duplicate ID.");else cashIds.add(Number(row.id));
   if(!["USD","MYR"].includes(String(row.currency))||!["opening_balance","deposit","withdrawal","dividend","interest","fee","adjustment","trade_buy","trade_sell"].includes(String(row.movement_type))||!finite(row.amount)||typeof row.description!=="string"||row.description.length>240||!(row.reference_ticker===null||typeof row.reference_ticker==="string")||typeof row.ts!=="string"||!(row.actor===null||typeof row.actor==="string"))errors.push("Cash movement row "+(i+1)+" has invalid fields.");
+ }
+ const dividendIds=new Set<number>();
+ for(const [i,row] of parsed.dividends.entries()){
+  if(!validId(row.id)||dividendIds.has(Number(row.id)))errors.push("Dividend row "+(i+1)+" has an invalid or duplicate ID.");else dividendIds.add(Number(row.id));
+  if(typeof row.ticker!=="string"||!/^[A-Z0-9.^_-]{1,24}$/.test(row.ticker)||!["USD","MYR"].includes(String(row.currency))||
+     !finite(row.gross_amount)||Number(row.gross_amount)<0||!finite(row.tax_amount)||Number(row.tax_amount)<0||
+     !finite(row.net_amount)||Number(row.net_amount)<0||Math.abs(Number(row.gross_amount)-Number(row.tax_amount)-Number(row.net_amount))>0.02||
+     !(row.shares===null||row.shares===undefined||(finite(row.shares)&&Number(row.shares)>0))||
+     !(row.per_share===null||row.per_share===undefined||(finite(row.per_share)&&Number(row.per_share)>0))||
+     !(row.ex_date===null||row.ex_date===undefined||typeof row.ex_date==="string")||typeof row.pay_date!=="string"||typeof row.ts!=="string"||
+     !(row.actor===null||row.actor===undefined||typeof row.actor==="string"))errors.push("Dividend row "+(i+1)+" has invalid fields.");
  }
  const settingKeys=new Set<string>();
  for(const [i,row] of parsed.settings.entries()){
@@ -579,7 +591,7 @@ async function restorePreview(request:Request,env:Env):Promise<Response>{
  if(parsed.errors.length)return json({valid:false,errors:parsed.errors,counts:parsed.counts},400);
  try{
   const current:Record<string,number>={};
-  const tables=["holdings","transactions","cash_movements","settings","position_monitoring_history","position_trailing_state","portfolio_value_history"];
+  const tables=["holdings","transactions","cash_movements","dividends","settings","position_monitoring_history","position_trailing_state","portfolio_value_history"];
   for(const table of tables){const result=await env.DB.prepare("SELECT COUNT(*) AS count FROM "+table).first<{count:number}>();current[table]=result?.count??0}
   return json({valid:true,counts:parsed.counts,current,exportedAt:isRecord(body)&&typeof body.exportedAt==="string"?body.exportedAt:null,confirmation:RESTORE_CONFIRMATION,warning:"This replaces all current holdings, trades, cash movements, settings and portfolio history. Chat history and audit records are retained."});
  }catch{return json({error:"restore_preview_unavailable"},500)}
@@ -612,14 +624,16 @@ async function restoreConfirm(request:Request,env:Env):Promise<Response>{
     env.DB!.prepare("DELETE FROM portfolio_value_history"),
     env.DB!.prepare("DELETE FROM position_monitoring_history"),
     env.DB!.prepare("DELETE FROM position_trailing_state"),
+    env.DB!.prepare("DELETE FROM dividends"),
     env.DB!.prepare("DELETE FROM cash_movements"),
     env.DB!.prepare("DELETE FROM transactions"),
     env.DB!.prepare("DELETE FROM holdings"),
     env.DB!.prepare("DELETE FROM settings WHERE key NOT IN ('cash_usd','cash_myr')"),
    ];
    statements.push(...multiInsert(env.DB!,"holdings",["ticker","yahoo_symbol","name","asset_type","currency","qty","avg_cost","manual_price","vol_class","updated_at"],backup.holdings));
-   statements.push(...multiInsert(env.DB!,"transactions",["id","ticker","side","qty","price","fee","ts","currency"],backup.transactions));
+   statements.push(...multiInsert(env.DB!,"transactions",["id","ticker","side","qty","price","fee","ts","currency","usd_myr_rate"],backup.transactions));
    statements.push(...multiInsert(env.DB!,"cash_movements",["id","currency","movement_type","amount","description","reference_ticker","ts","actor"],backup.cashMovements));
+   statements.push(...multiInsert(env.DB!,"dividends",["id","ticker","currency","gross_amount","tax_amount","net_amount","shares","per_share","ex_date","pay_date","ts","actor"],backup.dividends));
    statements.push(...multiInsert(env.DB!,"settings",["key","value"],backup.settings));
    statements.push(...multiInsert(env.DB!,"position_monitoring_history",["ticker","as_of_date","recorded_at","close_price","status","stop_loss","take_profit1","take_profit2","gain_lock_floor","atr14","rsi14","signal","stop_distance_atr","evidence_score","evidence_confidence","evidence_json"],backup.monitoringHistory));
    statements.push(...multiInsert(env.DB!,"position_trailing_state",["ticker","quantity","average_cost","highest_close","high_watermark_date","trailing_stop","last_close","last_candle_date","atr_multiplier","updated_at"],backup.trailingState));
