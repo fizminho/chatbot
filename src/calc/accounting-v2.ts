@@ -57,6 +57,7 @@ export interface ExternalCashFlowV2 { date: string; amount: number }
 export interface ReturnMetricV2 {
   status: "ready" | "insufficient_history" | "incomplete_data";
   annualizedReturnPct: number | null;
+  totalReturnPct: number | null;
   observationCount: number;
   startDate: string | null;
   endDate: string | null;
@@ -149,6 +150,7 @@ export function replayFifoTradesV2(input:FifoReplayInput):FifoReplayResult {
 
   const unrealizedPnl=finite(input.currentPrice)&&input.currentPrice>0
     ?lots.reduce((sum,lot)=>sum+(input.currentPrice-lot.costPrice)*lot.quantity,0):null;
+  if(input.currency==="USD"&&lots.length>0&&unrealizedPnl===null){unrealizedPriceAvailable=false;unrealizedFxAvailable=false;}
   let unrealizedPrice=0,unrealizedFx=0,unrealizedPriceAvailable=true,unrealizedFxAvailable=true;
   if(input.currency==="MYR"&&unrealizedPnl!==null){unrealizedPrice=unrealizedPnl;unrealizedFx=0;}
   else if(input.currency==="USD"&&unrealizedPnl!==null){
@@ -223,8 +225,8 @@ export function calculateTimeWeightedReturnV2(snapshots:PortfolioSnapshotV2[],as
   const invalid=rows.some((s,i)=>!validDate(s.snapshotDate)||!finite(s.totalValue)||s.totalValue!<=0||
     !finite(s.netExternalFlow)||s.completeness!=="complete"||(i>0&&
     (Date.parse(s.snapshotDate+"T00:00:00Z")-Date.parse(rows[i-1].snapshotDate+"T00:00:00Z"))/86400000>maxGapDays));
-  if(rows.length<2)return {status:"insufficient_history",annualizedReturnPct:null,observationCount:rows.length,startDate:rows[0]?.snapshotDate??null,endDate:rows[rows.length-1]?.snapshotDate??null};
-  if(invalid)return {status:"incomplete_data",annualizedReturnPct:null,observationCount:rows.length,startDate:rows[0].snapshotDate,endDate:rows[rows.length-1].snapshotDate};
+  if(rows.length<2)return {status:"insufficient_history",annualizedReturnPct:null,totalReturnPct:null,observationCount:rows.length,startDate:rows[0]?.snapshotDate??null,endDate:rows[rows.length-1]?.snapshotDate??null};
+  if(invalid)return {status:"incomplete_data",annualizedReturnPct:null,totalReturnPct:null,observationCount:rows.length,startDate:rows[0].snapshotDate,endDate:rows[rows.length-1].snapshotDate};
   let growth=1;
   for(let i=1;i<rows.length;i++){
     const periodReturn=(rows[i].totalValue!-rows[i].netExternalFlow)/rows[i-1].totalValue!-1;
@@ -233,7 +235,7 @@ export function calculateTimeWeightedReturnV2(snapshots:PortfolioSnapshotV2[],as
   }
   const days=(Date.parse(rows[rows.length-1].snapshotDate+"T00:00:00Z")-Date.parse(rows[0].snapshotDate+"T00:00:00Z"))/86400000;
   const annualized=days>0?Math.pow(growth,365/days)-1:null;
-  return {status:"ready",annualizedReturnPct:annualized===null?null:round(annualized*100,6),
+  return {status:"ready",annualizedReturnPct:annualized===null?null:round(annualized*100,6),totalReturnPct:round((growth-1)*100,6),
     observationCount:rows.length,startDate:rows[0].snapshotDate,endDate:rows[rows.length-1].snapshotDate};
 }
 
@@ -246,8 +248,8 @@ export function calculateXirrFromSnapshotsV2(
     !finite(s.netExternalFlow)||s.completeness!=="complete"||(i>0&&
     (Date.parse(s.snapshotDate+"T00:00:00Z")-Date.parse(rows[i-1].snapshotDate+"T00:00:00Z"))/86400000>maxGapDays));
   const base={observationCount:rows.length,startDate:rows[0]?.snapshotDate??null,endDate:rows[rows.length-1]?.snapshotDate??null};
-  if(rows.length<2)return {status:"insufficient_history",annualizedReturnPct:null,...base};
-  if(invalid)return {status:"incomplete_data",annualizedReturnPct:null,...base};
+  if(rows.length<2)return {status:"insufficient_history",annualizedReturnPct:null,totalReturnPct:null,...base};
+  if(invalid)return {status:"incomplete_data",annualizedReturnPct:null,totalReturnPct:null,...base};
   const first=rows[0],last=rows[rows.length-1];
   const flows:ExternalCashFlowV2[]=[{date:first.snapshotDate,amount:-first.totalValue!}];
   for(const flow of externalFlows??[]){
@@ -256,7 +258,7 @@ export function calculateXirrFromSnapshotsV2(
   }
   flows.push({date:last.snapshotDate,amount:last.totalValue!});
   const xirr=calculateXirrV2(flows);
-  return {status:xirr===null?"incomplete_data":"ready",annualizedReturnPct:xirr===null?null:round(xirr*100,6),...base};
+  return {status:xirr===null?"incomplete_data":"ready",annualizedReturnPct:xirr===null?null:round(xirr*100,6),totalReturnPct:null,...base};
 }
 
 export function aggregateDividendIncomeV2(records:DividendRecordV2[],asOfDate:string):DividendIncomeV2 {
