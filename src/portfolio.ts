@@ -742,10 +742,6 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   else if(riskV2.status!=="ready"){
    lines.push("- Status: "+riskV2.status.replace(/_/g," ")+". Portfolio-wide volatility, VaR/ES, drawdown and risk contributions are withheld.");
    if(riskV2.incompleteTickers.length)lines.push("- Incomplete positions: "+riskV2.incompleteTickers.join(", ")+".");
-   const riskQueue=computedReport.portfolioRiskV2ActionQueue??[];
-   lines.push("","**Risk-contribution attention queue (shadow)**");
-   if(!riskQueue.length)lines.push("- No eligible V2 risk-contribution queue is available.");
-   else for(const item of riskQueue)lines.push("- "+item.ticker+" | "+item.action+" | priority "+item.priority+" | "+item.reasons.join("; "));
    for(const note of riskV2.notes)lines.push("- "+note);
   }else{
    const n=(value:number|null)=>value===null?"N/A":value.toFixed(2)+"%";
@@ -767,6 +763,31 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    }
    for(const beta of riskV2.portfolioBetaByCurrency)lines.push("- "+beta.currency+" sleeve beta: "+count(beta.beta)+" ("+beta.observations+" aligned observations).");
    for(const note of riskV2.notes)lines.push("- "+note);
+  }
+  const riskQueue=computedReport.portfolioRiskV2ActionQueue??[];
+  lines.push("","**Risk-contribution attention queue (shadow)**");
+  if(!riskQueue.length)lines.push("- No eligible V2 risk-contribution queue is available.");
+  else for(const item of riskQueue)lines.push("- "+item.ticker+" | "+item.action+" | priority "+item.priority+" | "+item.reasons.join("; "));
+  lines.push("","","### Accounting V2 (shadow)","","FIFO, dividend and per-currency performance diagnostics are an alternative view. Existing average-cost P/L, holdings, sizing, stops and action labels are unchanged.");
+  const accounting=computedReport.accountingV2;
+  if(!accounting)lines.push("- Accounting V2 is unavailable; the existing portfolio report remains authoritative.");
+  else{
+   for(const performance of accounting.performanceByCurrency){
+    const twr=performance.twr,xirr=performance.xirr;
+    lines.push("- "+performance.currency+" performance: TWR "+(twr.status==="ready"?twr.totalReturnPct!.toFixed(2)+"% total / "+twr.annualizedReturnPct!.toFixed(2)+"% annualized":"unavailable ("+twr.status+")")+
+     "; XIRR "+(xirr.status==="ready"?xirr.annualizedReturnPct!.toFixed(2)+"% annualized":"unavailable ("+xirr.status+")")+
+     "; dividend income "+performance.dividendIncomeNative.toFixed(2)+" "+performance.currency+".");
+   }
+   lines.push("","Ticker | FIFO realized P/L | FIFO unrealized P/L | Net dividends | FIFO total return | Price effect MYR | FX effect MYR | FX decomposition");
+   lines.push("--- | ---: | ---: | ---: | ---: | ---: | ---: | ---");
+   for(const position of accounting.positions){
+    const fmt=(value:number|null)=>value===null?"N/A":value.toFixed(2);
+    lines.push(position.ticker+" | "+fmt(position.fifoRealizedPnlNative)+" | "+fmt(position.fifoUnrealizedPnlNative)+" | "+
+     position.dividendIncomeNative.toFixed(2)+" | "+fmt(position.fifoTotalReturnPnlNative)+" | "+fmt(position.totalPriceEffectMyr)+" | "+
+     fmt(position.totalFxEffectMyr)+" | "+(position.fxEffectAvailable?"Available":"Unavailable"));
+    if(!position.fifoHistoryComplete&&position.notes.length)lines.push("  - "+position.notes.join(" "));
+   }
+   for(const note of accounting.notes)lines.push("- "+note);
   }
   lines.push("","","### Native-currency stop-risk detail (supplemental)","","The following USD and MYR rows are diagnostic breakdowns only; combined MYR risk above is the portfolio-wide basis.");
  for(const c of risk.currencies){
