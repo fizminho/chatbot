@@ -28,7 +28,7 @@ describe("shared AI evidence validation", () => {
   });
 
   it("does not treat numeric Bursa ticker symbols as standalone claims", () => {
-    expect(validateAiText("Review 1155.KL using the supplied report.", evidence))
+    expect(validateAiText("Review 1155.KL and 18003765.FD using the supplied report.", evidence))
       .toEqual({ valid: true, unsupportedCount: 0 });
   });
 
