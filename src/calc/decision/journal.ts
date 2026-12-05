@@ -27,17 +27,17 @@ export interface DecisionOutcomeBackfillSummary {
   rowsDeferred: number;
 }
 const validDate = (value: string): boolean => {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = Date.parse(value + "T00:00:00Z");
   return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value;
 };
 
 async function resolveCachedSymbol(ticker: string, cache: KVNamespace): Promise<string | null> {
   const key = ticker.trim().toUpperCase();
-  if (/^\\d{4,6}$/.test(key)) return key + ".KL";
+  if (/^\d{4,6}$/.test(key)) return key + ".KL";
   const mapped = await cache.get("market:yahoo:symbol:v1:" + key);
-  if (mapped && /^\\d{4,6}\\.KL$/.test(mapped)) return mapped;
-  if (/^\\d{4,6}\\.KL$/.test(key)) return key;
+  if (mapped && /^\d{4,6}\.KL$/.test(mapped)) return mapped;
+  if (/^\d{4,6}\.KL$/.test(key)) return key;
   return /^[A-Z0-9.^=_-]{1,32}$/.test(key) ? key : null;
 }
 
