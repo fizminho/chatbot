@@ -230,7 +230,7 @@ export function calculateTimeWeightedReturnV2(snapshots:PortfolioSnapshotV2[],as
   let growth=1;
   for(let i=1;i<rows.length;i++){
     const periodReturn=(rows[i].totalValue!-rows[i].netExternalFlow)/rows[i-1].totalValue!-1;
-    if(!finite(periodReturn)||periodReturn<=-1)return {status:"incomplete_data",annualizedReturnPct:null,observationCount:rows.length,startDate:rows[0].snapshotDate,endDate:rows[rows.length-1].snapshotDate};
+    if(!finite(periodReturn)||periodReturn<=-1)return {status:"incomplete_data",annualizedReturnPct:null,totalReturnPct:null,observationCount:rows.length,startDate:rows[0].snapshotDate,endDate:rows[rows.length-1].snapshotDate};
     growth*=1+periodReturn;
   }
   const days=(Date.parse(rows[rows.length-1].snapshotDate+"T00:00:00Z")-Date.parse(rows[0].snapshotDate+"T00:00:00Z"))/86400000;
@@ -253,7 +253,7 @@ export function calculateXirrFromSnapshotsV2(
   const first=rows[0],last=rows[rows.length-1];
   const flows:ExternalCashFlowV2[]=[{date:first.snapshotDate,amount:-first.totalValue!}];
   for(const flow of externalFlows??[]){
-    if(!validDate(flow.date)||!finite(flow.amount))return {status:"incomplete_data",annualizedReturnPct:null,...base};
+    if(!validDate(flow.date)||!finite(flow.amount))return {status:"incomplete_data",annualizedReturnPct:null,totalReturnPct:null,...base};
     if(flow.date>first.snapshotDate&&flow.date<=last.snapshotDate)flows.push({date:flow.date,amount:-flow.amount});
   }
   flows.push({date:last.snapshotDate,amount:last.totalValue!});
