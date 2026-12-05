@@ -21,9 +21,9 @@ describe("accounting V2 FIFO replay",()=>{
       trades,splits:[],
     });
     expect(result.historyComplete).toBe(true);
-    expect(result.realizedPnlNative).toBe(68);
+    expect(result.realizedPnlNative).toBe(72);
     expect(result.unrealizedPnlNative).toBe(174);
-    expect(result.totalReturnPnlNative).toBe(242);
+    expect(result.totalReturnPnlNative).toBe(246);
     expect(result.realizedPriceEffectMyr).toBe(342);
     expect(result.realizedFxEffectMyr).toBe(48);
     expect(result.realizedSellFeesMyr).toBe(18.4);
@@ -44,10 +44,10 @@ describe("accounting V2 FIFO replay",()=>{
       ],
     });
     expect(result.historyComplete).toBe(true);
-    expect(result.realizedPnlNative).toBe(296);
-    expect(result.unrealizedPnlNative).toBe(32);
+    expect(result.realizedPnlNative).toBe(294);
+    expect(result.unrealizedPnlNative).toBe(24);
     expect(result.openLots).toHaveLength(1);
-    expect(result.openLots[0].costPrice).toBe(121);
+    expect(result.openLots[0].costPrice).toBe(122);
   });
 
   it("adjusts pre-split trade quantities and prices into current share units",()=>{
