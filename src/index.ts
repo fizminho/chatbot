@@ -686,13 +686,13 @@ async function createCashMovement(request:Request,env:Env):Promise<Response>{
  if(type!=="adjustment"&&amount<0)return json({error:"invalid_cash_amount",message:"Enter a positive amount. The movement type determines whether cash increases or decreases."},400);
  const signedAmount=type==="withdrawal"||type==="fee"?-amount:amount;
  const ticker=typeof input.ticker==="string"?input.ticker.trim().toUpperCase():"";
- const grossAmount=input.grossAmount===undefined?amount:Number(input.grossAmount);
- const taxAmount=input.taxAmount===undefined?0:Number(input.taxAmount);
+ const grossAmount=input.grossAmount===undefined||input.grossAmount===null||input.grossAmount===""?amount:Number(input.grossAmount);
+ const taxAmount=input.taxAmount===undefined||input.taxAmount===null||input.taxAmount===""?0:Number(input.taxAmount);
  const shares=input.shares===undefined||input.shares===null||input.shares===""?null:Number(input.shares);
  const perShare=input.perShare===undefined||input.perShare===null||input.perShare===""?null:Number(input.perShare);
  const exDate=typeof input.exDate==="string"&&input.exDate?input.exDate:null;
  const payDate=typeof input.payDate==="string"&&input.payDate?input.payDate:new Date().toISOString().slice(0,10);
- const validIsoDate=(value:string)=>/^\\d{4}-\\d{2}-\\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+"T00:00:00Z"))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;
+ const validIsoDate=(value:string)=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+"T00:00:00Z"))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;
  if(type==="dividend"){
   if(!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)||!Number.isFinite(grossAmount)||grossAmount<0||!Number.isFinite(taxAmount)||taxAmount<0||Math.abs(grossAmount-taxAmount-amount)>0.02||
      (shares!==null&&(!Number.isFinite(shares)||shares<=0))||(perShare!==null&&(!Number.isFinite(perShare)||perShare<=0))||
