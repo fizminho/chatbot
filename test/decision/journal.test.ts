@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { upsertDecisionOutcomes, listPendingDecisionOutcomeTickers } from "../../src/calc/decision/journal";
 import type { D1Database, D1PreparedStatement } from "../../src/types";
 
