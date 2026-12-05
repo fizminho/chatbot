@@ -26,7 +26,7 @@ If the key is missing or the provider is unavailable, the Bursa section displays
 
 ## Automatic volatility class
 
-The Daily Losers analyser sends `volatilityClass: "auto"`. The Worker derives a shadow class from ATR as a percentage of the latest close: below 1.5% is low, 1.5% to below 4% is normal, and 4% or above is high. An ATR-percentile input can override these absolute bands (≤20th percentile low, ≥80th percentile high); the current legacy indicator response does not yet provide that percentile, so current classifications use ATR% only. `LOSERS_AUTO_VOLATILITY` defaults to `shadow`, exposing `volatilityClassShadow` while the existing normal multiplier remains authoritative. Set it to `on` only after reviewing shadow comparisons; `off` disables the calculation. When ATR is unavailable, the Worker reports `auto_fallback_insufficient_data`. The manual Opportunities form continues to accept low, normal or high.
+The Daily Losers analyser sends `volatilityClass: "auto"`. The Worker derives a shadow class from ATR as a percentage of the latest close: below 1.5% is low, 1.5% to below 4% is normal, and 4% or above is high. An ATR-percentile input can override these absolute bands (≤20th percentile low, ≥80th percentile high); the current legacy indicator response does not yet provide that percentile, so current classifications use ATR% only. `LOSERS_AUTO_VOLATILITY=on` makes the ATR-derived class authoritative for requests that use `volatilityClass: "auto"`; `shadow` exposes `volatilityClassShadow` while the legacy normal multiplier remains authoritative; `off` disables the calculation. The production setting is currently `on` by explicit early-rollout decision. When ATR is unavailable, the Worker reports `auto_fallback_insufficient_data`. The manual Opportunities form continues to accept low, normal or high.
 
 ## Liquidity and analysis behaviour
 
@@ -42,7 +42,7 @@ The Losers endpoint refreshes at most 12 uncached Yahoo symbols per request acro
 
 ## Daily Losers v2 shadow assessment
 
-`LOSERS_PIPELINE_V2=shadow` enables the parallel research assessment in the Losers response and UI. The existing legacy v1 analysis remains authoritative and continues to be shown separately as **Legacy v1**; the additional panel is labelled **V2 shadow** and does not change a v1 result.
+`LOSERS_PIPELINE_V2=shadow` computes and displays the parallel research assessment while legacy v1 remains authoritative. `LOSERS_PIPELINE_V2=on` runs the same benchmark, drop-cause, stabilisation, news, journal, watchlist and outcome pipeline, and makes the V2 verdict authoritative in the UI; legacy v1 remains visible as a reference. `off` disables the V2 research pipeline. The production setting is currently `on` by explicit early-rollout decision. This activation does not establish predictive edge; the multi-week baseline evaluation remains incomplete.
 
 The shadow assessment composes:
 - Benchmark-relative drop causes (`market_wide`, `gap_event`, `drift_selloff`, `capitulation`, `large_unexplained`, `unclassified`).
