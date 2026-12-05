@@ -37,9 +37,8 @@ Workers Builds: production branch `main`, root directory repository root, build 
 
 ## Next phases
 
-1. Complete the remaining §6.2 Decision Engine outcome backfill: the `decision_outcome` table exists, but the Worker does not yet populate 5/20/60-session forward returns, MAE/MFE or stop/target hits.
-2. Phase 5 validation: synthetic scenario fixtures and behavioural/replay tests are being added; review v1/v2 journal differences over several weeks. Keep v2 shadow-only until the v2 acceptance criteria are met.
-3. Phase 7 portfolio risk analytics, Phase 8 accounting upgrades, Phase 9 AI improvements and Phase 10 engineering hygiene remain later work.
+1. Phase 5 live validation: confirm the deployed weekday backfill is running, then review the policy-separated 5/20/60-session outcome metrics, paired v1/v2 action changes and action flip rates over several weeks. Keep v2 shadow-only until the v2 acceptance criteria are met.
+2. Phase 7 portfolio risk analytics, Phase 8 accounting upgrades, Phase 9 AI improvements and Phase 10 engineering hygiene remain later work.
 
 Phase 4b Daily Losers is implemented in shadow mode. See `AGENT_IMPROVEMENT_BRIEFv2.md` and the phase-specific implementation notes for the current acceptance criteria and rollout constraints.
 
