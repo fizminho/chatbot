@@ -314,13 +314,14 @@ describe("portfolio management APIs", () => {
   it("reports authenticated D1 schema readiness without returning portfolio records", async () => {
     const schema: Record<string, string[]> = {
       holdings: ["ticker","qty","avg_cost","currency"],
-      transactions: ["id","ticker","side","qty","price","fee","ts","currency"],
+      transactions: ["id","ticker","side","qty","price","fee","ts","currency","usd_myr_rate"],
       settings: ["key","value"],
       chat_messages: ["session_id","role","content","ts"],
       position_monitoring_history: ["ticker","as_of_date","recorded_at","close_price","status","evidence_score","evidence_confidence","evidence_json"],
       position_trailing_state: ["ticker","quantity","average_cost","highest_close","high_watermark_date","trailing_stop","updated_at"],
       portfolio_mutations: ["actor","idempotency_key","request_hash","operation","request_json","status","created_at"],
-      cash_movements: ["id","currency","movement_type","amount","description","ts","actor"],
+      cash_movements: ["id","currency","movement_type","amount","description","reference_ticker","ts","actor"],
+      dividends: ["id","ticker","currency","gross_amount","tax_amount","net_amount","shares","per_share","ex_date","pay_date","ts","actor"],
       portfolio_value_history: ["currency","snapshot_date","recorded_at","total_value","net_external_flow","completeness"],
       holding_ai_analyses: ["id","ticker","created_at","model","news_snapshot_json","analysis_text","created_by"],
       decision_journal: ["id","ticker","as_of_date","policy_version","action","legacy_action","news_decision","score","conviction","coverage","regime","close","stop","tp1","tp2","atr","features_json","gates_json","created_at"],
