@@ -53,7 +53,7 @@ universeForm.addEventListener("submit",async event=>{
  event.preventDefault();universeButton.disabled=true;universeStatus.className="status";universeStatus.textContent="Loading ticker histories and replaying point-in-time signals…";universeResults.hidden=true;
  try{
   const raw=document.getElementById("universe-tickers").value;
-  const tickers=[...new Set(raw.split(/[\\s,;]+/).map(value=>value.trim().toUpperCase()).filter(Boolean))];
+  const tickers=[...new Set(raw.split(/[\s,;]+/).map(value=>value.trim().toUpperCase()).filter(Boolean))];
   const payload={market:document.getElementById("universe-market").value,tickers,fromDate:document.getElementById("universe-from").value,toDate:document.getElementById("universe-to").value};
   const response=await fetch("/api/research/historical-universe",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify(payload)});
   const data=await response.json();if(!response.ok)throw new Error(data.message||data.error||"Multi-ticker research failed.");
