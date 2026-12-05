@@ -87,11 +87,18 @@ describe("portfolio risk V2",()=>{
   });
 
   it("does not assign a correlation cluster when pairwise overlap is below 80 percent",()=>{
-    const rows=fixture();
-    rows[1]={...rows[1],returnsMyr:rows[1].returnsMyr.slice(-40)};
+    const a=series(i=>Math.sin(i*0.7)*0.8+0.15,60,"2026-01-01");
+    const b=series(i=>Math.sin(i*0.7)*0.8+0.15,60,"2026-01-16");
+    const c=series(i=>Math.cos(i*0.43)*0.6-0.1,40,"2026-01-21");
+    const rows:RiskV2PositionInput[]=[
+      {ticker:"AAA",currency:"USD",marketValueMyr:300,returnsMyr:a,nativeReturns:a,stopExposureMyr:20},
+      {ticker:"BBB",currency:"USD",marketValueMyr:300,returnsMyr:b,nativeReturns:b,stopExposureMyr:10},
+      {ticker:"CCC",currency:"MYR",marketValueMyr:200,returnsMyr:c,nativeReturns:c,stopExposureMyr:5},
+    ];
     const result=calculatePortfolioRiskV2({
       asOfDate:"2026-12-31",totalNavMyr:1000,investedValueMyr:800,fxAvailable:true,positions:rows,benchmarks,
     });
+    expect(result.status).toBe("ready");
     const pair=result.correlations.find(x=>x.tickerA==="AAA"&&x.tickerB==="BBB");
     expect(pair?.correlation).toBeNull();
     expect(pair?.clustered).toBe(false);
