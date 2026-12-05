@@ -35,3 +35,17 @@ The browser must already have a valid Cloudflare Access session. Check that:
 A zero count is not automatically a failure: recent journal rows may not yet have a complete horizon, or cached Yahoo history may not cover the required dates. Use Worker logs for the detailed backfill summary (`tickersSelected`, `tickersLoaded`, `journalRowsProcessed`, `outcomeRowsUpserted`, `tickersDeferred`, `rowsDeferred`).
 
 All figures are retrospective measurements, not evidence that the Decision Engine is predictive or ready for live execution. Keep the existing shadow flags unchanged while collecting observations.
+
+
+## Run the backfill immediately
+
+The protected endpoint `POST /api/decision-outcomes/backfill` runs the normal deterministic portfolio report refresh first, then invokes the same bounded, idempotent outcome backfill used by the weekday cron. It returns the run summary, including tickers selected/loaded, journal rows processed, outcome rows upserted, and deferred work.
+
+Use the existing Cloudflare Access session. This endpoint:
+- does not change decisions, scores, holdings, trade actions, or shadow flags;
+- does not introduce a separate Yahoo fetch path or exceed the normal report refresh budget;
+- may record the same normal report/position-monitoring refresh side effects as a regular report request;
+- remains bounded to 12 ticker groups and 50 journal rows per invocation;
+- can be called again safely because outcomes are upserted by journal and horizon.
+
+After a successful run, reload `GET /api/decision-outcomes/evaluation` to inspect the aggregate outcome metrics. A completed run can still return zero upserts if no journal rows have a fully available future-bar horizon in the cached daily history.
