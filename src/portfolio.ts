@@ -357,7 +357,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const riskV2Benchmarks:RiskV2BenchmarkInput[]=[...benchmarkDataByCurrency.entries()].flatMap(([currency,data])=>{
   if(currency!=="USD"&&currency!=="MYR")return [];
   return [{currency,returns:buildRiskV2Returns(data.candles.map(candle=>({
-   date:yahooCandleDate(candle.timestamp,data.candles.length?data.candles[0].timestamp===candle.timestamp?null:null:null),
+   date:yahooCandleDate(candle.timestamp,data.exchangeTimezone),
    close:candle.close,
   })))}];
  });
