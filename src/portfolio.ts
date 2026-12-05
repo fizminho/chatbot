@@ -370,9 +370,17 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  });
  const riskDates=computedReport.positions.flatMap(position=>position.asOf?[position.asOf]:[]).sort();
  const riskV2AsOfDate=riskDates[riskDates.length-1]??recordedAt.slice(0,10);
+ const riskIncludedValueMyr=riskV2Positions.every(position=>position.marketValueMyr!==null)
+  ?riskV2Positions.reduce((sum,position)=>sum+(position.marketValueMyr??0),0):null;
+ const usdPositionValues=computedReport.combinedPortfolio.positions.filter(position=>position.currency==="USD").map(position=>position.marketValueMyr);
+ const usdCashAmount=cashMap.get("USD")??0;
+ const hasUsdExposure=usdPositionValues.length>0||usdCashAmount>0;
+ const usdExposureMyr=!hasUsdExposure?0:
+  computedReport.combinedPortfolio.valuationComplete&&reportFx!==null&&usdPositionValues.every(value=>value!==null)
+   ?usdPositionValues.reduce((sum,value)=>sum+(value??0),0)+usdCashAmount*reportFx.rate:null;
  computedReport.portfolioRiskV2=calculatePortfolioRiskV2({
   asOfDate:riskV2AsOfDate,totalNavMyr:computedReport.combinedPortfolio.totalValueMyr,
-  investedValueMyr:computedReport.combinedPortfolio.investedValueMyr,
+  investedValueMyr:riskIncludedValueMyr,usdExposureMyr,
   fxAvailable:fxHistoryAvailable,positions:riskV2Positions,benchmarks:riskV2Benchmarks,
   clusterStopExposureCapPct:2.5,
  });
