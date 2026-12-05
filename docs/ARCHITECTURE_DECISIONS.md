@@ -117,3 +117,11 @@ Create D1 database `chatbot-db` and KV namespace `CACHE`; add IDs to Wrangler co
 ## Decision Engine V2 production activation (2026-12-05)
 
 The operator explicitly activated `DECISION_ENGINE_V2=on`, `LOSERS_PIPELINE_V2=on` and `LOSERS_AUTO_VOLATILITY=on` before the multi-week shadow evidence gates were satisfied. V2 is authoritative for eligible holding action labels and Daily Losers verdicts; V1 remains available as a reference and rollback path. Hard risk gates, validated FX requirements, read-only behaviour, deterministic calculations and Yahoo request budgets remain unchanged. This is an early rollout decision, not evidence of predictive edge. Continue journal outcome collection and review; revert the affected flag to `shadow` if material regressions are found.
+
+
+## Phase 9 AI prompt and validation foundation (2026-12-05)
+
+- Prompt rules are grouped into named identity, data-trust, news, decision-overlay, scenario, exit-plan, currency and output sections under `src/ai/prompt/`. Duplicate sentences are removed during composition and the prompt is versioned as `portfolio_prompt_v2.1`.
+- Saved holding reviews record the prompt version in additive migration `0017_ai_prompt_version.sql`; older review rows remain readable with a null version.
+- A shared numeric-evidence validator is called by both ILMU and Gemini. `AI_OUTPUT_VALIDATION=shadow` logs only the count of unsupported numeric claims and preserves current output; `on` rejects the response and returns the deterministic report fallback without provider fan-out.
+- This first Phase 9 change does not introduce another model call, change provider order, increase ILMU budget limits, or switch the output format. Placeholder JSON and context slimming remain follow-up work.
