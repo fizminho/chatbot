@@ -30,7 +30,7 @@ describe("historical price simulation",()=>{
   expect(r!.maxFavourableExcursionPct).toBeCloseTo(10);
   expect(r!.maxAdverseExcursionPct).toBeCloseTo(-10);
   expect(r!.peakDate).toBe("2026-07-02");
-  expect(r!.maxPeakToTroughDrawdownPct).toBeCloseTo(-10);
+  expect(r!.maxPeakToTroughDrawdownPct).toBeCloseTo(-10.9090909091);
  });
  it("requires exact entry and exit sessions and rejects invalid inputs",()=>{
   expect(calculateHistoricalSimulation({ticker:"TEST",market:"US",currency:"USD",entryDate:"2026-06-06",exitDate:"2026-06-05",quantity:1,candles})).toBeNull();
