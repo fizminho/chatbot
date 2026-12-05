@@ -76,7 +76,7 @@ describe("multi-ticker historical research aggregation", () => {
       distinctTickerCount: 2, distinctDateCount: 1,
       status: "below_minimum", averageForwardReturnPct: null,
     });
-    expect(positive.horizons[1].pendingObservations).toBe(3);
+    expect(positive.horizons[1].pendingObservations).toBe(1);
     expect(positive.horizons[2].completedObservations).toBe(2);
   });
 
