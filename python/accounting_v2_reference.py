@@ -172,11 +172,18 @@ def calculate_twr_reference(snapshots, max_gap_days=7):
     return {"status": "ready", "total_return_pct": (growth - 1) * 100, "annualized_return_pct": annualized}
 
 def calculate_xirr_from_snapshots_reference(snapshots, external_flows):
-    rows = sorted([s for s in (snapshots or []) if s.get("completeness") == "complete" and
-                   isinstance(s.get("totalValue"), (int, float)) and s["totalValue"] > 0 and _date(s.get("snapshotDate"))],
-                  key=lambda s: s["snapshotDate"])
+    rows = sorted(list(snapshots or []), key=lambda s: s.get("snapshotDate", ""))
     if len(rows) < 2:
         return None
+    if any(_date(row.get("snapshotDate")) is None for row in rows):
+        return None
+    if any(rows[i]["snapshotDate"] == rows[i - 1]["snapshotDate"] for i in range(1, len(rows))):
+        return None
+    for anchor in (rows[0], rows[-1]):
+        if (anchor.get("completeness") != "complete" or
+                not isinstance(anchor.get("totalValue"), (int, float)) or
+                not math.isfinite(anchor["totalValue"]) or anchor["totalValue"] <= 0):
+            return None
     flows = [{"date": rows[0]["snapshotDate"], "amount": -rows[0]["totalValue"]}]
     for flow in external_flows or []:
         after_start = (flow.get("timestamp", "") > rows[0].get("recordedAt", "") if flow.get("timestamp") and rows[0].get("recordedAt") else flow["date"] > rows[0]["snapshotDate"])
