@@ -26,7 +26,13 @@ export function routeAiQuestion(question: string, report: ComputedReport): AiQue
   const ticker = report.positions
     .map(position => position.portfolio.ticker)
     .sort((a,b) => b.length-a.length)
-    .find(value => normalized.includes(value.toLocaleUpperCase())) ?? null;
+    .find(value => {
+      const symbol = value.toLocaleUpperCase();
+      const index = normalized.indexOf(symbol);
+      return index >= 0 &&
+        (index === 0 || !/[A-Z0-9]/.test(normalized[index - 1])) &&
+        (index + symbol.length === normalized.length || !/[A-Z0-9]/.test(normalized[index + symbol.length]));
+    }) ?? null;
   const lower = question.toLowerCase();
   if (/what changed|since yesterday|changed since|change since|yesterday vs|today vs yesterday/.test(lower)) {
     return { intent: "what_changed", ticker };
@@ -102,7 +108,7 @@ export function buildAiContext(
       action: decision.action,
       transition: decision.transition,
       asOfDate: decision.asOfDate,
-      reasons: decision.gatesTriggered,
+      reasons: [...decision.gatesTriggered, ...decision.reviewTriggers.map(trigger => trigger.condition)],
     }];
   });
   const riskV2 = report.portfolioRiskV2 ? {
