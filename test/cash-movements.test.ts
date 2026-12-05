@@ -65,7 +65,7 @@ describe("GET /api/cash-movements", () => {
         body: JSON.stringify({
           currency: "USD", type: "dividend", ticker: "AAPL", amount: 9,
           grossAmount: 10, taxAmount: 1, description: "Quarterly dividend",
-          payDate: "2026-12-05", shares: 10, perShare: 1, exDate: "2026-11-20",
+          payDate: "2025-12-05", shares: 10, perShare: 1, exDate: "2025-11-20",
         }),
       }),
       { DB: db, ACCESS_TEAM_DOMAIN: "team.example", ACCESS_AUD: "aud" } as Env,
@@ -111,7 +111,7 @@ describe("GET /api/cash-movements", () => {
         body: JSON.stringify({
           currency: "USD", type: "dividend", ticker: "AAPL", amount: 9,
           grossAmount: 10, taxAmount: 0.5, description: "Invalid dividend",
-          payDate: "2026-12-05",
+          payDate: "2025-12-05",
         }),
       }),
       { DB: db, ACCESS_TEAM_DOMAIN: "team.example", ACCESS_AUD: "aud" } as Env,
