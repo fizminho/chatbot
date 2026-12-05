@@ -36,6 +36,7 @@ function makeDb(){
     bind(...args:unknown[]){values=args;return this},
     async first<T>():Promise<T|null>{
      if(sql.includes("FROM holdings"))return {ticker:"ABC",name:"ABC Berhad",asset_type:"equity",qty:10} as T;
+     if(sql.includes("chat_rate_limit_counters"))return {request_count:1} as T;
      return null;
     },
     async all<T>():Promise<{results:T[]}>{return {results:[]} },
