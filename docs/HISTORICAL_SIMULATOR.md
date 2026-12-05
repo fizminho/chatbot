@@ -1,22 +1,24 @@
-# Historical Simulator (Phase 1)
+# Historical Simulator: point-in-time technical replay (Phase 2)
 
-The protected `POST /api/simulations/historical` endpoint and `/historical-simulator.html` page provide a price-only historical buy-and-hold replay.
-
-## Inputs
-- Market: US (USD) or MY (MYR)
-- Ticker (Bursa numeric tickers are mapped to `.KL`)
-- Exact entry and exit trading-session dates
-- Quantity (defaults to one share)
+Phase 2 adds a historical technical timeline to the price-only simulator.
 
 ## Method
-- Entry and exit use the selected sessions' daily closing prices.
-- Maximum favourable/adverse excursion use daily highs/lows from entry through exit.
-- Peak-to-trough drawdown tracks the running highest daily high and subsequent daily low.
-- The selected dates must exist exactly in the returned Yahoo daily series; no nearest-date substitution occurs.
-- A single ticker history request is made per simulation, using the existing Yahoo cache.
+- Reuses production `calculateIndicatorsV2`, `classifyRegime`, `calculateV2Features` and `calculateDecisionScore`.
+- For every selected session, calculations receive only the candle prefix ending on that session.
+- Pre-entry candles are retained as warm-up history and for the previous-session regime confirmation.
+- Regime confirmation uses the immediately preceding session's raw regime input, preserving the existing two-consecutive-session confirmation rule.
+- The technical score uses the existing feature weights but has no historical portfolio, news or event inputs. Missing features lower coverage.
+- Output includes regime, candidate regime, confirmation, partial technical score, coverage, conviction, RSI, ADX, SMA60, MACD histogram and volume ratio.
 
-## Limitations
-This phase does not reconstruct the historical Decision Engine verdict. It excludes fees, taxes, dividends, interest and historical FX conversion. Results remain in native instrument currency. Historical fundamentals and news are not replayed. Do not use this price-only result as evidence of strategy edge.
+## Not a full historical Sembang decision
+The current Decision Engine requires portfolio exposure and completeness, management/stop status, projected add risk, strategy, news and event evidence. Those are not reconstructed here. Therefore the replay never emits ADD_CANDIDATE, HOLD, REDUCE_RISK or another full decision action. The technical posture is descriptive only and is not a probability.
 
-## Next phase
-Add a point-in-time decision replay only after verifying the availability of historical decision inputs. Never substitute current fundamentals/news for historical inputs.
+## Data limits
+- Up to 260 trading sessions per replay.
+- One ticker's existing Yahoo daily history/cache is used; no benchmark fetch is added.
+- Relative strength remains unavailable unless benchmark history is supplied in a future phase.
+- Price-only simulation still excludes fees, taxes, dividends, interest and historical FX.
+- Historical news, fundamentals, event dates and portfolio composition are not point-in-time replayed.
+
+## Validation
+Vitest and Python reference tests mutate candles after an as-of date and assert that the earlier snapshots do not change.
