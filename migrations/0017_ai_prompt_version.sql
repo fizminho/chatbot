@@ -1,1 +1,1 @@
-ALTER TABLE holding_ai_analyses ADD COLUMN prompt_version TEXT;\n
+ALTER TABLE holding_ai_analyses ADD COLUMN prompt_version TEXT;
