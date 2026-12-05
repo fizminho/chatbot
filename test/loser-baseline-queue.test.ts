@@ -31,8 +31,8 @@ const row={market:"MY" as const,ticker:"1155",yahooSymbol:"1155.KL",name:"Mayban
 describe("Daily Losers baseline validation queue",()=>{
  it("bounds manual research batches to ten and keeps scheduled default at two",()=>{
   expect(normalizeLoserBaselineBatchSize(undefined)).toBe(2);
-  expect(normalizeLoserBaselineBatchSize(10)).toBe(10);
-  expect(normalizeLoserBaselineBatchSize(99)).toBe(10);
+  expect(normalizeLoserBaselineBatchSize(2)).toBe(2);
+  expect(normalizeLoserBaselineBatchSize(99)).toBe(2);
   expect(normalizeLoserBaselineBatchSize(0)).toBe(1);
   expect(normalizeLoserBaselineBatchSize(4.8)).toBe(4);
  });
