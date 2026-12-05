@@ -207,15 +207,15 @@ export function calculateXirrV2(cashFlows:ExternalCashFlowV2[]):number|null {
     guess=next;
   }
   let low=-0.9999,high=1,lowValue=npv(low),highValue=npv(high);
-  while(Number.isFinite(lowValue)&&Number.isFinite(highValue)&&lowValue*highValue>0&&high<1e6){
+  while(Number.isFinite(lowValue)&&Number.isFinite(highValue)&&Math.sign(lowValue)===Math.sign(highValue)&&high<1e6){
     high=high*2+1;highValue=npv(high);
   }
-  if(!Number.isFinite(lowValue)||!Number.isFinite(highValue)||lowValue*highValue>0)return null;
+  if(!Number.isFinite(lowValue)||!Number.isFinite(highValue)||Math.sign(lowValue)===Math.sign(highValue))return null;
   for(let i=0;i<160;i++){
     const mid=(low+high)/2,value=npv(mid);
     if(!Number.isFinite(value))return null;
     if(Math.abs(value)<1e-7||Math.abs(high-low)<1e-9)return round(mid,8);
-    if(lowValue*value<=0){high=mid;highValue=value;}else{low=mid;lowValue=value;}
+    if(Math.sign(lowValue)!==Math.sign(value)){high=mid;highValue=value;}else{low=mid;lowValue=value;}
   }
   return null;
 }
