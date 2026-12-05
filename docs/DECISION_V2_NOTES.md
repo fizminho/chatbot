@@ -42,10 +42,11 @@ The Vitest and Python suites remain separate CI steps; the Validate workflow run
 
 ## Live journal review
 
-The Phase 1 `decision_journal` upserts are implemented and idempotent for both `decision_v1` and `decision_v2.0`. However, the companion `decision_outcome` table currently exists only in migration `0011`: the Worker does not yet backfill 5/20/60-trading-bar forward returns, MAE/MFE or stop/target hits for Decision Engine journal rows. The separate Daily Losers `loser_outcome` backfill is implemented, but it is not a substitute for Decision Engine outcomes.
+The Phase 1 `decision_journal` upserts are idempotent for both `decision_v1` and `decision_v2.0`. The `decision_outcome` backfill is also implemented: the weekday portfolio snapshot runs it after the normal report refresh, and the protected `POST /api/decision-outcomes/backfill` endpoint can trigger a bounded measurement-only run. It reads cached Yahoo daily candles only, selects at most 12 ticker groups and processes at most 50 journal rows per run. It records completed 5/20/60-trading-bar forward returns, MAE/MFE and stop/TP hits; horizons without enough future bars remain unresolved.
 
-This is a remaining §6.2 dependency for evidence-based review. Until it is implemented and rows mature, do not claim that Decision Engine forward-outcome evaluation has been completed. The current Phase 5 recommendation therefore remains stay shadow.
+`GET /api/decision-outcomes/readiness` reports cache and horizon readiness. `GET /api/decision-outcomes/evaluation` reports outcomes separately for `decision_v1` and `decision_v2.0`, paired same-date action comparisons (v1 `action` versus v2 `legacy_action`), and consecutive per-ticker action flip rates. These metrics are descriptive observations, not predictions or evidence of a profitable edge.
 
+The implementation is present in the repository, but GitHub CI and Wrangler dry-run do not prove that the production Worker, cron trigger or D1 migration are active. Verify the deployed Worker and confirm that the endpoints return live journal data before treating the observation period as started. Missing cache candles or incomplete horizons remain unavailable and are not treated as zero risk or zero return.
 
 The live comparison must use the server-side decision journal and Daily Losers `in_pool` baseline, not synthetic fixtures or local browser storage.
 

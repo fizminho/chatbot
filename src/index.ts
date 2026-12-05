@@ -1,7 +1,7 @@
 import {authenticateAccess,isAccessConfigured} from "./auth";
 import {calculateHistoricalSimulation} from "./calc/historical-simulation";
 import {calculateHistoricalTechnicalTimeline} from "./calc/historical-technical-replay";
-import {runDecisionOutcomeBackfill,getDecisionOutcomeReadiness} from "./calc/decision/journal";
+import {runDecisionOutcomeBackfill,getDecisionOutcomeReadiness,getDecisionOutcomeEvaluation} from "./calc/decision/journal";
 import {executeCommand} from "./portfolio";
 import type {ComputedReport} from "./calc/report";
 import {formatDecisionV2AttentionSummary,formatDecisionV2ShadowPanel} from "./calc/decision/format";
@@ -1478,39 +1478,16 @@ async function decisionOutcomesEvaluation(request:Request,env:Env):Promise<Respo
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
  if(!env.DB)return json({status:"unavailable",error:"database_not_configured",workerVersion:env.APP_VERSION??"unversioned"},503);
  try{
-  const result=await env.DB.prepare(`SELECT o.horizon_days,COUNT(*) AS sample_count,
-    MAX(j.as_of_date) AS latest_decision_date,MAX(o.resolved_at) AS latest_resolved_at,
-    AVG(o.fwd_return_pct) AS avg_forward_return_pct,AVG(o.mae_pct) AS avg_mae_pct,
-    AVG(o.mfe_pct) AS avg_mfe_pct,
-    AVG(CASE WHEN o.stop_hit IS NOT NULL THEN CAST(o.stop_hit AS REAL) END)*100 AS stop_hit_rate_pct,
-    AVG(CASE WHEN o.tp1_hit IS NOT NULL THEN CAST(o.tp1_hit AS REAL) END)*100 AS tp1_hit_rate_pct,
-    AVG(CASE WHEN o.tp2_hit IS NOT NULL THEN CAST(o.tp2_hit AS REAL) END)*100 AS tp2_hit_rate_pct
-    FROM decision_outcome o JOIN decision_journal j ON j.id=o.journal_id
-    WHERE o.horizon_days IN (5,20,60) GROUP BY o.horizon_days ORDER BY o.horizon_days`)
-   .all<{horizon_days:5|20|60;sample_count:number;latest_decision_date:string|null;latest_resolved_at:string|null;
-    avg_forward_return_pct:number|null;avg_mae_pct:number|null;avg_mfe_pct:number|null;
-    stop_hit_rate_pct:number|null;tp1_hit_rate_pct:number|null;tp2_hit_rate_pct:number|null}>();
-  const byHorizon=new Map((result.results??[]).map(row=>[row.horizon_days,row]));
-  const round=(value:number|null):number|null=>value===null||!Number.isFinite(value)?null:Math.round(value*100)/100;
-  const horizons=([5,20,60] as const).map(horizon=>{
-   const row=byHorizon.get(horizon);
-   return row?{horizonDays:horizon,sampleCount:Number(row.sample_count)||0,
-    latestDecisionDate:row.latest_decision_date,latestResolvedAt:row.latest_resolved_at,
-    avgForwardReturnPct:round(row.avg_forward_return_pct),avgMaePct:round(row.avg_mae_pct),
-    avgMfePct:round(row.avg_mfe_pct),stopHitRatePct:round(row.stop_hit_rate_pct),
-    tp1HitRatePct:round(row.tp1_hit_rate_pct),tp2HitRatePct:round(row.tp2_hit_rate_pct)}
-    :{horizonDays:horizon,sampleCount:0,latestDecisionDate:null,latestResolvedAt:null,
-      avgForwardReturnPct:null,avgMaePct:null,avgMfePct:null,stopHitRatePct:null,tp1HitRatePct:null,tp2HitRatePct:null};
-  });
-  return json({status:"available",workerVersion:env.APP_VERSION??"unversioned",checkedAt:new Date().toISOString(),
-   mode:env.DECISION_ENGINE_V2??"off",measurementOnly:true,horizons,
-   note:"Descriptive shadow-journal observations only. A horizon appears only after its full set of future trading bars is available; these aggregates are not predictive performance claims."});
+  const result=await getDecisionOutcomeEvaluation(env.DB);
+  return json({status:"available",workerVersion:env.APP_VERSION??"unversioned",
+   checkedAt:new Date().toISOString(),mode:env.DECISION_ENGINE_V2??"off",measurementOnly:true,...result,
+   aggregateScope:"horizons is the legacy all-policy aggregate; use byPolicyVersion for comparisons.",
+   note:"Descriptive shadow-journal observations only. Paired actions compare v1 labels with v2 legacy-mapped labels. Flip rates compare consecutive user-facing labels per ticker. These are observations, not predictive performance claims."});
  }catch(error){
   console.error("Decision outcome evaluation unavailable",error instanceof Error?error.message:"unknown error");
   return json({status:"unavailable",error:"decision_outcome_evaluation_failed",workerVersion:env.APP_VERSION??"unversioned"},503);
  }
 }
-
 
 async function historicalSimulation(request:Request,env:Env):Promise<Response>{
  const user=await requireAccess(request,env);if(user instanceof Response)return user;

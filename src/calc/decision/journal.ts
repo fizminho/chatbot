@@ -162,6 +162,142 @@ export async function runDecisionOutcomeBackfill(
   }
 }
 
+
+export interface DecisionOutcomePolicyHorizon {
+  policyVersion: "decision_v1" | "decision_v2.0";
+  horizonDays: 5 | 20 | 60;
+  sampleCount: number;
+  latestDecisionDate: string | null;
+  latestResolvedAt: string | null;
+  avgForwardReturnPct: number | null;
+  avgMaePct: number | null;
+  avgMfePct: number | null;
+  stopHitRatePct: number | null;
+  tp1HitRatePct: number | null;
+  tp2HitRatePct: number | null;
+}
+export interface DecisionJournalComparison {
+  pairedCount: number;
+  sameActionCount: number;
+  changedActionCount: number;
+  changedActionPct: number | null;
+}
+export interface DecisionJournalFlipRate {
+  policyVersion: "decision_v1" | "decision_v2.0";
+  snapshotCount: number;
+  transitionCount: number;
+  flipCount: number;
+  flipRatePct: number | null;
+}
+export interface DecisionOutcomeEvaluation {
+  horizons: Array<Omit<DecisionOutcomePolicyHorizon, "policyVersion">>;
+  byPolicyVersion: DecisionOutcomePolicyHorizon[];
+  pairedDecisions: DecisionJournalComparison;
+  actionFlipRates: DecisionJournalFlipRate[];
+}
+
+const roundPct = (value: number | null): number | null =>
+  value === null || !Number.isFinite(value) ? null : Math.round(value * 100) / 100;
+
+/** Read-only comparison of the v1 and v2 journals; values are descriptive, never predictive. */
+export async function getDecisionOutcomeEvaluation(db: D1Database): Promise<DecisionOutcomeEvaluation> {
+  const [aggregateResult, policyResult, paired, flipResult] = await Promise.all([
+    db.prepare(`SELECT o.horizon_days,COUNT(*) AS sample_count,
+      MAX(j.as_of_date) AS latest_decision_date,MAX(o.resolved_at) AS latest_resolved_at,
+      AVG(o.fwd_return_pct) AS avg_forward_return_pct,AVG(o.mae_pct) AS avg_mae_pct,
+      AVG(o.mfe_pct) AS avg_mfe_pct,
+      AVG(CASE WHEN o.stop_hit IS NOT NULL THEN CAST(o.stop_hit AS REAL) END)*100 AS stop_hit_rate_pct,
+      AVG(CASE WHEN o.tp1_hit IS NOT NULL THEN CAST(o.tp1_hit AS REAL) END)*100 AS tp1_hit_rate_pct,
+      AVG(CASE WHEN o.tp2_hit IS NOT NULL THEN CAST(o.tp2_hit AS REAL) END)*100 AS tp2_hit_rate_pct
+      FROM decision_outcome o JOIN decision_journal j ON j.id=o.journal_id
+      WHERE o.horizon_days IN (5,20,60) GROUP BY o.horizon_days ORDER BY o.horizon_days`)
+      .all<{horizon_days:5|20|60;sample_count:number;latest_decision_date:string|null;latest_resolved_at:string|null;
+        avg_forward_return_pct:number|null;avg_mae_pct:number|null;avg_mfe_pct:number|null;
+        stop_hit_rate_pct:number|null;tp1_hit_rate_pct:number|null;tp2_hit_rate_pct:number|null}>(),
+    db.prepare(`SELECT j.policy_version,j.horizon_days,COUNT(*) AS sample_count,
+      MAX(j.as_of_date) AS latest_decision_date,MAX(o.resolved_at) AS latest_resolved_at,
+      AVG(o.fwd_return_pct) AS avg_forward_return_pct,AVG(o.mae_pct) AS avg_mae_pct,
+      AVG(o.mfe_pct) AS avg_mfe_pct,
+      AVG(CASE WHEN o.stop_hit IS NOT NULL THEN CAST(o.stop_hit AS REAL) END)*100 AS stop_hit_rate_pct,
+      AVG(CASE WHEN o.tp1_hit IS NOT NULL THEN CAST(o.tp1_hit AS REAL) END)*100 AS tp1_hit_rate_pct,
+      AVG(CASE WHEN o.tp2_hit IS NOT NULL THEN CAST(o.tp2_hit AS REAL) END)*100 AS tp2_hit_rate_pct
+      FROM decision_outcome o JOIN decision_journal j ON j.id=o.journal_id
+      WHERE j.policy_version IN ('decision_v1','decision_v2.0') AND o.horizon_days IN (5,20,60)
+      GROUP BY j.policy_version,o.horizon_days ORDER BY j.policy_version,o.horizon_days`)
+      .all<{policy_version:"decision_v1"|"decision_v2.0";horizon_days:5|20|60;sample_count:number;
+        latest_decision_date:string|null;latest_resolved_at:string|null;avg_forward_return_pct:number|null;
+        avg_mae_pct:number|null;avg_mfe_pct:number|null;stop_hit_rate_pct:number|null;
+        tp1_hit_rate_pct:number|null;tp2_hit_rate_pct:number|null}>(),
+    db.prepare(`SELECT COUNT(*) AS paired_count,
+      SUM(CASE WHEN v1.action=v2.legacy_action THEN 1 ELSE 0 END) AS same_action_count,
+      SUM(CASE WHEN v1.action<>v2.legacy_action THEN 1 ELSE 0 END) AS changed_action_count
+      FROM decision_journal v1 JOIN decision_journal v2
+        ON v2.ticker=v1.ticker AND v2.as_of_date=v1.as_of_date
+      WHERE v1.policy_version='decision_v1' AND v2.policy_version='decision_v2.0'`)
+      .first<{paired_count:number;same_action_count:number;changed_action_count:number}>(),
+    db.prepare(`WITH normalized AS (
+      SELECT ticker,policy_version,as_of_date,
+        CASE WHEN policy_version='decision_v2.0' THEN legacy_action ELSE action END AS comparable_action
+      FROM decision_journal WHERE policy_version IN ('decision_v1','decision_v2.0')
+    ), ordered AS (
+      SELECT ticker,policy_version,as_of_date,comparable_action,
+        LAG(comparable_action) OVER (PARTITION BY ticker,policy_version ORDER BY as_of_date) AS previous_action
+      FROM normalized
+    )
+    SELECT policy_version,COUNT(*) AS snapshot_count,
+      SUM(CASE WHEN previous_action IS NOT NULL THEN 1 ELSE 0 END) AS transition_count,
+      SUM(CASE WHEN previous_action IS NOT NULL AND comparable_action<>previous_action THEN 1 ELSE 0 END) AS flip_count
+    FROM ordered GROUP BY policy_version ORDER BY policy_version`)
+      .all<{policy_version:"decision_v1"|"decision_v2.0";snapshot_count:number;transition_count:number;flip_count:number}>(),
+  ]);
+  const mapHorizon = (row: {
+    horizon_days:5|20|60;sample_count:number;latest_decision_date:string|null;latest_resolved_at:string|null;
+    avg_forward_return_pct:number|null;avg_mae_pct:number|null;avg_mfe_pct:number|null;
+    stop_hit_rate_pct:number|null;tp1_hit_rate_pct:number|null;tp2_hit_rate_pct:number|null;
+  }) => ({
+    horizonDays:row.horizon_days,sampleCount:Number(row.sample_count)||0,
+    latestDecisionDate:row.latest_decision_date,latestResolvedAt:row.latest_resolved_at,
+    avgForwardReturnPct:roundPct(row.avg_forward_return_pct),avgMaePct:roundPct(row.avg_mae_pct),
+    avgMfePct:roundPct(row.avg_mfe_pct),stopHitRatePct:roundPct(row.stop_hit_rate_pct),
+    tp1HitRatePct:roundPct(row.tp1_hit_rate_pct),tp2HitRatePct:roundPct(row.tp2_hit_rate_pct),
+  });
+  const aggregateByHorizon = new Map((aggregateResult.results??[]).map(row=>[row.horizon_days,row]));
+  const horizons = ([5,20,60] as const).map(horizonDays => {
+    const row=aggregateByHorizon.get(horizonDays);
+    return row ? mapHorizon(row) : {
+      horizonDays,sampleCount:0,latestDecisionDate:null,latestResolvedAt:null,
+      avgForwardReturnPct:null,avgMaePct:null,avgMfePct:null,
+      stopHitRatePct:null,tp1HitRatePct:null,tp2HitRatePct:null,
+    };
+  });
+  const byPolicyVersion:DecisionOutcomePolicyHorizon[]=[];
+  for(const policyVersion of ["decision_v1","decision_v2.0"] as const) {
+    for(const horizonDays of [5,20,60] as const) {
+      const row=(policyResult.results??[]).find(item=>item.policy_version===policyVersion&&item.horizon_days===horizonDays);
+      byPolicyVersion.push(row?{policyVersion,...mapHorizon(row)}:{
+        policyVersion,horizonDays,sampleCount:0,latestDecisionDate:null,latestResolvedAt:null,
+        avgForwardReturnPct:null,avgMaePct:null,avgMfePct:null,
+        stopHitRatePct:null,tp1HitRatePct:null,tp2HitRatePct:null,
+      });
+    }
+  }
+  const pairedCount=Number(paired?.paired_count)||0;
+  const sameActionCount=Number(paired?.same_action_count)||0;
+  const changedActionCount=Number(paired?.changed_action_count)||0;
+  const actionFlipRates:DecisionJournalFlipRate[]=(flipResult.results??[]).map(row=>{
+    const transitionCount=Number(row.transition_count)||0;
+    const flipCount=Number(row.flip_count)||0;
+    return {policyVersion:row.policy_version,snapshotCount:Number(row.snapshot_count)||0,
+      transitionCount,flipCount,flipRatePct:transitionCount?roundPct(flipCount/transitionCount*100):null};
+  });
+  return {
+    horizons,byPolicyVersion,
+    pairedDecisions:{pairedCount,sameActionCount,changedActionCount,
+      changedActionPct:pairedCount?roundPct(changedActionCount/pairedCount*100):null},
+    actionFlipRates,
+  };
+}
+
 export interface DecisionOutcomeReadinessSummary {
   status: "available" | "unavailable";
   checkedAt: string;
