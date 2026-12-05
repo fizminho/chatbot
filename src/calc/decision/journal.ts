@@ -215,9 +215,10 @@ export async function getDecisionOutcomeReadiness(
       if (daily) {
         summary.tickerGroupsWithCache++;
         for (const candle of daily.candles) {
-          if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(candle.date)) continue;
-          if (!summary.cachedCandleDateRange.oldest || candle.date < summary.cachedCandleDateRange.oldest) summary.cachedCandleDateRange.oldest = candle.date;
-          if (!summary.cachedCandleDateRange.newest || candle.date > summary.cachedCandleDateRange.newest) summary.cachedCandleDateRange.newest = candle.date;
+          const candleDate = candle.date;
+          if (typeof candleDate !== "string" || !validDate(candleDate)) continue;
+          if (!summary.cachedCandleDateRange.oldest || candleDate < summary.cachedCandleDateRange.oldest) summary.cachedCandleDateRange.oldest = candleDate;
+          if (!summary.cachedCandleDateRange.newest || candleDate > summary.cachedCandleDateRange.newest) summary.cachedCandleDateRange.newest = candleDate;
         }
       } else summary.tickerGroupsWithoutCache++;
       const rows = await listPendingDecisionOutcomeRows(db, ticker, asOfDate, remaining);
@@ -228,7 +229,10 @@ export async function getDecisionOutcomeReadiness(
         continue;
       }
       for (const row of rows) {
-        const futureBars = daily.candles.reduce((count, candle) => count + (candle.date > row.as_of_date ? 1 : 0), 0);
+        const futureBars = daily.candles.reduce((count, candle) => {
+          const candleDate = candle.date;
+          return count + (typeof candleDate === "string" && validDate(candleDate) && candleDate > row.as_of_date ? 1 : 0);
+        }, 0);
         if (futureBars === 0) summary.futureBarBuckets.zero++;
         else if (futureBars < 5) summary.futureBarBuckets.oneToFour++;
         else if (futureBars < 20) summary.futureBarBuckets.fiveToNineteen++;
