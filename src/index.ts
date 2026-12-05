@@ -161,6 +161,57 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number):Pro
     }
    }
   }
+  // Queue validation uses two of the ten non-benchmark Yahoo slots per scheduled run.
+  // Every calculation is restricted to the original provider session to prevent future leakage.
+  const queueJournalRows:Parameters<typeof upsertLoserJournal>[1]=[];
+  for(const queued of baselineQueueRows.slice(0,2)){
+   const benchmark=benchmarks.get(queued.market)??null;
+   if(!benchmark){summary.baselineQueueDeferred++;continue;}
+   let yahooSymbol=queued.yahoo_symbol;
+   if(queued.market==="MY"&&!/^\\d{4,6}\\.KL$/.test(yahooSymbol)){
+    const resolved=await resolveBursaYahooSymbol(queued.ticker,queued.name,env.CACHE).catch(()=>null);
+    if(!resolved){await markLoserBaselineQueue(env.DB,queued.id,"rejected","Bursa Yahoo symbol could not be resolved.");summary.baselineQueueRejected++;continue;}
+    yahooSymbol=resolved;
+   }
+   const cachedText=env.CACHE?await env.CACHE.get("market:yahoo:daily:v5:"+yahooSymbol):null;
+   if(!cachedText&&summary.yahooSymbolsUsed>=12){summary.baselineQueueDeferred++;continue;}
+   if(!cachedText)summary.yahooSymbolsUsed++;
+   let daily:Awaited<ReturnType<typeof getYahooDailyData>>;
+   try{daily=await getYahooDailyData(yahooSymbol,env.CACHE);}
+   catch(error){await markLoserBaselineQueue(env.DB,queued.id,"retry",error instanceof Error?error.message:"Yahoo history unavailable.");summary.baselineQueueDeferred++;continue;}
+   const candles=daily.candles.filter(candle=>yahooCandleDate(candle.timestamp,daily.exchangeTimezone)<=queued.provider_session_date);
+   const latest=candles[candles.length-1];
+   const latestDate=latest?yahooCandleDate(latest.timestamp,daily.exchangeTimezone):null;
+   if(!latest||latestDate!==queued.provider_session_date){
+    await markLoserBaselineQueue(env.DB,queued.id,"rejected","Yahoo history does not contain the original provider session.");summary.baselineQueueRejected++;continue;
+   }
+   const benchmarkCandles=benchmark.candles.filter(candle=>yahooCandleDate(candle.timestamp,benchmark.exchangeTimezone)<=queued.provider_session_date);
+   const benchmarkDate=benchmarkCandles.length?yahooCandleDate(benchmarkCandles[benchmarkCandles.length-1].timestamp,benchmark.exchangeTimezone):null;
+   if(benchmarkDate!==queued.provider_session_date){await markLoserBaselineQueue(env.DB,queued.id,"retry","Benchmark history is not aligned to the original provider session.");summary.baselineQueueDeferred++;continue;}
+   const liquidity=calculateLiquidityMetrics(candles);
+   const tickRatio=queued.market==="MY"?getBursaEquityTickToPriceRatioPct(queued.provider_price):null;
+   const hardPass=queued.market==="US"
+    ?queued.provider_price>=US_LIQUIDITY_RULES.minimumPrice&&candles.length>=US_LIQUIDITY_RULES.minimumCandles&&
+     liquidity.tradingSessions20d>=US_LIQUIDITY_RULES.lookbackSessions&&liquidity.activeTradingDays20d>=US_LIQUIDITY_RULES.minimumActiveDays&&
+     liquidity.avgDailyTradedValue20d!==null&&liquidity.avgDailyTradedValue20d>=US_LIQUIDITY_RULES.averageDailyTradedValue20d
+    :liquidity.liquidityStatus==="liquid"&&queued.provider_traded_value!==null&&queued.provider_traded_value>=BURSA_LIQUIDITY_RULES.todayTradedValue&&
+     tickRatio!==null&&tickRatio<=BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct&&
+     queued.trading_status!=="suspended"&&queued.trading_status!=="halted"&&queued.trading_status!=="unknown";
+   if(!hardPass){await markLoserBaselineQueue(env.DB,queued.id,"rejected","Original-session liquidity or trading-status filters did not pass.");summary.baselineQueueRejected++;continue;}
+   const drop=classifyDropCause(candles,benchmarkCandles),trend=assessLoserTrendAndStabilisation(candles,drop.dropCause);
+   queueJournalRows.push({
+    market:queued.market,ticker:queued.ticker,yahooSymbol,asOfDate:queued.provider_session_date,
+    losersVerdict:"watch_only",dropCause:drop.dropCause,retDay:drop.retDay,gapPct:drop.gapPct,relVolume:drop.relVolume,
+    residualZ:drop.residualZ,stabilisationCount:trend.stabilisationCount,trendContext:trend.trendContext,
+    close:latest.close,stop:null,tp1:null,atr:trend.atr14,
+    features:{shortlisted:false,baselineOnly:true,hardFiltersPassed:true,source:"provider_ranked_decliner_queue",
+     providerAsOf:queued.provider_as_of,providerPrice:queued.provider_price,providerTradedValue:queued.provider_traded_value,
+     avgDailyTradedValue20d:liquidity.avgDailyTradedValue20d,tradingSessions20d:liquidity.tradingSessions20d,
+     activeTradingDays20d:liquidity.activeTradingDays20d,dataFreshnessStatus:"pass",benchmarkAvailable:drop.benchmarkAvailable},
+   });
+   await markLoserBaselineQueue(env.DB,queued.id,"processed",null);summary.baselineQueueProcessed++;
+  }
+  if(queueJournalRows.length)await upsertLoserJournal(env.DB,queueJournalRows);
   for(let offset=0;offset<outcomeRecords.length;offset+=100){
    const chunk=outcomeRecords.slice(offset,offset+100);
    summary.outcomeRowsUpserted+=await upsertLoserOutcomes(env.DB,chunk);
@@ -903,6 +954,25 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
   if(!forceRefresh&&env.CACHE){const cached=await env.CACHE.get(cacheKey);if(cached){try{const parsed=JSON.parse(cached) as {fetchedAt:string};if(Date.now()-Date.parse(parsed.fetchedAt)<30*60*1000)return JSON.parse(cached) as any;}catch{/* refresh malformed cache */}}}
   try{
    const source=await getDailyLosers(market,env.OANOR_API_KEY);
+   if(shadowEnabled&&env.DB){
+    const providerSessionDate=(value:string|null|undefined):string|null=>{
+     if(!value)return null;
+     if(/^\\d{4}-\\d{2}-\\d{2}$/.test(value))return value;
+     const parsed=new Date(value);if(!Number.isFinite(parsed.getTime()))return null;
+     const parts=new Intl.DateTimeFormat("en-CA",{timeZone:market==="US"?"America/New_York":"Asia/Kuala_Lumpur",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(parsed);
+     const values=new Map(parts.map(part=>[part.type,part.value]));
+     return values.get("year")+"-"+values.get("month")+"-"+values.get("day");
+    };
+    const queueRows=source.candidates.flatMap(candidate=>{
+     const providerAsOf=candidate.providerAsOf??source.asOf??null,sessionDate=providerSessionDate(providerAsOf);
+     if(!providerAsOf||!sessionDate)return [];
+     const yahooSymbol=market==="US"?candidate.ticker:/^\\d{4,6}$/.test(candidate.ticker)?candidate.ticker+".KL":candidate.yahooSymbol;
+     return [{market,ticker:candidate.ticker,yahooSymbol,name:candidate.name,providerAsOf,providerSessionDate:sessionDate,
+      providerPrice:candidate.price,providerChangePct:candidate.changePercent,providerVolume:candidate.volume,
+      providerTradedValue:candidate.tradedValue,tradingStatus:candidate.tradingStatus??null}];
+    });
+    try{await enqueueLoserBaselineCandidates(env.DB,queueRows);}catch(error){console.warn("Daily Losers baseline queue enqueue failed",error instanceof Error?error.message:"unknown error");}
+   }
    const selection=await selectTradedValueShortlist(source.candidates,market,{geminiApiKey:env.GEMINI_API_KEY,geminiModel:env.GEMINI_MODEL,geminiFallbacks:env.GEMINI_MODEL_FALLBACKS,ilmuApiKey:env.ILMU_API_KEY});
    let marketYahooSymbolsUsed=0,marketYahooSymbolsDeferred=0;
    const benchmarkSymbol=market==="US"?"^GSPC":"^KLSE";
