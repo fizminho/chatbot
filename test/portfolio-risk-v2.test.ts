@@ -60,6 +60,7 @@ describe("portfolio risk V2",()=>{
     expect(result.clusters.find(x=>x.tickers.includes("AAA"))?.tickers).toContain("BBB");
     expect(result.clusters.find(x=>x.tickers.includes("AAA"))?.overStopExposureCap).toBe(true);
     expect(result.positions.find(x=>x.ticker==="AAA")?.beta).not.toBeNull();
+    expect(result.positions.find(x=>x.ticker==="AAA")?.highRiskContribution).toBe(true);
     expect(result.marketDown10PctStressNavImpact).not.toBeNull();
     expect(result.marketDown10PctStressNavImpact).toBeLessThan(0);
   });
