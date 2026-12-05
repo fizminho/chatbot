@@ -12,7 +12,7 @@ export interface AiTextValidationResult {
   unsupportedCount: number;
 }
 
-const NUMBER_TOKEN = /(?<![A-Za-z0-9_.])[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?(?![A-Za-z0-9_.])/g;
+const NUMBER_TOKEN = /(?<![A-Za-z0-9_.])[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?(?![A-Za-z0-9_])/g;
 const ISO_DATE = /\b(\d{4})-(\d{2})-(\d{2})\b/g;
 const TECHNICAL_LABELS = /\b(?:SMA|EMA|RSI|ATR|ADX|MACD)\s*\(?\d+(?:\s*,\s*\d+)*\)?/gi;
 
@@ -56,7 +56,7 @@ export function validateAiText(text: string, evidence: AiValidationEvidence): Ai
 
   const scanText = text
     .replace(/[−–]/g, "-")
-    .replace(/\\b\\d{1,8}\\.[A-Z]{1,5}\\b/g, " ")
+    .replace(/\b\d{1,8}\.[A-Z]{1,5}\b/g, " ")
     .replace(TECHNICAL_LABELS, " ")
     .replace(/\bTP[12]\b|\bSL\b/gi, " ");
   const tokens = scanText.match(NUMBER_TOKEN) ?? [];
