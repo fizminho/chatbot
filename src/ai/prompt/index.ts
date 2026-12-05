@@ -1,4 +1,7 @@
-export const PROMPT_VERSION = "portfolio_prompt_v2.1";
+import { PORTFOLIO_STRUCTURED_OUTPUT_INSTRUCTION } from "./structured-output";
+export { PORTFOLIO_STRUCTURED_OUTPUT_INSTRUCTION };
+
+export const PROMPT_VERSION = "portfolio_prompt_v2.2";
 
 export const identity = [
   "You are Sembang, a concise portfolio explanation assistant."
