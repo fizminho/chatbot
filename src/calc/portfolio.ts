@@ -17,6 +17,9 @@ export interface TradeInput {
   qty: number;
   price: number;
   fee: number;
+  ts?: string | null;
+  currency?: Currency | null;
+  usdMyrRate?: number | null;
 }
 
 export interface PositionResult {
