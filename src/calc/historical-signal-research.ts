@@ -94,8 +94,11 @@ export function calculateHistoricalSignalResearch(
   const ordered = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
   const decisionRows = ordered.filter(candle => candle.date >= fromDate && candle.date <= toDate);
   const snapshots: HistoricalResearchSnapshot[] = [];
-  const legacyGroups = new Map<string, Observation[]>(["Positive", []], ["Neutral", []], ["Negative", []]);
-  const v2Groups = new Map<string, Observation[]>(["positive", []], ["mixed", []], ["negative", []]);
+  const makeHorizonBuckets = (names: string[]) => new Map(names.map(name =>
+    [name, new Map(HORIZONS.map(horizon => [horizon, [] as Observation[]]))] as const
+  ));
+  const legacyGroups = makeHorizonBuckets(["Positive", "Neutral", "Negative"]);
+  const v2Groups = makeHorizonBuckets(["positive", "mixed", "negative"]);
 
   for (let index = 0; index < ordered.length; index++) {
     const candle = ordered[index];
@@ -134,32 +137,26 @@ export function calculateHistoricalSignalResearch(
         maePct: (Math.min(...window.map(row => row.low)) / candle.close - 1) * 100,
         mfePct: (Math.max(...window.map(row => row.high)) / candle.close - 1) * 100,
       };
-      if (indicatorsV1.signal.label) legacyGroups.get(indicatorsV1.signal.label)!.push(observation);
+      if (indicatorsV1.signal.label) legacyGroups.get(indicatorsV1.signal.label)!.get(horizonDays)!.push(observation);
       if (finite(scored.score)) {
         const bucket: V2ResearchBucket = scored.score >= 0.25 ? "positive" : scored.score <= -0.25 ? "negative" : "mixed";
-        v2Groups.get(bucket)!.push(observation);
+        v2Groups.get(bucket)!.get(horizonDays)!.push(observation);
       }
     }
   }
 
-  const groups: HistoricalResearchGroup[] = [];
-  for (const bucket of ["Positive", "Neutral", "Negative"] as const) {
-    const rows = legacyGroups.get(bucket)!;
-    groups.push({ basis: "legacy_technical_signal", bucket, horizons: HORIZONS.map(horizon => stats(
-      rows.filter((_, index) => index % 3 === HORIZONS.indexOf(horizon) || true), horizon,
-    )) });
-  }
-  // The outcome windows are collected separately per horizon below; avoid mixing horizons.
-  const buildGroups = (basis: HistoricalResearchGroup["basis"], source: Map<string, Observation[]>) =>
-    [...source.entries()].map(([bucket, all]) => ({
-      basis,
-      bucket,
-      horizons: HORIZONS.map(horizon => stats(
-        all.filter((row, index) => (row as Observation & { __horizon?: number }).__horizon === horizon),
-        horizon,
-      )),
-    }));
-  void buildGroups;
+  const buildGroups = (
+    basis: HistoricalResearchGroup["basis"],
+    source: Map<string, Map<ResearchHorizon, Observation[]>>,
+  ): HistoricalResearchGroup[] => [...source.entries()].map(([bucket, byHorizon]) => ({
+    basis,
+    bucket,
+    horizons: HORIZONS.map(horizon => stats(byHorizon.get(horizon) ?? [], horizon)),
+  }));
+  const groups = [
+    ...buildGroups("legacy_technical_signal", legacyGroups),
+    ...buildGroups("v2_research_score", v2Groups),
+  ];
   return {
     status: snapshots.length ? "available" : "insufficient_history",
     fromDate,
