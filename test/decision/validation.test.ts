@@ -170,4 +170,22 @@ describe("Phase 5 decision validation scenarios", () => {
       expect(replayedWithFuturePresent.indicators.barsAvailable).toBe(index + 1);
     }
   });
+
+  it("discloses that Decision v2 thresholds are defaults, not backtested, in the shadow panel", async () => {
+    const { formatDecisionV2ShadowPanel } = await import("../../src/calc/decision/format");
+    const report = {
+      positions: [{
+        decisionV2: {
+          ticker: "TEST", action: "HOLD", score: 0.2, conviction: "low", coverage: 0.5,
+          regime: "TRANSITION", transition: "unchanged", gatesTriggered: [], dataQualityFlags: [],
+          drivers: [], counterEvidence: [], invalidation: { level: null, basis: "test" }, nextReview: "next close",
+        },
+      }],
+      actionQueue: [],
+    } as never;
+    const panel = formatDecisionV2ShadowPanel(report);
+    expect(panel).toContain("not backtested or calibrated");
+    expect(panel).toContain("not evidence of predictive edge");
+  });
+
 });
