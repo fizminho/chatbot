@@ -656,7 +656,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    lines.push("","**Position risk and sizing diagnostics**","Ticker | Annualized volatility | Beta | Risk contribution | Share of portfolio risk | Cluster cap | Volatility scale");
    lines.push("--- | ---: | ---: | ---: | ---: | --- | ---:");
    for(const position of [...riskV2.positions].sort((a,b)=>(b.shareOfPortfolioRiskPct??-Infinity)-(a.shareOfPortfolioRiskPct??-Infinity))){
-    lines.push(position.ticker+" | "+n(position.annualizedVolatilityPct)+" | "+count(position.beta)+" | "+n(position.riskContributionPct)+" | "+n(position.shareOfPortfolioRiskPct)+" | "+(position.clusterCapExceeded?"Exceeded":"Within / unavailable")+" | "+count(position.volatilityScale));
+    lines.push(position.ticker+" | "+n(position.annualizedVolatilityPct)+" | "+count(position.beta)+" | "+n(position.riskContributionPct)+" | "+n(position.shareOfPortfolioRiskPct)+" | "+(position.clusterStopExposurePctNav===null?"Not assessed":position.clusterCapExceeded?"Exceeded":"Within cap")+" | "+count(position.volatilityScale));
    }
    for(const beta of riskV2.portfolioBetaByCurrency)lines.push("- "+beta.currency+" sleeve beta: "+count(beta.beta)+" ("+beta.observations+" aligned observations).");
    for(const note of riskV2.notes)lines.push("- "+note);
