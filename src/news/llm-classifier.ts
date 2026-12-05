@@ -79,8 +79,10 @@ export function parseNewsClassifierOutput(raw: string, expectedIds: string[]): N
         typeof item.id !== "string" || !expected.has(item.id) || classifications.has(item.id)) {
       return { ok:false, classifications:new Map(), reasonCode:"unknown_or_duplicate_article" };
     }
-    const { id: _id, ...value } = item;
-    const classification = parseClassification(value);
+    const classification = parseClassification({
+      category: item.category, directionalTone: item.directionalTone, eventNature: item.eventNature,
+      materialityHint: item.materialityHint, needsPrimarySource: item.needsPrimarySource,
+    });
     if (!classification) return { ok:false, classifications:new Map(), reasonCode:"invalid_classification" };
     classifications.set(item.id, classification);
   }
