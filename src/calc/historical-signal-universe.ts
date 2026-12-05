@@ -3,7 +3,7 @@ import type { HistoricalResearchGroup, HistoricalResearchHorizonStats, Historica
 export interface HistoricalUniverseTickerResult {
   ticker: string;
   yahooSymbol: string;
-  source: "yahoo" | "cache";
+  source: "yahoo" | "cache" | null;
   historyFrom: string | null;
   historyTo: string | null;
   status: "available" | "insufficient_history" | "unavailable";
@@ -100,7 +100,7 @@ export function aggregateHistoricalSignalResearch(input: {
   });
   tickerResults.push(...input.failed.map(item => ({
     ...item,
-    source: "cache" as const,
+    source: null,
     historyFrom: null,
     historyTo: null,
     status: "unavailable" as const,
