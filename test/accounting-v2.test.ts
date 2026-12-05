@@ -108,7 +108,7 @@ describe("accounting V2 performance",()=>{
     const result=calculateTimeWeightedReturnV2(snapshots);
     expect(result.status).toBe("ready");
     expect(result.totalReturnPct).toBeCloseTo(5,8);
-    expect(result.annualizedReturnPct).toBeGreaterThan(5);
+    expect(result.annualizedReturnPct).toBeNull();
   });
 
   it("withholds TWR for incomplete or missing snapshots",()=>{
