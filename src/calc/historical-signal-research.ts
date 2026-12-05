@@ -44,6 +44,7 @@ export interface HistoricalSignalResearch {
   legacySignalSnapshots: number;
   v2ScoreSnapshots: number;
   minimumSampleCount: number;
+  samplingIntervalSessions: number;
   snapshots: HistoricalResearchSnapshot[];
   groups: HistoricalResearchGroup[];
   notes: string[];
@@ -86,8 +87,10 @@ export function calculateHistoricalSignalResearch(
   candles: Array<Candle & { date: string }>,
   fromDate: string,
   toDate: string,
+  samplingIntervalSessions = 1,
 ): HistoricalSignalResearch {
-  if (!validDate(fromDate) || !validDate(toDate) || toDate < fromDate) {
+  if (!validDate(fromDate) || !validDate(toDate) || toDate < fromDate ||
+      !Number.isInteger(samplingIntervalSessions) || samplingIntervalSessions < 1 || samplingIntervalSessions > 20) {
     throw new Error("Invalid historical research date range.");
   }
   const byDate = new Map<string, Candle & { date: string }>();
@@ -105,9 +108,13 @@ export function calculateHistoricalSignalResearch(
   const legacyGroups = makeHorizonBuckets(["Positive", "Neutral", "Negative"]);
   const v2Groups = makeHorizonBuckets(["positive", "mixed", "negative"]);
 
+  let inRangeIndex = 0;
   for (let index = 0; index < ordered.length; index++) {
     const candle = ordered[index];
     if (candle.date < fromDate || candle.date > toDate) continue;
+    const sampleThisSession = inRangeIndex % samplingIntervalSessions === 0;
+    inRangeIndex++;
+    if (!sampleThisSession) continue;
     const prefix = ordered.slice(0, index + 1);
     const indicatorsV1 = calculateIndicators(prefix);
     const indicatorsV2 = calculateIndicatorsV2(prefix);
@@ -170,6 +177,7 @@ export function calculateHistoricalSignalResearch(
     legacySignalSnapshots: snapshots.filter(row => row.legacyTechnicalSignal !== null).length,
     v2ScoreSnapshots: snapshots.filter(row => row.v2ResearchScore !== null).length,
     minimumSampleCount: MINIMUM_SAMPLE_COUNT,
+    samplingIntervalSessions,
     snapshots,
     groups,
     notes: [
@@ -177,7 +185,7 @@ export function calculateHistoricalSignalResearch(
       "V2 research score is the production technical feature score only; it is not decidePosition or the full decision_v2.0 action.",
       "Historical portfolio gates, position sizing, trailing state, news, fundamentals, event dates, fees and historical FX are not reconstructed.",
       "Every score uses only candles dated on or before its as-of date. Forward outcomes use candles strictly after that date.",
-      "Forward windows overlap across daily snapshots, so sample counts are descriptive and are not independent observations.",
+      "Forward windows overlap across sampled snapshots, so sample counts are descriptive and are not independent observations.",
       "Average outcome metrics are withheld until a bucket reaches 30 completed observations. These are descriptive results, not probabilities or proof of predictive performance.",
       "Relative strength is unavailable because no historical benchmark series is supplied; missing features reduce coverage.",
     ],
