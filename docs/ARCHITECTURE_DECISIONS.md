@@ -78,6 +78,17 @@ Create D1 database `chatbot-db` and KV namespace `CACHE`; add IDs to Wrangler co
 
 
 
+
+## Phase 8 accounting V2 core (2026-12-05, PR 1 of 2)
+
+- Adds pure FIFO lot replay as an alternative view; existing average-cost accounting remains primary and untouched.
+- FIFO capitalizes buy fees into lot cost, deducts sell fees from realized P/L, and normalizes pre-split trades into current share units using dated Yahoo split ratios.
+- USD lot decomposition uses the trade-date FX rate and current validated FX. Missing historical rates leave native-currency P/L available but withhold the MYR price/FX split.
+- Adds XIRR (Newton with bisection fallback), snapshot-chain-linked TWR, and dividend aggregation functions with deterministic TypeScript and Python references.
+- XIRR uses investor-perspective cash flows: initial portfolio value is negative, deposits are negative, withdrawals positive, and terminal portfolio value positive. Dividend and trade movements are internal and are not external XIRR flows.
+- TWR uses complete portfolio snapshots and their net external flow, chain-linked using an end-of-period flow convention. Gaps over seven calendar days or incomplete/manual snapshots withhold TWR.
+- This PR is calculation-only: no D1 schema, commands, report fields or runtime behavior change. The integration PR will add the dividend ledger, capture USD/MYR at trade recording, wire split events and history snapshots, and surface the new metrics without replacing average-cost fields.
+
 ## Phase 7 portfolio risk V2 (2026-12-05)
 
 - PR #138 adds the pure deterministic calculation core and TypeScript/Python reference tests. The report integration adds an optional `portfolioRiskV2` field and a clearly labelled shadow section.
