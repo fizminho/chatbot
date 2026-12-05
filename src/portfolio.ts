@@ -16,6 +16,7 @@ import {updateTrailingState, type TrailingState} from "./calc/trailing";
 import {calculateAnchoredTargets} from "./calc/exit-plan";
 import type {ComputedReport} from "./calc/report";
 import {decidePosition,buildDecisionActionQueue,type DecisionHistory,type ActionV2} from "./calc/decision";
+import {applyDecisionV2Authority} from "./calc/decision/authority";
 import {formatDecisionV2AttentionSummary,formatDecisionV2ShadowPanel} from "./calc/decision/format";
 
 import {getYahooDailyData, yahooCandleDate} from "./data/yahoo";
@@ -325,7 +326,8 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   ],
   trades:transactions.results??[],
  });
- if(decisionEngineV2Mode==="shadow"){
+ const v1ManagementByTicker=new Map(managementByTicker);
+ if(decisionEngineV2Mode==="shadow"||decisionEngineV2Mode==="on"){
  // Calculate Decision Engine v2 independently from v1. This remains shadow-only.
  const decisionEligiblePositions=computedReport.positions.filter(position=>
   position.assetType!=="mmf"&&(position.source==="yahoo"||position.source==="cache")&&position.asOf!==null&&position.portfolio.quantity>0);
@@ -436,6 +438,14 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
      drivers:decision.drivers,counterEvidence:decision.counterEvidence}),
     JSON.stringify(decision.gatesTriggered),recordedAt);
  }));
+ if(decisionEngineV2Mode==="on"){
+  for(const position of computedReport.positions){
+   if(!position.decisionV2)continue;
+   const authoritative=applyDecisionV2Authority(position.management,position.decisionV2);
+   position.management=authoritative;
+   managementByTicker.set(position.portfolio.ticker,authoritative);
+  }
+ }
  }
  // Record the existing v1 position decision once per dated candle. This is measurement only:
  // no score is inferred, and repeat /report or cron runs update the same unique row.
@@ -447,7 +457,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  ).bind(
   "decision_v1:"+position.portfolio.ticker+":"+position.asOf,
   position.portfolio.ticker,position.asOf,"decision_v1",
-  position.management.actionLabel,position.management.actionLabel,
+  (v1ManagementByTicker.get(position.portfolio.ticker)??position.management).actionLabel,(v1ManagementByTicker.get(position.portfolio.ticker)??position.management).actionLabel,
   position.portfolio.marketPrice,position.bracket.stopLoss,position.bracket.takeProfit1,position.bracket.takeProfit2,
   position.indicators?.adaptive.atr??position.indicators?.atr14??null,
   JSON.stringify({
@@ -473,7 +483,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  for(const position of computedReport.positions) managementByTicker.set(position.portfolio.ticker,position.management);
  const freshnessLabel=computedReport.freshness.status==="stale"?"STALE DATA":computedReport.freshness.status==="fresh"?"Fresh market data":"Freshness unknown";
  const freshnessDetails=computedReport.positions.filter(p=>p.assetType!=="mmf").map(p=>p.portfolio.ticker+": "+p.freshness.status+(p.asOf?" (as of "+p.asOf+", "+p.freshness.ageCalendarDays+" calendar days, "+p.freshness.missedTradingSessions+" completed weekday sessions missed)":" (no dated Yahoo candle)")).join("; ");
- const attentionSummary=formatDecisionV2AttentionSummary(computedReport),decisionPanel=formatDecisionV2ShadowPanel(computedReport);const lines:string[]=[];if(attentionSummary)lines.push(attentionSummary,"");if(decisionPanel)lines.push(decisionPanel,"");lines.push("## Portfolio calculation (combined MYR basis)","","**Market-data freshness: "+freshnessLabel+".** "+freshnessDetails,"","Prices use the latest available Yahoo Finance daily close, cached for 15 minutes. Manual prices are used when available if Yahoo data cannot be retrieved, but manual fallback values are undated and are not treated as dated market observations for history. Freshness is assessed in each exchange timezone; two or more completed weekday sessions without a newer candle trigger a stale flag. Weekends are excluded and the threshold tolerates one weekday holiday, but the feed does not include an authoritative exchange-holiday calendar. Portfolio-wide NAV, position weights, concentration, stop-risk and sizing use a combined MYR basis across USD and MYR holdings and cash. Individual prices, brackets, quantities, fees and wallet balances remain in their native trading currencies.","","### Market-data freshness","","Ticker | Source | As of | Exchange timezone | Age (calendar days) | Missed weekday sessions | Status","--- | --- | --- | --- | ---: | ---: | ---");
+ const decisionV2Authoritative=decisionEngineV2Mode==="on";const attentionSummary=formatDecisionV2AttentionSummary(computedReport,decisionV2Authoritative),decisionPanel=formatDecisionV2ShadowPanel(computedReport,decisionV2Authoritative);const lines:string[]=[];if(attentionSummary)lines.push(attentionSummary,"");if(decisionPanel)lines.push(decisionPanel,"");lines.push("## Portfolio calculation (combined MYR basis)","","**Market-data freshness: "+freshnessLabel+".** "+freshnessDetails,"","Prices use the latest available Yahoo Finance daily close, cached for 15 minutes. Manual prices are used when available if Yahoo data cannot be retrieved, but manual fallback values are undated and are not treated as dated market observations for history. Freshness is assessed in each exchange timezone; two or more completed weekday sessions without a newer candle trigger a stale flag. Weekends are excluded and the threshold tolerates one weekday holiday, but the feed does not include an authoritative exchange-holiday calendar. Portfolio-wide NAV, position weights, concentration, stop-risk and sizing use a combined MYR basis across USD and MYR holdings and cash. Individual prices, brackets, quantities, fees and wallet balances remain in their native trading currencies.","","### Market-data freshness","","Ticker | Source | As of | Exchange timezone | Age (calendar days) | Missed weekday sessions | Status","--- | --- | --- | --- | ---: | ---: | ---");
  for(const p of computedReport.positions){if(p.assetType==="mmf")continue;lines.push(p.portfolio.ticker+" | "+p.source+" | "+(p.asOf??"N/A")+" | "+(p.freshness.exchangeTimezone??"Unknown")+" | "+(p.freshness.ageCalendarDays??"N/A")+" | "+(p.freshness.missedTradingSessions??"N/A")+" | "+p.freshness.status);}
  if(computedReport.positions.some(p=>p.assetType!=="mmf"&&p.freshness.status==="unknown"))lines.push("- Undated or unavailable market observations cannot be confirmed fresh; manual fallback prices are shown as undated.");
  lines.push("","","### Positions","","Ticker | Sellability | CCY | Qty | Avg cost | Cost basis | Price | Market value | Unrealised P/L | Realised P/L | Weight of combined MYR portfolio","--- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---:");
