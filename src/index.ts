@@ -99,7 +99,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number):Pro
   const outcomeGroups=allGroups.filter(group=>group.outcomeRows.length>0).sort((a,b)=>a.outcomeRows[0].as_of_date.localeCompare(b.outcomeRows[0].as_of_date));
   for(const group of outcomeGroups){
    const key=group.market+":"+group.ticker;
-   if(selectedKeys.has(key)||selected.length>=8)continue;
+   if(selectedKeys.has(key)||selected.length>=(baselineQueueRows.length>0?8:10))continue;
    selected.push(group);selectedKeys.add(key);
   }
   summary.watchlistDeferred=Math.max(0,watchlistGroups.length-selected.filter(group=>group.watchlistRows.length>0).length)+unresolvedWatchlist;
@@ -953,6 +953,8 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
   if(!forceRefresh&&env.CACHE){const cached=await env.CACHE.get(cacheKey);if(cached){try{const parsed=JSON.parse(cached) as {fetchedAt:string};if(Date.now()-Date.parse(parsed.fetchedAt)<30*60*1000)return JSON.parse(cached) as any;}catch{/* refresh malformed cache */}}}
   try{
    const source=await getDailyLosers(market,env.OANOR_API_KEY);
+
+   const selection=await selectTradedValueShortlist(source.candidates,market,{geminiApiKey:env.GEMINI_API_KEY,geminiModel:env.GEMINI_MODEL,geminiFallbacks:env.GEMINI_MODEL_FALLBACKS,ilmuApiKey:env.ILMU_API_KEY});
    if(shadowEnabled&&env.DB){
     const providerSessionDate=(value:string|null|undefined):string|null=>{
      if(!value)return null;
@@ -962,7 +964,8 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
      const values=new Map(parts.map(part=>[part.type,part.value]));
      return values.get("year")+"-"+values.get("month")+"-"+values.get("day");
     };
-    const queueRows=source.candidates.flatMap(candidate=>{
+    const selectedSet=new Set(selection.tickers.map(ticker=>ticker.toUpperCase()));
+    const queueRows=source.candidates.filter(candidate=>!selectedSet.has(candidate.ticker.toUpperCase())).flatMap(candidate=>{
      const providerAsOf=candidate.providerAsOf??source.asOf??null,sessionDate=providerSessionDate(providerAsOf);
      if(!providerAsOf||!sessionDate)return [];
      const yahooSymbol=market==="US"?candidate.ticker:/^\\d{4,6}$/.test(candidate.ticker)?candidate.ticker+".KL":candidate.yahooSymbol;
@@ -972,7 +975,6 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
     });
     try{await enqueueLoserBaselineCandidates(env.DB,queueRows);}catch(error){console.warn("Daily Losers baseline queue enqueue failed",error instanceof Error?error.message:"unknown error");}
    }
-   const selection=await selectTradedValueShortlist(source.candidates,market,{geminiApiKey:env.GEMINI_API_KEY,geminiModel:env.GEMINI_MODEL,geminiFallbacks:env.GEMINI_MODEL_FALLBACKS,ilmuApiKey:env.ILMU_API_KEY});
    let marketYahooSymbolsUsed=0,marketYahooSymbolsDeferred=0;
    const benchmarkSymbol=market==="US"?"^GSPC":"^KLSE";
    let benchmarkDaily:Awaited<ReturnType<typeof getYahooDailyData>>|null=null;
