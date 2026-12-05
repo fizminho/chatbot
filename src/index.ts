@@ -74,7 +74,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
   const [watchlistRows,pendingRows,baselineQueueRows]=await Promise.all([
    baselineQueueOnly?Promise.resolve([]):listActiveLoserWatchlistWithSymbols(env.DB,asOfDate,200),
    baselineQueueOnly?Promise.resolve([]):listPendingLoserOutcomes(env.DB,asOfDate,500),
-   listPendingLoserBaselineQueue(env.DB,baselineQueueOnly?baselineQueueBatchSize:5).catch(error=>{console.warn("Daily Losers baseline queue unavailable; existing research backfill will continue",error instanceof Error?error.message:"unknown error");return []; }),
+   listPendingLoserBaselineQueue(env.DB,baselineQueueOnly?baselineQueueBatchSize:5,new Date(scheduledTime)).catch(error=>{console.warn("Daily Losers baseline queue unavailable; existing research backfill will continue",error instanceof Error?error.message:"unknown error");return []; }),
   ]);
   type WatchRow=typeof watchlistRows[number];
   type OutcomeRow=typeof pendingRows[number];
@@ -120,9 +120,9 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
   const processedQueueIds:string[]=[];
   for(const queued of baselineQueueRows.slice(0,baselineQueueOnly?baselineQueueBatchSize:2)){
    const benchmark=benchmarks.get(queued.market)??null;
-   if(!benchmark){summary.baselineQueueDeferred++;continue;}
+   if(!benchmark){await markLoserBaselineQueue(env.DB,queued.id,"defer","Benchmark history unavailable; retry after cooldown.");summary.baselineQueueDeferred++;continue;}
    let yahooSymbol=queued.yahoo_symbol;
-   if(queued.market==="MY"&&!/^\\d{4,6}\\.KL$/.test(yahooSymbol)){
+   if(queued.market==="MY"&&!/^\d{4,6}\.KL$/.test(yahooSymbol)){
     const resolved=await resolveBursaYahooSymbol(queued.ticker,queued.name,env.CACHE).catch(()=>null);
     if(!resolved){await markLoserBaselineQueue(env.DB,queued.id,"rejected","Bursa Yahoo symbol could not be resolved.");summary.baselineQueueRejected++;continue;}
     yahooSymbol=resolved;
@@ -132,7 +132,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
     const cachedText=await env.CACHE.get("market:yahoo:daily:v5:"+yahooSymbol);
     if(cachedText){try{const parsed=JSON.parse(cachedText) as {symbol?:string;candles?:unknown};hasDailyCache=parsed.symbol===yahooSymbol&&Array.isArray(parsed.candles)&&parsed.candles.length>0;}catch{/* refresh malformed history */}}
    }
-   if(!hasDailyCache&&summary.yahooSymbolsUsed>=12){summary.baselineQueueDeferred++;continue;}
+   if(!hasDailyCache&&summary.yahooSymbolsUsed>=12){await markLoserBaselineQueue(env.DB,queued.id,"defer","Yahoo history deferred by the request budget; retry after cooldown.");summary.baselineQueueDeferred++;continue;}
    summary.yahooSymbolsUsed++;
    let daily:Awaited<ReturnType<typeof getYahooDailyData>>;
    try{daily=await getYahooDailyData(yahooSymbol,env.CACHE);}
@@ -140,11 +140,11 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
    const candles=daily.candles.filter(candle=>yahooCandleDate(candle.timestamp,daily.exchangeTimezone)<=queued.provider_session_date);
    const latest=candles[candles.length-1],latestDate=latest?yahooCandleDate(latest.timestamp,daily.exchangeTimezone):null;
    if(!latest||latestDate!==queued.provider_session_date){
-    await markLoserBaselineQueue(env.DB,queued.id,"retry","Yahoo history does not contain the original provider session yet.");summary.baselineQueueDeferred++;continue;
+    await markLoserBaselineQueue(env.DB,queued.id,"defer","Yahoo history does not contain the original provider session yet.");summary.baselineQueueDeferred++;continue;
    }
    const benchmarkCandles=benchmark.candles.filter(candle=>yahooCandleDate(candle.timestamp,benchmark.exchangeTimezone)<=queued.provider_session_date);
    const benchmarkDate=benchmarkCandles.length?yahooCandleDate(benchmarkCandles[benchmarkCandles.length-1].timestamp,benchmark.exchangeTimezone):null;
-   if(benchmarkDate!==queued.provider_session_date){await markLoserBaselineQueue(env.DB,queued.id,"retry","Benchmark history is not aligned to the original provider session yet.");summary.baselineQueueDeferred++;continue;}
+   if(benchmarkDate!==queued.provider_session_date){await markLoserBaselineQueue(env.DB,queued.id,"defer","Benchmark history is not aligned to the original provider session yet.");summary.baselineQueueDeferred++;continue;}
    const liquidity=calculateLiquidityMetrics(candles);
    const tickRatio=queued.market==="MY"?getBursaEquityTickToPriceRatioPct(queued.provider_price):null;
    const hardPass=queued.market==="US"
@@ -965,7 +965,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
    if(shadowEnabled&&env.DB){
     const providerSessionDate=(value:string|null|undefined):string|null=>{
      if(!value)return null;
-     if(/^\\d{4}-\\d{2}-\\d{2}$/.test(value))return value;
+     if(/^\d{4}-\d{2}-\d{2}$/.test(value))return value;
      const parsed=new Date(value);if(!Number.isFinite(parsed.getTime()))return null;
      const parts=new Intl.DateTimeFormat("en-CA",{timeZone:market==="US"?"America/New_York":"Asia/Kuala_Lumpur",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(parsed);
      const values=new Map(parts.map(part=>[part.type,part.value]));
@@ -975,7 +975,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
     const queueRows=source.candidates.filter(candidate=>!selectedSet.has(candidate.ticker.toUpperCase())).flatMap(candidate=>{
      const providerAsOf=candidate.providerAsOf??source.asOf??null,sessionDate=providerSessionDate(providerAsOf);
      if(!providerAsOf||!sessionDate)return [];
-     const yahooSymbol=market==="US"?candidate.ticker:/^\\d{4,6}$/.test(candidate.ticker)?candidate.ticker+".KL":candidate.yahooSymbol;
+     const yahooSymbol=market==="US"?candidate.ticker:/^\d{4,6}$/.test(candidate.ticker)?candidate.ticker+".KL":candidate.yahooSymbol;
      return [{market,ticker:candidate.ticker,yahooSymbol,name:candidate.name,providerAsOf,providerSessionDate:sessionDate,
       providerPrice:candidate.price,providerChangePct:candidate.changePercent,providerVolume:candidate.volume,
       providerTradedValue:candidate.tradedValue,tradingStatus:candidate.tradingStatus??null}];
@@ -1393,32 +1393,35 @@ async function loserBaselineQueueStatus(request:Request,env:Env):Promise<Respons
  try{
   const table=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='loser_baseline_queue'").first<{name:string}>();
   if(!table)return json({status:"migration_required",workerVersion:env.APP_VERSION??"unversioned",checkedAt:new Date().toISOString(),
-   migration:"0014_loser_baseline_queue.sql",queue:{tableExists:false,total:0,pending:0,processed:0,rejected:0,exhaustedPending:0,maxAttempts:0,oldestPendingAt:null},
-   note:"The baseline validation queue table is not present in this D1 database. Apply migration 0014 before the queue can operate."},503);
+   migration:"0015_loser_baseline_retry_cooldown.sql",queue:{tableExists:false,total:0,pending:0,processed:0,rejected:0,exhaustedPending:0,maxAttempts:0,oldestPendingAt:null},
+   note:"The baseline validation queue table is not present in this D1 database. Apply migration 0015 before the queue can operate."},503);
   const columns=await env.DB.prepare("PRAGMA table_info(loser_baseline_queue)").all<{name:string}>();
   const present=new Set((columns.results??[]).map(column=>column.name));
-  const required=["id","market","ticker","provider_session_date","status","attempts","created_at","updated_at","last_error"];
+  const required=["id","market","ticker","provider_session_date","status","attempts","created_at","updated_at","last_error","next_attempt_at"];
   const missingColumns=required.filter(column=>!present.has(column));
   if(missingColumns.length)return json({status:"schema_incomplete",workerVersion:env.APP_VERSION??"unversioned",checkedAt:new Date().toISOString(),
-   migration:"0014_loser_baseline_queue.sql",queue:{tableExists:true,missingColumns}},503);
+   migration:"0015_loser_baseline_retry_cooldown.sql",queue:{tableExists:true,missingColumns}},503);
+  const checkedAt=new Date().toISOString();
   const counts=await env.DB.prepare(`SELECT COUNT(*) AS total,
    COALESCE(SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END),0) AS pending,
+   COALESCE(SUM(CASE WHEN status='pending' AND (next_attempt_at IS NULL OR next_attempt_at<=?) THEN 1 ELSE 0 END),0) AS eligible_pending,
    COALESCE(SUM(CASE WHEN status='processed' THEN 1 ELSE 0 END),0) AS processed,
    COALESCE(SUM(CASE WHEN status='rejected' THEN 1 ELSE 0 END),0) AS rejected,
    COALESCE(SUM(CASE WHEN status='pending' AND attempts>=5 THEN 1 ELSE 0 END),0) AS exhausted_pending,
    COALESCE(MAX(attempts),0) AS max_attempts,
-   MIN(CASE WHEN status='pending' THEN created_at END) AS oldest_pending_at
-   FROM loser_baseline_queue`).first<{total:number;pending:number;processed:number;rejected:number;exhausted_pending:number;max_attempts:number;oldest_pending_at:string|null}>();
+   MIN(CASE WHEN status='pending' THEN created_at END) AS oldest_pending_at,
+   MIN(CASE WHEN status='pending' AND next_attempt_at>? THEN next_attempt_at END) AS next_retry_at
+   FROM loser_baseline_queue`).bind(checkedAt,checkedAt).first<{total:number;pending:number;eligible_pending:number;processed:number;rejected:number;exhausted_pending:number;max_attempts:number;oldest_pending_at:string|null;next_retry_at:string|null}>();
   const rejectedRows=await env.DB.prepare("SELECT market,attempts,last_error FROM loser_baseline_queue WHERE status='rejected'").all<{market:"US"|"MY";attempts:number;last_error:string|null}>();
   const rejectionDiagnostics=summariseLoserBaselineRejections(rejectedRows.results??[]);
   if(!counts)throw new Error("Queue aggregate returned no result.");
-  return json({status:"ready",workerVersion:env.APP_VERSION??"unversioned",checkedAt:new Date().toISOString(),
-   mode:env.LOSERS_PIPELINE_V2??"off",measurementOnly:true,migration:"0014_loser_baseline_queue.sql",
-   queue:{tableExists:true,total:Number(counts.total)||0,pending:Number(counts.pending)||0,processed:Number(counts.processed)||0,
+  return json({status:"ready",workerVersion:env.APP_VERSION??"unversioned",checkedAt,
+   mode:env.LOSERS_PIPELINE_V2??"off",measurementOnly:true,migration:"0015_loser_baseline_retry_cooldown.sql",
+   queue:{tableExists:true,total:Number(counts.total)||0,pending:Number(counts.pending)||0,eligiblePending:Number(counts.eligible_pending)||0,processed:Number(counts.processed)||0,
     rejected:Number(counts.rejected)||0,exhaustedPending:Number(counts.exhausted_pending)||0,maxAttempts:Number(counts.max_attempts)||0,
-    oldestPendingAt:counts.oldest_pending_at??null},
+    oldestPendingAt:counts.oldest_pending_at??null,nextRetryAt:counts.next_retry_at??null},
    rejectionDiagnostics,
-   processing:{maxCandidatesPerScheduledRun:2,cron:"30 9 * * 1-5",retryLimit:5},
+   processing:{maxCandidatesPerScheduledRun:2,cron:"30 9 * * 1-5",retryLimit:5,missingCandleCooldownHours:24,providerRetryCooldownHours:6},
    note:"Counts only. No ticker-level queue data or provider payloads are exposed."});
  }catch(error){
   console.error("Daily Losers baseline queue status unavailable",{reason:error instanceof Error?error.message:"unknown"});

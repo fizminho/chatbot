@@ -53,16 +53,30 @@ describe("Daily Losers baseline validation queue",()=>{
  });
  it("bounds pending reads and excludes exhausted retry rows",async()=>{
   const state=fakeD1();
-  await listPendingLoserBaselineQueue(state.db,500);
+  await listPendingLoserBaselineQueue(state.db,500,new Date("2026-12-05T00:00:00.000Z"));
   expect(state.prepared[0].sql).toContain("attempts<5");
   expect(state.prepared[0].sql).toContain("status='pending'");
-  expect(state.prepared[0].values).toEqual([20]);
+  expect(state.prepared[0].sql).toContain("next_attempt_at<=?");
+  expect(state.prepared[0].values).toEqual(["2026-12-05T00:00:00.000Z",20]);
  });
  it("turns a fifth failed retry into a terminal rejection",async()=>{
   const state=fakeD1();
   await markLoserBaselineQueue(state.db,"queue-id","retry","Yahoo history unavailable",new Date("2026-12-05T00:00:00Z"));
   expect(state.prepared[0].sql).toContain("attempts+1>=5 THEN 'rejected'");
   expect(state.prepared[0].values.slice(0,3)).toEqual(["retry","retry","retry"]);
-  expect(state.prepared[0].values[5]).toBe("queue-id");
+  expect(state.prepared[0].values[7]).toBe("queue-id");
+ });
+ it("defers missing-candle rows for 24 hours without consuming an attempt",async()=>{
+  const state=fakeD1(),now=new Date("2026-12-05T00:00:00.000Z");
+  await markLoserBaselineQueue(state.db,"queue-id","defer","Yahoo history does not contain the original provider session yet.",now);
+  expect(state.prepared[0].sql).toContain("attempts=attempts+CASE WHEN ?='defer' THEN 0 ELSE 1 END");
+  expect(state.prepared[0].values.slice(0,4)).toEqual(["defer","defer","defer","defer"]);
+  expect(state.prepared[0].values[6]).toBe("2026-12-06T00:00:00.000Z");
+  expect(state.prepared[0].values[7]).toBe("queue-id");
+ });
+ it("backs off transient provider failures for six hours",async()=>{
+  const state=fakeD1(),now=new Date("2026-12-05T00:00:00.000Z");
+  await markLoserBaselineQueue(state.db,"queue-id","retry","Yahoo HTTP 503",now);
+  expect(state.prepared[0].values[6]).toBe("2026-12-05T06:00:00.000Z");
  });
 });

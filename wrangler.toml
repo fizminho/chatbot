@@ -10,7 +10,7 @@ run_worker_first = true
 
 [vars]
 APP_ENV = "production"
-APP_VERSION = "ui19-losers-queue-diagnostics-20261205"
+APP_VERSION = "ui20-losers-queue-cooldown-20261205"
 DECISION_ENGINE_V2 = "shadow"
 LOSERS_AUTO_VOLATILITY = "shadow"
 LOSERS_PIPELINE_V2 = "shadow"
