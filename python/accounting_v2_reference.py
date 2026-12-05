@@ -179,7 +179,8 @@ def calculate_xirr_from_snapshots_reference(snapshots, external_flows):
         return None
     flows = [{"date": rows[0]["snapshotDate"], "amount": -rows[0]["totalValue"]}]
     for flow in external_flows or []:
-        if rows[0]["snapshotDate"] < flow["date"] <= rows[-1]["snapshotDate"]:
+        after_start = (flow.get("timestamp", "") > rows[0].get("recordedAt", "") if flow.get("timestamp") and rows[0].get("recordedAt") else flow["date"] > rows[0]["snapshotDate"])
+        if after_start and flow["date"] <= rows[-1]["snapshotDate"]:
             flows.append({"date": flow["date"], "amount": -flow["amount"]})
     flows.append({"date": rows[-1]["snapshotDate"], "amount": rows[-1]["totalValue"]})
     return calculate_xirr_reference(flows)
