@@ -570,6 +570,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     "XIRR uses the exact external cash-flow ledger. Trades and dividends are internal portfolio movements, not external investor flows.",
     "USD price/FX decomposition is withheld when any required trade-date rate is missing. Older trades can be completed with /fxrate TRANSACTION_ID USD_MYR_RATE.",
     "Per-position dividend detail starts with the ticker-linked dividend ledger. Older untickered dividend entries remain included in currency-level portfolio returns only.",
+    "Buy fees are capitalized into FIFO lot cost; realized sell fees are shown separately. Dividend-date FX effects are not decomposed.",
    ],
   };
  }catch{
@@ -639,7 +640,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const decisionV2Authoritative=decisionEngineV2Mode==="on";const attentionSummary=formatDecisionV2AttentionSummary(computedReport,decisionV2Authoritative),decisionPanel=formatDecisionV2ShadowPanel(computedReport,decisionV2Authoritative);const lines:string[]=[];if(attentionSummary)lines.push(attentionSummary,"");if(decisionPanel)lines.push(decisionPanel,"");lines.push("## Portfolio calculation (combined MYR basis)","","**Market-data freshness: "+freshnessLabel+".** "+freshnessDetails,"","Prices use the latest available Yahoo Finance daily close, cached for 15 minutes. Manual prices are used when available if Yahoo data cannot be retrieved, but manual fallback values are undated and are not treated as dated market observations for history. Freshness is assessed in each exchange timezone; two or more completed weekday sessions without a newer candle trigger a stale flag. Weekends are excluded and the threshold tolerates one weekday holiday, but the feed does not include an authoritative exchange-holiday calendar. Portfolio-wide NAV, position weights, concentration, stop-risk and sizing use a combined MYR basis across USD and MYR holdings and cash. Individual prices, brackets, quantities, fees and wallet balances remain in their native trading currencies.","","### Market-data freshness","","Ticker | Source | As of | Exchange timezone | Age (calendar days) | Missed weekday sessions | Status","--- | --- | --- | --- | ---: | ---: | ---");
  for(const p of computedReport.positions){if(p.assetType==="mmf")continue;lines.push(p.portfolio.ticker+" | "+p.source+" | "+(p.asOf??"N/A")+" | "+(p.freshness.exchangeTimezone??"Unknown")+" | "+(p.freshness.ageCalendarDays??"N/A")+" | "+(p.freshness.missedTradingSessions??"N/A")+" | "+p.freshness.status);}
  if(computedReport.positions.some(p=>p.assetType!=="mmf"&&p.freshness.status==="unknown"))lines.push("- Undated or unavailable market observations cannot be confirmed fresh; manual fallback prices are shown as undated.");
- lines.push("","","### Positions","","Ticker | Sellability | CCY | Qty | Avg cost | Cost basis | Price | Market value | Unrealised P/L | Realised P/L | Weight of combined MYR portfolio","--- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---:");
+ lines.push("","","### Positions","","Ticker | Sellability | CCY | Qty | Avg cost | Cost basis | Price | Market value | Unrealised P/L | Realised P/L | Weight of combined MYR portfolio","--- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---:");
  for(const p of computedReport.positions){const v=p.portfolio;const combinedWeight=computedReport.combinedPortfolio.positions.find(item=>item.ticker===v.ticker)?.weightPct??null;lines.push(v.ticker+" | "+(p.sellable?"Sellable":"NON-SELLABLE")+" | "+v.currency+" | "+v.quantity+" | "+v.averageCost.toFixed(4)+" | "+v.costBasis.toFixed(2)+" | "+(v.marketPrice===null?"N/A":v.marketPrice.toFixed(4))+" | "+(v.marketValue===null?"N/A":v.marketValue.toFixed(2))+" | "+(v.unrealizedPnl===null?"N/A":v.unrealizedPnl.toFixed(2))+" | "+(v.realizedHistoryComplete?(v.realizedPnl??0).toFixed(2):"History incomplete")+" | "+(combinedWeight===null?"N/A":combinedWeight.toFixed(2)+"%"));}
  for(const c of report.currencies){
    if(c.cash>0){const rate=computedReport.combinedPortfolio.usdMyrRate;const cashMyr=c.currency==="USD"?(rate===null?null:c.cash*rate):c.cash;const cashWeight=cashMyr===null||computedReport.combinedPortfolio.totalValueMyr===null?null:cashMyr/computedReport.combinedPortfolio.totalValueMyr*100;lines.push("Cash | "+c.currency+" | - | - | - | - | "+c.cash.toFixed(2)+" | - | - | "+(cashWeight===null?"N/A":cashWeight.toFixed(2)+"%"));}
@@ -779,13 +780,13 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
      "; XIRR "+(xirr.status==="ready"?xirr.annualizedReturnPct!.toFixed(2)+"% annualized":"unavailable ("+xirr.status+")")+
      "; dividend income "+performance.dividendIncomeNative.toFixed(2)+" "+performance.currency+".");
    }
-   lines.push("","Ticker | FIFO realized P/L | FIFO unrealized P/L | Net dividends | FIFO total return | Price effect MYR | FX effect MYR | FX decomposition");
+   lines.push("","Ticker | FIFO realized P/L | FIFO unrealized P/L | Net dividends | FIFO total return | Price effect MYR | FX effect MYR | Realized sell fees MYR | FX decomposition");
    lines.push("--- | ---: | ---: | ---: | ---: | ---: | ---: | ---");
    for(const position of accounting.positions){
     const fmt=(value:number|null)=>value===null?"N/A":value.toFixed(2);
     lines.push(position.ticker+" | "+fmt(position.fifoRealizedPnlNative)+" | "+fmt(position.fifoUnrealizedPnlNative)+" | "+
      position.dividendIncomeNative.toFixed(2)+" | "+fmt(position.fifoTotalReturnPnlNative)+" | "+fmt(position.totalPriceEffectMyr)+" | "+
-     fmt(position.totalFxEffectMyr)+" | "+(position.currency==="MYR"?"Not applicable":position.fxEffectAvailable?"Available":"Unavailable"));
+     fmt(position.totalFxEffectMyr)+" | "+fmt(position.realizedSellFeesMyr)+" | "+(position.currency==="MYR"?"Not applicable":position.fxEffectAvailable?"Available":"Unavailable"));
     if(!position.fifoHistoryComplete&&position.notes.length)lines.push("  - "+position.notes.join(" "));
    }
    for(const note of accounting.notes)lines.push("- "+note);
