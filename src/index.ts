@@ -1361,7 +1361,7 @@ async function runLoserBaselineResearchNow(request:Request,env:Env):Promise<Resp
  let body:unknown={};try{const raw=await request.text();if(raw.length>1000)return json({error:"invalid_request"},400);if(raw.trim())body=JSON.parse(raw);}catch{return json({error:"invalid_json"},400)}
  if(!body||typeof body!=="object"||Array.isArray(body))return json({error:"invalid_request"},400);
  const requested=(body as Record<string,unknown>).maxCandidates;
- const batchSize=normalizeLoserBaselineBatchSize(requested===undefined?10:requested);
+ const batchSize=normalizeLoserBaselineBatchSize(requested===undefined?10:Number(requested));
  if(requested!==undefined&&(!Number.isInteger(Number(requested))||Number(requested)<1||Number(requested)>10))return json({error:"invalid_batch_size",message:"maxCandidates must be an integer from 1 to 10."},400);
  try{
   const result=await runLoserResearchBackfill(env,Date.now(),{baselineQueueOnly:true,baselineQueueBatchSize:batchSize});
