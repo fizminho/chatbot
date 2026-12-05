@@ -327,6 +327,47 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   ],
   trades:transactions.results??[],
  });
+ // Build historical MYR return series from the already cached position, benchmark and FX candles.
+ // Historical FX is read from KV only; this adds no Yahoo request and never substitutes today's FX for history.
+ const fxHistory=await getCachedYahooDailyData("MYR=X",cache);
+ const fxHistoryLatest=fxHistory?.candles[fxHistory.candles.length-1];
+ const fxHistoryAsOf=fxHistoryLatest?yahooCandleDate(fxHistoryLatest.timestamp,fxHistory?.exchangeTimezone??null):null;
+ const fxPoints=reportFx&&fxHistory?.currency==="MYR"&&fxHistoryAsOf===reportFx.asOf
+  ?fxHistory.candles.map(candle=>({date:yahooCandleDate(candle.timestamp,fxHistory.exchangeTimezone),myrPerUsd:candle.close}))
+  :null;
+ const combinedMarketValueByTicker=new Map(computedReport.combinedPortfolio.positions.map(position=>[position.ticker,position.marketValueMyr]));
+ const riskV2Positions:RiskV2PositionInput[]=computedReport.positions
+  .filter(position=>position.assetType!=="mmf"&&position.portfolio.quantity>0)
+  .map(position=>{
+   const md=marketData.get(position.portfolio.ticker);
+   const fresh=position.freshness.status==="fresh"&&md!==undefined;
+   const prices=(md?.candles??[]).map(candle=>({date:yahooCandleDate(candle.timestamp,md?.exchangeTimezone??null),close:candle.close}));
+   const nativeReturns=fresh?buildRiskV2Returns(prices):[];
+   const returnsMyr=!fresh?[]:position.portfolio.currency==="USD"
+    ?(fxPoints?buildRiskV2Returns(prices,fxPoints):[])
+    :buildRiskV2Returns(prices);
+   const fx=position.portfolio.currency==="MYR"?1:reportFx?.rate??null;
+   const current=position.portfolio.marketPrice,stop=position.bracket.stopLoss;
+   const stopExposureMyr=fresh&&current!==null&&stop!==null&&Number.isFinite(current)&&Number.isFinite(stop)&&current>stop&&fx!==null&&Number.isFinite(fx)&&fx>0
+    ?(current-stop)*position.portfolio.quantity*fx:null;
+   return {ticker:position.portfolio.ticker,currency:position.portfolio.currency,
+    marketValueMyr:combinedMarketValueByTicker.get(position.portfolio.ticker)??null,
+    returnsMyr,nativeReturns,stopExposureMyr};
+  });
+ const riskV2Benchmarks:RiskV2BenchmarkInput[]=[...benchmarkDataByCurrency.entries()].flatMap(([currency,data])=>{
+  if(currency!=="USD"&&currency!=="MYR")return [];
+  return [{currency,returns:buildRiskV2Returns(data.candles.map(candle=>({
+   date:yahooCandleDate(candle.timestamp,data.candles.length?data.candles[0].timestamp===candle.timestamp?null:null:null),
+   close:candle.close,
+  })))}];
+ });
+ const riskV2AsOfDate=computedReport.positions.flatMap(position=>position.asOf?[position.asOf]:[]).sort().at(-1)??recordedAt.slice(0,10);
+ computedReport.portfolioRiskV2=calculatePortfolioRiskV2({
+  asOfDate:riskV2AsOfDate,totalNavMyr:computedReport.combinedPortfolio.totalValueMyr,
+  investedValueMyr:computedReport.combinedPortfolio.investedValueMyr,
+  fxAvailable:fxPoints!==null,positions:riskV2Positions,benchmarks:riskV2Benchmarks,
+  clusterStopExposureCapPct:2.5,
+ });
  const v1ManagementByTicker=new Map(managementByTicker);
  if(decisionEngineV2Mode==="shadow"||decisionEngineV2Mode==="on"){
  // Calculate and journal Decision Engine v2 independently from v1 in shadow and authoritative modes.
