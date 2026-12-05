@@ -328,7 +328,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  });
  const v1ManagementByTicker=new Map(managementByTicker);
  if(decisionEngineV2Mode==="shadow"||decisionEngineV2Mode==="on"){
- // Calculate Decision Engine v2 independently from v1. This remains shadow-only.
+ // Calculate and journal Decision Engine v2 independently from v1 in shadow and authoritative modes.
  const decisionEligiblePositions=computedReport.positions.filter(position=>
   position.assetType!=="mmf"&&(position.source==="yahoo"||position.source==="cache")&&position.asOf!==null&&position.portfolio.quantity>0);
  const previousDecisionResults=await Promise.all(decisionEligiblePositions.map(async position=>{
