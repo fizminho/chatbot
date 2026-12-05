@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { upsertDecisionOutcomes, listPendingDecisionOutcomeTickers } from "../../src/calc/decision/journal";
+import { upsertDecisionOutcomes, listPendingDecisionOutcomeTickers, getDecisionOutcomeReadiness } from "../../src/calc/decision/journal";
 import type { D1Database, D1PreparedStatement } from "../../src/types";
 
 function fakeDb() {
@@ -42,5 +42,18 @@ describe("decision outcome journal persistence", () => {
     expect(state.sql[0]).toContain("ON CONFLICT(journal_id,horizon_days) DO UPDATE");
     expect(state.bound).toHaveLength(3);
     expect(state.bound[0]).toEqual(["j1",5,2,-3,5,0,1,0,"2026-12-04T00:00:00.000Z"]);
+  });
+});
+
+describe("decision outcome readiness diagnostic", () => {
+  it("returns a zeroed snapshot when the journal is empty", async () => {
+    const state=fakeDb();
+    const cache={async get(){return null;},async put(){},async delete(){},async list(){return {keys:[],list_complete:true};}} as unknown as import("../../src/types").KVNamespace;
+    const result=await getDecisionOutcomeReadiness(state.db,cache,Date.parse("2026-12-05T01:50:00.000Z"));
+    expect(result.status).toBe("available");
+    expect(result.totalJournalRows).toBe(0);
+    expect(result.journalRowsScanned).toBe(0);
+    expect(result.eligibleUnresolvedRowsByHorizon).toEqual({five:0,twenty:0,sixty:0});
+    expect(state.sql.some(query=>query.includes("COUNT(DISTINCT ticker)"))).toBe(true);
   });
 });

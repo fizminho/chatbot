@@ -15,6 +15,9 @@ export interface PendingDecisionOutcomeJournalRow {
   stop: number | null;
   tp1: number | null;
   tp2: number | null;
+  resolved_5: number;
+  resolved_20: number;
+  resolved_60: number;
 }
 export interface DecisionOutcomeRecord { journalId: string; outcome: DecisionOutcome }
 export interface DecisionOutcomeBackfillSummary {
@@ -64,7 +67,10 @@ export async function listPendingDecisionOutcomeRows(
   if (!validDate(asOfDate) || !/^[A-Z0-9.^=_-]{1,32}$/.test(ticker)) throw new Error("Invalid decision outcome query.");
   const bounded = Math.max(1, Math.min(50, Math.trunc(limit)));
   const result = await db.prepare(`WITH horizons(horizon_days) AS (SELECT 5 UNION ALL SELECT 20 UNION ALL SELECT 60)
-    SELECT j.id,j.ticker,j.as_of_date,j.close,j.stop,j.tp1,j.tp2
+    SELECT j.id,j.ticker,j.as_of_date,j.close,j.stop,j.tp1,j.tp2,
+      EXISTS(SELECT 1 FROM decision_outcome o WHERE o.journal_id=j.id AND o.horizon_days=5) AS resolved_5,
+      EXISTS(SELECT 1 FROM decision_outcome o WHERE o.journal_id=j.id AND o.horizon_days=20) AS resolved_20,
+      EXISTS(SELECT 1 FROM decision_outcome o WHERE o.journal_id=j.id AND o.horizon_days=60) AS resolved_60
     FROM decision_journal j
     WHERE j.ticker=? AND j.as_of_date<? AND EXISTS (
       SELECT 1 FROM horizons
@@ -146,5 +152,100 @@ export async function runDecisionOutcomeBackfill(
   } catch (error) {
     console.warn("Decision outcome backfill failed", error instanceof Error ? error.message : "unknown error");
     return { ...summary, status: "error" };
+  }
+}
+
+export interface DecisionOutcomeReadinessSummary {
+  status: "available" | "unavailable";
+  checkedAt: string;
+  asOfDate: string;
+  totalJournalRows: number;
+  distinctTickers: number;
+  oldestDecisionDate: string | null;
+  newestDecisionDate: string | null;
+  tickerGroupsSelected: number;
+  tickerGroupsWithCache: number;
+  tickerGroupsWithoutCache: number;
+  tickerGroupsNotChecked: number;
+  journalRowsScanned: number;
+  journalRowsWithoutCache: number;
+  journalRowsDeferred: number;
+  futureBarBuckets: { zero: number; oneToFour: number; fiveToNineteen: number; twentyToFiftyNine: number; sixtyOrMore: number };
+  eligibleUnresolvedRowsByHorizon: { five: number; twenty: number; sixty: number };
+  cachedCandleDateRange: { oldest: string | null; newest: string | null };
+  note: string;
+}
+
+/** Read-only diagnostic: at most 12 ticker groups and 50 unresolved rows; KV reads only. */
+export async function getDecisionOutcomeReadiness(
+  db: D1Database | undefined, cache: KVNamespace | undefined, checkedAtMs: number,
+): Promise<DecisionOutcomeReadinessSummary> {
+  const checkedAt = new Date(checkedAtMs).toISOString();
+  const asOfDate = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kuala_Lumpur", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date(checkedAtMs));
+  const summary: DecisionOutcomeReadinessSummary = {
+    status: "available", checkedAt, asOfDate,
+    totalJournalRows: 0, distinctTickers: 0, oldestDecisionDate: null, newestDecisionDate: null,
+    tickerGroupsSelected: 0, tickerGroupsWithCache: 0, tickerGroupsWithoutCache: 0,
+    tickerGroupsNotChecked: 0, journalRowsScanned: 0, journalRowsWithoutCache: 0, journalRowsDeferred: 0,
+    futureBarBuckets: { zero: 0, oneToFour: 0, fiveToNineteen: 0, twentyToFiftyNine: 0, sixtyOrMore: 0 },
+    eligibleUnresolvedRowsByHorizon: { five: 0, twenty: 0, sixty: 0 },
+    cachedCandleDateRange: { oldest: null, newest: null },
+    note: "Read-only snapshot of cached daily candles. Future bars are counted strictly after each decision date; no market-data requests are made.",
+  };
+  if (!db || !cache) return { ...summary, status: "unavailable", note: "Database or cache binding is unavailable." };
+  try {
+    const aggregate = await db.prepare(`SELECT COUNT(*) AS total_rows, COUNT(DISTINCT ticker) AS distinct_tickers,
+      MIN(as_of_date) AS oldest_date, MAX(as_of_date) AS newest_date FROM decision_journal`)
+      .first<{ total_rows: number; distinct_tickers: number; oldest_date: string | null; newest_date: string | null }>();
+    summary.totalJournalRows = Number(aggregate?.total_rows) || 0;
+    summary.distinctTickers = Number(aggregate?.distinct_tickers) || 0;
+    summary.oldestDecisionDate = aggregate?.oldest_date ?? null;
+    summary.newestDecisionDate = aggregate?.newest_date ?? null;
+    const tickers = await listPendingDecisionOutcomeTickers(db, asOfDate, 12);
+    summary.tickerGroupsSelected = tickers.length;
+    summary.tickerGroupsNotChecked = Math.max(0, summary.distinctTickers - tickers.length);
+    let remaining = 50;
+    for (const item of tickers) {
+      if (remaining <= 0) break;
+      const ticker = item.ticker.trim().toUpperCase();
+      const symbol = await resolveCachedSymbol(ticker, cache);
+      const daily = symbol ? await getCachedYahooDailyData(symbol, cache) : null;
+      if (daily) {
+        summary.tickerGroupsWithCache++;
+        for (const candle of daily.candles) {
+          const candleDate = candle.date;
+          if (typeof candleDate !== "string" || !validDate(candleDate)) continue;
+          if (!summary.cachedCandleDateRange.oldest || candleDate < summary.cachedCandleDateRange.oldest) summary.cachedCandleDateRange.oldest = candleDate;
+          if (!summary.cachedCandleDateRange.newest || candleDate > summary.cachedCandleDateRange.newest) summary.cachedCandleDateRange.newest = candleDate;
+        }
+      } else summary.tickerGroupsWithoutCache++;
+      const rows = await listPendingDecisionOutcomeRows(db, ticker, asOfDate, remaining);
+      remaining -= rows.length;
+      summary.journalRowsScanned += rows.length;
+      if (!daily) {
+        summary.journalRowsWithoutCache += rows.length;
+        continue;
+      }
+      for (const row of rows) {
+        const futureBars = daily.candles.reduce((count, candle) => {
+          const candleDate = candle.date;
+          return count + (typeof candleDate === "string" && validDate(candleDate) && candleDate > row.as_of_date ? 1 : 0);
+        }, 0);
+        if (futureBars === 0) summary.futureBarBuckets.zero++;
+        else if (futureBars < 5) summary.futureBarBuckets.oneToFour++;
+        else if (futureBars < 20) summary.futureBarBuckets.fiveToNineteen++;
+        else if (futureBars < 60) summary.futureBarBuckets.twentyToFiftyNine++;
+        else summary.futureBarBuckets.sixtyOrMore++;
+        if (futureBars >= 5 && !row.resolved_5) summary.eligibleUnresolvedRowsByHorizon.five++;
+        if (futureBars >= 20 && !row.resolved_20) summary.eligibleUnresolvedRowsByHorizon.twenty++;
+        if (futureBars >= 60 && !row.resolved_60) summary.eligibleUnresolvedRowsByHorizon.sixty++;
+      }
+    }
+    summary.journalRowsDeferred = Math.max(0, tickers.reduce((total, item) => total + item.unresolved_count, 0) - summary.journalRowsScanned);
+    return summary;
+  } catch {
+    return { ...summary, status: "unavailable", note: "Readiness diagnostic query failed; no data was changed." };
   }
 }
