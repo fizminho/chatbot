@@ -114,7 +114,7 @@ export interface CombinedPortfolioPerformance {
 export interface AccountingV2PositionReport {
   ticker: string;
   currency: Currency;
-  fifoHistoryComplete: boolean;
+  fifoQuantityReconciled: boolean;
   fifoRealizedPnlNative: number | null;
   fifoUnrealizedPnlNative: number | null;
   fifoTotalReturnPnlNative: number | null;
