@@ -21,18 +21,22 @@ export interface AiContextPayload {
   limitations: string[];
 }
 
-export function routeAiQuestion(question: string, report: ComputedReport): AiQuestionRoute {
+function matchedTickers(question: string, report: ComputedReport): string[] {
   const normalized = question.toLocaleUpperCase();
-  const ticker = report.positions
+  return report.positions
     .map(position => position.portfolio.ticker)
     .sort((a,b) => b.length-a.length)
-    .find(value => {
-      const symbol = value.toLocaleUpperCase();
-      const index = normalized.indexOf(symbol);
+    .filter(symbol => {
+      const index = normalized.indexOf(symbol.toLocaleUpperCase());
       return index >= 0 &&
         (index === 0 || !/[A-Z0-9]/.test(normalized[index - 1])) &&
         (index + symbol.length === normalized.length || !/[A-Z0-9]/.test(normalized[index + symbol.length]));
-    }) ?? null;
+    });
+}
+
+export function routeAiQuestion(question: string, report: ComputedReport): AiQuestionRoute {
+  const matches = matchedTickers(question, report);
+  const ticker = matches.length === 1 ? matches[0] : null;
   const lower = question.toLowerCase();
   if (/what changed|since yesterday|changed since|change since|yesterday vs|today vs yesterday/.test(lower)) {
     return { intent: "what_changed", ticker };
@@ -40,11 +44,13 @@ export function routeAiQuestion(question: string, report: ComputedReport): AiQue
   if (/news|headline|earnings|announcement|filing|lawsuit|contract/.test(lower)) {
     return { intent: "news", ticker };
   }
-  if (/risk|drawdown|var\b|expected shortfall|correlation|beta|concentration|volatility/.test(lower)) {
-    return { intent: "portfolio_risk", ticker };
-  }
   if (/opportunit|daily loser|loser|decliner|candidate|screen|top gainer|top loser/.test(lower)) {
     return { intent: "opportunity", ticker };
+  }
+  if (/risk|drawdown|var\b|expected shortfall|correlation|beta|concentration|volatility/.test(lower)) {
+    const portfolioWide = /portfolio|overall|correlation|beta|drawdown|var\b|expected shortfall|concentration/.test(lower);
+    if (ticker && !portfolioWide) return { intent: "position_review", ticker };
+    return { intent: "portfolio_risk", ticker: null };
   }
   if (ticker) return { intent: "position_review", ticker };
   if (/portfolio review|review my portfolio|overall portfolio/.test(lower)) {
@@ -64,9 +70,10 @@ function selectTickers(route: AiQuestionRoute, report: ComputedReport): string[]
   const risk = (report.portfolioRiskV2?.positions ?? [])
     .slice().sort((a,b) => (b.shareOfPortfolioRiskPct ?? -1)-(a.shareOfPortfolioRiskPct ?? -1))
     .map(position => position.ticker);
-  const attention = report.actionQueue.map(item => item.ticker);
-  const weighted = report.combinedPortfolio.positions
-    .slice().sort((a,b) => (b.weightPct ?? -1)-(a.weightPct ?? -1)).map(position => position.ticker);
+  const actionQueue = Array.isArray(report.actionQueue) ? report.actionQueue : [];
+  const attention = actionQueue.map(item => item.ticker);
+  const combinedPositions = Array.isArray(report.combinedPortfolio?.positions) ? report.combinedPortfolio.positions : [];
+  const weighted = combinedPositions.slice().sort((a,b) => (b.weightPct ?? -1)-(a.weightPct ?? -1)).map(position => position.ticker);
   const candidates = route.intent === "what_changed" ? [...changed,...attention,...risk]
     : route.intent === "portfolio_risk" ? [...risk,...attention,...weighted]
     : [...attention,...risk,...weighted];
@@ -89,15 +96,20 @@ function filterNews(context: PortfolioNewsContext | undefined, tickers: Set<stri
 }
 
 /** Produces a bounded report slice. Portfolio-wide MYR totals remain intact; the full position inventory is never sent. */
-export function buildAiContext(
-  question: string,
-  report: ComputedReport,
-  options: AiContextOptions = {},
-): AiContextPayload {
+export function buildAiContext(question: string, report: ComputedReport, options: AiContextOptions = {}): AiContextPayload {
   const route = routeAiQuestion(question, report);
   const selectedTickers = selectTickers(route, report);
   const tickers = new Set(selectedTickers);
   const positions: ComputedReportPosition[] = report.positions.filter(position => tickers.has(position.portfolio.ticker));
+  const actionQueue = Array.isArray(report.actionQueue) ? report.actionQueue : [];
+  const combined = report.combinedPortfolio ?? null;
+  const sourceFreshness = report.freshness ?? { status: "unknown", staleTickers: [], undatedTickers: [] };
+  const staleTickers = sourceFreshness.staleTickers.filter(ticker => tickers.has(ticker));
+  const undatedTickers = sourceFreshness.undatedTickers.filter(ticker => tickers.has(ticker));
+  const scopedFreshnessStatus = positions.length === 0 ? sourceFreshness.status
+    : staleTickers.length > 0 || positions.some(position => position.freshness.status === "stale") ? "stale"
+    : undatedTickers.length > 0 || positions.some(position => position.freshness.status === "unknown") ? "unknown"
+    : "fresh";
   const whatChanged = positions.flatMap(position => {
     const decision = position.decisionV2;
     if (!decision || (decision.transition === "unchanged" &&
@@ -122,32 +134,33 @@ export function buildAiContext(
     ...report.accountingV2,
     positions: report.accountingV2.positions.filter(item => tickers.has(item.ticker)),
   } : null;
-  const staleTickers = report.freshness.staleTickers.filter(ticker => tickers.has(ticker));
-  const undatedTickers = report.freshness.undatedTickers.filter(ticker => tickers.has(ticker));
-  const scopedFreshnessStatus = positions.length === 0 ? report.freshness.status
-    : staleTickers.length > 0 || positions.some(position => position.freshness.status === "stale") ? "stale"
-    : undatedTickers.length > 0 || positions.some(position => position.freshness.status === "unknown") ? "unknown"
-    : "fresh";
+  const completeness = report.completeness ?? {
+    positionCount: report.positions.length,
+    pricedPositions: report.positions.length,
+    unpricedPositions: 0,
+    datedYahooPositions: report.positions.length,
+    positionsWithoutBrackets: [],
+  };
   const scopedReport: Record<string, unknown> = {
     generatedAt: report.generatedAt,
     freshness: {
-      ...report.freshness,
+      ...sourceFreshness,
       status: scopedFreshnessStatus,
       staleTickers,
       undatedTickers,
     },
     positions,
-    actionQueue: report.actionQueue.filter(item => tickers.has(item.ticker)).slice(0,5),
-    currencies: report.currencies,
-    combinedPortfolio: {
-      ...report.combinedPortfolio,
-      positions: report.combinedPortfolio.positions.filter(item => tickers.has(item.ticker)),
-    },
-    combinedPerformance: report.combinedPerformance,
-    combinedConcentration: report.combinedConcentration.filter(item => tickers.has(item.ticker)),
-    combinedRisk: report.combinedRisk,
-    risk: report.risk,
-    concentration: report.concentration.filter(item => tickers.has(item.ticker)),
+    actionQueue: actionQueue.filter(item => tickers.has(item.ticker)).slice(0,5),
+    currencies: report.currencies ?? [],
+    combinedPortfolio: combined ? {
+      ...combined,
+      positions: combined.positions.filter(item => tickers.has(item.ticker)),
+    } : null,
+    combinedPerformance: report.combinedPerformance ?? null,
+    combinedConcentration: (report.combinedConcentration ?? []).filter(item => tickers.has(item.ticker)),
+    combinedRisk: report.combinedRisk ?? null,
+    risk: report.risk ?? [],
+    concentration: (report.concentration ?? []).filter(item => tickers.has(item.ticker)),
     portfolioRiskV2: riskV2,
     portfolioRiskV2ActionQueue: (report.portfolioRiskV2ActionQueue ?? []).filter(item => tickers.has(item.ticker)).slice(0,5),
     accountingV2,
@@ -156,7 +169,7 @@ export function buildAiContext(
       pricedPositions: positions.filter(position => position.portfolio.marketPrice !== null).length,
       unpricedPositions: positions.filter(position => position.portfolio.marketPrice === null).length,
       datedYahooPositions: positions.filter(position => position.source === "yahoo" && position.asOf !== null).length,
-      positionsWithoutBrackets: report.completeness.positionsWithoutBrackets.filter(ticker => tickers.has(ticker)),
+      positionsWithoutBrackets: completeness.positionsWithoutBrackets.filter(ticker => tickers.has(ticker)),
     },
   };
   const newsContext = filterNews(options.newsContext, tickers);
@@ -169,14 +182,5 @@ export function buildAiContext(
   if (route.intent === "opportunity") limitations.push("Daily Losers discovery results are not included in this portfolio report. Do not infer or label a holding as a fresh opportunity.");
   if (route.intent === "what_changed" && whatChanged.length === 0) limitations.push("No prior decision transition is available for the selected positions; do not invent a change.");
   if (!selectedTickers.length) limitations.push("No eligible position or action-queue item was available for this question.");
-  return {
-    route,
-    scope: route.ticker ? "position" : "portfolio",
-    report: scopedReport,
-    newsContext,
-    newsDecision,
-    positionScenarios,
-    whatChanged,
-    limitations,
-  };
+  return { route, scope: route.ticker ? "position" : "portfolio", report: scopedReport, newsContext, newsDecision, positionScenarios, whatChanged, limitations };
 }
