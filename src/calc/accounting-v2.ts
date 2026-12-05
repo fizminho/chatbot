@@ -246,12 +246,20 @@ export function calculateXirrFromSnapshotsV2(
 ):ReturnMetricV2 {
   // XIRR uses the exact external cash-flow ledger, so intermediate snapshot gaps do not invalidate it.
   // Only the initial and terminal valuation anchors must be complete.
-  const rows=(snapshots??[]).filter(s=>(!asOfDate||s.snapshotDate<=asOfDate)&&validDate(s.snapshotDate)&&
-    s.completeness==="complete"&&finite(s.totalValue)&&s.totalValue>0)
+  // Keep incomplete observations in the timeline so a newer incomplete snapshot
+  // cannot be silently skipped in favour of an older valuation anchor.
+  const rows=(snapshots??[]).filter(s=>!asOfDate||s.snapshotDate<=asOfDate)
     .slice().sort((a,b)=>a.snapshotDate.localeCompare(b.snapshotDate));
   const base={observationCount:rows.length,startDate:rows[0]?.snapshotDate??null,endDate:rows[rows.length-1]?.snapshotDate??null};
   if(rows.length<2)return {status:"insufficient_history",annualizedReturnPct:null,totalReturnPct:null,...base};
+  if(rows.some((row,index)=>!validDate(row.snapshotDate)||(index>0&&row.snapshotDate===rows[index-1].snapshotDate))){
+    return {status:"incomplete_data",annualizedReturnPct:null,totalReturnPct:null,...base};
+  }
   const first=rows[0],last=rows[rows.length-1];
+  const validAnchor=(row:PortfolioSnapshotV2)=>row.completeness==="complete"&&finite(row.totalValue)&&row.totalValue>0;
+  if(!validAnchor(first)||!validAnchor(last)){
+    return {status:"incomplete_data",annualizedReturnPct:null,totalReturnPct:null,...base};
+  }
   const flows:ExternalCashFlowV2[]=[{date:first.snapshotDate,amount:-first.totalValue!}];
   for(const flow of externalFlows??[]){
     if(!validDate(flow.date)||!finite(flow.amount)||(flow.timestamp!==undefined&&!Number.isFinite(Date.parse(flow.timestamp))))
