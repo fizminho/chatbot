@@ -23,6 +23,7 @@ import {countWeekdaySessions,expectedCompletedSessionDate} from "./calc/losers/s
 import {classifyDropCause} from "./calc/losers/drop-cause";
 import {assessLoserTrendAndStabilisation} from "./calc/losers/stabilisation";
 import {upsertLoserJournal,upsertLoserWatchlist,markLoserWatchlistTriggered,listActiveLoserWatchlist,getPreviousLoserRegimeInput,listPendingLoserOutcomes,listActiveLoserWatchlistWithSymbols,upsertLoserOutcomes,enqueueLoserBaselineCandidates,listPendingLoserBaselineQueue,markLoserBaselineQueue,normalizeLoserBaselineBatchSize} from "./calc/losers/journal";
+import {summariseLoserBaselineRejections} from "./calc/losers/queue-diagnostics";
 import {loadLoserNews} from "./news/losers";
 import {getBursaEquityTickToPriceRatioPct} from "./calc/ticks";
 import {evaluateDataFreshness} from "./calc/data-freshness";
@@ -1408,12 +1409,15 @@ async function loserBaselineQueueStatus(request:Request,env:Env):Promise<Respons
    COALESCE(MAX(attempts),0) AS max_attempts,
    MIN(CASE WHEN status='pending' THEN created_at END) AS oldest_pending_at
    FROM loser_baseline_queue`).first<{total:number;pending:number;processed:number;rejected:number;exhausted_pending:number;max_attempts:number;oldest_pending_at:string|null}>();
+  const rejectedRows=await env.DB.prepare("SELECT market,attempts,last_error FROM loser_baseline_queue WHERE status='rejected'").all<{market:"US"|"MY";attempts:number;last_error:string|null}>();
+  const rejectionDiagnostics=summariseLoserBaselineRejections(rejectedRows.results??[]);
   if(!counts)throw new Error("Queue aggregate returned no result.");
   return json({status:"ready",workerVersion:env.APP_VERSION??"unversioned",checkedAt:new Date().toISOString(),
    mode:env.LOSERS_PIPELINE_V2??"off",measurementOnly:true,migration:"0014_loser_baseline_queue.sql",
    queue:{tableExists:true,total:Number(counts.total)||0,pending:Number(counts.pending)||0,processed:Number(counts.processed)||0,
     rejected:Number(counts.rejected)||0,exhaustedPending:Number(counts.exhausted_pending)||0,maxAttempts:Number(counts.max_attempts)||0,
     oldestPendingAt:counts.oldest_pending_at??null},
+   rejectionDiagnostics,
    processing:{maxCandidatesPerScheduledRun:2,cron:"30 9 * * 1-5",retryLimit:5},
    note:"Counts only. No ticker-level queue data or provider payloads are exposed."});
  }catch(error){
