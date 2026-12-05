@@ -56,6 +56,30 @@ describe("portfolio risk V2",()=>{
     expect(result.positions.find(x=>x.ticker==="AAA")?.beta).not.toBeNull();
   });
 
+  it("uses complete USD NAV exposure including cash for static FX stress",()=>{
+    const result=calculatePortfolioRiskV2({
+      asOfDate:"2026-12-31",totalNavMyr:1000,investedValueMyr:800,usdExposureMyr:700,
+      fxAvailable:true,positions:fixture(),benchmarks,
+    });
+    expect(result.usdExposurePctNav).toBe(70);
+    expect(result.usdFxUp5PctNavImpact).toBe(3.5);
+    expect(result.usdFxDown5PctNavImpact).toBe(-3.5);
+  });
+
+  it("withholds FX risk when USD cash exists but historical FX is unavailable",()=>{
+    const myrOnly:RiskV2PositionInput[]=[{
+      ticker:"MYR1",currency:"MYR",marketValueMyr:500,
+      returnsMyr:series(i=>Math.sin(i*0.4)*0.2),nativeReturns:series(i=>Math.sin(i*0.4)*0.2),
+      stopExposureMyr:null,
+    }];
+    const result=calculatePortfolioRiskV2({
+      asOfDate:"2026-12-31",totalNavMyr:1000,investedValueMyr:500,usdExposureMyr:200,
+      fxAvailable:false,positions:myrOnly,
+    });
+    expect(result.status).toBe("incomplete_fx");
+    expect(result.portfolioVolatilityDailyPct).toBeNull();
+  });
+
   it("withholds combined metrics when USD/MYR history is unavailable",()=>{
     const result=calculatePortfolioRiskV2({
       asOfDate:"2026-12-31",totalNavMyr:1000,investedValueMyr:800,fxAvailable:false,positions:fixture(),
