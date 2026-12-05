@@ -71,7 +71,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number):Pro
   const [watchlistRows,pendingRows,baselineQueueRows]=await Promise.all([
    listActiveLoserWatchlistWithSymbols(env.DB,asOfDate,200),
    listPendingLoserOutcomes(env.DB,asOfDate,500),
-   listPendingLoserBaselineQueue(env.DB,5),
+   listPendingLoserBaselineQueue(env.DB,5).catch(error=>{console.warn("Daily Losers baseline queue unavailable; existing research backfill will continue",error instanceof Error?error.message:"unknown error");return []; }),
   ]);
   type WatchRow=typeof watchlistRows[number];
   type OutcomeRow=typeof pendingRows[number];
