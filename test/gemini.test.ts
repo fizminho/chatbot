@@ -257,7 +257,7 @@ describe("Gemini portfolio prose", () => {
     expect(PORTFOLIO_SYSTEM_INSTRUCTION).toContain("deterministic Decision Engine v2 action mapped into management.actionLabel is authoritative");
     expect(PORTFOLIO_SYSTEM_INSTRUCTION).not.toContain("Decision Engine v2 actions, score, conviction, gates, hysteresis and portfolio attention queue are also shadow-only");
     expect(PORTFOLIO_SYSTEM_INSTRUCTION).toContain("candidate_stabilising as Candidate (research)");
-    expect(PORTFOLIO_SYSTEM_INSTRUCTION).not.toContain("Potential Buy");
+    expect(PORTFOLIO_SYSTEM_INSTRUCTION).toContain("never Potential Buy or a buy signal");
   });
 
   it("instructs models to keep commentary concise and ignore unrelated general headlines", () => {
