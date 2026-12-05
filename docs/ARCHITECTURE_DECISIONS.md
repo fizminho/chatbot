@@ -79,6 +79,17 @@ Create D1 database `chatbot-db` and KV namespace `CACHE`; add IDs to Wrangler co
 
 
 
+## Phase 8 accounting V2 integration (2026-12-05, PR 2 of 2)
+
+- Migration `0016_accounting_v2.sql` adds `transactions.usd_myr_rate` and the ticker-linked `dividends` ledger. The existing cash movement ledger remains the cash source of truth.
+- New USD buy/sell records capture the latest validated USD/MYR rate when KV is available. If no rate is available, the trade is still recorded and the FX decomposition is withheld. Older USD trades can receive a missing rate through `/fxrate TRANSACTION_ID USD_MYR_RATE`; the command does not overwrite an existing captured rate.
+- Dividend entries add one positive `dividend` cash movement and one ticker-linked ledger row in a single D1 batch. Legacy untickered dividend movements remain supported and count toward currency-level performance, but cannot be attributed to a ticker.
+- The report attaches FIFO realized/unrealized P/L, net dividends and MYR price/FX effects as an alternative diagnostic. Existing average-cost fields, cash balances, position quantities, brackets, stops and sizing are unchanged.
+- Portfolio history exposes separate USD and MYR TWR and XIRR. TWR requires complete, continuous snapshots (maximum seven calendar days between observations) and assumes net external flows occur at period end. XIRR uses exact dated cash-movement timestamps and complete initial/terminal valuation anchors; deposits are negative investor flows, withdrawals positive. Trades and dividends are internal portfolio movements.
+- No combined MYR XIRR/TWR is displayed. Historical combined valuation anchors and full historical FX valuation data are not available, and today's FX is not substituted.
+- Backups include `usd_myr_rate` and `dividends`; older schema-v1 backups without these fields remain restorable. Closed-ticker transactions are retained rather than rejected for not matching a current holding.
+- D1 migrations are applied by the existing `npm run cf:deploy` script before Worker deployment. No manual SQLite or local migration step is required.
+
 ## Phase 8 accounting V2 core (2026-12-05, PR 1 of 2)
 
 - Adds pure FIFO lot replay as an alternative view; existing average-cost accounting remains primary and untouched.
