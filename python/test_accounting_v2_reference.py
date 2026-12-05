@@ -86,6 +86,14 @@ class AccountingV2ReferenceTests(unittest.TestCase):
         ], [{"date": "2025-06-01", "amount": 100}])
         self.assertIsNotNone(result)
 
+    def test_xirr_withholds_when_latest_snapshot_is_incomplete(self):
+        result = calculate_xirr_from_snapshots_reference([
+            {"snapshotDate": "2025-01-01", "totalValue": 1000, "netExternalFlow": 0, "completeness": "complete"},
+            {"snapshotDate": "2025-12-30", "totalValue": 1200, "netExternalFlow": 0, "completeness": "complete"},
+            {"snapshotDate": "2025-12-31", "totalValue": None, "netExternalFlow": 0, "completeness": "incomplete"},
+        ], [{"date": "2025-06-01", "amount": 100}])
+        self.assertIsNone(result)
+
     def test_dividend_income_aggregates_net_amounts_and_excludes_future_payments(self):
         result = aggregate_dividends_reference([
             {"ticker": "AAA", "currency": "USD", "grossAmount": 10, "taxAmount": 1, "netAmount": 9, "payDate": "2025-02-01"},
