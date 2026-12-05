@@ -93,7 +93,7 @@ function valuesForPosition(position: AnyRecord): Record<string, string | null> {
 }
 
 function unsafeInstruction(text: string): boolean {
-  return /\b(?:buy|sell|purchase)\s+(?:now|shares|units|more|this|the)\b|\b(?:place|submit|execute)\s+(?:an?\s+)?(?:order|trade)\b|\b(?:you should|recommend(?:ation)? to|consider)\s+(?:buying|selling|purchasing)\b/i.test(text);
+  return /\b(?:buy|sell|purchase)\s+(?:[A-Z0-9.^_-]{1,24}|now|shares|units|more|this|the)\b|\b(?:place|submit|execute)\s+(?:an?\s+)?(?:order|trade)\b|\b(?:you should|recommend(?:ation)? to|consider)\s+(?:buying|selling|purchasing)\b/i.test(text);
 }
 
 function hasIncompleteEvidence(report: AnyRecord, positions: AnyRecord[]): boolean {
@@ -118,7 +118,7 @@ export function parseAndResolveStructuredAiOutput(
   if (!isRecord(parsed) || Object.keys(parsed).sort().join(",") !== "headline,missing_data,points,watch") {
     return { ok:false, markdown:null, reasonCode:"invalid_schema" };
   }
-  if (!isText(parsed.headline,200) || /\d/.test(parsed.headline)) return { ok:false, markdown:null, reasonCode:"invalid_headline" };
+  if (!isText(parsed.headline,200) || /\d|\{\{|\}\}/.test(parsed.headline)) return { ok:false, markdown:null, reasonCode:"invalid_headline" };
   if (!Array.isArray(parsed.points) || parsed.points.length > 6 ||
       !Array.isArray(parsed.watch) || parsed.watch.length > 5 ||
       !Array.isArray(parsed.missing_data) || parsed.missing_data.length > 5) {
@@ -165,8 +165,11 @@ export function parseAndResolveStructuredAiOutput(
     if (withoutPlaceholders.includes("{{") || withoutPlaceholders.includes("}}")) return { ok:false, markdown:null, reasonCode:"malformed_placeholder" };
     if (!noLiteralDigits(withoutPlaceholders,dates,true)) return { ok:false, markdown:null, reasonCode:"literal_numeric_claim" };
     if (unsafeInstruction(resolved)) return { ok:false, markdown:null, reasonCode:"unsafe_trade_instruction" };
-    const decision = String(record(position.decisionV2).action ?? record(position.management).actionLabel ?? "");
-    if (decision === "REDUCE_RISK" && /\b(?:HOLD|maintain|keep holding|continue holding)\b/i.test(resolved) && !resolved.includes(REDUCE_CORRECTION)) {
+    const newsPositions = Array.isArray(record(evidence.newsDecision).positions) ? record(evidence.newsDecision).positions as unknown[] : [];
+    const newsDecision = newsPositions.find(item => String(record(item).ticker).toUpperCase() === ticker)?.decision;
+    const decision = String(record(position.decisionV2).action ?? record(position.management).actionLabel ?? newsDecision ?? "");
+    const reduceRisk = decision === "REDUCE_RISK" || decision === "reduce_risk";
+    if (reduceRisk && /\b(?:HOLD|maintain|keep holding|continue holding)\b/i.test(resolved) && !resolved.includes(REDUCE_CORRECTION)) {
       return { ok:false, markdown:null, reasonCode:"decision_conflict" };
     }
     resolvedPoints.push({ ticker, text: resolved, tone: item.tone as StructuredAiPoint["tone"] });
