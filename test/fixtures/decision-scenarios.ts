@@ -26,7 +26,7 @@ function trend(count: number, direction: 1 | -1, start = 100, step = 0.25): Cand
 export const decisionScenarios = {
   steadyUptrend: trend(160, 1, 80, 0.25),
   steadyDowntrend: trend(160, -1, 160, 0.25),
-  sidewaysRange: Array.from({ length: 160 }, (_, i, rows) => {
+  sidewaysRange: Array.from({ length: 160 }, (_, i) => {
     const close = 100 + Math.sin(i * 0.55) * 1.2;
     const previous = i === 0 ? null : 100 + Math.sin((i - 1) * 0.55) * 1.2;
     return datedCandle(i, close, previous, 1_000, 0.35);
