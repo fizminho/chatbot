@@ -3,7 +3,8 @@ import type { PortfolioNewsContext } from "../news/context";
 import type { NewsAwarePortfolioDecision } from "../calc/news-assessment";
 import type { ReportPositionScenarioContext } from "../calc/position-scenarios";
 import type { D1Database } from "../types";
-import { PORTFOLIO_SYSTEM_INSTRUCTION } from "./gemini";
+import { PORTFOLIO_SYSTEM_INSTRUCTION } from "./prompt";
+import { validateAiText, type AiOutputValidationMode } from "./validation";
 
 export type IlmuTask = "portfolio_analysis" | "summary" | "classification" | "coding";
 export type IlmuFailureReason = "unconfigured" | "insufficient_credit" | "model_unavailable" | "rate_limited" | "provider_error" | "invalid_response" | "budget_limit" | "timeout";
@@ -31,6 +32,7 @@ type AdviceOptions = {
   budgetRm?: number;
   maxRequestCostRm?: number;
   timeoutMs?: number;
+  validationMode?: AiOutputValidationMode;
 };
 type ModelRate = { input: number; cached: number; output: number };
 const RATES: Record<string, ModelRate> = {
@@ -221,6 +223,32 @@ export async function generateIlmuPortfolioAdvice(
         reservationId = null;
       }
       return { ok: false, text: null, reason: "invalid_response", attemptedModels, providerStatus: response.status, providerMessage: "ILMU returned an empty or oversized response.", fallbackReason: "ILMU returned empty or oversized output; deterministic report fallback required." };
+    }
+    if (options.validationMode === "shadow" || options.validationMode === "on") {
+      const validation = validateAiText(text, {
+        report, newsContext: options.newsContext, newsDecision: options.newsDecision,
+        positionScenarios: options.positionScenarios,
+      });
+      if (!validation.valid) {
+        console.warn("[ai] output evidence validation", {
+          provider: "ilmu", mode: options.validationMode, unsupportedCount: validation.unsupportedCount,
+        });
+        if (options.validationMode === "on") {
+          if (model === paidModel && reservationId) {
+            await settleUsage(db, reservationId, {
+              status: "failed", promptTokens: usage.prompt, completionTokens: usage.completion,
+              cachedTokens: usage.cached, costRm: settledCost, fallbackReason: "numeric_evidence_rejected",
+            });
+            reservationId = null;
+          } else {
+            await db.prepare("INSERT INTO ai_provider_usage (id,provider,model,task_type,prompt_tokens,completion_tokens,cached_tokens,estimated_cost_rm,status,fallback_reason,created_at) VALUES (?,'ilmu',?,?,?,?,?,0,'failed',?,?)")
+              .bind(crypto.randomUUID(), model, task, usage.prompt, usage.completion, usage.cached, "numeric_evidence_rejected", new Date().toISOString()).run();
+          }
+          return { ok: false, text: null, reason: "invalid_response", attemptedModels, providerStatus: response.status,
+            providerMessage: "ILMU output contained unsupported numeric claims.",
+            fallbackReason: "ILMU response failed numeric evidence validation; deterministic report fallback required." };
+        }
+      }
     }
     if (model === paidModel && reservationId) {
       // If usage is absent, retain the conservative reservation rather than under-reporting spend.
