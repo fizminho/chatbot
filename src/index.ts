@@ -1481,7 +1481,8 @@ async function decisionOutcomesEvaluation(request:Request,env:Env):Promise<Respo
   const result=await getDecisionOutcomeEvaluation(env.DB);
   return json({status:"available",workerVersion:env.APP_VERSION??"unversioned",
    checkedAt:new Date().toISOString(),mode:env.DECISION_ENGINE_V2??"off",measurementOnly:true,...result,
-   note:"Descriptive shadow-journal observations only. Outcome samples are separated by policy version; paired actions compare v1 labels with v2 legacy-mapped labels. Flip rates compare consecutive user-facing labels per ticker. These are observations, not predictive performance claims."});
+   aggregateScope:"horizons is the legacy all-policy aggregate; use byPolicyVersion for comparisons.",
+   note:"Descriptive shadow-journal observations only. Paired actions compare v1 labels with v2 legacy-mapped labels. Flip rates compare consecutive user-facing labels per ticker. These are observations, not predictive performance claims."});
  }catch(error){
   console.error("Decision outcome evaluation unavailable",error instanceof Error?error.message:"unknown error");
   return json({status:"unavailable",error:"decision_outcome_evaluation_failed",workerVersion:env.APP_VERSION??"unversioned"},503);
