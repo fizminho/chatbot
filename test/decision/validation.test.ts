@@ -26,7 +26,7 @@ function replayAt(source: Candle[], index: number, previousDecisions: DecisionHi
   const bracketV2 = calculateBracketV2({
     assetType: "equity",
     currency: "USD",
-    market: "US",
+    market: "US_NMS",
     last: indicators.close,
     averageCost: (indicators.close ?? 1) * 0.95,
     atr14: indicators.atr14,
