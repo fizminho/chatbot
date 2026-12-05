@@ -1,6 +1,6 @@
 # Architecture Decisions and Foundation Baseline
 
-**Status:** Worker foundation and Phases 0–4 implemented. Decision Engine v2 remains shadow-only; Cloudflare provisioning and production migration verification remain operational prerequisites.
+**Status:** Worker foundation and Phases 0–4 implemented. Decision Engine v2 and Daily Losers v2 remain shadow-only; Phase 5 automated validation is being added, and several weeks of live journal review are still required before any switch-over.
 
 ## Architecture
 
