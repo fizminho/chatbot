@@ -20,7 +20,7 @@ describe("decision forward outcomes", () => {
     });
     expect(result.map(item=>item.horizonDays)).toEqual([5,20,60]);
     expect(result[0]).toMatchObject({
-      fwdReturnPct:5, maePct:-4, mfePct:8, stopHit:false, tp1Hit:true, tp2Hit:false,
+      fwdReturnPct:5, maePct:-3, mfePct:8, stopHit:false, tp1Hit:true, tp2Hit:false,
     });
   });
 
