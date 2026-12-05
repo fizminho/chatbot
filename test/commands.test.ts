@@ -5,6 +5,7 @@ describe("portfolio command parser",()=>{
  it("parses buys and defaults fees to zero",()=>expect(parseCommand("/add NVDA 2 120.5")).toEqual({kind:"add",ticker:"NVDA",qty:2,price:120.5,fee:0}));
  it("parses sells with a fee",()=>expect(parseCommand("/sell NVDA 1 130 0.5")).toEqual({kind:"sell",ticker:"NVDA",qty:1,price:130,fee:0.5}));
  it("rejects negative or non-numeric values",()=>{expect(()=>parseCommand("/add NVDA -1 100")).toThrow(CommandInputError);expect(()=>parseCommand("/cash USD nope")).toThrow(CommandInputError)});
+ it("parses manual USD/MYR rates for older USD transactions",()=>{expect(parseCommand("/fxrate 42 4.5123")).toEqual({kind:"fxrate",transactionId:42,rate:4.5123});expect(()=>parseCommand("/fxrate 0 4.5")).toThrow(CommandInputError);expect(()=>parseCommand("/fxrate 42 0")).toThrow(CommandInputError)});
  it("parses cash and NAV commands",()=>{expect(parseCommand("/cash MYR 250")).toEqual({kind:"cash",currency:"MYR",amount:250});expect(parseCommand("/nav MMF 1.02")).toEqual({kind:"nav",ticker:"MMF",price:1.02})});
  it("retires manual exit-policy commands",()=>expect(parseCommand("/exitpolicy 0480 50 100")).toEqual({kind:"unknown"}));
  it("validates import headers and rows",()=>expect(parseCommand("/import\nticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class\nNVDA,NVDA,NVIDIA,equity,USD,2,120,high")).toMatchObject({kind:"import",rows:[{ticker:"NVDA",qty:2,avgCost:120,volClass:"high"}]}));

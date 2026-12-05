@@ -140,7 +140,7 @@ def calculate_xirr_reference(cash_flows):
         high_value = npv(high)
     if low_value * high_value > 0:
         return None
-    for _ in range(200):
+    for _ in range(100):
         mid = (low + high) / 2
         value = npv(mid)
         if abs(value) < 1e-7 or abs(high - low) < 1e-9:
@@ -168,18 +168,26 @@ def calculate_twr_reference(snapshots, max_gap_days=7):
             return {"status": "incomplete_data", "total_return_pct": None, "annualized_return_pct": None}
         growth *= 1 + period
     days = (_date(rows[-1]["snapshotDate"]) - _date(rows[0]["snapshotDate"])).days
-    annualized = (growth ** (365 / days) - 1) * 100 if days > 0 else None
+    annualized = (growth ** (365 / days) - 1) * 100 if days >= 30 else None
     return {"status": "ready", "total_return_pct": (growth - 1) * 100, "annualized_return_pct": annualized}
 
 def calculate_xirr_from_snapshots_reference(snapshots, external_flows):
-    rows = sorted([s for s in (snapshots or []) if s.get("completeness") == "complete" and
-                   isinstance(s.get("totalValue"), (int, float)) and s["totalValue"] > 0 and _date(s.get("snapshotDate"))],
-                  key=lambda s: s["snapshotDate"])
+    rows = sorted(list(snapshots or []), key=lambda s: s.get("snapshotDate", ""))
     if len(rows) < 2:
         return None
+    if any(_date(row.get("snapshotDate")) is None for row in rows):
+        return None
+    if any(rows[i]["snapshotDate"] == rows[i - 1]["snapshotDate"] for i in range(1, len(rows))):
+        return None
+    for anchor in (rows[0], rows[-1]):
+        if (anchor.get("completeness") != "complete" or
+                not isinstance(anchor.get("totalValue"), (int, float)) or
+                not math.isfinite(anchor["totalValue"]) or anchor["totalValue"] <= 0):
+            return None
     flows = [{"date": rows[0]["snapshotDate"], "amount": -rows[0]["totalValue"]}]
     for flow in external_flows or []:
-        if rows[0]["snapshotDate"] < flow["date"] <= rows[-1]["snapshotDate"]:
+        after_start = (flow.get("timestamp", "") > rows[0].get("recordedAt", "") if flow.get("timestamp") and rows[0].get("recordedAt") else flow["date"] > rows[0]["snapshotDate"])
+        if after_start and flow["date"] <= rows[-1]["snapshotDate"]:
             flows.append({"date": flow["date"], "amount": -flow["amount"]})
     flows.append({"date": rows[-1]["snapshotDate"], "amount": rows[-1]["totalValue"]})
     return calculate_xirr_reference(flows)

@@ -301,7 +301,19 @@ function openAction(mode,ticker){
  }else if(mode==="cash"){
   fields.append(field("Currency","currency","select",[{value:"USD",label:"USD"},{value:"MYR",label:"MYR"}]),field("Movement type","type","select",[{value:"deposit",label:"Deposit"},{value:"withdrawal",label:"Withdrawal"},{value:"dividend",label:"Dividend"},{value:"interest",label:"Interest"},{value:"fee",label:"Fee"},{value:"adjustment",label:"Balance adjustment"}]),field("Amount","amount","number"),field("Description","description"));
   const type=fields.querySelector('[name="type"]'),amount=fields.querySelector('[name="amount"]');
-  type.addEventListener("change",()=>{amount.min=type.value==="adjustment"?"-1000000000":"0";amount.placeholder=type.value==="adjustment"?"Use negative to reduce cash":"Enter a positive amount"});
+  const optionalField=(label,name,inputType)=>{const node=field(label,name,inputType);node.dataset.dividendField="true";node.querySelector("input").required=false;return node};
+  const addDividendFields=()=>{
+   fields.querySelectorAll('[data-dividend-field="true"]').forEach(node=>node.remove());
+   if(type.value==="dividend"){
+    const nodes=[field("Ticker","ticker"),optionalField("Gross amount (optional)","grossAmount","number"),optionalField("Tax withheld (optional)","taxAmount","number"),optionalField("Shares (optional)","shares","number"),optionalField("Dividend per share (optional)","perShare","number"),optionalField("Ex-date (optional)","exDate","date"),optionalField("Pay date (optional)","payDate","date")];
+    fields.append(...nodes);
+   }
+   const caption=amount.closest(".form-field")?.querySelector("span");
+   if(caption)caption.textContent=type.value==="dividend"?"Net dividend received":"Amount";
+   amount.min=type.value==="adjustment"?"-1000000000":"0";
+   amount.placeholder=type.value==="adjustment"?"Use negative to reduce cash":type.value==="dividend"?"Net cash received":"Enter a positive amount";
+  };
+  type.addEventListener("change",addDividendFields);addDividendFields();
   amount.min="0";
  }
  $("#action-submit").textContent="Review";$("#action-submit").disabled=false;
@@ -317,7 +329,7 @@ function readActionPayload(){
  if(actionMode==="trade")return{side:formData.get("side"),quantity:Number(formData.get("quantity")),price:Number(formData.get("price")),fee:formData.get("fee")===""?null:Number(formData.get("fee"))};
  if(actionMode==="nav")return{price:Number(formData.get("price"))};
  if(actionMode==="edit"){const value={};const name=String(formData.get("name")||"").trim(),volClass=formData.get("volClass");if(name)value.name=name;if(volClass&&volClass!=="unchanged")value.volClass=volClass;return value}
- if(actionMode==="cash")return{currency:formData.get("currency"),type:formData.get("type"),amount:Number(formData.get("amount")),description:String(formData.get("description")||"").trim()};
+ if(actionMode==="cash"){const type=formData.get("type"),value={currency:formData.get("currency"),type,amount:Number(formData.get("amount")),description:String(formData.get("description")||"").trim()};if(type==="dividend"){value.ticker=String(formData.get("ticker")||"").trim().toUpperCase();for(const name of ["grossAmount","taxAmount","shares","perShare"]){const raw=formData.get(name);if(raw!==""&&raw!==null)value[name]=Number(raw)}for(const name of ["exDate","payDate"]){const raw=formData.get(name);if(raw)value[name]=String(raw)}}return value}
  return null;
 }
 function fieldsFeeValue(value){const input=$("#action-fields [name='fee']");if(input)input.value=String(value)}
@@ -448,8 +460,10 @@ function renderPortfolioHistory(data){
  portfolioHistoryData=data;const summary=$("#performance-summary"),root=$("#portfolio-history-chart"),status=$("#portfolio-history-status"),table=$("#performance-snapshot-table");summary.replaceChildren();root.replaceChildren();status.replaceChildren();table.replaceChildren();
  const s=data.summary,allPoints=data.points||[],points=allPoints.slice(-historyRange);
  if(!allPoints.length){root.append(el("p","empty-note","No portfolio snapshots yet. The first snapshot is recorded by the next scheduled weekday run after deployment."));$("#performance-asof").textContent="No snapshots";return}
- const cards=[["Latest value",s?.latestValue==null?"Incomplete":money(s.latestValue,data.currency)],["Net external flows · since baseline",s?.netExternalFlowSinceBaseline==null?"N/A":signedMoney(s.netExternalFlowSinceBaseline,data.currency)],["Change excluding flows · since baseline",s?.changeExcludingExternalFlows==null?"N/A":signedMoney(s.changeExcludingExternalFlows,data.currency)]];
+ const twr=data.performance?.twr,xirr=data.performance?.xirr,pct=value=>value==null?"N/A":(Number(value)>=0?"+":"")+Number(value).toFixed(2)+"%",period=metric=>metric?.startDate&&metric?.endDate?" · "+metric.startDate+" to "+metric.endDate:"";
+ const cards=[["Latest value",s?.latestValue==null?"Incomplete":money(s.latestValue,data.currency)],["Net external flows · since baseline",s?.netExternalFlowSinceBaseline==null?"N/A":signedMoney(s.netExternalFlowSinceBaseline,data.currency)],["Change excluding flows · since baseline",s?.changeExcludingExternalFlows==null?"N/A":signedMoney(s.changeExcludingExternalFlows,data.currency)],["Time-weighted return · "+data.currency,twr?.status==="ready"?pct(twr.totalReturnPct)+" total · "+(twr.annualizedReturnPct===null?"annualization withheld":pct(twr.annualizedReturnPct)+" annualized")+period(twr):"Unavailable · "+(twr?.status||"no history")],["Money-weighted return (XIRR) · "+data.currency,xirr?.status==="ready"?pct(xirr.annualizedReturnPct)+" annualized"+period(xirr):"Unavailable · "+(xirr?.status||"no history")]];
  for(const [label,value] of cards){const card=el("article","performance-metric");card.append(el("span","",label),el("strong","",value));summary.append(card)}
+ summary.append(el("p","performance-note","Returns are shown in "+data.currency+" only. TWR requires complete snapshots, assumes external flows at period end and withholds annualization under 30 days; XIRR uses dated external cash flows. Dividends and trades are internal portfolio movements."));
  const metricLabel=historyMetric==="value"?"portfolio value":"change excluding external flows";$("#performance-chart-title").textContent=data.currency+" "+metricLabel;$("#performance-asof").textContent="Latest snapshot · "+(s?.latestDate||"N/A");
  const metric=point=>historyMetric==="value"?point.totalValue:point.changeExcludingExternalFlows,valid=points.map((point,index)=>({point,index,value:metric(point)})).filter(item=>item.value!==null&&Number.isFinite(Number(item.value)));
  if(!valid.length)root.append(el("p","empty-note",historyMetric==="value"?"Portfolio value is incomplete for every snapshot in this period.":"Flow-adjusted change is unavailable until a complete baseline and comparable snapshots exist."));
@@ -505,7 +519,7 @@ function renderActivityFeed(){
   const amountNode=el("strong","activity-entry-amount",item.currency?money(amount,item.currency):number(amount,2));
   amountNode.classList.add(amount<0?"pnl-negative":"pnl-positive");
   const details=item.kind==="trade"
-   ?item.side.toUpperCase()+" "+number(item.qty,4)+" × "+number(item.price,4)+(item.currency?" "+item.currency:" · currency not recorded on this legacy transaction")+" · Fee "+number(item.fee,2)
+   ?"#"+item.id+" · "+item.side.toUpperCase()+" "+number(item.qty,4)+" × "+number(item.price,4)+(item.currency?" "+item.currency:" · currency not recorded on this legacy transaction")+" · Fee "+number(item.fee,2)+(item.currency==="USD"?" · FX MYR/USD "+(item.usd_myr_rate==null?"missing · set with /fxrate "+item.id+" 4.50":number(item.usd_myr_rate,4)):"")
    :item.currency+" · "+item.description+(item.reference_ticker?" · "+item.reference_ticker:"");
   row.append(main,amountNode,el("p","",details),el("small","",new Date(item.ts).toLocaleString("en-MY",{dateStyle:"medium",timeStyle:"short"})));root.append(row);
  }
@@ -604,7 +618,7 @@ async function loadPositionTransactions(ticker){
   if(!response.ok)throw new Error(data.message||data.error||"Position activity could not be loaded.");
   root.replaceChildren();const rows=data.transactions||[];
   if(!rows.length){root.append(el("p","empty-note","No buy or sell transactions recorded for this position."));return}
-  const positionCurrency=dashboardData?.report.positions.find(item=>item.portfolio.ticker===ticker)?.portfolio.currency||"USD";for(const item of rows){const row=el("article","activity-row"),main=el("div","activity-main"),currency=item.currency||positionCurrency;main.append(el("strong","",item.ticker),el("span","status-chip "+(item.side==="buy"?"positive":"warning"),item.side.toUpperCase()));row.append(main,el("strong","",money(item.qty*item.price,currency)),el("p","",number(item.qty,4)+" units × "+money(item.price,currency)+" · Fee "+number(item.fee,2)),el("small","",new Date(item.ts).toLocaleString("en-MY",{dateStyle:"medium",timeStyle:"short"})));root.append(row)}
+  const positionCurrency=dashboardData?.report.positions.find(item=>item.portfolio.ticker===ticker)?.portfolio.currency||"USD";for(const item of rows){const row=el("article","activity-row"),main=el("div","activity-main"),currency=item.currency||positionCurrency;main.append(el("strong","",item.ticker),el("span","status-chip "+(item.side==="buy"?"positive":"warning"),item.side.toUpperCase()));row.append(main,el("strong","",money(item.qty*item.price,currency)),el("p","", "#"+item.id+" · "+number(item.qty,4)+" units × "+money(item.price,currency)+" · Fee "+number(item.fee,2)+(currency==="USD"?" · FX MYR/USD "+(item.usd_myr_rate==null?"missing · set with /fxrate "+item.id+" 4.50":number(item.usd_myr_rate,4)):"")),el("small","",new Date(item.ts).toLocaleString("en-MY",{dateStyle:"medium",timeStyle:"short"})));root.append(row)}
  }catch(error){root.replaceChildren(el("p","form-error",error instanceof Error?error.message:"Position activity could not be loaded."))}
 }
 
@@ -1044,11 +1058,11 @@ const restoreButton=$("#confirm-restore"),restoreInput=$("#restore-confirmation"
 function renderRestorePreview(data){
  const root=$("#restore-preview");root.replaceChildren();root.hidden=false;
  root.append(el("p","", "Backup created: "+(data.exportedAt||"date not provided")));
- const names={holdings:"Holdings",transactions:"Trades",cashMovements:"Cash movements",settings:"Settings",monitoringHistory:"Position monitoring history",trailingState:"Trailing-stop state",portfolioValueHistory:"Portfolio value history"};
+ const names={holdings:"Holdings",transactions:"Trades",cashMovements:"Cash movements",dividends:"Dividend ledger",settings:"Settings",monitoringHistory:"Position monitoring history",trailingState:"Trailing-stop state",portfolioValueHistory:"Portfolio value history"};
  const list=el("div","import-preview-list");
  for(const [key,label] of Object.entries(names)){
   const row=el("div","import-preview-row");
-  row.append(el("strong","",label),el("span","",(data.counts?.[key]??0)+" in backup · "+(data.current?.[({holdings:"holdings",transactions:"transactions",cashMovements:"cash_movements",settings:"settings",monitoringHistory:"position_monitoring_history",trailingState:"position_trailing_state",portfolioValueHistory:"portfolio_value_history"})[key]]??0)+" currently"));
+  row.append(el("strong","",label),el("span","",(data.counts?.[key]??0)+" in backup · "+(data.current?.[({holdings:"holdings",transactions:"transactions",cashMovements:"cash_movements",dividends:"dividends",settings:"settings",monitoringHistory:"position_monitoring_history",trailingState:"position_trailing_state",portfolioValueHistory:"portfolio_value_history"})[key]]??0)+" currently"));
   list.append(row);
  }
  root.append(list,el("p","form-error","WARNING: Restoring replaces the current portfolio records shown above. Chat history and audit records are not replaced."));

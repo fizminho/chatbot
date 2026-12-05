@@ -86,8 +86,21 @@ Create D1 database `chatbot-db` and KV namespace `CACHE`; add IDs to Wrangler co
 - USD lot decomposition uses the trade-date FX rate and current validated FX. Missing historical rates leave native-currency P/L available but withhold the MYR price/FX split.
 - Adds XIRR (Newton with bisection fallback), snapshot-chain-linked TWR, and dividend aggregation functions with deterministic TypeScript and Python references.
 - XIRR uses investor-perspective cash flows: initial portfolio value is negative, deposits are negative, withdrawals positive, and terminal portfolio value positive. Dividend and trade movements are internal and are not external XIRR flows.
-- TWR uses complete portfolio snapshots and their net external flow, chain-linked using an end-of-period flow convention. Gaps over seven calendar days or incomplete/manual snapshots withhold TWR.
+- TWR uses complete portfolio snapshots and their net external flow, chain-linked using an end-of-period flow convention. Gaps over seven calendar days (a conservative operational check) or incomplete/manual snapshots withhold TWR; annualized TWR is withheld for observation windows shorter than 30 days.
 - This PR is calculation-only: no D1 schema, commands, report fields or runtime behavior change. The integration PR will add the dividend ledger, capture USD/MYR at trade recording, wire split events and history snapshots, and surface the new metrics without replacing average-cost fields.
+
+## Phase 8 accounting V2 integration (2026-12-05, PR 2 of 2)
+
+- `ACCOUNTING_V2=on` activates the additive report and history metrics. This is early operator activation alongside the other V2 modes, not evidence of improved returns or completed multi-week validation. The calculation/display path remains flag-gated; the new trade FX and dividend fields are data capture only.
+- Migration `0016_accounting_v2.sql` adds `transactions.usd_myr_rate` and the ticker-linked `dividends` ledger. The existing cash movement ledger remains the cash source of truth.
+- New USD buy/sell records capture the latest validated USD/MYR rate when KV is available. If no rate is available, the trade is still recorded and the FX decomposition is withheld. Older USD trades can receive a missing rate through `/fxrate TRANSACTION_ID USD_MYR_RATE`; the command does not overwrite an existing captured rate.
+- Dividend entries add one positive `dividend` cash movement and one ticker-linked ledger row in a single D1 batch. Legacy untickered dividend movements remain supported and count toward currency-level performance, but cannot be attributed to a ticker.
+- The report attaches FIFO realized/unrealized P/L, net dividends and MYR price/FX effects as an alternative diagnostic. Existing average-cost fields, cash balances, position quantities, brackets, stops and sizing are unchanged.
+- Portfolio history exposes separate USD and MYR TWR and XIRR. TWR requires complete, continuous snapshots (maximum seven calendar days between observations, a conservative operational check) and assumes net external flows occur at period end. Annualized TWR is withheld for observation windows shorter than 30 days. XIRR uses exact dated cash-movement timestamps and complete initial/terminal valuation anchors; deposits are negative investor flows, withdrawals positive. Trades and dividends are internal portfolio movements.
+- No combined MYR XIRR/TWR is displayed. Historical combined valuation anchors and full historical FX valuation data are not available, and today's FX is not substituted.
+- Backups include `usd_myr_rate` and `dividends`; older schema-v1 backups without these fields remain restorable. Closed-ticker transactions are retained rather than rejected for not matching a current holding.
+- D1 migrations are applied by the existing `npm run cf:deploy` script before Worker deployment. No manual SQLite or local migration step is required.
+
 
 ## Phase 7 portfolio risk V2 (2026-12-05)
 

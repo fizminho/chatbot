@@ -108,7 +108,7 @@ describe("accounting V2 performance",()=>{
     const result=calculateTimeWeightedReturnV2(snapshots);
     expect(result.status).toBe("ready");
     expect(result.totalReturnPct).toBeCloseTo(5,8);
-    expect(result.annualizedReturnPct).toBeGreaterThan(5);
+    expect(result.annualizedReturnPct).toBeNull();
   });
 
   it("withholds TWR for incomplete or missing snapshots",()=>{
@@ -142,6 +142,18 @@ describe("accounting V2 performance",()=>{
     const result=calculateXirrFromSnapshotsV2(snapshots,[{date:"2025-06-01",amount:100}]);
     expect(result.status).toBe("ready");
     expect(result.annualizedReturnPct).not.toBeNull();
+  });
+
+  it("withholds XIRR when the latest valuation snapshot is incomplete",()=>{
+    const snapshots:PortfolioSnapshotV2[]=[
+      {snapshotDate:"2025-01-01",totalValue:1000,netExternalFlow:0,completeness:"complete"},
+      {snapshotDate:"2025-12-30",totalValue:1200,netExternalFlow:0,completeness:"complete"},
+      {snapshotDate:"2025-12-31",totalValue:null,netExternalFlow:0,completeness:"incomplete"},
+    ];
+    const result=calculateXirrFromSnapshotsV2(snapshots,[{date:"2025-06-01",amount:100}]);
+    expect(result.status).toBe("incomplete_data");
+    expect(result.annualizedReturnPct).toBeNull();
+    expect(result.endDate).toBe("2025-12-31");
   });
 
   it("aggregates dividend income by ticker and currency, excluding future payments",()=>{

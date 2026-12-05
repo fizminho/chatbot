@@ -49,11 +49,12 @@ export interface FifoReplayResult {
 }
 export interface PortfolioSnapshotV2 {
   snapshotDate: string;
+  recordedAt?: string;
   totalValue: number | null;
   netExternalFlow: number;
   completeness: "complete" | "incomplete" | "manual_data";
 }
-export interface ExternalCashFlowV2 { date: string; amount: number }
+export interface ExternalCashFlowV2 { date: string; amount: number; timestamp?: string }
 export interface ReturnMetricV2 {
   status: "ready" | "insufficient_history" | "incomplete_data";
   annualizedReturnPct: number | null;
@@ -149,7 +150,7 @@ export function replayFifoTradesV2(input:FifoReplayInput):FifoReplayResult {
   if(!trades.length)notes.push("No trade history is available for FIFO replay.");
 
   const currentPrice=finite(input.currentPrice)&&input.currentPrice>0?input.currentPrice:null;
-  const unrealizedPnl=currentPrice!==null
+  const unrealizedPnl=lots.length===0?0:currentPrice!==null
     ?lots.reduce((sum,lot)=>sum+(currentPrice-lot.costPrice)*lot.quantity,0):null;
   let unrealizedPrice=0,unrealizedFx=0,unrealizedPriceAvailable=true,unrealizedFxAvailable=true;
   if(input.currency==="USD"&&lots.length>0&&currentPrice===null){unrealizedPriceAvailable=false;unrealizedFxAvailable=false;}
@@ -234,7 +235,7 @@ export function calculateTimeWeightedReturnV2(snapshots:PortfolioSnapshotV2[],as
     growth*=1+periodReturn;
   }
   const days=(Date.parse(rows[rows.length-1].snapshotDate+"T00:00:00Z")-Date.parse(rows[0].snapshotDate+"T00:00:00Z"))/86400000;
-  const annualized=days>0?Math.pow(growth,365/days)-1:null;
+  const annualized=days>=30?Math.pow(growth,365/days)-1:null;
   return {status:"ready",annualizedReturnPct:annualized===null?null:round(annualized*100,6),totalReturnPct:round((growth-1)*100,6),
     observationCount:rows.length,startDate:rows[0].snapshotDate,endDate:rows[rows.length-1].snapshotDate};
 }
@@ -245,16 +246,26 @@ export function calculateXirrFromSnapshotsV2(
 ):ReturnMetricV2 {
   // XIRR uses the exact external cash-flow ledger, so intermediate snapshot gaps do not invalidate it.
   // Only the initial and terminal valuation anchors must be complete.
-  const rows=(snapshots??[]).filter(s=>(!asOfDate||s.snapshotDate<=asOfDate)&&validDate(s.snapshotDate)&&
-    s.completeness==="complete"&&finite(s.totalValue)&&s.totalValue>0)
+  // Keep incomplete observations in the timeline so a newer incomplete snapshot
+  // cannot be silently skipped in favour of an older valuation anchor.
+  const rows=(snapshots??[]).filter(s=>!asOfDate||s.snapshotDate<=asOfDate)
     .slice().sort((a,b)=>a.snapshotDate.localeCompare(b.snapshotDate));
   const base={observationCount:rows.length,startDate:rows[0]?.snapshotDate??null,endDate:rows[rows.length-1]?.snapshotDate??null};
   if(rows.length<2)return {status:"insufficient_history",annualizedReturnPct:null,totalReturnPct:null,...base};
+  if(rows.some((row,index)=>!validDate(row.snapshotDate)||(index>0&&row.snapshotDate===rows[index-1].snapshotDate))){
+    return {status:"incomplete_data",annualizedReturnPct:null,totalReturnPct:null,...base};
+  }
   const first=rows[0],last=rows[rows.length-1];
+  const validAnchor=(row:PortfolioSnapshotV2)=>row.completeness==="complete"&&finite(row.totalValue)&&row.totalValue>0;
+  if(!validAnchor(first)||!validAnchor(last)){
+    return {status:"incomplete_data",annualizedReturnPct:null,totalReturnPct:null,...base};
+  }
   const flows:ExternalCashFlowV2[]=[{date:first.snapshotDate,amount:-first.totalValue!}];
   for(const flow of externalFlows??[]){
-    if(!validDate(flow.date)||!finite(flow.amount))return {status:"incomplete_data",annualizedReturnPct:null,totalReturnPct:null,...base};
-    if(flow.date>first.snapshotDate&&flow.date<=last.snapshotDate)flows.push({date:flow.date,amount:-flow.amount});
+    if(!validDate(flow.date)||!finite(flow.amount)||(flow.timestamp!==undefined&&!Number.isFinite(Date.parse(flow.timestamp))))
+      return {status:"incomplete_data",annualizedReturnPct:null,totalReturnPct:null,...base};
+    const afterStart=flow.timestamp&&first.recordedAt?flow.timestamp>first.recordedAt:flow.date>first.snapshotDate;
+    if(afterStart&&flow.date<=last.snapshotDate)flows.push({date:flow.date,amount:-flow.amount});
   }
   flows.push({date:last.snapshotDate,amount:last.totalValue!});
   const xirr=calculateXirrV2(flows);

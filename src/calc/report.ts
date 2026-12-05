@@ -17,6 +17,7 @@ import type { RegimeAssessment } from "./regime";
 import type { V2FeatureSet } from "./features";
 import type { DecisionV2, DecisionQueueItem } from "./decision/types";
 import type { PortfolioRiskV2Result } from "./portfolio-risk-v2";
+import type { ReturnMetricV2 } from "./accounting-v2";
 
 export interface TrailingReportData {
   highestClose: number;
@@ -110,6 +111,38 @@ export interface CombinedPortfolioPerformance {
   realizedPnlKnownMyr: number | null;
   realizedPnlComplete: boolean;
 }
+export interface AccountingV2PositionReport {
+  ticker: string;
+  currency: Currency;
+  fifoQuantityReconciled: boolean;
+  fifoRealizedPnlNative: number | null;
+  fifoUnrealizedPnlNative: number | null;
+  fifoTotalReturnPnlNative: number | null;
+  dividendGrossNative: number;
+  dividendTaxNative: number;
+  dividendIncomeNative: number;
+  splitAdjustedTradeCount: number;
+  fxEffectAvailable: boolean;
+  realizedPriceEffectMyr: number | null;
+  realizedFxEffectMyr: number | null;
+  realizedSellFeesMyr: number | null;
+  unrealizedPriceEffectMyr: number | null;
+  unrealizedFxEffectMyr: number | null;
+  totalPriceEffectMyr: number | null;
+  totalFxEffectMyr: number | null;
+  notes: string[];
+}
+export interface AccountingV2CurrencyPerformance {
+  currency: Currency;
+  twr: ReturnMetricV2;
+  xirr: ReturnMetricV2;
+  dividendIncomeNative: number;
+}
+export interface AccountingV2Report {
+  positions: AccountingV2PositionReport[];
+  performanceByCurrency: AccountingV2CurrencyPerformance[];
+  notes: string[];
+}
 export interface ComputedReport {
   generatedAt: string;
   freshness: { status: "fresh" | "stale" | "unknown"; staleTickers: string[]; undatedTickers: string[] };
@@ -126,6 +159,8 @@ export interface ComputedReport {
   portfolioRiskV2?: PortfolioRiskV2Result | null;
   /** Separate V2 risk-contribution ranking; shadow only, does not replace the existing attention queue. */
   portfolioRiskV2ActionQueue?: DecisionQueueItem[] | null;
+  /** Per-currency return and FIFO accounting diagnostics; average-cost fields remain primary. */
+  accountingV2?: AccountingV2Report | null;
   completeness: {
     positionCount: number;
     pricedPositions: number;

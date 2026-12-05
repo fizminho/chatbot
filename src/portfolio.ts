@@ -24,6 +24,7 @@ import {getBenchmarkDailyData,remainingYahooRefreshSlots} from "./data/benchmark
 import {resolveBursaYahooSymbol} from "./data/yahoo-symbol";
 import {getUsdMyrRate} from "./data/fx";
 import {calculatePortfolioRiskV2,buildRiskV2Returns,type RiskV2PositionInput,type RiskV2BenchmarkInput} from "./calc/portfolio-risk-v2";
+import {replayFifoTradesV2,aggregateDividendIncomeV2,calculateTimeWeightedReturnV2,calculateXirrFromSnapshotsV2} from "./calc/accounting-v2";
 
 import type {KVNamespace} from "./types";
 import type {VolClass} from "./commands";
@@ -35,9 +36,9 @@ async function one(db:D1Database,ticker:string):Promise<Holding|null>{return db.
 function missing(ticker:string):never{throw new CommandInputError(`${ticker} is not defined. Add it first with /newpos.`)}
 
 export type ReportFormatter=(report:ComputedReport,fallbackText:string)=>Promise<string>;
-export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter,decisionEngineV2Mode="off"):Promise<string>{
+export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter,decisionEngineV2Mode="off",accountingV2Mode="off"):Promise<string>{
  switch(command.kind){
- case"help":return ["Commands:","/newpos TICKER YAHOO_SYMBOL TYPE CCY NAME","/add TICKER QTY PRICE [FEE]","/sell TICKER QTY PRICE [FEE]","/holdings","/nav TICKER PRICE (money-market funds only)","/cash USD|MYR AMOUNT","/import followed by CSV: ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class","/report (combined MYR portfolio basis; native trading amounts retained)","/instrument TICKER [sellable=true|false lot_size=N fractional=true|false min_order_value=N strategy=trend|pullback|value|income|unknown sector=TEXT benchmark=SYMBOL next_event_date=YYYY-MM-DD notes=TEXT]",].join("\n");
+ case"help":return ["Commands:","/newpos TICKER YAHOO_SYMBOL TYPE CCY NAME","/add TICKER QTY PRICE [FEE]","/sell TICKER QTY PRICE [FEE]","/holdings","/nav TICKER PRICE (money-market funds only)","/cash USD|MYR AMOUNT","/fxrate TRANSACTION_ID USD_MYR_RATE (fills a missing rate for an older USD trade)","/import followed by CSV: ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class","/report (combined MYR portfolio basis; native trading amounts retained)","/instrument TICKER [sellable=true|false lot_size=N fractional=true|false min_order_value=N strategy=trend|pullback|value|income|unknown sector=TEXT benchmark=SYMBOL next_event_date=YYYY-MM-DD notes=TEXT]",].join("\n");
  case"report":{
  const holdings=await db.prepare("SELECT ticker,name,yahoo_symbol,asset_type,currency,qty,avg_cost,manual_price,vol_class,updated_at FROM holdings ORDER BY ticker").all<{ticker:string;name:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR";qty:number;avg_cost:number;manual_price:number|null;vol_class:VolClass;updated_at:string}>();
  const rows=holdings.results??[];
@@ -122,7 +123,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   }));
  }
  const recordedAt=new Date().toISOString();
- const transactions=await db.prepare("SELECT id,ticker,side,qty,price,fee,ts FROM transactions ORDER BY id ASC").all<{id:number;ticker:string;side:"buy"|"sell";qty:number;price:number;fee:number;ts:string}>();
+ const transactions=await db.prepare("SELECT id,ticker,side,qty,price,fee,ts,currency,usd_myr_rate FROM transactions ORDER BY id ASC").all<{id:number;ticker:string;side:"buy"|"sell";qty:number;price:number;fee:number;ts:string;currency:"USD"|"MYR"|null;usd_myr_rate:number|null}>();
  const latestBuyByTicker=new Map<string,{side:"buy"|"sell";ts:string;price:number;qty:number}>();
  const latestTradeByTicker=new Map<string,{side:"buy"|"sell";ts:string;price:number;qty:number}>();
  for(const trade of transactions.results??[]){const key=trade.ticker.toUpperCase();latestTradeByTicker.set(key,trade);if(trade.side==="buy")latestBuyByTicker.set(key,trade);}
@@ -500,6 +501,85 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    }];
   }))
   :null;
+ if(accountingV2Mode==="on"){
+ try{
+  const accountingAsOfDate=recordedAt.slice(0,10);
+  const fifoAsOfDate=riskV2AsOfDate;
+  const [dividendRows,historyRows,externalFlowRows,dividendCashRows]=await Promise.all([
+   db.prepare("SELECT ticker,currency,gross_amount,tax_amount,net_amount,pay_date FROM dividends WHERE pay_date<=? ORDER BY pay_date,ticker")
+    .bind(accountingAsOfDate).all<{ticker:string;currency:"USD"|"MYR";gross_amount:number;tax_amount:number;net_amount:number;pay_date:string}>(),
+   db.prepare("SELECT currency,snapshot_date,recorded_at,total_value,net_external_flow,completeness FROM portfolio_value_history WHERE snapshot_date>=date(?,'-365 day') AND snapshot_date<=? ORDER BY currency,snapshot_date")
+    .bind(accountingAsOfDate,accountingAsOfDate).all<{currency:"USD"|"MYR";snapshot_date:string;recorded_at:string;total_value:number|null;net_external_flow:number;completeness:"complete"|"incomplete"|"manual_data"}>(),
+   db.prepare("SELECT currency,substr(ts,1,10) AS date,ts AS timestamp,amount FROM cash_movements WHERE movement_type IN ('opening_balance','deposit','withdrawal','adjustment') AND substr(ts,1,10)>=date(?,'-365 day') AND substr(ts,1,10)<=? ORDER BY ts")
+    .bind(accountingAsOfDate,accountingAsOfDate).all<{currency:"USD"|"MYR";date:string;timestamp:string;amount:number}>(),
+   db.prepare("SELECT currency,SUM(amount) AS amount FROM cash_movements WHERE movement_type='dividend' AND substr(ts,1,10)<=? GROUP BY currency")
+    .bind(accountingAsOfDate).all<{currency:"USD"|"MYR";amount:number}>(),
+  ]);
+  const dividendSummary=aggregateDividendIncomeV2((dividendRows.results??[]).map(row=>({
+   ticker:row.ticker,currency:row.currency,grossAmount:row.gross_amount,taxAmount:row.tax_amount,
+   netAmount:row.net_amount,payDate:row.pay_date,
+  })),fifoAsOfDate);
+  const dividendByTicker=new Map(dividendSummary.byTicker.map(row=>[row.currency+":"+row.ticker,row]));
+  const accountingPositions=computedReport.positions.map(position=>{
+   const ticker=position.portfolio.ticker,currency=position.portfolio.currency;
+   const tradeRows=(transactions.results??[]).filter(trade=>trade.ticker===ticker).map(trade=>({
+    id:trade.id,ticker:trade.ticker,side:trade.side,qty:trade.qty,price:trade.price,fee:trade.fee,
+    ts:trade.ts,currency:trade.currency??currency,usdMyrRate:trade.usd_myr_rate??null,
+   }));
+   const md=marketData.get(ticker);
+   const fifo=replayFifoTradesV2({
+    ticker,currency,asOfDate:fifoAsOfDate,currentQuantity:position.portfolio.quantity,
+    currentPrice:position.portfolio.marketPrice,currentFxRate:reportFx?.rate??null,
+    trades:tradeRows,splits:md?.splits??[],
+   });
+   const dividend=dividendByTicker.get(currency+":"+ticker);
+   const dividendIncomeNative=dividend?.netAmount??0;
+   const totalPriceEffectMyr=fifo.realizedPriceEffectMyr!==null&&fifo.unrealizedPriceEffectMyr!==null
+    ?fifo.realizedPriceEffectMyr+fifo.unrealizedPriceEffectMyr:null;
+   const totalFxEffectMyr=fifo.realizedFxEffectMyr!==null&&fifo.unrealizedFxEffectMyr!==null
+    ?fifo.realizedFxEffectMyr+fifo.unrealizedFxEffectMyr:null;
+   return {
+    ticker,currency,fifoQuantityReconciled:fifo.historyComplete,
+    fifoRealizedPnlNative:fifo.realizedPnlNative,fifoUnrealizedPnlNative:fifo.unrealizedPnlNative,
+    fifoTotalReturnPnlNative:fifo.totalReturnPnlNative===null?null:fifo.totalReturnPnlNative+dividendIncomeNative,
+    dividendGrossNative:dividend?.grossAmount??0,dividendTaxNative:dividend?.taxAmount??0,dividendIncomeNative,
+    splitAdjustedTradeCount:fifo.splitAdjustedTradeCount,fxEffectAvailable:fifo.fxEffectAvailable,
+    realizedPriceEffectMyr:fifo.realizedPriceEffectMyr,realizedFxEffectMyr:fifo.realizedFxEffectMyr,
+    realizedSellFeesMyr:fifo.realizedSellFeesMyr,unrealizedPriceEffectMyr:fifo.unrealizedPriceEffectMyr,
+    unrealizedFxEffectMyr:fifo.unrealizedFxEffectMyr,totalPriceEffectMyr,totalFxEffectMyr,notes:fifo.notes,
+   };
+  });
+  const performanceByCurrency=(["USD","MYR"] as const).map(currency=>{
+   const snapshots=(historyRows.results??[]).filter(row=>row.currency===currency).map(row=>({
+    snapshotDate:row.snapshot_date,recordedAt:row.recorded_at,totalValue:row.total_value,
+    netExternalFlow:row.net_external_flow,completeness:row.completeness,
+   }));
+   const externalFlows=(externalFlowRows.results??[]).filter(row=>row.currency===currency).map(row=>({
+    date:row.date,timestamp:row.timestamp,amount:row.amount,
+   }));
+   return {
+    currency,twr:calculateTimeWeightedReturnV2(snapshots,accountingAsOfDate),
+    xirr:calculateXirrFromSnapshotsV2(snapshots,externalFlows,accountingAsOfDate),
+    dividendIncomeNative:dividendCashRows.results?.find(row=>row.currency===currency)?.amount??0,
+   };
+  });
+  computedReport.accountingV2={
+   positions:accountingPositions,performanceByCurrency,
+   notes:[
+    "FIFO is an alternative lot-accounting view; the existing average-cost fields remain primary and unchanged.",
+    "FIFO quantity reconciliation is a consistency check, not proof that broker history contains every trade or transfer.",
+    "XIRR and TWR are reported separately by native currency. No combined MYR return is inferred from today's FX rate.",
+    "TWR chain-links complete snapshots using end-of-period external-flow timing; gaps over seven calendar days or incomplete snapshots withhold TWR.",
+    "XIRR uses the exact external cash-flow ledger. Trades and dividends are internal portfolio movements, not external investor flows.",
+    "USD price/FX decomposition is withheld when any required trade-date rate is missing. Older trades can be completed with /fxrate TRANSACTION_ID USD_MYR_RATE.",
+    "Per-position dividend detail starts with the ticker-linked dividend ledger. Older untickered dividend entries remain included in currency-level portfolio returns only.",
+    "Buy fees are capitalized into FIFO lot cost; realized sell fees are shown separately. Dividend-date FX effects are not decomposed.",
+   ],
+  };
+ }catch{
+  computedReport.accountingV2=null;
+ }
+ }else computedReport.accountingV2=null;
  const v2JournalPositions=computedReport.positions.filter(position=>position.decisionV2&&
   (position.source==="yahoo"||position.source==="cache")&&position.asOf!==null&&
   position.portfolio.marketPrice!==null&&Number.isFinite(position.portfolio.marketPrice)&&position.portfolio.marketPrice>0);
@@ -564,7 +644,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const decisionV2Authoritative=decisionEngineV2Mode==="on";const attentionSummary=formatDecisionV2AttentionSummary(computedReport,decisionV2Authoritative),decisionPanel=formatDecisionV2ShadowPanel(computedReport,decisionV2Authoritative);const lines:string[]=[];if(attentionSummary)lines.push(attentionSummary,"");if(decisionPanel)lines.push(decisionPanel,"");lines.push("## Portfolio calculation (combined MYR basis)","","**Market-data freshness: "+freshnessLabel+".** "+freshnessDetails,"","Prices use the latest available Yahoo Finance daily close, cached for 15 minutes. Manual prices are used when available if Yahoo data cannot be retrieved, but manual fallback values are undated and are not treated as dated market observations for history. Freshness is assessed in each exchange timezone; two or more completed weekday sessions without a newer candle trigger a stale flag. Weekends are excluded and the threshold tolerates one weekday holiday, but the feed does not include an authoritative exchange-holiday calendar. Portfolio-wide NAV, position weights, concentration, stop-risk and sizing use a combined MYR basis across USD and MYR holdings and cash. Individual prices, brackets, quantities, fees and wallet balances remain in their native trading currencies.","","### Market-data freshness","","Ticker | Source | As of | Exchange timezone | Age (calendar days) | Missed weekday sessions | Status","--- | --- | --- | --- | ---: | ---: | ---");
  for(const p of computedReport.positions){if(p.assetType==="mmf")continue;lines.push(p.portfolio.ticker+" | "+p.source+" | "+(p.asOf??"N/A")+" | "+(p.freshness.exchangeTimezone??"Unknown")+" | "+(p.freshness.ageCalendarDays??"N/A")+" | "+(p.freshness.missedTradingSessions??"N/A")+" | "+p.freshness.status);}
  if(computedReport.positions.some(p=>p.assetType!=="mmf"&&p.freshness.status==="unknown"))lines.push("- Undated or unavailable market observations cannot be confirmed fresh; manual fallback prices are shown as undated.");
- lines.push("","","### Positions","","Ticker | Sellability | CCY | Qty | Avg cost | Cost basis | Price | Market value | Unrealised P/L | Realised P/L | Weight of combined MYR portfolio","--- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---:");
+ lines.push("","","### Positions","","Ticker | Sellability | CCY | Qty | Avg cost | Cost basis | Price | Market value | Unrealised P/L | Realised P/L | Weight of combined MYR portfolio","--- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---:");
  for(const p of computedReport.positions){const v=p.portfolio;const combinedWeight=computedReport.combinedPortfolio.positions.find(item=>item.ticker===v.ticker)?.weightPct??null;lines.push(v.ticker+" | "+(p.sellable?"Sellable":"NON-SELLABLE")+" | "+v.currency+" | "+v.quantity+" | "+v.averageCost.toFixed(4)+" | "+v.costBasis.toFixed(2)+" | "+(v.marketPrice===null?"N/A":v.marketPrice.toFixed(4))+" | "+(v.marketValue===null?"N/A":v.marketValue.toFixed(2))+" | "+(v.unrealizedPnl===null?"N/A":v.unrealizedPnl.toFixed(2))+" | "+(v.realizedHistoryComplete?(v.realizedPnl??0).toFixed(2):"History incomplete")+" | "+(combinedWeight===null?"N/A":combinedWeight.toFixed(2)+"%"));}
  for(const c of report.currencies){
    if(c.cash>0){const rate=computedReport.combinedPortfolio.usdMyrRate;const cashMyr=c.currency==="USD"?(rate===null?null:c.cash*rate):c.cash;const cashWeight=cashMyr===null||computedReport.combinedPortfolio.totalValueMyr===null?null:cashMyr/computedReport.combinedPortfolio.totalValueMyr*100;lines.push("Cash | "+c.currency+" | - | - | - | - | "+c.cash.toFixed(2)+" | - | - | "+(cashWeight===null?"N/A":cashWeight.toFixed(2)+"%"));}
@@ -668,10 +748,6 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   else if(riskV2.status!=="ready"){
    lines.push("- Status: "+riskV2.status.replace(/_/g," ")+". Portfolio-wide volatility, VaR/ES, drawdown and risk contributions are withheld.");
    if(riskV2.incompleteTickers.length)lines.push("- Incomplete positions: "+riskV2.incompleteTickers.join(", ")+".");
-   const riskQueue=computedReport.portfolioRiskV2ActionQueue??[];
-   lines.push("","**Risk-contribution attention queue (shadow)**");
-   if(!riskQueue.length)lines.push("- No eligible V2 risk-contribution queue is available.");
-   else for(const item of riskQueue)lines.push("- "+item.ticker+" | "+item.action+" | priority "+item.priority+" | "+item.reasons.join("; "));
    for(const note of riskV2.notes)lines.push("- "+note);
   }else{
    const n=(value:number|null)=>value===null?"N/A":value.toFixed(2)+"%";
@@ -693,6 +769,31 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    }
    for(const beta of riskV2.portfolioBetaByCurrency)lines.push("- "+beta.currency+" sleeve beta: "+count(beta.beta)+" ("+beta.observations+" aligned observations).");
    for(const note of riskV2.notes)lines.push("- "+note);
+  }
+  const riskQueue=computedReport.portfolioRiskV2ActionQueue??[];
+  lines.push("","**Risk-contribution attention queue (shadow)**");
+  if(!riskQueue.length)lines.push("- No eligible V2 risk-contribution queue is available.");
+  else for(const item of riskQueue)lines.push("- "+item.ticker+" | "+item.action+" | priority "+item.priority+" | "+item.reasons.join("; "));
+  lines.push("","","### Accounting V2 (shadow)","","FIFO, dividend and per-currency performance diagnostics are an alternative view. Existing average-cost P/L, holdings, sizing, stops and action labels are unchanged.");
+  const accounting=computedReport.accountingV2;
+  if(!accounting)lines.push("- Accounting V2 is unavailable; the existing portfolio report remains authoritative.");
+  else{
+   for(const performance of accounting.performanceByCurrency){
+    const twr=performance.twr,xirr=performance.xirr;
+    lines.push("- "+performance.currency+" performance ("+(twr.startDate??"N/A")+" to "+(twr.endDate??"N/A")+"): TWR "+(twr.status==="ready"?twr.totalReturnPct!.toFixed(2)+"% total / "+(twr.annualizedReturnPct===null?"annualization withheld (<30 days)":twr.annualizedReturnPct.toFixed(2)+"% annualized"):"unavailable ("+twr.status+")")+
+     "; XIRR "+(xirr.status==="ready"?xirr.annualizedReturnPct!.toFixed(2)+"% annualized":"unavailable ("+xirr.status+")")+
+     "; dividend income "+performance.dividendIncomeNative.toFixed(2)+" "+performance.currency+".");
+   }
+   lines.push("","Ticker | FIFO realized P/L | FIFO unrealized P/L | Net dividends | FIFO total return | Price effect MYR | FX effect MYR | Realized sell fees MYR | FX decomposition");
+   lines.push("--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---");
+   for(const position of accounting.positions){
+    const fmt=(value:number|null)=>value===null?"N/A":value.toFixed(2);
+    lines.push(position.ticker+" | "+fmt(position.fifoRealizedPnlNative)+" | "+fmt(position.fifoUnrealizedPnlNative)+" | "+
+     position.dividendIncomeNative.toFixed(2)+" | "+fmt(position.fifoTotalReturnPnlNative)+" | "+fmt(position.totalPriceEffectMyr)+" | "+
+     fmt(position.totalFxEffectMyr)+" | "+fmt(position.realizedSellFeesMyr)+" | "+(position.currency==="MYR"?"Not applicable":position.fxEffectAvailable?"Available":"Unavailable"));
+    if(!position.fifoQuantityReconciled&&position.notes.length)lines.push("  - "+position.notes.join(" "));
+   }
+   for(const note of accounting.notes)lines.push("- "+note);
   }
   lines.push("","","### Native-currency stop-risk detail (supplemental)","","The following USD and MYR rows are diagnostic breakdowns only; combined MYR risk above is the portfolio-wide basis.");
  for(const c of risk.currencies){
@@ -770,9 +871,10 @@ if(failures.length) lines.push("","Market-data notes: "+failures.join("; ")+".")
  case"add":{
   const h=await one(db,command.ticker);if(!h)missing(command.ticker);
   const now=stamp();
+  const tradeFx=h.currency==="USD"&&cache?await getUsdMyrRate(cache).catch(()=>null):null;
   const result=await db.batch([
    db.prepare("UPDATE holdings SET avg_cost=((qty*avg_cost)+(?*?)+?)/(qty+?),qty=qty+?,updated_at=? WHERE ticker=?").bind(command.qty,command.price,command.fee,command.qty,command.qty,now,command.ticker),
-   db.prepare("INSERT INTO transactions(ticker,side,qty,price,fee,ts,currency) SELECT ?,'buy',?,?,?,?,? WHERE changes()>0").bind(command.ticker,command.qty,command.price,command.fee,now,h.currency),
+   db.prepare("INSERT INTO transactions(ticker,side,qty,price,fee,ts,currency,usd_myr_rate) SELECT ?,'buy',?,?,?,?,?,? WHERE changes()>0").bind(command.ticker,command.qty,command.price,command.fee,now,h.currency,tradeFx?.rate??null),
    db.prepare("INSERT INTO cash_movements(currency,movement_type,amount,description,reference_ticker,ts) SELECT ?,'trade_buy',-(?*?+?),?,?,? WHERE changes()>0").bind(h.currency,command.qty,command.price,command.fee,"Buy "+command.ticker,command.ticker,now),
   ]);
   if((result[0]?.meta?.changes??0)!==1)throw new CommandInputError("The buy could not be recorded. Please retry.");
@@ -785,9 +887,10 @@ if(failures.length) lines.push("","Market-data notes: "+failures.join("; ")+".")
   if(instrument?.sellable===0)throw new CommandInputError(command.ticker+" is marked non-sellable. Sembang will not record a sell or redemption for this holding.");
   if(command.qty>h.qty)throw new CommandInputError("Cannot sell "+command.qty+"; current quantity is "+h.qty+".");
   const now=stamp();
+  const tradeFx=h.currency==="USD"&&cache?await getUsdMyrRate(cache).catch(()=>null):null;
   const result=await db.batch([
    db.prepare("UPDATE holdings SET qty=qty-?,updated_at=? WHERE ticker=? AND qty>=?").bind(command.qty,now,command.ticker,command.qty),
-   db.prepare("INSERT INTO transactions(ticker,side,qty,price,fee,ts,currency) SELECT ?,'sell',?,?,?,?,? WHERE changes()>0").bind(command.ticker,command.qty,command.price,command.fee,now,h.currency),
+   db.prepare("INSERT INTO transactions(ticker,side,qty,price,fee,ts,currency,usd_myr_rate) SELECT ?,'sell',?,?,?,?,?,? WHERE changes()>0").bind(command.ticker,command.qty,command.price,command.fee,now,h.currency,tradeFx?.rate??null),
    db.prepare("INSERT INTO cash_movements(currency,movement_type,amount,description,reference_ticker,ts) SELECT ?,'trade_sell',(?*?-?),?,?,? WHERE changes()>0").bind(h.currency,command.qty,command.price,command.fee,"Sell "+command.ticker,command.ticker,now),
    db.prepare("DELETE FROM holdings WHERE ticker=? AND qty<=0").bind(command.ticker),
    db.prepare("DELETE FROM position_trailing_state WHERE ticker=? AND NOT EXISTS (SELECT 1 FROM holdings WHERE ticker=?)").bind(command.ticker,command.ticker),
@@ -795,6 +898,15 @@ if(failures.length) lines.push("","Market-data notes: "+failures.join("; ")+".")
   if((result[0]?.meta?.changes??0)!==1)throw new CommandInputError("The sell was not recorded. Quantity may have changed; check /holdings.");
   const updated=await one(db,command.ticker);
   return updated?"Sold "+command.qty+" "+command.ticker+". Remaining quantity: "+updated.qty+"; average cost remains "+updated.avg_cost.toFixed(4)+". Cash ledger updated.":"Sold "+command.qty+" "+command.ticker+". The position is now closed and removed from holdings. Cash ledger updated.";
+ }
+ case"fxrate":{
+  const row=await db.prepare("SELECT t.id,t.ticker,t.currency,t.usd_myr_rate,h.currency AS holding_currency FROM transactions t LEFT JOIN holdings h ON h.ticker=t.ticker WHERE t.id=?").bind(command.transactionId).first<{id:number;ticker:string;currency:"USD"|"MYR"|null;usd_myr_rate:number|null;holding_currency:"USD"|"MYR"|null}>();
+  if(!row)throw new CommandInputError("Transaction "+command.transactionId+" was not found.");
+  if((row.currency??row.holding_currency)!=="USD")throw new CommandInputError("Transaction "+command.transactionId+" is not identified as a USD trade.");
+  if(row.usd_myr_rate!==null)throw new CommandInputError("A USD/MYR rate is already recorded for transaction "+command.transactionId+".");
+  const result=await db.prepare("UPDATE transactions SET currency='USD',usd_myr_rate=? WHERE id=? AND usd_myr_rate IS NULL").bind(command.rate,command.transactionId).run();
+  if((result.meta?.changes??0)!==1)throw new CommandInputError("The manual FX rate was not saved. Refresh the activity list and retry.");
+  return "Saved manual USD/MYR rate "+command.rate.toFixed(4)+" for "+row.ticker+" transaction #"+command.transactionId+".";
  }
  case"holdings":{const result=await db.prepare("SELECT ticker,name,asset_type,currency,qty,avg_cost,manual_price FROM holdings ORDER BY ticker").all<Holding>();const rows=result.results??[];if(!rows.length)return "No holdings yet. Create a position with /newpos, then record a purchase with /add.";const lines=["Ticker | Name | Type | CCY | Qty | Avg cost | Manual price","--- | --- | --- | --- | ---: | ---: | ---:"];for(const h of rows)lines.push(`${h.ticker} | ${h.name} | ${h.asset_type} | ${h.currency} | ${h.qty} | ${h.avg_cost.toFixed(4)} | ${h.manual_price??"-"}`);const cashRows=await db.prepare("SELECT currency,COALESCE(SUM(amount),0) AS amount FROM cash_movements GROUP BY currency").all<{currency:string;amount:number}>();const cash=new Map((cashRows.results??[]).map(x=>[x.currency,String(x.amount)]));lines.push("","Cash: USD "+(cash.get("USD")??"0")+" | MYR "+(cash.get("MYR")??"0"));return lines.join("\n")}
  case"instrument":{

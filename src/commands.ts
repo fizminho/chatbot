@@ -8,6 +8,7 @@ export type Command =
   | { kind: "add" | "sell"; ticker: string; qty: number; price: number; fee: number }
   | { kind: "nav"; ticker: string; price: number }
   | { kind: "cash"; currency: Currency; amount: number }
+  | { kind: "fxrate"; transactionId: number; rate: number }
   | { kind: "instrument"; ticker: string; updates: InstrumentConfigUpdate }
   | { kind: "import"; rows: Array<{ ticker: string; yahooSymbol: string | null; name: string; assetType: AssetType; currency: Currency; qty: number; avgCost: number; volClass: VolClass }> }
   | { kind: "unknown" };
@@ -125,6 +126,9 @@ export function parseCommand(input: string): Command {
 
   m = text.match(/^\/nav\s+(\S+)\s+(\S+)$/i);
   if (m) return { kind: "nav", ticker: m[1].toUpperCase(), price: number(m[2], "NAV", Number.MIN_VALUE) };
+
+  m = text.match(/^\/fxrate\s+(\d+)\s+(\S+)$/i);
+  if (m) return { kind: "fxrate", transactionId: number(m[1], "Transaction ID", 1), rate: number(m[2], "USD/MYR rate", Number.MIN_VALUE) };
 
   m = text.match(/^\/cash\s+(USD|MYR)\s+(\S+)$/i);
   if (m) return { kind: "cash", currency: m[1].toUpperCase() as Currency, amount: number(m[2], "Cash balance") };
