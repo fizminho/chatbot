@@ -137,6 +137,9 @@ function betaFor(a:RiskV2ReturnPoint[],b:RiskV2ReturnPoint[]):{beta:number|null;
 export function calculatePortfolioRiskV2(input:PortfolioRiskV2Input):PortfolioRiskV2Result {
   const positions=input.positions.filter(p=>p.marketValueMyr!==0);
   const incomplete=positions.filter(p=>!valid(p.marketValueMyr)||p.marketValueMyr!<0||cleanReturns(p.returnsMyr,input.asOfDate).length<MIN_HISTORY).map(p=>p.ticker);
+  if(positions.some(p=>p.currency==="USD")&&!input.fxAvailable){
+    return empty(input,"incomplete_fx",positions.filter(p=>p.currency==="USD").map(p=>p.ticker),["Historical USD/MYR conversion is unavailable; combined MYR return risk is withheld."]);
+  }
   const nav=input.totalNavMyr;
   if(!valid(nav)||nav<=0||!valid(input.investedValueMyr)||input.investedValueMyr!<0||
      positions.some(p=>!valid(p.marketValueMyr))||Math.abs(positions.reduce((s,p)=>s+(p.marketValueMyr??0),0)-input.investedValueMyr!)>Math.max(0.02,input.investedValueMyr!*0.001)){
@@ -199,8 +202,10 @@ export function calculatePortfolioRiskV2(input:PortfolioRiskV2Input):PortfolioRi
   const es=tail.length?mean(tail):null;
   const dd=maxDrawdown(portfolioReturns);
   const matrix=positions.map(a=>positions.map(b=>{
-    const pairs=aligned(returnsByTicker.get(a.ticker)!,returnsByTicker.get(b.ticker)!);
-    return covariance(pairs.map(p=>p[0]),pairs.map(p=>p[1]));
+    const left=byTicker.get(a.ticker)!,right=byTicker.get(b.ticker)!;
+    const x=dates.map(date=>left.get(date)!);
+    const y=dates.map(date=>right.get(date)!);
+    return covariance(x,y);
   }));
   const sigma2=weights.reduce((sum,wi,i)=>sum+weights.reduce((inner,wj,j)=>inner+wi*matrix[i][j]*wj,0),0);
   const sigma=Math.sqrt(Math.max(0,sigma2));
@@ -223,7 +228,7 @@ export function calculatePortfolioRiskV2(input:PortfolioRiskV2Input):PortfolioRi
     const beta=benchmark?betaFor(native,cleanReturns(benchmark.returns,input.asOfDate)):{beta:null,observations:0};
     const cluster=clusters.find(c=>c.tickers.includes(p.ticker))!;
     const target=input.targetAnnualVolatilityPct;
-    const vol=Math.sqrt(variance(native))*Math.sqrt(ANNUAL_SESSIONS);
+    const vol=Math.sqrt(variance(returnsByTicker.get(p.ticker)!.map(x=>x.returnPct)))*Math.sqrt(ANNUAL_SESSIONS);
     return {ticker:p.ticker,annualizedVolatilityPct:round(vol),beta:beta.beta,betaObservations:beta.observations,
       weightPctNav:round(weights[positions.indexOf(p)]*100),
       riskContributionPct:riskContributions[positions.indexOf(p)].contribution===0?0:round(riskContributions[positions.indexOf(p)].contribution),
