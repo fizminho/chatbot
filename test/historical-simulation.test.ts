@@ -32,6 +32,19 @@ describe("historical price simulation",()=>{
   expect(r!.peakDate).toBe("2026-07-02");
   expect(r!.maxPeakToTroughDrawdownPct).toBeCloseTo(-10.9090909091);
  });
+ it("reports zero MFE when no post-entry daily high exceeds the entry close",()=>{
+  const rows=[
+   {date:"2026-08-03",open:2.1,high:2.3,low:1.9,close:2.14},
+   {date:"2026-08-04",open:2.1,high:2.14,low:1.95,close:2.02},
+   {date:"2026-08-05",open:2.02,high:2.1,low:1.85,close:2.03},
+  ];
+  const r=calculateHistoricalSimulation({ticker:"7277",market:"MY",currency:"MYR",entryDate:"2026-08-03",exitDate:"2026-08-05",quantity:1, candles:rows});
+  expect(r).not.toBeNull();
+  expect(r!.maxFavourableExcursionPct).toBe(0);
+  expect(r!.highestPrice).toBe(2.14);
+  expect(r!.maxAdverseExcursionPct).toBeCloseTo(-13.5514018692);
+  expect(r!.tradingSessions).toBe(2);
+ });
  it("requires exact entry and exit sessions and rejects invalid inputs",()=>{
   expect(calculateHistoricalSimulation({ticker:"TEST",market:"US",currency:"USD",entryDate:"2026-06-06",exitDate:"2026-06-05",quantity:1,candles})).toBeNull();
   expect(calculateHistoricalSimulation({ticker:"TEST",market:"US",currency:"USD",entryDate:"2026-06-02",exitDate:"2026-06-05",quantity:1,candles})).not.toBeNull();
