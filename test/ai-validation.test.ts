@@ -22,6 +22,14 @@ describe("shared AI evidence validation", () => {
       .toEqual({ valid: false, unsupportedCount: 1 });
   });
 
+  it("accepts numeric facts embedded in supplied news evidence strings", () => {
+    const sourced = { ...evidence, newsContext: { headline: "Company reported a 15% revenue decline." } };
+    expect(validateAiText("The supplied headline reports a 15% revenue decline.", sourced))
+      .toEqual({ valid: true, unsupportedCount: 0 });
+    expect(validateAiText("The supplied headline reports a 16% revenue decline.", sourced))
+      .toEqual({ valid: false, unsupportedCount: 1 });
+  });
+
   it("allows technical labels and date components without treating them as financial claims", () => {
     expect(validateAiText("The SMA20 and ATR(14) context is experimental. Review TP1 after 2026-12-04.", evidence))
       .toEqual({ valid: true, unsupportedCount: 0 });
