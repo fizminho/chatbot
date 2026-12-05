@@ -36,7 +36,7 @@ async function one(db:D1Database,ticker:string):Promise<Holding|null>{return db.
 function missing(ticker:string):never{throw new CommandInputError(`${ticker} is not defined. Add it first with /newpos.`)}
 
 export type ReportFormatter=(report:ComputedReport,fallbackText:string)=>Promise<string>;
-export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter,decisionEngineV2Mode="off"):Promise<string>{
+export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter,decisionEngineV2Mode="off",accountingV2Mode="off"):Promise<string>{
  switch(command.kind){
  case"help":return ["Commands:","/newpos TICKER YAHOO_SYMBOL TYPE CCY NAME","/add TICKER QTY PRICE [FEE]","/sell TICKER QTY PRICE [FEE]","/holdings","/nav TICKER PRICE (money-market funds only)","/cash USD|MYR AMOUNT","/fxrate TRANSACTION_ID USD_MYR_RATE (fills a missing rate for an older USD trade)","/import followed by CSV: ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class","/report (combined MYR portfolio basis; native trading amounts retained)","/instrument TICKER [sellable=true|false lot_size=N fractional=true|false min_order_value=N strategy=trend|pullback|value|income|unknown sector=TEXT benchmark=SYMBOL next_event_date=YYYY-MM-DD notes=TEXT]",].join("\n");
  case"report":{
@@ -501,7 +501,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    }];
   }))
   :null;
- if(env.ACCOUNTING_V2==="on"){
+ if(accountingV2Mode==="on"){
  try{
   const accountingAsOfDate=recordedAt.slice(0,10);
   const fifoAsOfDate=riskV2AsOfDate;
