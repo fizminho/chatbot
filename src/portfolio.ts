@@ -668,6 +668,10 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   else if(riskV2.status!=="ready"){
    lines.push("- Status: "+riskV2.status.replace(/_/g," ")+". Portfolio-wide volatility, VaR/ES, drawdown and risk contributions are withheld.");
    if(riskV2.incompleteTickers.length)lines.push("- Incomplete positions: "+riskV2.incompleteTickers.join(", ")+".");
+   const riskQueue=computedReport.portfolioRiskV2ActionQueue??[];
+   lines.push("","**Risk-contribution attention queue (shadow)**");
+   if(!riskQueue.length)lines.push("- No eligible V2 risk-contribution queue is available.");
+   else for(const item of riskQueue)lines.push("- "+item.ticker+" | "+item.action+" | priority "+item.priority+" | "+item.reasons.join("; "));
    for(const note of riskV2.notes)lines.push("- "+note);
   }else{
    const n=(value:number|null)=>value===null?"N/A":value.toFixed(2)+"%";
