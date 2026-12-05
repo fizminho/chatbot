@@ -103,3 +103,7 @@ def market_down_10_stress_reference(positions, total_nav_myr):
                             for p in positions):
         return None
     return sum((p["marketValueMyr"] / total_nav_myr) * p["beta"] * -10 for p in positions)
+
+def high_risk_contributor_reference(share_of_portfolio_risk_pct, threshold_pct=35.0):
+    return (isinstance(share_of_portfolio_risk_pct, (int, float)) and
+            math.isfinite(share_of_portfolio_risk_pct) and share_of_portfolio_risk_pct > threshold_pct)
