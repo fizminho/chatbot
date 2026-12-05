@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("../src/data/fx",()=>({getUsdMyrRate:vi.fn(async()=>({rate:4.5123,asOf:"2026-12-05",source:"yahoo"}))}));
 import { executeCommand } from "../src/portfolio";
 import type { D1Database, D1PreparedStatement, D1Result } from "../src/types";
 
@@ -13,6 +14,7 @@ function database(currency: "USD" | "MYR", quantity: number) {
       const statement: D1PreparedStatement = {
         bind(...values: unknown[]) { record.values = values; return statement; },
         async first<T = Record<string, unknown>>() {
+          if (sql.includes("FROM transactions t LEFT JOIN holdings h")) return {id:42,ticker:"ABC",currency,usd_myr_rate:null,holding_currency:currency} as T;
           if (sql.includes("FROM holdings")) {
             holdingReads++;
             return { ...current, qty: holdingReads > 1 ? (quantity === 5 ? 7 : 3) : quantity } as T;
@@ -38,10 +40,27 @@ describe("transaction currency ledger", () => {
     await executeCommand(db, { kind: "add", ticker: "ABC", qty: 2, price: 11, fee: 0.5 });
     const insert = prepared.find(item => item.sql.includes("INSERT INTO transactions"));
     expect(insert?.sql).toContain("currency");
-    expect(insert?.values.at(-1)).toBe("MYR");
+    expect(insert?.values.at(-2)).toBe("MYR");
+    expect(insert?.values.at(-1)).toBeNull();
+    expect(insert?.sql).toContain("usd_myr_rate");
     const cash = prepared.find(item => item.sql.includes("INSERT INTO cash_movements"));
     expect(cash?.sql).toContain("trade_buy");
     expect(cash?.values).toEqual(["MYR", 2, 11, 0.5, "Buy ABC", "ABC", expect.any(String)]);
+  });
+
+  it("captures the current validated FX rate when recording a USD buy and a cache is available", async () => {
+    const { db, prepared } = database("USD", 5);
+    await executeCommand(db, { kind: "add", ticker: "ABC", qty: 2, price: 11, fee: 0.5 }, {} as never);
+    const insert = prepared.find(item => item.sql.includes("INSERT INTO transactions"));
+    expect(insert?.values.at(-2)).toBe("USD");
+    expect(insert?.values.at(-1)).toBe(4.5123);
+  });
+
+  it("allows a manual trade-date FX rate for an older USD transaction with no stored rate", async () => {
+    const { db, prepared } = database("USD", 5);
+    await executeCommand(db, { kind: "fxrate", transactionId: 42, rate: 4.5 });
+    const update = prepared.find(item => item.sql.includes("UPDATE transactions SET currency='USD'"));
+    expect(update?.values).toEqual([4.5, 42]);
   });
 
   it("stores the holding's native currency when recording a sell", async () => {
@@ -49,7 +68,9 @@ describe("transaction currency ledger", () => {
     await executeCommand(db, { kind: "sell", ticker: "ABC", qty: 2, price: 12, fee: 0.5 });
     const insert = prepared.find(item => item.sql.includes("INSERT INTO transactions"));
     expect(insert?.sql).toContain("currency");
-    expect(insert?.values.at(-1)).toBe("USD");
+    expect(insert?.values.at(-2)).toBe("USD");
+    expect(insert?.values.at(-1)).toBeNull();
+    expect(insert?.sql).toContain("usd_myr_rate");
     const cash = prepared.find(item => item.sql.includes("INSERT INTO cash_movements"));
     expect(cash?.sql).toContain("trade_sell");
     expect(cash?.values).toEqual(["USD", 2, 12, 0.5, "Sell ABC", "ABC", expect.any(String)]);
