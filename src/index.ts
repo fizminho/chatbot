@@ -593,7 +593,7 @@ async function restorePreview(request:Request,env:Env):Promise<Response>{
   const current:Record<string,number>={};
   const tables=["holdings","transactions","cash_movements","dividends","settings","position_monitoring_history","position_trailing_state","portfolio_value_history"];
   for(const table of tables){const result=await env.DB.prepare("SELECT COUNT(*) AS count FROM "+table).first<{count:number}>();current[table]=result?.count??0}
-  return json({valid:true,counts:parsed.counts,current,exportedAt:isRecord(body)&&typeof body.exportedAt==="string"?body.exportedAt:null,confirmation:RESTORE_CONFIRMATION,warning:"This replaces all current holdings, trades, cash movements, settings and portfolio history. Chat history and audit records are retained."});
+  return json({valid:true,counts:parsed.counts,current,exportedAt:isRecord(body)&&typeof body.exportedAt==="string"?body.exportedAt:null,confirmation:RESTORE_CONFIRMATION,warning:"This replaces all current holdings, trades, cash movements, dividend records, settings and portfolio history. Chat history and audit records are retained."});
  }catch{return json({error:"restore_preview_unavailable"},500)}
 }
 function multiInsert(db:D1Database,table:string,columns:string[],rows:BackupRecord[]):D1PreparedStatement[]{
@@ -640,7 +640,7 @@ async function restoreConfirm(request:Request,env:Env):Promise<Response>{
    statements.push(...multiInsert(env.DB!,"portfolio_value_history",["currency","snapshot_date","recorded_at","total_value","invested_value","cash_balance","net_external_flow","position_count","priced_positions","unpriced_positions","completeness"],backup.portfolioValueHistory));
    if(statements.length>1000)throw new Error("Restore exceeds the atomic statement limit.");
    await env.DB!.batch(statements);
-   return json({restored:true,counts,message:"Portfolio restored from backup. Holdings, activity, cash and performance history have been replaced. Chat history and audit records were retained."});
+   return json({restored:true,counts,message:"Portfolio restored from backup. Holdings, activity, cash, dividends and performance history have been replaced. Chat history and audit records were retained."});
   }catch(error){
    console.error("Portfolio restore failed",{reason:error instanceof Error?error.message:"unknown"});
    return json({error:"restore_failed",message:"Restore failed. The database batch is atomic, so the previous portfolio remains intact. Check the current dashboard before retrying."},500);
