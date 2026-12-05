@@ -13,6 +13,16 @@ export interface HistoricalUniverseTickerResult {
   error?: string;
 }
 
+export interface HistoricalUniverseHorizonDiagnostics {
+  completedObservations: number;
+  pendingObservations: number;
+  distinctTickerCount: number;
+  distinctDateCount: number;
+}
+export interface HistoricalUniverseResearchGroup extends HistoricalResearchGroup {
+  horizons: Array<HistoricalResearchHorizonStats & HistoricalUniverseHorizonDiagnostics>;
+}
+
 export interface HistoricalUniverseResearch {
   status: "available" | "partial" | "unavailable";
   fromDate: string;
@@ -24,7 +34,7 @@ export interface HistoricalUniverseResearch {
   legacySignalSnapshots: number;
   v2ScoreSnapshots: number;
   minimumSampleCount: number;
-  groups: HistoricalResearchGroup[];
+  groups: HistoricalUniverseResearchGroup[];
   tickers: HistoricalUniverseTickerResult[];
   notes: string[];
 }
@@ -108,10 +118,54 @@ export function aggregateHistoricalSignalResearch(input: {
     legacySignalSnapshots: 0,
     v2ScoreSnapshots: 0,
   })));
-  const groups: HistoricalResearchGroup[] = [...buckets.values()].map(group => ({
+  const diagnostics = new Map<string, Map<ResearchHorizon, {
+    pending: number; tickers: Set<string>; dates: Set<string>;
+  }>>();
+  const ensureDiagnostics = (basis: HistoricalResearchGroup["basis"], bucket: string) => {
+    const key = basis + ":" + bucket;
+    let byHorizon = diagnostics.get(key);
+    if (!byHorizon) {
+      byHorizon = new Map(HORIZONS.map(horizon => [horizon, {
+        pending: 0, tickers: new Set<string>(), dates: new Set<string>(),
+      }]));
+      diagnostics.set(key, byHorizon);
+    }
+    return byHorizon;
+  };
+  for (const item of input.tickers) {
+    for (const snapshot of item.research.snapshots) {
+      const memberships: Array<[HistoricalResearchGroup["basis"], string]> = [];
+      if (snapshot.legacyTechnicalSignal) memberships.push(["legacy_technical_signal", snapshot.legacyTechnicalSignal]);
+      if (snapshot.v2ResearchScore !== null && Number.isFinite(snapshot.v2ResearchScore)) {
+        memberships.push(["v2_research_score", snapshot.v2ResearchScore >= 0.25 ? "positive" : snapshot.v2ResearchScore <= -0.25 ? "negative" : "mixed"]);
+      }
+      for (const [basis, bucket] of memberships) {
+        const byHorizon = ensureDiagnostics(basis, bucket);
+        for (const horizon of HORIZONS) {
+          const entry = byHorizon.get(horizon)!;
+          if (snapshot.futureBarsAvailable < horizon) entry.pending++;
+          else {
+            entry.tickers.add(item.ticker);
+            entry.dates.add(snapshot.asOfDate);
+          }
+        }
+      }
+    }
+  }
+  const groups: HistoricalUniverseResearchGroup[] = [...buckets.values()].map(group => ({
     basis: group.basis,
     bucket: group.bucket,
-    horizons: HORIZONS.map(horizon => toStats(group.horizons.get(horizon)!, horizon)),
+    horizons: HORIZONS.map(horizon => {
+      const stats = toStats(group.horizons.get(horizon)!, horizon);
+      const coverage = diagnostics.get(group.basis + ":" + group.bucket)?.get(horizon);
+      return {
+        ...stats,
+        completedObservations: stats.sampleCount,
+        pendingObservations: coverage?.pending ?? 0,
+        distinctTickerCount: coverage?.tickers.size ?? 0,
+        distinctDateCount: coverage?.dates.size ?? 0,
+      };
+    }),
   }));
   const successfulTickerCount = input.tickers.length;
   return {

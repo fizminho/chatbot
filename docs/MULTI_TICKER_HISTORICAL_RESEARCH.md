@@ -12,6 +12,8 @@ The service pools raw sums and counts by legacy technical indicator label and V2
 
 Average return, MAE and MFE are withheld until the pooled bucket reaches 30 completed ticker-date observations for the specific horizon (5, 20 or 60 future trading sessions).
 
+Each bucket and horizon also reports completed and pending observations, the number of distinct tickers and calendar dates represented by completed observations, and raw sums of forward return, MAE and MFE percentages. Raw sums are diagnostic totals only, not portfolio returns or an investable basket result. Pending observations are sampled signal dates that do not yet have enough later candles to complete that horizon. These diagnostics do not relax the 30-observation average gate.
+
 ## Important limitations
 
 - Legacy labels are technical indicator labels, not full `decision_v1` actions.
