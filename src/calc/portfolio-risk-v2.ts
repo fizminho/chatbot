@@ -88,6 +88,8 @@ export interface PortfolioRiskV2Result {
   usdExposurePctNav: number | null;
   usdFxUp5PctNavImpact: number | null;
   usdFxDown5PctNavImpact: number | null;
+  marketDown10PctStressNavImpact: number | null;
+  marketDown10PctStressByCurrency: Array<{currency:"USD"|"MYR";beta:number|null;impactPctNav:number|null}>;
   correlations: RiskV2Correlation[];
   clusters: RiskV2Cluster[];
   positions: RiskV2PositionMetric[];
@@ -154,7 +156,7 @@ function empty(input:PortfolioRiskV2Input,status:PortfolioRiskV2Result["status"]
     observations:0,incompleteTickers,portfolioVolatilityDailyPct:null,portfolioVolatilityAnnualizedPct:null,
     historicalVaR95OneDayPct:null,historicalES95OneDayPct:null,historicalVaR95TenDayPct:null,historicalES95TenDayPct:null,
     maxDrawdownPct:null,currentDrawdownPct:null,effectiveBetsValueWeighted:null,effectiveBetsRiskWeighted:null,
-    usdExposurePctNav:null,usdFxUp5PctNavImpact:null,usdFxDown5PctNavImpact:null,correlations:[],clusters:[],positions:[],
+    usdExposurePctNav:null,usdFxUp5PctNavImpact:null,usdFxDown5PctNavImpact:null,marketDown10PctStressNavImpact:null,marketDown10PctStressByCurrency:[],correlations:[],clusters:[],positions:[],
     portfolioBetaByCurrency:[],notes};
 }
 function betaFor(a:RiskV2ReturnPoint[],b:RiskV2ReturnPoint[]):{beta:number|null;observations:number} {
@@ -271,12 +273,20 @@ export function calculatePortfolioRiskV2(input:PortfolioRiskV2Input):PortfolioRi
         rows.reduce((s,p)=>s+(positions.find(x=>x.ticker===p.ticker)!.marketValueMyr??0),0)):null,
       observations:rows.length?Math.min(...rows.map(p=>p.betaObservations)):0};
   });
+  const marketDown10PctStressByCurrency=portfolioBetaByCurrency.map(item=>{
+    const currencyValue=positions.filter(p=>p.currency===item.currency).reduce((sum,p)=>sum+(p.marketValueMyr??0),0);
+    return {currency:item.currency,beta:item.beta,
+      impactPctNav:item.beta===null?null:round(currencyValue/nav*item.beta*(-10))};
+  });
+  const marketDown10PctStressNavImpact=marketDown10PctStressByCurrency.every(item=>item.impactPctNav!==null)
+    ?round(marketDown10PctStressByCurrency.reduce((sum,item)=>sum+(item.impactPctNav??0),0)):null;
   const notes=[
     "Historical MYR-denominated daily returns for quoted non-MMF positions; not a forecast.",
     "Cash and money-market funds are excluded from the return matrix and treated as zero-return NAV weight; USD exposure stress includes USD holdings and USD cash when fully valued.",
     "Annualized volatility uses 252 sessions. Ten-day VaR/ES use square-root-of-time scaling and are approximations.",
     "Correlation clusters use pairwise correlation >= 0.70; unavailable pairs are not assumed uncorrelated.",
-    "FX exposure stress is a static +/-5% USD/MYR shock applied to current USD NAV weight; it is not a forecast."
+    "FX exposure stress is a static +/-5% USD/MYR shock applied to current USD NAV weight; it is not a forecast.",
+    "Market stress assumes both currency-matched benchmarks fall 10% simultaneously and applies historical sleeve betas; it is a deterministic scenario, not a forecast."
   ];
   return {policyVersion:"portfolio_risk_v2.0",asOfDate:input.asOfDate,status:"ready",methodology:"historical_daily_returns_myr",isForecast:false,
     observations:dates.length,incompleteTickers:[],portfolioVolatilityDailyPct:round(dailyVol),portfolioVolatilityAnnualizedPct:round(annualVol),
@@ -285,5 +295,6 @@ export function calculatePortfolioRiskV2(input:PortfolioRiskV2Input):PortfolioRi
     maxDrawdownPct:round(dd.max),currentDrawdownPct:round(dd.current),effectiveBetsValueWeighted:effectiveValue===null?null:round(effectiveValue),
     effectiveBetsRiskWeighted:effectiveRisk===null?null:round(effectiveRisk),usdExposurePctNav:round(usdExposurePct),
     usdFxUp5PctNavImpact:round(usdExposurePct*0.05),usdFxDown5PctNavImpact:round(-usdExposurePct*0.05),
+    marketDown10PctStressNavImpact,marketDown10PctStressByCurrency,
     correlations,clusters,positions:betaByPosition,portfolioBetaByCurrency,notes};
 }
