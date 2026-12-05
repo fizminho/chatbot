@@ -1548,7 +1548,10 @@ async function historicalUniverseResearch(request:Request,env:Env):Promise<Respo
  const failed:Array<{ticker:string;yahooSymbol:string;error:string}>=[];
  for(let offset=0;offset<tickers.length;offset+=4){
   const batch=tickers.slice(offset,offset+4);
-  const loaded=await Promise.all(batch.map(async ticker=>{
+  const loaded:Array<
+   {ticker:string;yahooSymbol:string;source:"yahoo"|"cache";historyFrom:string|null;historyTo:string|null;research:ReturnType<typeof calculateHistoricalSignalResearch>} |
+   {ticker:string;yahooSymbol:string;error:string}
+  >=await Promise.all(batch.map(async ticker=>{
    const yahooSymbol=market==="MY"?(ticker.endsWith(".KL")?ticker:/^\d{4,6}$/.test(ticker)?ticker+".KL":ticker+".KL"):ticker;
    try{
     const daily=await getYahooDailyData(yahooSymbol,env.CACHE);
