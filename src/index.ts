@@ -1374,7 +1374,7 @@ async function runLoserBaselineResearchNow(request:Request,env:Env):Promise<Resp
  if(!body||typeof body!=="object"||Array.isArray(body))return json({error:"invalid_request"},400);
  const requested=(body as Record<string,unknown>).maxCandidates;
  const batchSize=normalizeLoserBaselineBatchSize(requested===undefined?10:Number(requested));
- if(requested!==undefined&&(!Number.isInteger(Number(requested))||Number(requested)<1||Number(requested)>10))return json({error:"invalid_batch_size",message:"maxCandidates must be an integer from 1 to 10."},400);
+ if(requested!==undefined&&(!Number.isInteger(Number(requested))||Number(requested)<1||Number(requested)>2))return json({error:"invalid_batch_size",message:"maxCandidates must be an integer from 1 to 2 while Worker CPU limits are enforced."},400);
  try{
   const result=await runLoserResearchBackfill(env,Date.now(),{baselineQueueOnly:true,baselineQueueBatchSize:batchSize});
   if(result.status!=="complete")return json({status:result.status,error:"baseline_research_not_completed",mode:"shadow",measurementOnly:true,result},503);
