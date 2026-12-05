@@ -1523,14 +1523,14 @@ async function historicalSimulation(request:Request,env:Env):Promise<Response>{
  const entryDate=typeof p.entryDate==="string"?p.entryDate:"",exitDate=typeof p.exitDate==="string"?p.exitDate:"";
  const quantity=p.quantity===undefined||p.quantity===""?1:Number(p.quantity);
  const yahooSymbolInput=typeof p.yahooSymbol==="string"?p.yahooSymbol.trim().toUpperCase():"";
- const validDate=(value:string)=>/^\\d{4}-\\d{2}-\\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+"T00:00:00Z"))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;
+ const validDate=(value:string)=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+"T00:00:00Z"))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;
  if((market!=="US"&&market!=="MY")||! /^[A-Z0-9.^_-]{1,24}$/.test(ticker)||
     (yahooSymbolInput&&!/^[A-Z0-9.^=_-]{1,32}$/.test(yahooSymbolInput))||
     !validDate(entryDate)||!validDate(exitDate)||exitDate<=entryDate||
     !Number.isFinite(quantity)||quantity<=0||quantity>100000000){
   return json({error:"invalid_simulation_request",message:"Enter a valid ticker, market, entry date, later exit date and positive quantity."},400);
  }
- let yahooSymbol=yahooSymbolInput|| (market==="MY"?(/^\\d{4,6}$/.test(ticker)?ticker+".KL":ticker.endsWith(".KL")?ticker:ticker+".KL"):ticker);
+ let yahooSymbol=yahooSymbolInput|| (market==="MY"?(/^\d{4,6}$/.test(ticker)?ticker+".KL":ticker.endsWith(".KL")?ticker:ticker+".KL"):ticker);
  try{
   const daily=await getYahooDailyData(yahooSymbol,env.CACHE);
   const expectedCurrency=market==="MY"?"MYR":"USD";
