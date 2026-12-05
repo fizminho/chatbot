@@ -1,5 +1,6 @@
 import math
 import unittest
+from datetime import date, timedelta
 from portfolio_risk_v2_reference import calculate_portfolio_risk_v2_reference
 
 def fixture():
@@ -9,7 +10,7 @@ def fixture():
         ("BBB", 300, lambda i: (math.sin(i * 0.7) * 0.8 + 0.15) * 0.9 + math.cos(i * 0.31) * 0.1),
         ("CCC", 200, lambda i: math.cos(i * 0.43) * 0.6 - 0.1),
     ]:
-        rows = [{"date": f"2026-01-{i+1:02d}", "returnPct": fn(i)} for i in range(60)]
+        rows = [{"date": (date(2026, 1, 1) + timedelta(days=i)).isoformat(), "returnPct": fn(i)} for i in range(60)]
         positions.append({"ticker": ticker, "marketValueMyr": weight, "returnsMyr": rows})
     return positions
 
