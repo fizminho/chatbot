@@ -7,7 +7,7 @@ function reportFixture(): ComputedReport {
     name: ticker,
     portfolio: { ticker, currency: "USD", quantity: 2, averageCost: 100, marketPrice: 110, marketValue: 220, weightPct: 10 },
     decisionV2: {
-      action, transition, previousAction: "HOLD", asOfDate: "2026-12-05",
+      action, transition, previousAction: transition === "unchanged" ? action : "HOLD", asOfDate: "2026-12-05",
       gatesTriggered: [], reviewTriggers: [{ condition: "Review the stop level", level: 100 }],
     },
     freshness: { status: "fresh" },
