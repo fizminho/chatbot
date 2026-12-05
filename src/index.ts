@@ -164,6 +164,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number):Pro
   // Queue validation uses two of the ten non-benchmark Yahoo slots per scheduled run.
   // Every calculation is restricted to the original provider session to prevent future leakage.
   const queueJournalRows:Parameters<typeof upsertLoserJournal>[1]=[];
+  const processedQueueIds:string[]=[];
   for(const queued of baselineQueueRows.slice(0,2)){
    const benchmark=benchmarks.get(queued.market)??null;
    if(!benchmark){summary.baselineQueueDeferred++;continue;}
@@ -209,9 +210,10 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number):Pro
      avgDailyTradedValue20d:liquidity.avgDailyTradedValue20d,tradingSessions20d:liquidity.tradingSessions20d,
      activeTradingDays20d:liquidity.activeTradingDays20d,dataFreshnessStatus:"pass",benchmarkAvailable:drop.benchmarkAvailable},
    });
-   await markLoserBaselineQueue(env.DB,queued.id,"processed",null);summary.baselineQueueProcessed++;
+   processedQueueIds.push(queued.id);
   }
   if(queueJournalRows.length)await upsertLoserJournal(env.DB,queueJournalRows);
+  for(const id of processedQueueIds){await markLoserBaselineQueue(env.DB,id,"processed",null);summary.baselineQueueProcessed++;}
   for(let offset=0;offset<outcomeRecords.length;offset+=100){
    const chunk=outcomeRecords.slice(offset,offset+100);
    summary.outcomeRowsUpserted+=await upsertLoserOutcomes(env.DB,chunk);
