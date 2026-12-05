@@ -1,4 +1,32 @@
 export interface RiskV2ReturnPoint { date: string; returnPct: number }
+export interface RiskV2PricePoint { date: string; close: number }
+export interface RiskV2FxPoint { date: string; myrPerUsd: number }
+
+/** Build dated returns. Supplying FX converts USD prices into MYR before returns are calculated. */
+export function buildRiskV2Returns(prices:RiskV2PricePoint[],fxRates?:RiskV2FxPoint[]):RiskV2ReturnPoint[] {
+  const fx=new Map((fxRates??[]).filter(p=>/^\\d{4}-\\d{2}-\\d{2}$/.test(p.date)&&valid(p.myrPerUsd)&&p.myrPerUsd>0)
+    .map(p=>[p.date,p.myrPerUsd]));
+  const values=(prices??[]).filter(p=>/^\\d{4}-\\d{2}-\\d{2}$/.test(p.date)&&valid(p.close)&&p.close>0)
+    .sort((a,b)=>a.date.localeCompare(b.date))
+    .flatMap(p=>{
+      const rate=fxRates===undefined?1:fx.get(p.date);
+      return rate===undefined?[]:[{date:p.date,value:p.close*rate}];
+    });
+  const result:RiskV2ReturnPoint[]=[];
+  let previous:{date:string;value:number}|null=null;
+  for(const current of values){
+    if(previous){
+      const days=(Date.parse(current.date+"T00:00:00Z")-Date.parse(previous.date+"T00:00:00Z"))/86400000;
+      if(days>4){previous=current;continue;}
+      if(current.value>0&&previous.value>0){
+        result.push({date:current.date,returnPct:(current.value/previous.value-1)*100});
+      }
+    }
+    previous=current;
+  }
+  return result;
+}
+
 export interface RiskV2PositionInput {
   ticker: string;
   currency: "USD" | "MYR";
