@@ -12,11 +12,13 @@ export function calculateHistoricalSimulation(input:HistoricalSimulationInput):H
  const entry=byDate.get(input.entryDate),exit=byDate.get(input.exitDate);if(!entry||!exit)return null;
  const window=[...byDate.values()].filter(c=>c.date!>=input.entryDate&&c.date!<=input.exitDate).sort((a,b)=>a.date!.localeCompare(b.date!));
  if(window.length<2||window[0].date!==input.entryDate||window[window.length-1].date!==input.exitDate)return null;
- let peak=entry.high,peakDate=input.entryDate,maxDrawdown=0,troughDate=input.entryDate,highest=entry.high,lowest=entry.low;
- for(const c of window){
+ // The hypothetical purchase occurs at the entry close. Entry-day High/Low happened
+ // before that fill and must not affect post-entry excursions or drawdown.
+ let peak=entry.close,peakDate=input.entryDate,maxDrawdown=0,troughDate=input.entryDate,highest=entry.close,lowest=entry.close;
+ for(const c of window.slice(1)){
   if(c.low<lowest)lowest=c.low;if(c.high>highest)highest=c.high;
-  // Daily OHLC cannot reveal whether the high or low came first. Compare today's low
-  // with the prior-session peak, then update the peak using today's high.
+  // Daily OHLC cannot reveal whether today's high or low came first. Compare today's
+  // low with the prior-session peak, then update the peak using today's high.
   const drawdown=(c.low/peak-1)*100;if(drawdown<maxDrawdown){maxDrawdown=drawdown;troughDate=c.date!;}
   if(c.high>peak){peak=c.high;peakDate=c.date!;}
  }

@@ -8,7 +8,7 @@ const candles=[
  {date:"2026-06-05",open:10,high:12,low:9.9,close:11.5},
 ];
 describe("historical price simulation",()=>{
- it("calculates close-to-close P/L and path excursions",()=>{
+ it("calculates close-to-close P/L and post-entry OHLC excursions",()=>{
   const r=calculateHistoricalSimulation({ticker:"TEST",market:"US",currency:"USD",entryDate:"2026-06-01",exitDate:"2026-06-05",quantity:10,candles});
   expect(r).not.toBeNull();
   expect(r).toMatchObject({entryPrice:10,exitPrice:11.5,investedValue:100,endingValue:115,profitLoss:15,tradingSessions:4});
@@ -16,6 +16,21 @@ describe("historical price simulation",()=>{
   expect(r!.maxFavourableExcursionPct).toBeCloseTo(20);
   expect(r!.maxAdverseExcursionPct).toBeCloseTo(-5);
   expect(r!.maxPeakToTroughDrawdownPct).toBeCloseTo(-15.1785714286);
+ });
+ it("excludes entry-day intraday High and Low because entry is at the close",()=>{
+  const rows=[
+   {date:"2026-07-01",open:10,high:15,low:5,close:10},
+   {date:"2026-07-02",open:10,high:11,low:9,close:10.5},
+   {date:"2026-07-03",open:10.5,high:10.8,low:9.8,close:10.2},
+  ];
+  const r=calculateHistoricalSimulation({ticker:"TEST",market:"MY",currency:"MYR",entryDate:"2026-07-01",exitDate:"2026-07-03",quantity:1,candles:rows});
+  expect(r).not.toBeNull();
+  expect(r!.highestPrice).toBe(11);
+  expect(r!.lowestPrice).toBe(9);
+  expect(r!.maxFavourableExcursionPct).toBeCloseTo(10);
+  expect(r!.maxAdverseExcursionPct).toBeCloseTo(-10);
+  expect(r!.peakDate).toBe("2026-07-02");
+  expect(r!.maxPeakToTroughDrawdownPct).toBeCloseTo(-10.9090909091);
  });
  it("requires exact entry and exit sessions and rejects invalid inputs",()=>{
   expect(calculateHistoricalSimulation({ticker:"TEST",market:"US",currency:"USD",entryDate:"2026-06-06",exitDate:"2026-06-05",quantity:1,candles})).toBeNull();
