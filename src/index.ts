@@ -1070,7 +1070,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
     }
     if(env.CACHE){
      const selectedTickers=new Set(selected.map(candidate=>candidate.ticker));
-     for(const candidate of source.candidates.filter(candidate=>!selectedTickers.has(candidate.ticker)).slice(0,80)){
+     for(const candidate of source.candidates.filter(candidate=>!selectedTickers.has(candidate.ticker))){
       if(selectedTickers.has(candidate.ticker)||journalKeys.has(candidate.ticker))continue;
       const rawCandidate=candidate as typeof candidate & {yahooSymbol?:string};
       const yahooSymbol=market==="US"?candidate.ticker:rawCandidate.yahooSymbol??(candidate.ticker.endsWith(".KL")?candidate.ticker:/^\d{4,6}$/.test(candidate.ticker)?candidate.ticker+".KL":null);
@@ -1280,21 +1280,25 @@ async function losersEvaluation(request:Request,env:Env):Promise<Response>{
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
  if(!env.DB)return json({error:"database_not_configured"},503);
  try{
-  const result=await env.DB.prepare(`SELECT j.market,j.losers_verdict,j.drop_cause,j.close,j.stop,
+  const result=await env.DB.prepare(`SELECT j.market,j.losers_verdict,j.drop_cause,j.close,j.stop,j.features_json,
     o.horizon_days,o.fwd_excess_vs_benchmark_pct,o.mae_pct,o.stop_hit
     FROM loser_outcome o JOIN loser_candidate_journal j ON j.id=o.journal_id
     WHERE j.in_pool=1 AND o.horizon_days IN (5,10,20)
     ORDER BY j.as_of_date DESC,j.market,j.ticker,o.horizon_days LIMIT 20000`)
-   .all<{market:"US"|"MY";losers_verdict:string;drop_cause:string|null;close:number;stop:number|null;horizon_days:5|10|20;fwd_excess_vs_benchmark_pct:number|null;mae_pct:number|null;stop_hit:number|null}>();
-  const rows=(result.results??[]).map(row=>({
-   market:row.market,verdict:row.losers_verdict,dropCause:row.drop_cause,horizonDays:row.horizon_days,
-   excessPct:row.fwd_excess_vs_benchmark_pct,maePct:row.mae_pct,
-   maeVsStopPct:row.stop!==null&&row.close>0&&row.mae_pct!==null?row.mae_pct-(row.stop/row.close-1)*100:null,
-   stopHit:row.stop_hit===null?null:row.stop_hit===1,
-  }));
+   .all<{market:"US"|"MY";losers_verdict:string;drop_cause:string|null;close:number;stop:number|null;features_json:string;horizon_days:5|10|20;fwd_excess_vs_benchmark_pct:number|null;mae_pct:number|null;stop_hit:number|null}>();
+  const rows=(result.results??[]).map(row=>{
+   let baselineOnly=false;
+   try{const features=JSON.parse(row.features_json) as {baselineOnly?:unknown};baselineOnly=features?.baselineOnly===true;}catch{/* malformed metadata is not treated as baseline-only */}
+   return {
+    market:row.market,verdict:row.losers_verdict,dropCause:row.drop_cause,horizonDays:row.horizon_days,
+    excessPct:row.fwd_excess_vs_benchmark_pct,maePct:row.mae_pct,baselineOnly,
+    maeVsStopPct:row.stop!==null&&row.close>0&&row.mae_pct!==null?row.mae_pct-(row.stop/row.close-1)*100:null,
+    stopHit:row.stop_hit===null?null:row.stop_hit===1,
+   };
+  });
   const buckets=buildLoserEvaluation(rows);
   return json({status:"available",rowsRead:rows.length,buckets,minimumSample:30,
-   note:"Live journal outcomes only. Buckets below 30 benchmark-complete observations intentionally expose no performance metrics. The in_pool baseline is the full provider-decliner cohort; no offline backtest or survivorship adjustment is implied."});
+   note:"Live journal outcomes only. Baseline-only in_pool rows contribute to the market/horizon benchmark cohort but are excluded from verdict buckets. The cohort includes shortlisted passers and other provider decliners with validated cached history; unvalidated uncached names are not counted. Buckets below 30 benchmark-complete observations expose no performance metrics. This is not an offline backtest or survivorship-adjusted result."});
  }catch(error){
   console.error("Daily Losers evaluation unavailable",error instanceof Error?error.message:"unknown error");
   return json({error:"losers_evaluation_unavailable"},502);

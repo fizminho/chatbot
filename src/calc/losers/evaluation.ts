@@ -7,6 +7,8 @@ export interface LoserEvaluationRow {
   maePct: number | null;
   maeVsStopPct: number | null;
   stopHit: boolean | null;
+  /** Baseline-only rows contribute to in_pool averages, never to a verdict bucket. */
+  baselineOnly?: boolean;
 }
 export interface LoserEvaluationBucket {
   market: "US" | "MY";
@@ -42,7 +44,7 @@ export function buildLoserEvaluation(rows:LoserEvaluationRow[]):LoserEvaluationB
  }
  const groups=new Map<string,LoserEvaluationRow[]>();
  for(const row of rows){
-  if(![5,10,20].includes(row.horizonDays)||!finite(row.excessPct))continue;
+  if(row.baselineOnly===true||![5,10,20].includes(row.horizonDays)||!finite(row.excessPct))continue;
   const key=[row.market,row.verdict,row.dropCause??"unknown",row.horizonDays].join(":");
   const values=groups.get(key)??[];values.push(row);groups.set(key,values);
  }
