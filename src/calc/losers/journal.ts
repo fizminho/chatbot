@@ -191,7 +191,7 @@ export async function upsertLoserOutcomes(db: D1Database, records: LoserOutcomeR
 
 export function normalizeLoserBaselineBatchSize(value:unknown):number{
  if(typeof value!=="number"||!Number.isFinite(value))return 2;
- return Math.max(1,Math.min(10,Math.trunc(value)));
+ return Math.max(1,Math.min(2,Math.trunc(value)));
 }
 
 export interface LoserBaselineQueueInput {

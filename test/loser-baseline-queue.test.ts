@@ -29,12 +29,12 @@ const row={market:"MY" as const,ticker:"1155",yahooSymbol:"1155.KL",name:"Mayban
  providerSessionDate:"2026-12-04",providerPrice:10,providerChangePct:-2,providerVolume:100000,providerTradedValue:1000000,tradingStatus:"active"};
 
 describe("Daily Losers baseline validation queue",()=>{
- it("bounds manual research batches to ten and keeps scheduled default at two",()=>{
+ it("caps manual research batches at two and keeps scheduled default at two",()=>{
   expect(normalizeLoserBaselineBatchSize(undefined)).toBe(2);
-  expect(normalizeLoserBaselineBatchSize(10)).toBe(10);
-  expect(normalizeLoserBaselineBatchSize(99)).toBe(10);
+  expect(normalizeLoserBaselineBatchSize(2)).toBe(2);
+  expect(normalizeLoserBaselineBatchSize(99)).toBe(2);
   expect(normalizeLoserBaselineBatchSize(0)).toBe(1);
-  expect(normalizeLoserBaselineBatchSize(4.8)).toBe(4);
+  expect(normalizeLoserBaselineBatchSize(4.8)).toBe(2);
  });
  it("persists provider session metadata idempotently",async()=>{
   const state=fakeD1();
