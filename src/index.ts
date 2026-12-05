@@ -814,7 +814,7 @@ async function newsEndpoint(request:Request,env:Env):Promise<Response>{
 
 
 interface StoredHoldingAnalysis {
- id:string;ticker:string;created_at:string;provider:string;model:string;report_generated_at:string;
+ id:string;ticker:string;created_at:string;provider:string;model:string;prompt_version:string|null;report_generated_at:string;
  news_retrieved_at:string;news_snapshot_json:string;decision_json:string|null;analysis_text:string;
 }
 function parseStoredJson<T>(value:string|null|undefined,fallback:T):T{
@@ -828,9 +828,9 @@ async function holdingAnalyses(request:Request,env:Env,ticker:string):Promise<Re
  try{
   const holding=await env.DB.prepare("SELECT ticker FROM holdings WHERE ticker=?").bind(normalized).first<{ticker:string}>();
   if(!holding)return json({error:"position_not_found"},404);
-  const rows=await env.DB.prepare("SELECT id,ticker,created_at,provider,model,report_generated_at,news_retrieved_at,news_snapshot_json,decision_json,analysis_text FROM holding_ai_analyses WHERE ticker=? ORDER BY created_at DESC LIMIT 12").bind(normalized).all<StoredHoldingAnalysis>();
+  const rows=await env.DB.prepare("SELECT id,ticker,created_at,provider,model,prompt_version,report_generated_at,news_retrieved_at,news_snapshot_json,decision_json,analysis_text FROM holding_ai_analyses WHERE ticker=? ORDER BY created_at DESC LIMIT 12").bind(normalized).all<StoredHoldingAnalysis>();
   const analyses=(rows.results??[]).map(row=>({
-   id:row.id,ticker:row.ticker,createdAt:row.created_at,provider:row.provider,model:row.model,
+   id:row.id,ticker:row.ticker,createdAt:row.created_at,provider:row.provider,model:row.model,promptVersion:row.prompt_version??null,
    reportGeneratedAt:row.report_generated_at,newsRetrievedAt:row.news_retrieved_at,
    newsSnapshot:parseStoredJson(row.news_snapshot_json,null),
    decision:parseStoredJson(row.decision_json,null),text:row.analysis_text,
@@ -875,9 +875,9 @@ async function createHoldingAnalysis(request:Request,env:Env,ticker:string):Prom
   const id=crypto.randomUUID(),createdAt=new Date().toISOString(),provider=generated.provider??"gemini",model=generated.model??(provider==="ilmu"?"ilmu-v3.1":env.GEMINI_MODEL??"gemini-3.8-flash");
   const snapshot={provider:newsContext.provider,retrievedAt:newsContext.retrievedAt,coverage:newsContext.coverage,positions:newsContext.positions,limitations:newsContext.limitations};
   const decision=newsDecision.positions.find(item=>item.ticker===normalized)??null;
-  await env.DB.prepare("INSERT INTO holding_ai_analyses(id,ticker,created_at,provider,model,report_generated_at,news_retrieved_at,news_snapshot_json,decision_json,analysis_text,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
-   .bind(id,normalized,createdAt,provider,model,report.generatedAt,newsContext.retrievedAt,JSON.stringify(snapshot),JSON.stringify(decision),generated.text,user.subject).run();
-  return json({analysis:{id,ticker:normalized,createdAt,provider,model,reportGeneratedAt:report.generatedAt,newsRetrievedAt:newsContext.retrievedAt,newsSnapshot:snapshot,decision,text:generated.text}},201);
+  await env.DB.prepare("INSERT INTO holding_ai_analyses(id,ticker,created_at,provider,model,prompt_version,report_generated_at,news_retrieved_at,news_snapshot_json,decision_json,analysis_text,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")
+   .bind(id,normalized,createdAt,provider,model,PROMPT_VERSION,report.generatedAt,newsContext.retrievedAt,JSON.stringify(snapshot),JSON.stringify(decision),generated.text,user.subject).run();
+  return json({analysis:{id,ticker:normalized,createdAt,provider,model,promptVersion:PROMPT_VERSION,reportGeneratedAt:report.generatedAt,newsRetrievedAt:newsContext.retrievedAt,newsSnapshot:snapshot,decision,text:generated.text}},201);
  }catch(error){
   console.error("Holding AI analysis failed",{ticker:normalized,reason:error instanceof Error?error.message:"unknown"});
   return json({error:"holding_analysis_failed",message:"The holding analysis could not be completed or saved. Existing saved results are unchanged."},502);
@@ -1630,7 +1630,7 @@ const REQUIRED_SCHEMA:{table:string;columns:string[]}[]=[
  {table:"cash_movements",columns:["id","currency","movement_type","amount","description","reference_ticker","ts","actor"]},
  {table:"dividends",columns:["id","ticker","currency","gross_amount","tax_amount","net_amount","shares","per_share","ex_date","pay_date","ts","actor"]},
  {table:"portfolio_value_history",columns:["currency","snapshot_date","recorded_at","total_value","net_external_flow","completeness"]},
- {table:"holding_ai_analyses",columns:["id","ticker","created_at","model","news_snapshot_json","analysis_text","created_by"]},
+ {table:"holding_ai_analyses",columns:["id","ticker","created_at","model","prompt_version","news_snapshot_json","analysis_text","created_by"]},
  {table:"decision_journal",columns:["id","ticker","as_of_date","policy_version","action","news_decision","close","features_json","created_at"]},
  {table:"decision_outcome",columns:["journal_id","horizon_days","resolved_at"]},
  {table:"instrument_config",columns:["ticker","asset_type","sellable","lot_size","fractional","strategy","updated_at"]},
