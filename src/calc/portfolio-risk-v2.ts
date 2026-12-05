@@ -63,7 +63,7 @@ export interface RiskV2Cluster {
 export interface RiskV2PositionMetric {
   ticker: string; annualizedVolatilityPct: number | null; beta: number | null;
   betaObservations: number; weightPctNav: number | null;
-  riskContributionPct: number | null; shareOfPortfolioRiskPct: number | null;
+  riskContributionPct: number | null; shareOfPortfolioRiskPct: number | null; highRiskContribution: boolean;
   clusterId: string | null; clusterStopExposurePctNav: number | null;
   clusterCapExceeded: boolean; volatilityScale: number | null;
 }
@@ -263,6 +263,7 @@ export function calculatePortfolioRiskV2(input:PortfolioRiskV2Input):PortfolioRi
       weightPctNav:round(weights[positions.indexOf(p)]*100),
       riskContributionPct:riskContributions[positions.indexOf(p)].contribution===0?0:round(riskContributions[positions.indexOf(p)].contribution),
       shareOfPortfolioRiskPct:riskContributions[positions.indexOf(p)].share===null?null:round(riskContributions[positions.indexOf(p)].share!),
+      highRiskContribution:riskContributions[positions.indexOf(p)].share!==null&&riskContributions[positions.indexOf(p)].share!>35,
       clusterId:cluster.id,clusterStopExposurePctNav:cluster.stopExposurePctNav,clusterCapExceeded:cluster.overStopExposureCap,
       volatilityScale:valid(target)&&target!>0&&vol>0?round(Math.min(1,target!/vol)):null};
   });
