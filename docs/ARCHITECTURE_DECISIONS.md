@@ -75,3 +75,8 @@ Create D1 database `chatbot-db` and KV namespace `CACHE`; add IDs to Wrangler co
 - AI providers are explicitly instructed to treat all v2 decisions and scores as shadow context only. V1 management, stops, sizing, exit plans and labels remain authoritative.
 - TypeScript build, Vitest, Python reference tests, dependency audit, UI syntax check and Wrangler deployment dry-run pass in PR #88. This does not prove that the production D1 migration state or deployed Worker has been verified.
 - The current weekday cron persists monitoring and decision snapshots; there is no separate outbound scheduled-digest channel yet.
+
+
+## Decision Engine V2 production activation (2026-12-05)
+
+The operator explicitly activated `DECISION_ENGINE_V2=on`, `LOSERS_PIPELINE_V2=on` and `LOSERS_AUTO_VOLATILITY=on` before the multi-week shadow evidence gates were satisfied. V2 is authoritative for eligible holding action labels and Daily Losers verdicts; V1 remains available as a reference and rollback path. Hard risk gates, validated FX requirements, read-only behaviour, deterministic calculations and Yahoo request budgets remain unchanged. This is an early rollout decision, not evidence of predictive edge. Continue journal outcome collection and review; revert the affected flag to `shadow` if material regressions are found.
