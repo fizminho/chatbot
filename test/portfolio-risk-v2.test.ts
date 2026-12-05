@@ -28,8 +28,14 @@ describe("portfolio risk V2",()=>{
   it("converts USD price history using the FX rate on each matching date",()=>{
     const prices=[{date:"2026-01-01",close:100},{date:"2026-01-02",close:100},{date:"2026-01-03",close:102}];
     const fx=[{date:"2026-01-01",myrPerUsd:4},{date:"2026-01-02",myrPerUsd:4.1},{date:"2026-01-03",myrPerUsd:4.1}];
-    expect(buildRiskV2Returns(prices,fx).map(x=>x.returnPct)).toEqual([2.5,2]);
-    expect(buildRiskV2Returns(prices).map(x=>x.returnPct)).toEqual([0,2]);
+    const converted=buildRiskV2Returns(prices,fx).map(x=>x.returnPct);
+    const local=buildRiskV2Returns(prices).map(x=>x.returnPct);
+    expect(converted).toHaveLength(2);
+    expect(converted[0]).toBeCloseTo(2.5,8);
+    expect(converted[1]).toBeCloseTo(2,8);
+    expect(local).toHaveLength(2);
+    expect(local[0]).toBeCloseTo(0,8);
+    expect(local[1]).toBeCloseTo(2,8);
     expect(buildRiskV2Returns(prices,[fx[0],fx[2]])).toHaveLength(1);
   });
 
