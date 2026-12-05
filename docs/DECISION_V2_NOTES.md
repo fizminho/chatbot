@@ -1,6 +1,6 @@
 # Decision Engine v2 validation notes
 
-**Status: validation suite added; live shadow review is still in progress. Recommendation: stay in shadow mode.**
+**Status: V2 is activated in production by explicit operator decision. Live validation remains incomplete; this is an early rollout, not an evidence-backed performance upgrade.**
 
 ## Scope and safety
 
@@ -8,11 +8,11 @@ Decision Engine v2 is an additive, deterministic research layer. V1 remains auth
 
 The rollout flags remain:
 
-- `DECISION_ENGINE_V2=shadow`
-- `LOSERS_PIPELINE_V2=shadow`
-- `LOSERS_AUTO_VOLATILITY=shadow`
+- `DECISION_ENGINE_V2=on`
+- `LOSERS_PIPELINE_V2=on`
+- `LOSERS_AUTO_VOLATILITY=on`
 
-Do not change these to `on` as part of Phase 5.
+The operator chose early activation before the multi-week validation gates were met. Keep V1 calculations and journal comparison available for rollback and review.
 
 ## Documented defaults
 
@@ -62,4 +62,4 @@ Review for several weeks before considering a switch:
 
 The test and replay additions do not substitute for several weeks of live observations. The Decision Engine and Daily Losers v2 were only recently integrated into the shadow workflow, so the required observation window and stable outcome sample are not yet established.
 
-**Recommendation: stay in shadow mode.** Do not switch Decision Engine v2 or Daily Losers verdict labels to authoritative output until the journal review satisfies the v2 brief's Section 10.3 and Section 16.11 criteria. If the evidence remains insufficient, keep shadow mode and state that plainly.
+**Rollout status: active, with validation caveat.** On 2026-12-05 the operator explicitly chose to activate V2 before the multi-week review criteria were met. Current evidence remains insufficient to claim improved outcomes or a predictive edge. Continue collecting the V1/V2 journal comparisons, preserve hard-gate tests, and roll back to `shadow` if runtime defects or clearly worse decisions appear.
