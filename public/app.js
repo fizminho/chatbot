@@ -1057,11 +1057,11 @@ const restoreButton=$("#confirm-restore"),restoreInput=$("#restore-confirmation"
 function renderRestorePreview(data){
  const root=$("#restore-preview");root.replaceChildren();root.hidden=false;
  root.append(el("p","", "Backup created: "+(data.exportedAt||"date not provided")));
- const names={holdings:"Holdings",transactions:"Trades",cashMovements:"Cash movements",settings:"Settings",monitoringHistory:"Position monitoring history",trailingState:"Trailing-stop state",portfolioValueHistory:"Portfolio value history"};
+ const names={holdings:"Holdings",transactions:"Trades",cashMovements:"Cash movements",dividends:"Dividend ledger",settings:"Settings",monitoringHistory:"Position monitoring history",trailingState:"Trailing-stop state",portfolioValueHistory:"Portfolio value history"};
  const list=el("div","import-preview-list");
  for(const [key,label] of Object.entries(names)){
   const row=el("div","import-preview-row");
-  row.append(el("strong","",label),el("span","",(data.counts?.[key]??0)+" in backup · "+(data.current?.[({holdings:"holdings",transactions:"transactions",cashMovements:"cash_movements",settings:"settings",monitoringHistory:"position_monitoring_history",trailingState:"position_trailing_state",portfolioValueHistory:"portfolio_value_history"})[key]]??0)+" currently"));
+  row.append(el("strong","",label),el("span","",(data.counts?.[key]??0)+" in backup · "+(data.current?.[({holdings:"holdings",transactions:"transactions",cashMovements:"cash_movements",dividends:"dividends",settings:"settings",monitoringHistory:"position_monitoring_history",trailingState:"position_trailing_state",portfolioValueHistory:"portfolio_value_history"})[key]]??0)+" currently"));
   list.append(row);
  }
  root.append(list,el("p","form-error","WARNING: Restoring replaces the current portfolio records shown above. Chat history and audit records are not replaced."));
