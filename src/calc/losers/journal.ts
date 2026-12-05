@@ -189,6 +189,11 @@ export async function upsertLoserOutcomes(db: D1Database, records: LoserOutcomeR
   return statements.length;
 }
 
+export function normalizeLoserBaselineBatchSize(value:unknown):number{
+ if(typeof value!=="number"||!Number.isFinite(value))return 2;
+ return Math.max(1,Math.min(10,Math.trunc(value)));
+}
+
 export interface LoserBaselineQueueInput {
  market:"US"|"MY";ticker:string;yahooSymbol:string;name:string;providerAsOf:string;providerSessionDate:string;
  providerPrice:number;providerChangePct:number;providerVolume:number|null;providerTradedValue:number|null;tradingStatus:string|null;
