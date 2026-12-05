@@ -1,6 +1,6 @@
 # Phase 4: Decision Engine v2 (shadow)
 
-**Status:** Implemented on the feature branch behind `DECISION_ENGINE_V2=shadow`; set the flag to `off` to disable calculation and v2 journal writes. V1 remains authoritative until backtesting and calibration are complete.
+**Status:** Implemented on the feature branch behind `DECISION_ENGINE_V2=shadow`; set the flag to `off` to disable calculation and v2 journal writes. V1 remains authoritative until several weeks of shadow journal comparison satisfy the v2 brief's live-validation criteria.
 
 ## Scope
 
@@ -47,5 +47,5 @@ The existing `decision_journal` table stores `decision_v2.0` with score, convict
 
 - Daily Losers pipeline overhaul (Phase 4b).
 - Historical outcome backfill and decision-quality report (Phase 5 / journal outcome work).
-- Walk-forward and hold-out backtesting. Until this evidence exists, v2 must remain shadow-only.
+- Live journal comparison over several weeks. Thresholds and weights are documented defaults, not backtested values; v2 remains shadow-only until the comparison supports a change.
 - News classification and AI prompt changes (Phase 9).
