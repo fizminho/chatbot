@@ -1,27 +1,26 @@
 import unittest
+from datetime import date, timedelta
 from historical_signal_research_reference import evaluate_outcomes, summarize
 
 class HistoricalSignalResearchReferenceTests(unittest.TestCase):
-    def setUp(self):
-        self.rows = [
-            {"date": f"2026-01-{day:02d}", "high": 10 + day / 10, "low": 9 + day / 10, "close": 9.5 + day / 10}
-            for day in range(1, 29)
-        ]
-
     def test_future_window_excludes_decision_day(self):
-        rows = [
-            {"date": "2026-01-01", "high": 20, "low": 1, "close": 10},
-            {"date": "2026-01-02", "high": 11, "low": 9, "close": 10.5},
-        ]
+        rows = [{"date": "2026-01-01", "high": 20, "low": 1, "close": 10}]
+        for offset in range(1, 6):
+            day = date(2026, 1, 1) + timedelta(days=offset)
+            close = 10 + offset / 10
+            rows.append({"date": day.isoformat(), "high": close + 0.2, "low": close - 0.2, "close": close})
         result = evaluate_outcomes(rows, "2026-01-01", 10)
-        self.assertAlmostEqual(result[5]["forward_return_pct"], 5.0) if 5 in result else self.assertEqual(result, {})
+        self.assertEqual(set(result), {5})
+        self.assertAlmostEqual(result[5]["forward_return_pct"], 5.0)
+        self.assertGreater(result[5]["mae_pct"], -5.0)
 
     def test_uses_first_n_future_candles(self):
-        rows = self.rows + [
-            {"date": f"2026-02-{day:02d}", "high": 12, "low": 8, "close": 11}
-            for day in range(1, 61)
-        ]
-        result = evaluate_outcomes(rows, "2026-01-28", 10)
+        rows = []
+        start = date(2026, 1, 1)
+        for offset in range(61):
+            day = start + timedelta(days=offset)
+            rows.append({"date": day.isoformat(), "high": 12, "low": 8, "close": 11})
+        result = evaluate_outcomes(rows, "2026-01-01", 10)
         self.assertEqual(set(result), {5, 20, 60})
         self.assertAlmostEqual(result[5]["forward_return_pct"], 10.0)
         self.assertAlmostEqual(result[5]["mae_pct"], -20.0)
