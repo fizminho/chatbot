@@ -25,7 +25,7 @@ function database() {
           }
           return { results: [] as T[] };
         },
-        async run() { return { success: true, meta: { changes: 0 } }; },
+        async run() { return { success: true, meta: { changes: sql.includes("portfolio_mutations") ? 1 : 0 } }; },
       };
       return statement;
     },
@@ -50,6 +50,52 @@ describe("GET /api/cash-movements", () => {
       balances: [{ currency: "USD", balance: 125.5 }, { currency: "MYR", balance: -20 }],
       nextCursor: null,
     });
+  });
+
+  it("records a dividend in both the cash ledger and dividend ledger atomically", async () => {
+    const { db, calls } = database();
+    const response = await worker.fetch(
+      new Request("https://sembang.example/api/cash-movements", {
+        method: "POST",
+        headers: {
+          Origin: "https://sembang.example",
+          "Content-Type": "application/json",
+          "Idempotency-Key": "dividend-test-0001",
+        },
+        body: JSON.stringify({
+          currency: "USD", type: "dividend", ticker: "AAPL", amount: 9,
+          grossAmount: 10, taxAmount: 1, description: "Quarterly dividend",
+          payDate: "2026-12-05", shares: 10, perShare: 1, exDate: "2026-11-20",
+        }),
+      }),
+      { DB: db, ACCESS_TEAM_DOMAIN: "team.example", ACCESS_AUD: "aud" } as Env,
+    );
+    expect(response.status).toBe(201);
+    expect(calls.some(call => call.sql.includes("INSERT INTO cash_movements") && call.values[1] === "dividend" && call.values[4] === "AAPL")).toBe(true);
+    expect(calls.some(call => call.sql.includes("INSERT INTO dividends") && call.values[0] === "AAPL" && call.values[4] === 9)).toBe(true);
+    expect(await response.json()).toMatchObject({ ticker: "AAPL", netDividend: 9, currency: "USD" });
+  });
+
+  it("rejects a dividend when gross less tax does not equal net cash received", async () => {
+    const { db, calls } = database();
+    const response = await worker.fetch(
+      new Request("https://sembang.example/api/cash-movements", {
+        method: "POST",
+        headers: {
+          Origin: "https://sembang.example",
+          "Content-Type": "application/json",
+          "Idempotency-Key": "dividend-test-0002",
+        },
+        body: JSON.stringify({
+          currency: "USD", type: "dividend", ticker: "AAPL", amount: 9,
+          grossAmount: 10, taxAmount: 0.5, description: "Invalid dividend",
+          payDate: "2026-12-05",
+        }),
+      }),
+      { DB: db, ACCESS_TEAM_DOMAIN: "team.example", ACCESS_AUD: "aud" } as Env,
+    );
+    expect(response.status).toBe(400);
+    expect(calls).toHaveLength(0);
   });
 
   it("rejects invalid cursors before querying the database", async () => {
