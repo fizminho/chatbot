@@ -1,4 +1,3 @@
-import type { Candle } from "../calc/indicators";
 import { getYahooDailyData, yahooCandleDate, type YahooDailyData } from "./yahoo";
 import type { KVNamespace } from "../types";
 
@@ -13,7 +12,7 @@ export function remainingYahooRefreshSlots(benchmarkCount: number): number {
 export interface BenchmarkDailyData {
   symbol: string;
   asOf: string | null;
-  candles: Candle[];
+  candles: YahooDailyData["candles"];
   source: YahooDailyData["source"];
   fetchedAt: string;
 }
