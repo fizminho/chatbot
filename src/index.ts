@@ -513,6 +513,7 @@ const BACKUP_ARRAYS=["holdings","transactions","cashMovements","dividends","sett
 const RESTORE_CONFIRMATION="RESTORE PORTFOLIO";
 function isRecord(value:unknown):value is BackupRecord{return !!value&&typeof value==="object"&&!Array.isArray(value)}
 function finite(value:unknown,nullable=false):boolean{return(nullable&&value===null)||(typeof value==="number"&&Number.isFinite(value))}
+function validIsoDateString(value:unknown):value is string{if(typeof value!=="string"||!/^\\d{4}-\\d{2}-\\d{2}$/.test(value))return false;const parsed=new Date(value+"T00:00:00Z");return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value}
 function validId(value:unknown):boolean{return typeof value==="number"&&Number.isSafeInteger(value)&&value>0}
 function parseBackup(value:unknown):{backup:BackupData|null;errors:string[];counts:Record<string,number>}{
  const errors:string[]=[],counts:Record<string,number>={};
@@ -554,7 +555,7 @@ function parseBackup(value:unknown):{backup:BackupData|null;errors:string[];coun
      !finite(row.net_amount)||Number(row.net_amount)<0||Math.abs(Number(row.gross_amount)-Number(row.tax_amount)-Number(row.net_amount))>0.02||
      !(row.shares===null||row.shares===undefined||(finite(row.shares)&&Number(row.shares)>0))||
      !(row.per_share===null||row.per_share===undefined||(finite(row.per_share)&&Number(row.per_share)>0))||
-     !(row.ex_date===null||row.ex_date===undefined||typeof row.ex_date==="string")||typeof row.pay_date!=="string"||typeof row.ts!=="string"||
+     !(row.ex_date===null||row.ex_date===undefined||validIsoDateString(row.ex_date))||!validIsoDateString(row.pay_date)||typeof row.ts!=="string"||
      !(row.actor===null||row.actor===undefined||typeof row.actor==="string"))errors.push("Dividend row "+(i+1)+" has invalid fields.");
  }
  const settingKeys=new Set<string>();
