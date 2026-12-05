@@ -3,6 +3,7 @@ import {
   GEMINI_MODEL,
   generatePortfolioAdvice,
   getGeminiModelCandidates,
+  PORTFOLIO_SYSTEM_INSTRUCTION,
 } from "../src/ai/gemini";
 import type { ComputedReport } from "../src/calc/report";
 
@@ -250,6 +251,13 @@ describe("Gemini portfolio prose", () => {
     const result = await generatePortfolioAdvice("Explain the move", report, "test-secret", fetcher);
     expect(result).toMatchObject({ ok: true, text: "The daily move was -10.73%, with an FX reference of 3.7749.", model: GEMINI_MODEL });
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("describes the active V2 action authority without treating V2 as shadow-only", () => {
+    expect(PORTFOLIO_SYSTEM_INSTRUCTION).toContain("deterministic Decision Engine v2 action mapped into management.actionLabel is authoritative");
+    expect(PORTFOLIO_SYSTEM_INSTRUCTION).not.toContain("Decision Engine v2 actions, score, conviction, gates, hysteresis and portfolio attention queue are also shadow-only");
+    expect(PORTFOLIO_SYSTEM_INSTRUCTION).toContain("candidate_stabilising as Candidate (research)");
+    expect(PORTFOLIO_SYSTEM_INSTRUCTION).toContain("never Potential Buy or a buy signal");
   });
 
   it("instructs models to keep commentary concise and ignore unrelated general headlines", () => {

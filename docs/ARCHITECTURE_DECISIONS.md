@@ -1,6 +1,6 @@
 # Architecture Decisions and Foundation Baseline
 
-**Status:** Worker foundation and Phases 0–4b implemented; Phase 5 automated scenario/replay validation is merged. Decision Engine v2 and Daily Losers v2 remain shadow-only while production journal operation and several weeks of live comparison are verified.
+**Status:** Worker foundation and Phases 0–4b implementation are present; Phase 5 automated scenario/replay tests are merged, but the required multi-week live evaluation is incomplete. Decision Engine v2 and Daily Losers v2 were activated early by operator decision. Production journal operation still requires runtime verification.
 
 ## Architecture
 
@@ -33,14 +33,14 @@ Workers Builds: production branch `main`, root directory repository root, build 
 - [x] Wrangler migration-before-deploy command\n- [x] Phase 0 deterministic report regression goldens\n- [x] Phase 1 instrument configuration and idempotent v1 decision journal
 - [x] Phase 2 indicators v2 and market-regime detection (shadow/additive only)
 - [x] Phase 3 structural brackets v2 and high-watermark trailing v2 (shadow/additive only)
-- [x] Phase 4 Decision Engine v2 with hard gates, hysteresis, v2 journal, attention queue and collapsed shadow panel (v1 remains authoritative)
+- [x] Phase 4 Decision Engine v2 with hard gates, hysteresis, v2 journal and attention queue (initially implemented in shadow mode; later activated early for eligible action labels)
 
 ## Next phases
 
-1. Phase 5 live validation: confirm the deployed weekday backfill is running, then review the policy-separated 5/20/60-session outcome metrics, paired v1/v2 action changes and action flip rates over several weeks. Keep v2 shadow-only until the v2 acceptance criteria are met.
+1. Phase 5 live validation: verify production journal/backfill operation, then review policy-separated 5/20/60-session outcomes, paired v1/v2 action changes and flip rates over several weeks. V2 is already active by operator choice; this evaluation remains a rollback/quality gate, not a completed switch gate.
 2. Phase 7 portfolio risk analytics, Phase 8 accounting upgrades, Phase 9 AI improvements and Phase 10 engineering hygiene remain later work.
 
-Phase 4b Daily Losers is implemented in shadow mode. See `AGENT_IMPROVEMENT_BRIEFv2.md` and the phase-specific implementation notes for the current acceptance criteria and rollout constraints.
+Phase 4b Daily Losers V2 is activated by operator choice. The V2 verdict is authoritative while its flag is on; the multi-week baseline evaluation in §16.11 remains incomplete. See `AGENT_IMPROVEMENT_BRIEFv2.md` and `docs/DAILY_LOSERS.md` for acceptance criteria and rollout constraints.
 
 ## External prerequisites
 
@@ -62,7 +62,7 @@ Create D1 database `chatbot-db` and KV namespace `CACHE`; add IDs to Wrangler co
 - V2 time-stop advisory remains untriggered until a deterministic decision score exists. Intraday stop flags are informational only and never override daily-close logic.
 
 
-## Phase 4 implementation notes (shadow only)
+## Phase 4 implementation notes (initial shadow implementation)
 
 - `DECISION_ENGINE_V2=shadow` enables the engine; any other value (including `off`) disables v2 calculation and journal writes. Wrangler defaults the flag to `shadow`.
 - Decision-specific features are recomputed using the v2 structural stop and targets. The existing Phase 2 feature/report fields are not changed.
@@ -72,7 +72,7 @@ Create D1 database `chatbot-db` and KV namespace `CACHE`; add IDs to Wrangler co
 - Add-candidate qualification requires a positive sizing-derived additional quantity, projected combined weight ≤ 25%, projected stop exposure ≤ 5%, fee-complete structural RR, relative strength, regime/pullback quality, a clean event window, known non-negative news assessment and two qualifying snapshots.
 - The portfolio calculation does not yet receive a reliable deterministic news assessment. Unknown news blocks add-candidates. Manual event dates use weekday counting, not exchange-specific holiday calendars. Strategy tags protect value/income holdings from trend-only exit review; thesis-specific weights are deferred until calibration evidence exists.
 - The top-five attention queue leads the chat report; detailed v2 evidence is collapsed by default. The renderer builds DOM nodes and uses text nodes, preserving the existing XSS safety property.
-- AI providers are explicitly instructed to treat all v2 decisions and scores as shadow context only. V1 management, stops, sizing, exit plans and labels remain authoritative.
+- At initial implementation, AI providers treated V2 decisions as shadow context. Following the 2026-12-05 activation, AI instructions now treat the V2-mapped action label as authoritative for eligible positions. V1 remains a comparison/rollback reference; legacy stops, brackets, sizing and exit plans remain unchanged.
 - TypeScript build, Vitest, Python reference tests, dependency audit, UI syntax check and Wrangler deployment dry-run pass in PR #88. This does not prove that the production D1 migration state or deployed Worker has been verified.
 - The current weekday cron persists monitoring and decision snapshots; there is no separate outbound scheduled-digest channel yet.
 
