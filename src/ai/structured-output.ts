@@ -119,7 +119,7 @@ export function parseAndResolveStructuredAiOutput(
   if (!isRecord(parsed) || Object.keys(parsed).sort().join(",") !== "headline,missing_data,points,watch") {
     return { ok:false, markdown:null, reasonCode:"invalid_schema" };
   }
-  if (!isText(parsed.headline,200) || /\d|\{\{|\}\}/.test(parsed.headline)) return { ok:false, markdown:null, reasonCode:"invalid_headline" };
+  if (!isText(parsed.headline,200) || /\d|\{\{|\}\}/.test(String(parsed.headline))) return { ok:false, markdown:null, reasonCode:"invalid_headline" };
   if (!Array.isArray(parsed.points) || parsed.points.length > 6 ||
       !Array.isArray(parsed.watch) || parsed.watch.length > 5 ||
       !Array.isArray(parsed.missing_data) || parsed.missing_data.length > 5) {
@@ -189,7 +189,7 @@ export function parseAndResolveStructuredAiOutput(
   if (combined.valuationComplete === false && !missingData.some(item => /fx|currency|combined|valuation|usd|myr/i.test(String(item)))) {
     return { ok:false, markdown:null, reasonCode:"missing_fx_disclaimer" };
   }
-  const lines = ["**" + parsed.headline + "**"];
+  const lines = ["**" + String(parsed.headline) + "**"];
   for (const point of resolvedPoints) lines.push("- **" + point.ticker + "** (" + point.tone + "): " + point.text);
   if (watch.length) lines.push("", "**Watch next**", ...watch.map(item => "- " + String(item)));
   if (missingData.length) lines.push("", "**Missing data**", ...missingData.map(item => "- " + String(item)));
