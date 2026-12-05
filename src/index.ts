@@ -524,7 +524,11 @@ function parseBackup(value:unknown):{backup:BackupData|null;errors:string[];coun
   if(!Array.isArray(rows)){errors.push(key+" must be an array.");counts[key]=0;continue}
   if(rows.length>750){errors.push(key+" exceeds the 750-record restore limit.");counts[key]=rows.length;continue}
   if(rows.some(row=>!isRecord(row))){errors.push(key+" contains an invalid record.");counts[key]=rows.length;continue}
-  parsed[key]=(key==="monitoringHistory"?rows.map(row=>({...row,evidence_score:row.evidence_score??null,evidence_confidence:row.evidence_confidence??null,evidence_json:row.evidence_json??null})):key==="transactions"?rows.map(row=>({...row,usd_myr_rate:row.usd_myr_rate??null})):rows) as BackupRecord[];counts[key]=rows.length;
+  let normalizedRows=rows;
+  if(key==="monitoringHistory")normalizedRows=rows.map(row=>({...row,evidence_score:row.evidence_score??null,evidence_confidence:row.evidence_confidence??null,evidence_json:row.evidence_json??null}));
+  else if(key==="transactions")normalizedRows=rows.map(row=>({...row,currency:row.currency??null,usd_myr_rate:row.usd_myr_rate??null}));
+  else if(key==="cashMovements")normalizedRows=rows.map(row=>({...row,reference_ticker:row.reference_ticker??null}));
+  parsed[key]=normalizedRows as BackupRecord[];counts[key]=rows.length;
  }
  if(errors.length)return{backup:null,errors,counts};
  const tickers=new Set<string>();
