@@ -168,16 +168,13 @@ function betaFor(a:RiskV2ReturnPoint[],b:RiskV2ReturnPoint[]):{beta:number|null;
 export function calculatePortfolioRiskV2(input:PortfolioRiskV2Input):PortfolioRiskV2Result {
   const positions=input.positions.filter(p=>p.marketValueMyr!==0);
   const incomplete=positions.filter(p=>!valid(p.marketValueMyr)||p.marketValueMyr!<0||cleanReturns(p.returnsMyr,input.asOfDate).length<MIN_HISTORY).map(p=>p.ticker);
-  if((positions.some(p=>p.currency==="USD")||(valid(input.usdExposureMyr)&&input.usdExposureMyr!>0))&&!input.fxAvailable){
+  if((positions.some(p=>p.currency==="USD")||(valid(input.usdExposureMyr)&&input.usdExposureMyr>0))&&!input.fxAvailable){
     return empty(input,"incomplete_fx",positions.filter(p=>p.currency==="USD").map(p=>p.ticker),["Historical USD/MYR conversion is unavailable; combined MYR return risk is withheld."]);
   }
   const nav=input.totalNavMyr;
   if(!valid(nav)||nav<=0||!valid(input.investedValueMyr)||input.investedValueMyr!<0||
      positions.some(p=>!valid(p.marketValueMyr))||Math.abs(positions.reduce((s,p)=>s+(p.marketValueMyr??0),0)-input.investedValueMyr!)>Math.max(0.02,input.investedValueMyr!*0.001)){
     return empty(input,"incomplete_valuation",incomplete,["Combined MYR NAV or one or more position valuations are incomplete."]);
-  }
-  if(positions.some(p=>p.currency==="USD")&&!input.fxAvailable){
-    return empty(input,"incomplete_fx",positions.filter(p=>p.currency==="USD").map(p=>p.ticker),["Historical USD/MYR conversion is unavailable; combined MYR return risk is withheld."]);
   }
   if(incomplete.length){
     return empty(input,"insufficient_history",incomplete,["At least 40 aligned daily MYR return observations are required for every held position."]);
