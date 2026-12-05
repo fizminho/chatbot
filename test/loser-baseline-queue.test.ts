@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import type {Env} from "../src/types";
-import {enqueueLoserBaselineCandidates,listPendingLoserBaselineQueue,markLoserBaselineQueue} from "../src/calc/losers/journal";
+import {enqueueLoserBaselineCandidates,listPendingLoserBaselineQueue,markLoserBaselineQueue,normalizeLoserBaselineBatchSize} from "../src/calc/losers/journal";
 
 function fakeD1(){
  const batches:Array<Array<{sql:string;values:unknown[]}>>=[];
@@ -29,6 +29,13 @@ const row={market:"MY" as const,ticker:"1155",yahooSymbol:"1155.KL",name:"Mayban
  providerSessionDate:"2026-12-04",providerPrice:10,providerChangePct:-2,providerVolume:100000,providerTradedValue:1000000,tradingStatus:"active"};
 
 describe("Daily Losers baseline validation queue",()=>{
+ it("bounds manual research batches to ten and keeps scheduled default at two",()=>{
+  expect(normalizeLoserBaselineBatchSize(undefined)).toBe(2);
+  expect(normalizeLoserBaselineBatchSize(10)).toBe(10);
+  expect(normalizeLoserBaselineBatchSize(99)).toBe(10);
+  expect(normalizeLoserBaselineBatchSize(0)).toBe(1);
+  expect(normalizeLoserBaselineBatchSize(4.8)).toBe(4);
+ });
  it("persists provider session metadata idempotently",async()=>{
   const state=fakeD1();
   const count=await enqueueLoserBaselineCandidates(state.db,[row],new Date("2026-12-05T00:00:00Z"));
