@@ -2,7 +2,9 @@ import type { ComputedReport } from "../calc/report";
 import type { PortfolioNewsContext } from "../news/context";
 import type { NewsAwarePortfolioDecision } from "../calc/news-assessment";
 import type { ReportPositionScenarioContext } from "../calc/position-scenarios";
-import { PORTFOLIO_SYSTEM_INSTRUCTION } from "./prompt";
+import { PORTFOLIO_SYSTEM_INSTRUCTION, PORTFOLIO_STRUCTURED_OUTPUT_INSTRUCTION } from "./prompt";
+import type { AiContextPayload } from "./context";
+import { parseAndResolveStructuredAiOutput } from "./structured-output";
 import { validateAiText, type AiOutputValidationMode } from "./validation";
 export { PORTFOLIO_SYSTEM_INSTRUCTION, PROMPT_VERSION } from "./prompt";
 
@@ -144,10 +146,21 @@ export async function generatePortfolioAdvice(
   report: ComputedReport,
   apiKey: string | undefined,
   fetcher: typeof fetch = fetch,
-  options: { primaryModel?: string; fallbackModels?: string; timeoutMs?: number; newsContext?: PortfolioNewsContext; newsDecision?: NewsAwarePortfolioDecision; positionScenarios?: ReportPositionScenarioContext[]; conversationHistory?: Array<{role:"user"|"assistant";content:string}>; validationMode?: AiOutputValidationMode } = {},
+  options: { primaryModel?: string; fallbackModels?: string; timeoutMs?: number; newsContext?: PortfolioNewsContext; newsDecision?: NewsAwarePortfolioDecision; positionScenarios?: ReportPositionScenarioContext[]; conversationHistory?: Array<{role:"user"|"assistant";content:string}>; validationMode?: AiOutputValidationMode; aiContext?: AiContextPayload; outputFormat?: "legacy" | "structured" } = {},
 ): Promise<GeminiAdviceResult> {
   if (!apiKey?.trim()) return { ok: false, text: null, reason: "unconfigured" };
-  const payload = JSON.stringify({ user_question: question, conversation_context: options.conversationHistory ?? [], computed_portfolio_report: report, news_context: options.newsContext ?? null, deterministic_news_decision: options.newsDecision ?? null, deterministic_position_scenarios: options.positionScenarios ?? null });
+  const payload = JSON.stringify({
+    user_question: question,
+    question_route: options.aiContext?.route ?? null,
+    context_scope: options.aiContext?.scope ?? "portfolio",
+    what_changed: options.aiContext?.whatChanged ?? [],
+    context_limitations: options.aiContext?.limitations ?? [],
+    conversation_context: options.conversationHistory ?? [],
+    computed_portfolio_report: options.aiContext?.report ?? report,
+    news_context: options.aiContext?.newsContext ?? options.newsContext ?? null,
+    deterministic_news_decision: options.aiContext?.newsDecision ?? options.newsDecision ?? null,
+    deterministic_position_scenarios: options.aiContext?.positionScenarios ?? options.positionScenarios ?? null,
+  });
   if (payload.length > 180_000) return { ok: false, text: null, reason: "invalid_response" };
 
   const models = getGeminiModelCandidates(options.primaryModel, options.fallbackModels);
@@ -169,7 +182,7 @@ export async function generatePortfolioAdvice(
           body: JSON.stringify({
             model,
             store: false,
-            system_instruction: PORTFOLIO_SYSTEM_INSTRUCTION,
+            system_instruction: options.outputFormat === "structured" ? PORTFOLIO_SYSTEM_INSTRUCTION + "\\n" + PORTFOLIO_STRUCTURED_OUTPUT_INSTRUCTION : PORTFOLIO_SYSTEM_INSTRUCTION,
             input: payload,
             generation_config: generationConfigForModel(),
           }),
@@ -222,7 +235,7 @@ export async function generatePortfolioAdvice(
         break;
       }
       const root = data && typeof data === "object" ? data as Record<string, unknown> : {};
-      const text = extractOutputText(data);
+      let text = extractOutputText(data);
       if (typeof root.status === "string" && root.status !== "completed") {
         sawInvalid = true;
         lastProviderMessage = describeInvalidInteraction(data);
@@ -235,10 +248,25 @@ export async function generatePortfolioAdvice(
         console.warn("[gemini] empty or oversized model output", { model, diagnostic: lastProviderMessage });
         break;
       }
+      const evidence = {
+        report: options.aiContext?.report ?? report,
+        newsContext: options.aiContext?.newsContext ?? options.newsContext,
+        newsDecision: options.aiContext?.newsDecision ?? options.newsDecision,
+        positionScenarios: options.aiContext?.positionScenarios ?? options.positionScenarios,
+      };
+      if (options.outputFormat === "structured") {
+        const parsed = parseAndResolveStructuredAiOutput(text, evidence.report, evidence);
+        if (!parsed.ok || !parsed.markdown) {
+          console.warn("[ai] structured output rejected", { provider: "gemini", reasonCode: parsed.reasonCode ?? "invalid_output" });
+          return { ok: false, text: null, reason: "invalid_response", attemptedModels,
+            providerStatus: response.status, providerMessage: "AI structured output failed validation." };
+        }
+        text = parsed.markdown;
+      }
       if (options.validationMode === "shadow" || options.validationMode === "on") {
         const validation = validateAiText(text, {
-          report, newsContext: options.newsContext, newsDecision: options.newsDecision,
-          positionScenarios: options.positionScenarios,
+          report: evidence.report, newsContext: evidence.newsContext, newsDecision: evidence.newsDecision,
+          positionScenarios: evidence.positionScenarios,
         });
         if (!validation.valid) {
           console.warn("[ai] output evidence validation", {
