@@ -6,6 +6,7 @@ import type { Env } from "../types";
 import { generateIlmuPortfolioAdvice } from "./ilmu";
 import { generatePortfolioAdvice } from "./gemini";
 import type { AiOutputValidationMode } from "./validation";
+import { buildAiContext } from "./context";
 
 type ContextOptions = {
   newsContext?: PortfolioNewsContext;
@@ -38,6 +39,16 @@ export async function generateRoutedPortfolioAdvice(
   fetcher: typeof fetch = fetch,
   options: ContextOptions = {},
 ): Promise<RoutedAdviceResult> {
+  const aiContext = buildAiContext(question, report, options);
+  const providerOptions = {
+    ...options,
+    aiContext,
+    newsContext: aiContext.newsContext ?? undefined,
+    newsDecision: aiContext.newsDecision ?? undefined,
+    positionScenarios: aiContext.positionScenarios,
+    outputFormat: env.AI_OUTPUT_FORMAT_V2 === "on" || env.AI_OUTPUT_FORMAT_V2 === "shadow" ? "structured" as const : "legacy" as const,
+    validationMode: env.AI_OUTPUT_VALIDATION === "on" ? "on" as const : env.AI_OUTPUT_VALIDATION === "shadow" ? "shadow" as const : "off" as const,
+  };
   let ilmuFailure: Awaited<ReturnType<typeof generateIlmuPortfolioAdvice>> | null = null;
   if (env.ILMU_API_KEY) {
     try {
@@ -51,8 +62,7 @@ export async function generateRoutedPortfolioAdvice(
           const configured = Number(env.ILMU_MAX_REQUEST_COST_RM ?? "0.35");
           return Number.isFinite(configured) ? Math.max(0, configured) : 0.35;
         })(),
-        ...options,
-        validationMode: env.AI_OUTPUT_VALIDATION === "on" ? "on" : env.AI_OUTPUT_VALIDATION === "shadow" ? "shadow" : "off",
+        ...providerOptions,
       });
       if (ilmuFailure.ok && ilmuFailure.text) return { ...ilmuFailure, provider: "ilmu" };
     } catch (error) {
@@ -71,8 +81,7 @@ export async function generateRoutedPortfolioAdvice(
     const result = await generatePortfolioAdvice(question, report, env.GEMINI_API_KEY, fetcher, {
       primaryModel: env.GEMINI_MODEL,
       fallbackModels: env.GEMINI_MODEL_FALLBACKS,
-      ...options,
-      validationMode: env.AI_OUTPUT_VALIDATION === "on" ? "on" : env.AI_OUTPUT_VALIDATION === "shadow" ? "shadow" : "off",
+      ...providerOptions,
     });
     if (result.ok && result.text) {
       const reason = ilmuFailure?.fallbackReason ?? (ilmuFailure ? "ILMU did not return usable output." : "ILMU_API_KEY is not configured.");
