@@ -122,7 +122,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
    const benchmark=benchmarks.get(queued.market)??null;
    if(!benchmark){await markLoserBaselineQueue(env.DB,queued.id,"defer","Benchmark history unavailable; retry after cooldown.");summary.baselineQueueDeferred++;continue;}
    let yahooSymbol=queued.yahoo_symbol;
-   if(queued.market==="MY"&&!/^\\d{4,6}\\.KL$/.test(yahooSymbol)){
+   if(queued.market==="MY"&&!/^\d{4,6}\.KL$/.test(yahooSymbol)){
     const resolved=await resolveBursaYahooSymbol(queued.ticker,queued.name,env.CACHE).catch(()=>null);
     if(!resolved){await markLoserBaselineQueue(env.DB,queued.id,"rejected","Bursa Yahoo symbol could not be resolved.");summary.baselineQueueRejected++;continue;}
     yahooSymbol=resolved;
@@ -965,7 +965,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
    if(shadowEnabled&&env.DB){
     const providerSessionDate=(value:string|null|undefined):string|null=>{
      if(!value)return null;
-     if(/^\\d{4}-\\d{2}-\\d{2}$/.test(value))return value;
+     if(/^\d{4}-\d{2}-\d{2}$/.test(value))return value;
      const parsed=new Date(value);if(!Number.isFinite(parsed.getTime()))return null;
      const parts=new Intl.DateTimeFormat("en-CA",{timeZone:market==="US"?"America/New_York":"Asia/Kuala_Lumpur",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(parsed);
      const values=new Map(parts.map(part=>[part.type,part.value]));
@@ -975,7 +975,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
     const queueRows=source.candidates.filter(candidate=>!selectedSet.has(candidate.ticker.toUpperCase())).flatMap(candidate=>{
      const providerAsOf=candidate.providerAsOf??source.asOf??null,sessionDate=providerSessionDate(providerAsOf);
      if(!providerAsOf||!sessionDate)return [];
-     const yahooSymbol=market==="US"?candidate.ticker:/^\\d{4,6}$/.test(candidate.ticker)?candidate.ticker+".KL":candidate.yahooSymbol;
+     const yahooSymbol=market==="US"?candidate.ticker:/^\d{4,6}$/.test(candidate.ticker)?candidate.ticker+".KL":candidate.yahooSymbol;
      return [{market,ticker:candidate.ticker,yahooSymbol,name:candidate.name,providerAsOf,providerSessionDate:sessionDate,
       providerPrice:candidate.price,providerChangePct:candidate.changePercent,providerVolume:candidate.volume,
       providerTradedValue:candidate.tradedValue,tradingStatus:candidate.tradingStatus??null}];
