@@ -122,12 +122,19 @@ export function buildAiContext(
     ...report.accountingV2,
     positions: report.accountingV2.positions.filter(item => tickers.has(item.ticker)),
   } : null;
+  const staleTickers = report.freshness.staleTickers.filter(ticker => tickers.has(ticker));
+  const undatedTickers = report.freshness.undatedTickers.filter(ticker => tickers.has(ticker));
+  const scopedFreshnessStatus = positions.length === 0 ? report.freshness.status
+    : staleTickers.length > 0 || positions.some(position => position.freshness.status === "stale") ? "stale"
+    : undatedTickers.length > 0 || positions.some(position => position.freshness.status === "unknown") ? "unknown"
+    : "fresh";
   const scopedReport: Record<string, unknown> = {
     generatedAt: report.generatedAt,
     freshness: {
       ...report.freshness,
-      staleTickers: report.freshness.staleTickers.filter(ticker => tickers.has(ticker)),
-      undatedTickers: report.freshness.undatedTickers.filter(ticker => tickers.has(ticker)),
+      status: scopedFreshnessStatus,
+      staleTickers,
+      undatedTickers,
     },
     positions,
     actionQueue: report.actionQueue.filter(item => tickers.has(item.ticker)).slice(0,5),
@@ -145,7 +152,10 @@ export function buildAiContext(
     portfolioRiskV2ActionQueue: (report.portfolioRiskV2ActionQueue ?? []).filter(item => tickers.has(item.ticker)).slice(0,5),
     accountingV2,
     completeness: {
-      ...report.completeness,
+      positionCount: positions.length,
+      pricedPositions: positions.filter(position => position.portfolio.marketPrice !== null).length,
+      unpricedPositions: positions.filter(position => position.portfolio.marketPrice === null).length,
+      datedYahooPositions: positions.filter(position => position.source === "yahoo" && position.asOf !== null).length,
       positionsWithoutBrackets: report.completeness.positionsWithoutBrackets.filter(ticker => tickers.has(ticker)),
     },
   };
