@@ -42,7 +42,10 @@ export interface RiskV2BenchmarkInput {
 export interface PortfolioRiskV2Input {
   asOfDate: string;
   totalNavMyr: number | null;
+  /** Sum of priced non-MMF positions included in the return matrix. */
   investedValueMyr: number | null;
+  /** All USD-denominated NAV, including cash and MMFs, converted with validated current FX. */
+  usdExposureMyr?: number | null;
   fxAvailable: boolean;
   positions: RiskV2PositionInput[];
   benchmarks?: RiskV2BenchmarkInput[];
@@ -165,7 +168,7 @@ function betaFor(a:RiskV2ReturnPoint[],b:RiskV2ReturnPoint[]):{beta:number|null;
 export function calculatePortfolioRiskV2(input:PortfolioRiskV2Input):PortfolioRiskV2Result {
   const positions=input.positions.filter(p=>p.marketValueMyr!==0);
   const incomplete=positions.filter(p=>!valid(p.marketValueMyr)||p.marketValueMyr!<0||cleanReturns(p.returnsMyr,input.asOfDate).length<MIN_HISTORY).map(p=>p.ticker);
-  if(positions.some(p=>p.currency==="USD")&&!input.fxAvailable){
+  if((positions.some(p=>p.currency==="USD")||(valid(input.usdExposureMyr)&&input.usdExposureMyr!>0))&&!input.fxAvailable){
     return empty(input,"incomplete_fx",positions.filter(p=>p.currency==="USD").map(p=>p.ticker),["Historical USD/MYR conversion is unavailable; combined MYR return risk is withheld."]);
   }
   const nav=input.totalNavMyr;
@@ -248,7 +251,7 @@ export function calculatePortfolioRiskV2(input:PortfolioRiskV2Input):PortfolioRi
     ?1/positiveShares.reduce((s,v)=>s+(v/shareSum)**2,0):null;
   const investedWeightSum=weights.reduce((s,v)=>s+v,0);
   const effectiveValue=investedWeightSum>0?1/weights.reduce((s,v)=>s+(v/investedWeightSum)**2,0):null;
-  const usdValue=positions.filter(p=>p.currency==="USD").reduce((s,p)=>s+(p.marketValueMyr??0),0);
+  const usdValue=valid(input.usdExposureMyr)?input.usdExposureMyr:positions.filter(p=>p.currency==="USD").reduce((s,p)=>s+(p.marketValueMyr??0),0);
   const usdExposurePct=usdValue/nav*100;
   const betaByPosition=positions.map(p=>{
     const benchmark=input.benchmarks?.find(b=>b.currency===p.currency);
@@ -272,7 +275,8 @@ export function calculatePortfolioRiskV2(input:PortfolioRiskV2Input):PortfolioRi
       observations:rows.length?Math.min(...rows.map(p=>p.betaObservations)):0};
   });
   const notes=[
-    "Historical MYR-denominated daily returns; not a forecast.",
+    "Historical MYR-denominated daily returns for quoted non-MMF positions; not a forecast.",
+    "Cash and money-market funds are excluded from the return matrix and treated as zero-return NAV weight; USD exposure stress includes USD holdings and USD cash when fully valued.",
     "Annualized volatility uses 252 sessions. Ten-day VaR/ES use square-root-of-time scaling and are approximations.",
     "Correlation clusters use pairwise correlation >= 0.70; unavailable pairs are not assumed uncorrelated.",
     "FX exposure stress is a static +/-5% USD/MYR shock applied to current USD NAV weight; it is not a forecast."
