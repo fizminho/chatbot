@@ -626,6 +626,33 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  lines.push("A zero additional quantity means the risk, concentration or cash limit leaves no room to add. An excess quantity means the current holding exceeds the model's reference size; it is a review flag, not an automatic sell instruction. This calculation uses current-price-to-stop distance, not cost-basis P/L at stop.");
  lines.push("","","### Combined portfolio risk at current stop levels","","MYR-converted portfolio-wide cost-basis stop scenario, not a forecast. It assumes each non-MMF position exits at its calculated stop; fees, slippage, gaps and liquidity are excluded.");
   if(computedReport.combinedRisk){const r=computedReport.combinedRisk;lines.push("- Combined gross loss: MYR "+(r.grossLoss??0).toFixed(2)+"; gain offset: MYR "+(r.gainOffset??0).toFixed(2)+"; net P/L at stops: MYR "+(r.netPnlAtStops??0).toFixed(2)+"; worst-case loss after gain offsets: MYR "+(r.worstCaseLoss??0).toFixed(2)+"; "+(r.worstCaseLossPct===null?"N/A":r.worstCaseLossPct.toFixed(2)+"% of combined NAV")+". Coverage "+r.coveredPositions+"/"+r.eligiblePositions+".");for(const p of r.positions){lines.push("- "+p.ticker+(p.provisional?" (provisional)":"")+": cost-basis loss at stop MYR "+(p.grossLoss===null?"N/A":p.grossLoss.toFixed(2))+"; gain MYR "+(p.gainAtStop===null?"N/A":p.gainAtStop.toFixed(2))+"; net P/L MYR "+(p.pnlAtStop===null?"N/A":p.pnlAtStop.toFixed(2))+"; current-price-to-stop exposure MYR "+(p.priceToStopExposure===null?"N/A":p.priceToStopExposure.toFixed(2))+".");}}else lines.push("- Combined stop risk withheld because combined valuation, FX or a holding stop is incomplete.");
+  lines.push("","","### Portfolio risk V2 (shadow)","","Historical MYR-denominated return-risk analytics. These are descriptive historical measures, not forecasts, guaranteed losses or trade instructions. V2 sizing flags are informational only and do not change the existing position-sizing output.");
+  const riskV2=computedReport.portfolioRiskV2;
+  if(!riskV2)lines.push("- Portfolio risk V2 is unavailable.");
+  else if(riskV2.status!=="ready"){
+   lines.push("- Status: "+riskV2.status.replace(/_/g," ")+". Portfolio-wide volatility, VaR/ES, drawdown and risk contributions are withheld.");
+   if(riskV2.incompleteTickers.length)lines.push("- Incomplete positions: "+riskV2.incompleteTickers.join(", ")+".");
+   for(const note of riskV2.notes)lines.push("- "+note);
+  }else{
+   const n=(value:number|null)=>value===null?"N/A":value.toFixed(2)+"%";
+   const count=(value:number|null)=>value===null?"N/A":value.toFixed(2);
+   lines.push("- Observations: "+riskV2.observations+" aligned daily returns through "+riskV2.asOfDate+".");
+   lines.push("- Historical volatility: "+n(riskV2.portfolioVolatilityDailyPct)+" daily; "+n(riskV2.portfolioVolatilityAnnualizedPct)+" annualized.");
+   lines.push("- Historical 95% VaR / ES: 1-day "+n(riskV2.historicalVaR95OneDayPct)+" / "+n(riskV2.historicalES95OneDayPct)+"; 10-day approximation "+n(riskV2.historicalVaR95TenDayPct)+" / "+n(riskV2.historicalES95TenDayPct)+".");
+   lines.push("- Drawdown: maximum "+n(riskV2.maxDrawdownPct)+"; current "+n(riskV2.currentDrawdownPct)+".");
+   lines.push("- Effective number of bets: value-weighted "+count(riskV2.effectiveBetsValueWeighted)+"; risk-weighted "+count(riskV2.effectiveBetsRiskWeighted)+".");
+   lines.push("- USD exposure: "+n(riskV2.usdExposurePctNav)+" of combined NAV; static USD/MYR +5% / -5% stress impact: "+n(riskV2.usdFxUp5PctNavImpact)+" / "+n(riskV2.usdFxDown5PctNavImpact)+".");
+   lines.push("","**Correlation clusters**","Cluster | Holdings | Combined NAV exposure | Stop exposure | 2.5% stop-risk cap");
+   lines.push("--- | --- | ---: | ---: | ---");
+   for(const cluster of riskV2.clusters)lines.push(cluster.id+" | "+cluster.tickers.join(", ")+" | "+n(cluster.exposurePctNav)+" | "+n(cluster.stopExposurePctNav)+" | "+(cluster.stopExposurePctNav===null?"Not assessed":cluster.overStopExposureCap?"Exceeded":"Within cap"));
+   lines.push("","**Position risk and sizing diagnostics**","Ticker | Annualized volatility | Beta | Risk contribution | Share of portfolio risk | Cluster cap | Volatility scale");
+   lines.push("--- | ---: | ---: | ---: | ---: | --- | ---:");
+   for(const position of [...riskV2.positions].sort((a,b)=>(b.shareOfPortfolioRiskPct??-Infinity)-(a.shareOfPortfolioRiskPct??-Infinity))){
+    lines.push(position.ticker+" | "+n(position.annualizedVolatilityPct)+" | "+count(position.beta)+" | "+n(position.riskContributionPct)+" | "+n(position.shareOfPortfolioRiskPct)+" | "+(position.clusterCapExceeded?"Exceeded":"Within / unavailable")+" | "+count(position.volatilityScale));
+   }
+   for(const beta of riskV2.portfolioBetaByCurrency)lines.push("- "+beta.currency+" sleeve beta: "+count(beta.beta)+" ("+beta.observations+" aligned observations).");
+   for(const note of riskV2.notes)lines.push("- "+note);
+  }
   lines.push("","","### Native-currency stop-risk detail (supplemental)","","The following USD and MYR rows are diagnostic breakdowns only; combined MYR risk above is the portfolio-wide basis.");
  for(const c of risk.currencies){
   const total=c.totalValue===null?"N/A":c.totalValue.toFixed(2);
