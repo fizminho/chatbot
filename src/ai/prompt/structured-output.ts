@@ -1,5 +1,5 @@
 export const PORTFOLIO_STRUCTURED_OUTPUT_INSTRUCTION = [
-  "For this request, output exactly one raw JSON object and no Markdown fences or surrounding commentary.",
+  "This JSON-only contract overrides any earlier instruction to output Markdown. Return exactly one raw JSON object with no Markdown fences or surrounding commentary.",
   "The object must contain exactly these keys: headline, points, watch, missing_data.",
   "headline is one short string with no digits. points is an array of at most 6 objects, each with exactly ticker, text and tone. tone must be risk, neutral or positive. watch and missing_data are arrays of at most 5 short strings each.",
   "Every point ticker must be an exact ticker from the supplied scoped report. Do not invent a ticker.",
