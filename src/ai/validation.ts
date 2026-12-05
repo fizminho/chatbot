@@ -29,6 +29,15 @@ function collectEvidence(value: unknown, allowed: Set<string>, dates: Set<string
   }
   if (typeof value === "string") {
     for (const match of value.matchAll(ISO_DATE)) dates.add(match[0]);
+    const text = value
+      .replace(ISO_TIMESTAMP, " ")
+      .replace(ISO_DATE, " ")
+      .replace(/\b\d{1,8}\.[A-Z]{1,5}\b/g, " ")
+      .replace(TECHNICAL_LABELS, " ");
+    for (const token of text.match(NUMBER_TOKEN) ?? []) {
+      const parsed = Number(token.replace(/,/g, "").replace(/%$/, ""));
+      if (Number.isFinite(parsed)) allowed.add(normalizedNumber(parsed));
+    }
     return;
   }
   if (!value || typeof value !== "object" || visited.has(value)) return;
