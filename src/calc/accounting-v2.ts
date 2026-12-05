@@ -148,17 +148,18 @@ export function replayFifoTradesV2(input:FifoReplayInput):FifoReplayResult {
   if(!validTrades)notes.push("Trade history contains invalid or unmatched records.");
   if(!trades.length)notes.push("No trade history is available for FIFO replay.");
 
-  const unrealizedPnl=finite(input.currentPrice)&&input.currentPrice>0
-    ?lots.reduce((sum,lot)=>sum+(input.currentPrice-lot.costPrice)*lot.quantity,0):null;
-  if(input.currency==="USD"&&lots.length>0&&unrealizedPnl===null){unrealizedPriceAvailable=false;unrealizedFxAvailable=false;}
+  const currentPrice=finite(input.currentPrice)&&input.currentPrice>0?input.currentPrice:null;
+  const unrealizedPnl=currentPrice!==null
+    ?lots.reduce((sum,lot)=>sum+(currentPrice-lot.costPrice)*lot.quantity,0):null;
   let unrealizedPrice=0,unrealizedFx=0,unrealizedPriceAvailable=true,unrealizedFxAvailable=true;
-  if(input.currency==="MYR"&&unrealizedPnl!==null){unrealizedPrice=unrealizedPnl;unrealizedFx=0;}
-  else if(input.currency==="USD"&&unrealizedPnl!==null){
+  if(input.currency==="USD"&&lots.length>0&&currentPrice===null){unrealizedPriceAvailable=false;unrealizedFxAvailable=false;}
+  if(input.currency==="MYR"&&currentPrice!==null&&unrealizedPnl!==null){unrealizedPrice=unrealizedPnl;unrealizedFx=0;}
+  else if(input.currency==="USD"&&currentPrice!==null&&unrealizedPnl!==null){
     for(const lot of lots){
       if(lot.usdMyrRate===null){unrealizedPriceAvailable=false;unrealizedFxAvailable=false;continue;}
-      unrealizedPrice+=(input.currentPrice!-lot.costPrice)*lot.quantity*lot.usdMyrRate;
+      unrealizedPrice+=(currentPrice-lot.costPrice)*lot.quantity*lot.usdMyrRate;
       if(finite(input.currentFxRate)&&input.currentFxRate>0){
-        unrealizedFx+=input.currentPrice!*lot.quantity*(input.currentFxRate-lot.usdMyrRate);
+        unrealizedFx+=currentPrice*lot.quantity*(input.currentFxRate-lot.usdMyrRate);
       }else unrealizedFxAvailable=false;
     }
   }
@@ -274,9 +275,9 @@ export function aggregateDividendIncomeV2(records:DividendRecordV2[],asOfDate:st
     const currency=byCurrency.get(row.currency)??{currency:row.currency,grossAmount:0,taxAmount:0,netAmount:0};
     currency.grossAmount+=row.grossAmount;currency.taxAmount+=row.taxAmount;currency.netAmount+=row.netAmount;byCurrency.set(row.currency,currency);
   }
-  const tidy=(row:{ticker?:string;currency:AccountingCurrency;grossAmount:number;taxAmount:number;netAmount:number})=>({
-    ...row,grossAmount:round(row.grossAmount,4),taxAmount:round(row.taxAmount,4),netAmount:round(row.netAmount,4),
-  });
-  return {byTicker:[...byTicker.values()].map(tidy).sort((a,b)=>a.ticker.localeCompare(b.ticker)),
-    byCurrency:[...byCurrency.values()].map(tidy).sort((a,b)=>a.currency.localeCompare(b.currency))};
+  const tickerRows=[...byTicker.values()].map(row=>({...row,grossAmount:round(row.grossAmount,4),
+    taxAmount:round(row.taxAmount,4),netAmount:round(row.netAmount,4)})).sort((a,b)=>a.ticker.localeCompare(b.ticker));
+  const currencyRows=[...byCurrency.values()].map(row=>({...row,grossAmount:round(row.grossAmount,4),
+    taxAmount:round(row.taxAmount,4),netAmount:round(row.netAmount,4)})).sort((a,b)=>a.currency.localeCompare(b.currency));
+  return {byTicker:tickerRows,byCurrency:currencyRows};
 }
