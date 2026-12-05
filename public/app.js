@@ -25,6 +25,7 @@ $("#opportunity-form").addEventListener("submit",event=>{event.preventDefault();
 $("#opportunity-cash-refresh").addEventListener("click",()=>void loadOpportunityCash());
 $("#losers-us-refresh").addEventListener("click",()=>void refreshLoserList("US"));
 $("#losers-my-refresh").addEventListener("click",()=>void refreshLoserList("MY"));
+$("#losers-run-baseline").addEventListener("click",()=>void runLoserBaselineBatch());
 $("#losers-basket-plan").addEventListener("click",()=>void submitLoserBasket());
 $("#losers-evaluation-load").addEventListener("click",()=>void loadLoserEvaluation());
 $("#opportunity-add-cash").addEventListener("click",()=>openAction("cash"));
@@ -1410,6 +1411,20 @@ async function refreshLoserList(market){
   status.textContent=market+" list refreshed. The other market list was not changed.";
  }catch(error){status.textContent=error.message||"List refresh failed."}
  finally{button.disabled=false;button.textContent=market==="US"?"Refresh US list":"Refresh Bursa list"}
+}
+async function runLoserBaselineBatch(){
+ const button=$("#losers-run-baseline"),status=$("#losers-status");
+ button.disabled=true;button.textContent="Running batch…";
+ status.textContent="Validating up to 10 queued decliners against their original provider sessions. Existing liquidity and data-budget gates remain active…";
+ try{
+  const response=await fetch("/api/opportunities/losers/run-research",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({maxCandidates:10}),cache:"no-store"});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.message||data.error||"Manual baseline research could not run.");
+  let queueText="";
+  try{const queueResponse=await fetch("/api/opportunities/losers/queue-status",{headers:{Accept:"application/json"},cache:"no-store"});const queue=await queueResponse.json();if(queueResponse.ok&&queue.status==="ready")queueText=" Queue now: "+queue.queue.pending+" pending, "+queue.queue.processed+" processed, "+queue.queue.rejected+" rejected.";}catch{/* the run summary remains useful without a queue refresh */}
+  status.textContent="Baseline batch complete. "+data.baselineQueueProcessed+" validated into the in-pool baseline · "+data.baselineQueueRejected+" rejected by hard filters · "+data.baselineQueueDeferred+" deferred. Yahoo symbols used: "+data.yahooSymbolsUsed+"/12."+queueText+" Shadow mode remains on; no portfolio data was changed.";
+ }catch(error){status.textContent=error instanceof Error?error.message:"Manual baseline research failed."}
+ finally{button.disabled=false;button.textContent="Run baseline batch (10)"}
 }
 function toggleOpportunitySizing(){const budget=$("#opportunity-sizing").value==="spend";$("#opportunity-quantity-field").hidden=budget;$("#opportunity-spend-field").hidden=!budget;$("#opportunity-form [name=quantity]").required=!budget;$("#opportunity-form [name=spend]").required=budget}
 async function loadOpportunityCash(){

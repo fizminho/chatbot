@@ -22,7 +22,7 @@ import {buildLoserEvaluation} from "./calc/losers/evaluation";
 import {countWeekdaySessions,expectedCompletedSessionDate} from "./calc/losers/scheduled";
 import {classifyDropCause} from "./calc/losers/drop-cause";
 import {assessLoserTrendAndStabilisation} from "./calc/losers/stabilisation";
-import {upsertLoserJournal,upsertLoserWatchlist,markLoserWatchlistTriggered,listActiveLoserWatchlist,getPreviousLoserRegimeInput,listPendingLoserOutcomes,listActiveLoserWatchlistWithSymbols,upsertLoserOutcomes,enqueueLoserBaselineCandidates,listPendingLoserBaselineQueue,markLoserBaselineQueue} from "./calc/losers/journal";
+import {upsertLoserJournal,upsertLoserWatchlist,markLoserWatchlistTriggered,listActiveLoserWatchlist,getPreviousLoserRegimeInput,listPendingLoserOutcomes,listActiveLoserWatchlistWithSymbols,upsertLoserOutcomes,enqueueLoserBaselineCandidates,listPendingLoserBaselineQueue,markLoserBaselineQueue,normalizeLoserBaselineBatchSize} from "./calc/losers/journal";
 import {loadLoserNews} from "./news/losers";
 import {getBursaEquityTickToPriceRatioPct} from "./calc/ticks";
 import {evaluateDataFreshness} from "./calc/data-freshness";
@@ -58,20 +58,22 @@ export async function runDailyPortfolioSnapshot(env:Env,scheduledTime:number):Pr
  console.info("Daily portfolio and position snapshots completed",{scheduledAt:new Date(scheduledTime).toISOString()});
 }
 
-export async function runLoserResearchBackfill(env:Env,scheduledTime:number):Promise<{
+export async function runLoserResearchBackfill(env:Env,scheduledTime:number,options:{baselineQueueOnly?:boolean;baselineQueueBatchSize?:number}={}):Promise<{
  status:"complete"|"skipped"|"error";asOfDate:string;yahooSymbolsUsed:number;tickerGroupsProcessed:number;
  watchlistReevaluated:number;watchlistTriggered:number;watchlistDeferred:number;
  outcomeRowsUpserted:number;outcomeTickersDeferred:number;newsChecked:number;
  baselineQueueProcessed:number;baselineQueueRejected:number;baselineQueueDeferred:number;
 }>{
  const asOfDate=malaysiaDate(scheduledTime);
+ const baselineQueueOnly=options.baselineQueueOnly===true;
+ const baselineQueueBatchSize=normalizeLoserBaselineBatchSize(options.baselineQueueBatchSize);
  const summary={status:"complete" as const,asOfDate,yahooSymbolsUsed:0,tickerGroupsProcessed:0,watchlistReevaluated:0,watchlistTriggered:0,watchlistDeferred:0,outcomeRowsUpserted:0,outcomeTickersDeferred:0,newsChecked:0,baselineQueueProcessed:0,baselineQueueRejected:0,baselineQueueDeferred:0};
  if(!env.DB||env.LOSERS_PIPELINE_V2!=="shadow")return {...summary,status:"skipped"};
  try{
   const [watchlistRows,pendingRows,baselineQueueRows]=await Promise.all([
-   listActiveLoserWatchlistWithSymbols(env.DB,asOfDate,200),
-   listPendingLoserOutcomes(env.DB,asOfDate,500),
-   listPendingLoserBaselineQueue(env.DB,5).catch(error=>{console.warn("Daily Losers baseline queue unavailable; existing research backfill will continue",error instanceof Error?error.message:"unknown error");return []; }),
+   baselineQueueOnly?Promise.resolve([]):listActiveLoserWatchlistWithSymbols(env.DB,asOfDate,200),
+   baselineQueueOnly?Promise.resolve([]):listPendingLoserOutcomes(env.DB,asOfDate,500),
+   listPendingLoserBaselineQueue(env.DB,baselineQueueOnly?baselineQueueBatchSize:5).catch(error=>{console.warn("Daily Losers baseline queue unavailable; existing research backfill will continue",error instanceof Error?error.message:"unknown error");return []; }),
   ]);
   type WatchRow=typeof watchlistRows[number];
   type OutcomeRow=typeof pendingRows[number];
@@ -104,7 +106,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number):Pro
   }
   summary.watchlistDeferred=Math.max(0,watchlistGroups.length-selected.filter(group=>group.watchlistRows.length>0).length)+unresolvedWatchlist;
   summary.outcomeTickersDeferred=Math.max(0,outcomeGroups.length-selected.filter(group=>group.outcomeRows.length>0).length);
-  const markets=[...new Set([...selected.map(group=>group.market),...baselineQueueRows.slice(0,2).map(row=>row.market)])];
+  const markets=[...new Set([...selected.map(group=>group.market),...baselineQueueRows.slice(0,baselineQueueOnly?baselineQueueBatchSize:2).map(row=>row.market)])];
   const benchmarks=new Map<"US"|"MY",Awaited<ReturnType<typeof getYahooDailyData>>|null>();
   for(const market of markets){
    if(summary.yahooSymbolsUsed>=12)break;
@@ -115,7 +117,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number):Pro
   }
   const queueJournalRows:Parameters<typeof upsertLoserJournal>[1]=[];
   const processedQueueIds:string[]=[];
-  for(const queued of baselineQueueRows.slice(0,2)){
+  for(const queued of baselineQueueRows.slice(0,baselineQueueOnly?baselineQueueBatchSize:2)){
    const benchmark=benchmarks.get(queued.market)??null;
    if(!benchmark){summary.baselineQueueDeferred++;continue;}
    let yahooSymbol=queued.yahoo_symbol;
@@ -1351,6 +1353,39 @@ async function planLosersBasketEndpoint(request:Request,env:Env):Promise<Respons
  }
 }
 
+async function runLoserBaselineResearchNow(request:Request,env:Env):Promise<Response>{
+ if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
+ const user=await requireAccess(request,env);if(user instanceof Response)return user;
+ if(!env.DB)return json({error:"database_not_configured"},503);
+ if(env.LOSERS_PIPELINE_V2!=="shadow")return json({error:"research_mode_not_shadow",message:"Manual baseline processing is available only while Daily Losers v2 is in shadow mode."},409);
+ try{
+  const table=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='loser_baseline_queue'").first<{name:string}>();
+  if(!table)return json({error:"baseline_queue_migration_required",migration:"0014_loser_baseline_queue.sql"},503);
+  const columns=await env.DB.prepare("PRAGMA table_info(loser_baseline_queue)").all<{name:string}>();
+  const present=new Set((columns.results??[]).map(column=>column.name));
+  const required=["id","market","ticker","yahoo_symbol","provider_session_date","provider_price","status","attempts"];
+  const missing=required.filter(column=>!present.has(column));
+  if(missing.length)return json({error:"baseline_queue_schema_incomplete",missingColumns:missing},503);
+ }catch(error){
+  console.error("Manual Daily Losers queue preflight failed",error instanceof Error?error.message:"unknown error");
+  return json({error:"baseline_queue_unavailable"},503);
+ }
+ let body:unknown={};try{const raw=await request.text();if(raw.length>1000)return json({error:"invalid_request"},400);if(raw.trim())body=JSON.parse(raw);}catch{return json({error:"invalid_json"},400)}
+ if(!body||typeof body!=="object"||Array.isArray(body))return json({error:"invalid_request"},400);
+ const requested=(body as Record<string,unknown>).maxCandidates;
+ const batchSize=normalizeLoserBaselineBatchSize(requested===undefined?10:Number(requested));
+ if(requested!==undefined&&(!Number.isInteger(Number(requested))||Number(requested)<1||Number(requested)>10))return json({error:"invalid_batch_size",message:"maxCandidates must be an integer from 1 to 10."},400);
+ try{
+  const result=await runLoserResearchBackfill(env,Date.now(),{baselineQueueOnly:true,baselineQueueBatchSize:batchSize});
+  if(result.status!=="complete")return json({status:result.status,error:"baseline_research_not_completed",mode:"shadow",measurementOnly:true,result},503);
+  return json({...result,status:"complete",mode:"shadow",measurementOnly:true,requestedBatchSize:batchSize,
+   note:"Manual baseline-only research run. Existing original-session checks, hard liquidity gates, Yahoo symbol budget and retry limit remain enforced. No holdings, cash or trades are changed."});
+ }catch(error){
+  console.error("Manual Daily Losers baseline research failed",error instanceof Error?error.message:"unknown error");
+  return json({status:"error",error:"baseline_research_failed",mode:"shadow",measurementOnly:true},502);
+ }
+}
+
 async function loserBaselineQueueStatus(request:Request,env:Env):Promise<Response>{
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
  if(!env.DB)return json({status:"unavailable",error:"database_not_configured",workerVersion:env.APP_VERSION??"unversioned"},503);
@@ -1688,4 +1723,4 @@ async function historicalUniverseResearch(request:Request,env:Env):Promise<Respo
 }
 
 async function history(request:Request,env:Env):Promise<Response>{const user=await requireAccess(request,env);if(user instanceof Response)return user;const id=new URL(request.url).searchParams.get("session_id");if(!id||!isValidSessionId(id))return json({error:"invalid_session_id"},400);return json({messages:await readChatContext(env.CACHE,user.subject,id)})}
-export default{async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="GET"&&u.pathname==="/health")return json({status:"ok",version:env.APP_VERSION??"unversioned"});if(request.method==="POST"&&u.pathname==="/api/simulations/historical")return historicalSimulation(request,env);if(request.method==="POST"&&u.pathname==="/api/research/historical-universe")return historicalUniverseResearch(request,env);if(request.method==="GET"&&u.pathname==="/api/diagnostics")return releaseReadiness(request,env);if(request.method==="GET"&&u.pathname==="/api/decision-outcomes/readiness")return decisionOutcomesReadiness(request,env);if(request.method==="GET"&&u.pathname==="/api/decision-outcomes/evaluation")return decisionOutcomesEvaluation(request,env);if(request.method==="POST"&&u.pathname==="/api/decision-outcomes/backfill")return runDecisionOutcomesBackfillNow(request,env);if(request.method==="POST"&&u.pathname==="/api/chat")return chat(request,env);if(request.method==="GET"&&u.pathname==="/api/history")return history(request,env);if(request.method==="GET"&&u.pathname==="/api/dashboard")return dashboard(request,env);if(request.method==="GET"&&u.pathname==="/api/news")return newsEndpoint(request,env);const holdingAnalysisMatch=u.pathname.match(/^\/api\/positions\/([^/]+)\/(analyses|analyse)$/);if(holdingAnalysisMatch){let ticker:string;try{ticker=decodeURIComponent(holdingAnalysisMatch[1])}catch{return json({error:"invalid_ticker"},400)}if(request.method==="GET"&&holdingAnalysisMatch[2]==="analyses")return holdingAnalyses(request,env,ticker);if(request.method==="POST"&&holdingAnalysisMatch[2]==="analyse")return createHoldingAnalysis(request,env,ticker);return json({error:"method_not_allowed"},405)}if(request.method==="GET"&&u.pathname==="/api/opportunities/losers")return opportunityLosers(request,env);if(request.method==="POST"&&u.pathname==="/api/opportunities/losers/plan")return planLosersBasketEndpoint(request,env);if(request.method==="GET"&&u.pathname==="/api/opportunities/losers/queue-status")return loserBaselineQueueStatus(request,env);if(request.method==="GET"&&u.pathname==="/api/opportunities/losers/evaluation")return losersEvaluation(request,env);if(request.method==="POST"&&u.pathname==="/api/opportunities/analyse")return opportunityAnalysis(request,env);if(request.method==="POST"&&u.pathname==="/api/fees/estimate")return estimateTradeFees(request,env);if(request.method==="GET"&&u.pathname==="/api/export")return exportBackup(request,env);if(request.method==="POST"&&u.pathname==="/api/restore/preview")return restorePreview(request,env);if(request.method==="POST"&&u.pathname==="/api/restore/confirm")return restoreConfirm(request,env);if(request.method==="POST"&&u.pathname==="/api/import/preview")return previewImport(request,env);if(request.method==="POST"&&u.pathname==="/api/import/confirm")return confirmImport(request,env);if(request.method==="GET"&&u.pathname==="/api/activity")return activity(request,env);if(request.method==="GET"&&u.pathname==="/api/cash-movements")return cashMovements(request,env);if(request.method==="POST"&&u.pathname==="/api/cash-movements")return createCashMovement(request,env);if(request.method==="GET"&&u.pathname==="/api/portfolio-history")return portfolioHistory(request,env);if(request.method==="POST"&&u.pathname==="/api/positions")return createPosition(request,env);const tradeMatch=request.method==="POST"?u.pathname.match(/^\/api\/positions\/([^/]+)\/trades$/):null;if(tradeMatch){let ticker:string;try{ticker=decodeURIComponent(tradeMatch[1])}catch{return json({error:"invalid_ticker"},400)}return tradePosition(request,env,ticker)}const navMatch=request.method==="PUT"?u.pathname.match(/^\/api\/positions\/([^/]+)\/nav$/):null;if(navMatch){let ticker:string;try{ticker=decodeURIComponent(navMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionNav(request,env,ticker)}const deleteMatch=request.method==="DELETE"?u.pathname.match(/^\/api\/positions\/([^/]+)$/):null;if(deleteMatch){let ticker:string;try{ticker=decodeURIComponent(deleteMatch[1])}catch{return json({error:"invalid_ticker"},400)}return deletePosition(request,env,ticker)}const metadataMatch=request.method==="PATCH"?u.pathname.match(/^\/api\/positions\/([^/]+)$/):null;if(metadataMatch){let ticker:string;try{ticker=decodeURIComponent(metadataMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionMetadata(request,env,ticker)}const chartMatch=request.method==="GET"?u.pathname.match(/^\/api\/positions\/([^/]+)\/chart$/):null;if(chartMatch){let ticker:string;try{ticker=decodeURIComponent(chartMatch[1])}catch{return json({error:"invalid_ticker"},400)}return positionChart(request,env,ticker);}if(u.pathname.startsWith("/api/"))return json({error:"not_found"},404);if(request.method==="GET"||request.method==="HEAD")return secureAsset(await env.ASSETS.fetch(request));return json({error:"method_not_allowed"},405)},scheduled(controller:ScheduledControllerLike,env:Env,ctx:ExecutionContextLike):void{if(controller.cron==="30 9 * * 1-5")ctx.waitUntil(runLoserResearchBackfill(env,controller.scheduledTime));else ctx.waitUntil(runDailyPortfolioSnapshot(env,controller.scheduledTime));}};
+export default{async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="GET"&&u.pathname==="/health")return json({status:"ok",version:env.APP_VERSION??"unversioned"});if(request.method==="POST"&&u.pathname==="/api/simulations/historical")return historicalSimulation(request,env);if(request.method==="POST"&&u.pathname==="/api/research/historical-universe")return historicalUniverseResearch(request,env);if(request.method==="GET"&&u.pathname==="/api/diagnostics")return releaseReadiness(request,env);if(request.method==="GET"&&u.pathname==="/api/decision-outcomes/readiness")return decisionOutcomesReadiness(request,env);if(request.method==="GET"&&u.pathname==="/api/decision-outcomes/evaluation")return decisionOutcomesEvaluation(request,env);if(request.method==="POST"&&u.pathname==="/api/decision-outcomes/backfill")return runDecisionOutcomesBackfillNow(request,env);if(request.method==="POST"&&u.pathname==="/api/chat")return chat(request,env);if(request.method==="GET"&&u.pathname==="/api/history")return history(request,env);if(request.method==="GET"&&u.pathname==="/api/dashboard")return dashboard(request,env);if(request.method==="GET"&&u.pathname==="/api/news")return newsEndpoint(request,env);const holdingAnalysisMatch=u.pathname.match(/^\/api\/positions\/([^/]+)\/(analyses|analyse)$/);if(holdingAnalysisMatch){let ticker:string;try{ticker=decodeURIComponent(holdingAnalysisMatch[1])}catch{return json({error:"invalid_ticker"},400)}if(request.method==="GET"&&holdingAnalysisMatch[2]==="analyses")return holdingAnalyses(request,env,ticker);if(request.method==="POST"&&holdingAnalysisMatch[2]==="analyse")return createHoldingAnalysis(request,env,ticker);return json({error:"method_not_allowed"},405)}if(request.method==="GET"&&u.pathname==="/api/opportunities/losers")return opportunityLosers(request,env);if(request.method==="POST"&&u.pathname==="/api/opportunities/losers/plan")return planLosersBasketEndpoint(request,env);if(request.method==="GET"&&u.pathname==="/api/opportunities/losers/queue-status")return loserBaselineQueueStatus(request,env);if(request.method==="POST"&&u.pathname==="/api/opportunities/losers/run-research")return runLoserBaselineResearchNow(request,env);if(request.method==="GET"&&u.pathname==="/api/opportunities/losers/evaluation")return losersEvaluation(request,env);if(request.method==="POST"&&u.pathname==="/api/opportunities/analyse")return opportunityAnalysis(request,env);if(request.method==="POST"&&u.pathname==="/api/fees/estimate")return estimateTradeFees(request,env);if(request.method==="GET"&&u.pathname==="/api/export")return exportBackup(request,env);if(request.method==="POST"&&u.pathname==="/api/restore/preview")return restorePreview(request,env);if(request.method==="POST"&&u.pathname==="/api/restore/confirm")return restoreConfirm(request,env);if(request.method==="POST"&&u.pathname==="/api/import/preview")return previewImport(request,env);if(request.method==="POST"&&u.pathname==="/api/import/confirm")return confirmImport(request,env);if(request.method==="GET"&&u.pathname==="/api/activity")return activity(request,env);if(request.method==="GET"&&u.pathname==="/api/cash-movements")return cashMovements(request,env);if(request.method==="POST"&&u.pathname==="/api/cash-movements")return createCashMovement(request,env);if(request.method==="GET"&&u.pathname==="/api/portfolio-history")return portfolioHistory(request,env);if(request.method==="POST"&&u.pathname==="/api/positions")return createPosition(request,env);const tradeMatch=request.method==="POST"?u.pathname.match(/^\/api\/positions\/([^/]+)\/trades$/):null;if(tradeMatch){let ticker:string;try{ticker=decodeURIComponent(tradeMatch[1])}catch{return json({error:"invalid_ticker"},400)}return tradePosition(request,env,ticker)}const navMatch=request.method==="PUT"?u.pathname.match(/^\/api\/positions\/([^/]+)\/nav$/):null;if(navMatch){let ticker:string;try{ticker=decodeURIComponent(navMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionNav(request,env,ticker)}const deleteMatch=request.method==="DELETE"?u.pathname.match(/^\/api\/positions\/([^/]+)$/):null;if(deleteMatch){let ticker:string;try{ticker=decodeURIComponent(deleteMatch[1])}catch{return json({error:"invalid_ticker"},400)}return deletePosition(request,env,ticker)}const metadataMatch=request.method==="PATCH"?u.pathname.match(/^\/api\/positions\/([^/]+)$/):null;if(metadataMatch){let ticker:string;try{ticker=decodeURIComponent(metadataMatch[1])}catch{return json({error:"invalid_ticker"},400)}return updatePositionMetadata(request,env,ticker)}const chartMatch=request.method==="GET"?u.pathname.match(/^\/api\/positions\/([^/]+)\/chart$/):null;if(chartMatch){let ticker:string;try{ticker=decodeURIComponent(chartMatch[1])}catch{return json({error:"invalid_ticker"},400)}return positionChart(request,env,ticker);}if(u.pathname.startsWith("/api/"))return json({error:"not_found"},404);if(request.method==="GET"||request.method==="HEAD")return secureAsset(await env.ASSETS.fetch(request));return json({error:"method_not_allowed"},405)},scheduled(controller:ScheduledControllerLike,env:Env,ctx:ExecutionContextLike):void{if(controller.cron==="30 9 * * 1-5")ctx.waitUntil(runLoserResearchBackfill(env,controller.scheduledTime));else ctx.waitUntil(runDailyPortfolioSnapshot(env,controller.scheduledTime));}};
