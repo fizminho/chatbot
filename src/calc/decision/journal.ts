@@ -32,17 +32,6 @@ const validDate = (value: string): boolean => {
   return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value;
 };
 
-function cachedSymbolForTicker(ticker: string, mappedSymbol: string | null): string | null {
-  const key = ticker.trim().toUpperCase();
-  if (!/^[A-Z0-9.^=_-]{1,32}$/.test(key)) return null;
-  if (mappedSymbol && /^[A-Z0-9.^=_-]{1,32}$/.test(mappedSymbol)) return mappedSymbol;
-  if (/^\\d{4,6}$/.test(key)) return key + ".KL";
-  if (/^\\d{4,6}\\.KL$/.test(key)) return key;
-  // US symbols use their portfolio ticker. Bursa alphabetic symbols require the
-  // previously cached Yahoo symbol mapping; this job never performs symbol search.
-  return key;
-}
-
 async function resolveCachedSymbol(ticker: string, cache: KVNamespace): Promise<string | null> {
   const key = ticker.trim().toUpperCase();
   if (/^\\d{4,6}$/.test(key)) return key + ".KL";
