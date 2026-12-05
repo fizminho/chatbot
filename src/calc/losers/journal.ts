@@ -188,3 +188,39 @@ export async function upsertLoserOutcomes(db: D1Database, records: LoserOutcomeR
   await db.batch(statements);
   return statements.length;
 }
+
+export interface LoserBaselineQueueInput {
+ market:"US"|"MY";ticker:string;yahooSymbol:string;name:string;providerAsOf:string;providerSessionDate:string;
+ providerPrice:number;providerChangePct:number;providerVolume:number|null;providerTradedValue:number|null;tradingStatus:string|null;
+}
+export interface PendingLoserBaselineQueueRow {
+ id:string;market:"US"|"MY";ticker:string;yahoo_symbol:string;name:string;provider_as_of:string;provider_session_date:string;
+ provider_price:number;provider_change_pct:number;provider_volume:number|null;provider_traded_value:number|null;trading_status:string|null;attempts:number;
+}
+export async function enqueueLoserBaselineCandidates(db:D1Database,rows:LoserBaselineQueueInput[],now=new Date()):Promise<number>{
+ if(!rows.length)return 0;
+ const at=now.toISOString();
+ const statements=rows.slice(0,100).map(row=>{
+  const ticker=row.ticker.trim().toUpperCase(),symbol=row.yahooSymbol.trim().toUpperCase();
+  if(!["US","MY"].includes(row.market)||!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)||!/^[A-Z0-9.^=_-]{1,32}$/.test(symbol)||
+   !validDate(row.providerSessionDate)||!row.providerAsOf||row.providerAsOf.length>64||!row.name.trim()||row.name.length>120||
+   !Number.isFinite(row.providerPrice)||row.providerPrice<=0||!Number.isFinite(row.providerChangePct)||
+   !finiteOrNull(row.providerVolume)||!finiteOrNull(row.providerTradedValue))throw new Error("Invalid Daily Losers baseline queue row.");
+  return db.prepare(`INSERT INTO loser_baseline_queue
+   (id,market,ticker,yahoo_symbol,name,provider_as_of,provider_session_date,provider_price,provider_change_pct,provider_volume,provider_traded_value,trading_status,status,attempts,created_at,updated_at)
+   VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'pending',0,?,?)
+   ON CONFLICT(market,ticker,provider_session_date) DO NOTHING`)
+   .bind(crypto.randomUUID(),row.market,ticker,symbol,row.name.trim(),row.providerAsOf,row.providerSessionDate,row.providerPrice,row.providerChangePct,row.providerVolume,row.providerTradedValue,row.tradingStatus,at,at);
+ });
+ await db.batch(statements);return statements.length;
+}
+export async function listPendingLoserBaselineQueue(db:D1Database,limit=5):Promise<PendingLoserBaselineQueueRow[]>{
+ const bounded=Math.max(1,Math.min(20,Math.trunc(limit)));
+ const result=await db.prepare(`SELECT id,market,ticker,yahoo_symbol,name,provider_as_of,provider_session_date,provider_price,provider_change_pct,provider_volume,provider_traded_value,trading_status,attempts
+ FROM loser_baseline_queue WHERE status='pending' AND attempts<5 ORDER BY created_at ASC,market,ticker LIMIT ?`).bind(bounded).all<PendingLoserBaselineQueueRow>();
+ return result.results??[];
+}
+export async function markLoserBaselineQueue(db:D1Database,id:string,action:"processed"|"rejected"|"retry",reason:string|null,now=new Date()):Promise<void>{
+ await db.prepare("UPDATE loser_baseline_queue SET status=CASE WHEN ?='retry' AND attempts+1>=5 THEN 'rejected' WHEN ?='retry' THEN 'pending' ELSE ? END,attempts=attempts+1,last_error=?,updated_at=? WHERE id=? AND status='pending'")
+  .bind(action,action,action,reason?.slice(0,500)??null,now.toISOString(),id).run();
+}
