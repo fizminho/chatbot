@@ -490,7 +490,7 @@ async function exportBackup(request:Request,env:Env):Promise<Response>{
  try{
   const [holdings,transactions,cashMovements,settings,monitoring,trailing,history]=await Promise.all([
    env.DB.prepare("SELECT ticker,yahoo_symbol,name,asset_type,currency,qty,avg_cost,manual_price,vol_class,updated_at FROM holdings ORDER BY ticker").all(),
-   env.DB.prepare("SELECT id,ticker,side,qty,price,fee,ts,currency FROM transactions ORDER BY id").all(),
+   env.DB.prepare("SELECT id,ticker,side,qty,price,fee,ts,currency,usd_myr_rate FROM transactions ORDER BY id").all(),
    env.DB.prepare("SELECT id,currency,movement_type,amount,description,reference_ticker,ts,actor FROM cash_movements ORDER BY id").all(),
    env.DB.prepare("SELECT key,value FROM settings WHERE key IN ('base_currency','max_loss_pct','rr_min') ORDER BY key").all(),
    env.DB.prepare("SELECT ticker,as_of_date,recorded_at,close_price,status,stop_loss,take_profit1,take_profit2,gain_lock_floor,atr14,rsi14,signal,stop_distance_atr,evidence_score,evidence_confidence,evidence_json FROM position_monitoring_history ORDER BY ticker,as_of_date").all(),
