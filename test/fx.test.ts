@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { calculateCombinedMyrDisplay, isFxRateFresh } from "../src/calc/fx";
 import { getUsdMyrRate } from "../src/data/fx";
+import { getCachedYahooDailyData } from "../src/data/yahoo";
 import type { KVNamespace } from "../src/types";
 
 describe("display-only USD/MYR conversion", () => {
@@ -41,10 +42,10 @@ describe("display-only USD/MYR conversion", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-01T12:00:00.000Z"));
     const values = new Map<string, string>();
-    let ttl = 0;
+    const ttls = new Map<string, number>();
     const cache: KVNamespace = {
       async get(key) { return values.get(key) ?? null; },
-      async put(key, value, options) { values.set(key, value); ttl = options?.expirationTtl ?? 0; },
+      async put(key, value, options) { values.set(key, value); ttls.set(key, options?.expirationTtl ?? 0); },
     };
     const fetcher = vi.fn(async () => new Response(JSON.stringify({
       chart: { result: [{
@@ -59,8 +60,12 @@ describe("display-only USD/MYR conversion", () => {
     expect(first.asOf).toMatch(/^2026-/);
     expect(first.source).toBe("yahoo");
     expect(second.source).toBe("cache");
-    expect(ttl).toBe(3600);
-    expect([...values.keys()]).toEqual(["market:yahoo:daily:v4:MYR=X:ttl3600"]);
+    expect(ttls.get("market:yahoo:daily:v4:MYR=X:ttl3600")).toBe(3600);
+    expect(ttls.get("market:yahoo:evaluation:v1:MYR=X")).toBe(31536000);
+    expect([...values.keys()].sort()).toEqual(["market:yahoo:daily:v4:MYR=X:ttl3600","market:yahoo:evaluation:v1:MYR=X"].sort());
+    const history = await getCachedYahooDailyData("MYR=X", cache);
+    expect(history?.candles).toHaveLength(1);
+    expect(history?.source).toBe("cache");
     expect(fetcher).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
   });
