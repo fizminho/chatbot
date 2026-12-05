@@ -25,6 +25,9 @@ export interface HistoricalResearchHorizonStats {
   averageForwardReturnPct: number | null;
   averageMaePct: number | null;
   averageMfePct: number | null;
+  totalForwardReturnPct: number;
+  totalMaePct: number;
+  totalMfePct: number;
 }
 
 export interface HistoricalResearchGroup {
@@ -69,6 +72,9 @@ function stats(rows: Observation[], horizonDays: ResearchHorizon): HistoricalRes
     averageForwardReturnPct: average("forwardReturnPct"),
     averageMaePct: average("maePct"),
     averageMfePct: average("mfePct"),
+    totalForwardReturnPct: rows.reduce((sum, row) => sum + row.forwardReturnPct, 0),
+    totalMaePct: rows.reduce((sum, row) => sum + row.maePct, 0),
+    totalMfePct: rows.reduce((sum, row) => sum + row.mfePct, 0),
   };
 }
 
