@@ -56,6 +56,7 @@ export function validateAiText(text: string, evidence: AiValidationEvidence): Ai
 
   const scanText = text
     .replace(/[−–]/g, "-")
+    .replace(/\\b\\d{1,8}\\.[A-Z]{1,5}\\b/g, " ")
     .replace(TECHNICAL_LABELS, " ")
     .replace(/\bTP[12]\b|\bSL\b/gi, " ");
   const tokens = scanText.match(NUMBER_TOKEN) ?? [];
