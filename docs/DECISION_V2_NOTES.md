@@ -42,6 +42,11 @@ The Vitest and Python suites remain separate CI steps; the Validate workflow run
 
 ## Live journal review
 
+The Phase 1 `decision_journal` upserts are implemented and idempotent for both `decision_v1` and `decision_v2.0`. However, the companion `decision_outcome` table currently exists only in migration `0011`: the Worker does not yet backfill 5/20/60-trading-bar forward returns, MAE/MFE or stop/target hits for Decision Engine journal rows. The separate Daily Losers `loser_outcome` backfill is implemented, but it is not a substitute for Decision Engine outcomes.
+
+This is a remaining §6.2 dependency for evidence-based review. Until it is implemented and rows mature, do not claim that Decision Engine forward-outcome evaluation has been completed. The current Phase 5 recommendation therefore remains stay shadow.
+
+
 The live comparison must use the server-side decision journal and Daily Losers `in_pool` baseline, not synthetic fixtures or local browser storage.
 
 Review for several weeks before considering a switch:
