@@ -518,7 +518,7 @@ function renderActivityFeed(){
   const amountNode=el("strong","activity-entry-amount",item.currency?money(amount,item.currency):number(amount,2));
   amountNode.classList.add(amount<0?"pnl-negative":"pnl-positive");
   const details=item.kind==="trade"
-   ?"#"+item.id+" · "+item.side.toUpperCase()+" "+number(item.qty,4)+" × "+number(item.price,4)+(item.currency?" "+item.currency:" · currency not recorded on this legacy transaction")+" · Fee "+number(item.fee,2)+(item.currency==="USD"?" · FX MYR/USD "+(item.usd_myr_rate==null?"missing · set with /fxrate "+item.id+" RATE:number":number(item.usd_myr_rate,4)):"")
+   ?"#"+item.id+" · "+item.side.toUpperCase()+" "+number(item.qty,4)+" × "+number(item.price,4)+(item.currency?" "+item.currency:" · currency not recorded on this legacy transaction")+" · Fee "+number(item.fee,2)+(item.currency==="USD"?" · FX MYR/USD "+(item.usd_myr_rate==null?"missing · set with /fxrate "+item.id+" 4.50":number(item.usd_myr_rate,4)):"")
    :item.currency+" · "+item.description+(item.reference_ticker?" · "+item.reference_ticker:"");
   row.append(main,amountNode,el("p","",details),el("small","",new Date(item.ts).toLocaleString("en-MY",{dateStyle:"medium",timeStyle:"short"})));root.append(row);
  }
@@ -617,7 +617,7 @@ async function loadPositionTransactions(ticker){
   if(!response.ok)throw new Error(data.message||data.error||"Position activity could not be loaded.");
   root.replaceChildren();const rows=data.transactions||[];
   if(!rows.length){root.append(el("p","empty-note","No buy or sell transactions recorded for this position."));return}
-  const positionCurrency=dashboardData?.report.positions.find(item=>item.portfolio.ticker===ticker)?.portfolio.currency||"USD";for(const item of rows){const row=el("article","activity-row"),main=el("div","activity-main"),currency=item.currency||positionCurrency;main.append(el("strong","",item.ticker),el("span","status-chip "+(item.side==="buy"?"positive":"warning"),item.side.toUpperCase()));row.append(main,el("strong","",money(item.qty*item.price,currency)),el("p","", "#"+item.id+" · "+number(item.qty,4)+" units × "+money(item.price,currency)+" · Fee "+number(item.fee,2)+(currency==="USD"?" · FX MYR/USD "+(item.usd_myr_rate==null?"missing · set with /fxrate "+item.id+" RATE:number":number(item.usd_myr_rate,4)):"")),el("small","",new Date(item.ts).toLocaleString("en-MY",{dateStyle:"medium",timeStyle:"short"})));root.append(row)}
+  const positionCurrency=dashboardData?.report.positions.find(item=>item.portfolio.ticker===ticker)?.portfolio.currency||"USD";for(const item of rows){const row=el("article","activity-row"),main=el("div","activity-main"),currency=item.currency||positionCurrency;main.append(el("strong","",item.ticker),el("span","status-chip "+(item.side==="buy"?"positive":"warning"),item.side.toUpperCase()));row.append(main,el("strong","",money(item.qty*item.price,currency)),el("p","", "#"+item.id+" · "+number(item.qty,4)+" units × "+money(item.price,currency)+" · Fee "+number(item.fee,2)+(currency==="USD"?" · FX MYR/USD "+(item.usd_myr_rate==null?"missing · set with /fxrate "+item.id+" 4.50":number(item.usd_myr_rate,4)):"")),el("small","",new Date(item.ts).toLocaleString("en-MY",{dateStyle:"medium",timeStyle:"short"})));root.append(row)}
  }catch(error){root.replaceChildren(el("p","form-error",error instanceof Error?error.message:"Position activity could not be loaded."))}
 }
 
