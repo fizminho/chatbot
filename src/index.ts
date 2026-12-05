@@ -747,15 +747,17 @@ async function portfolioHistory(request:Request,env:Env):Promise<Response>{
    externalFlows=flowResult.results??[];
   }
   const returnSnapshots=snapshots.map(row=>({snapshotDate:row.snapshotDate,recordedAt:row.recordedAt,totalValue:row.totalValue,netExternalFlow:row.netExternalFlow,completeness:row.completeness}));
-  const twr=calculateTimeWeightedReturnV2(returnSnapshots);
-  const xirr=calculateXirrFromSnapshotsV2(returnSnapshots,externalFlows);
+  const performance=env.ACCOUNTING_V2==="on"?{
+   twr:calculateTimeWeightedReturnV2(returnSnapshots),
+   xirr:calculateXirrFromSnapshotsV2(returnSnapshots,externalFlows),
+  }:null;
   return json({currency,points,baselineDate:baseline?.snapshotDate??null,summary:points.length?{
    latestValue:points[points.length-1].totalValue,
    latestDate:points[points.length-1].snapshotDate,
    netExternalFlowSinceBaseline:points[points.length-1].cumulativeExternalFlow,
    changeExcludingExternalFlows:points[points.length-1].changeExcludingExternalFlows,
    completeness:points[points.length-1].completeness,
-  }:null,performance:{twr,xirr}});
+  }:null,performance});
  }catch{return json({error:"portfolio_history_unavailable"},500)}
 }
 async function dashboard(request:Request,env:Env):Promise<Response>{
