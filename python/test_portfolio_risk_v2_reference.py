@@ -1,7 +1,7 @@
 import math
 import unittest
 from datetime import date, timedelta
-from portfolio_risk_v2_reference import calculate_portfolio_risk_v2_reference
+from portfolio_risk_v2_reference import calculate_portfolio_risk_v2_reference, build_myr_returns_reference, market_down_10_stress_reference
 
 def fixture():
     positions = []
@@ -15,6 +15,22 @@ def fixture():
     return positions
 
 class PortfolioRiskV2ReferenceTests(unittest.TestCase):
+    def test_converts_usd_prices_with_same_date_fx(self):
+        prices = [
+            {"date": "2026-01-01", "close": 100},
+            {"date": "2026-01-02", "close": 100},
+            {"date": "2026-01-03", "close": 102},
+        ]
+        fx = [
+            {"date": "2026-01-01", "myrPerUsd": 4},
+            {"date": "2026-01-02", "myrPerUsd": 4.1},
+            {"date": "2026-01-03", "myrPerUsd": 4.1},
+        ]
+        result = build_myr_returns_reference(prices, fx)
+        self.assertAlmostEqual(result[0]["returnPct"], 2.5)
+        self.assertAlmostEqual(result[1]["returnPct"], 2.0)
+        self.assertEqual(len(build_myr_returns_reference(prices, [fx[0], fx[2]])), 1)
+
     def test_builds_historical_portfolio_metrics_from_myr_returns(self):
         result = calculate_portfolio_risk_v2_reference(fixture(), 1000, "2026-03-31")
         self.assertEqual(result["status"], "ready")
@@ -25,6 +41,16 @@ class PortfolioRiskV2ReferenceTests(unittest.TestCase):
         self.assertGreaterEqual(result["historical_es_95_one_day_pct"], result["historical_var_95_one_day_pct"])
         self.assertGreaterEqual(result["max_drawdown_pct"], 0)
         self.assertGreater(result["effective_bets_value_weighted"], 1)
+
+    def test_calculates_simultaneous_benchmark_down_10_stress(self):
+        result = market_down_10_stress_reference([
+            {"marketValueMyr": 300, "beta": 1.2},
+            {"marketValueMyr": 200, "beta": 0.8},
+        ], 1000)
+        self.assertAlmostEqual(result, -5.2)
+        self.assertIsNone(market_down_10_stress_reference([
+            {"marketValueMyr": 300, "beta": None},
+        ], 1000))
 
     def test_excludes_future_observations(self):
         rows = fixture()

@@ -16,6 +16,7 @@ import type { IndicatorSnapshotV2 } from "./indicators-v2";
 import type { RegimeAssessment } from "./regime";
 import type { V2FeatureSet } from "./features";
 import type { DecisionV2, DecisionQueueItem } from "./decision/types";
+import type { PortfolioRiskV2Result } from "./portfolio-risk-v2";
 
 export interface TrailingReportData {
   highestClose: number;
@@ -121,6 +122,10 @@ export interface ComputedReport {
   combinedRisk: RiskScenario | null;
   risk: CurrencyRiskResult[];
   concentration: Array<{ ticker: string; currency: Currency; weightPct: number }>;
+  /** Optional historical risk analytics, populated by the Worker after cached market data is assembled. */
+  portfolioRiskV2?: PortfolioRiskV2Result | null;
+  /** Separate V2 risk-contribution ranking; shadow only, does not replace the existing attention queue. */
+  portfolioRiskV2ActionQueue?: DecisionQueueItem[] | null;
   completeness: {
     positionCount: number;
     pricedPositions: number;

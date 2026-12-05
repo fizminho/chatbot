@@ -19,10 +19,11 @@ import {decidePosition,buildDecisionActionQueue,type DecisionHistory,type Action
 import {applyDecisionV2Authority} from "./calc/decision/authority";
 import {formatDecisionV2AttentionSummary,formatDecisionV2ShadowPanel} from "./calc/decision/format";
 
-import {getYahooDailyData, yahooCandleDate} from "./data/yahoo";
+import {getYahooDailyData, getCachedYahooDailyData, yahooCandleDate} from "./data/yahoo";
 import {getBenchmarkDailyData,remainingYahooRefreshSlots} from "./data/benchmarks";
 import {resolveBursaYahooSymbol} from "./data/yahoo-symbol";
 import {getUsdMyrRate} from "./data/fx";
+import {calculatePortfolioRiskV2,buildRiskV2Returns,type RiskV2PositionInput,type RiskV2BenchmarkInput} from "./calc/portfolio-risk-v2";
 
 import type {KVNamespace} from "./types";
 import type {VolClass} from "./commands";
@@ -42,7 +43,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const rows=holdings.results??[];
  const configResult=await db.prepare("SELECT ticker,asset_type,sellable,lot_size,fractional,min_order_value,strategy,sector,benchmark,next_event_date,notes,updated_at FROM instrument_config").all<InstrumentConfigRow>().catch(()=>({results:[]}));
  const configByTicker=new Map((configResult.results??[]).map(row=>[row.ticker.toUpperCase(),fromInstrumentConfigRow(row)]));
- const marketData=new Map<string,{source:string;date:string;exchangeTimezone:string|null;exchangeName:string|null;fullExchangeName:string|null;splits:Array<{date:string;ratio:number}>;candles:import("./calc/indicators").Candle[];regularMarketPrice:number|null;regularMarketTime:number|null;indicators:ReturnType<typeof calculateIndicators>;indicatorsV2:IndicatorSnapshotV2;regime:RegimeAssessment;benchmarkSymbol:string|null;benchmarkAsOf:string|null;bracket:BracketResult;bracketV2:BracketV2Result}>();
+ const marketData=new Map<string,{source:string;date:string;exchangeTimezone:string|null;exchangeName:string|null;fullExchangeName:string|null;splits:Array<{date:string;ratio:number}>;candles:import("./data/yahoo").DatedCandle[];regularMarketPrice:number|null;regularMarketTime:number|null;indicators:ReturnType<typeof calculateIndicators>;indicatorsV2:IndicatorSnapshotV2;regime:RegimeAssessment;benchmarkSymbol:string|null;benchmarkAsOf:string|null;bracket:BracketResult;bracketV2:BracketV2Result}>();
  const trailingByTicker=new Map<string,{state:TrailingState|null;resetReason:"new_position"|"added_shares"|"cost_basis_changed"|"split_adjusted"|null;candidateChandelier:number|null;effectiveStop:number|null;technicalStop:number|null;previousStop:number|null}>();
  const bracketByTicker=new Map<string,BracketResult>();
  const bracketV2ByTicker=new Map<string,BracketV2Result>();
@@ -326,6 +327,63 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   ],
   trades:transactions.results??[],
  });
+ // Build historical MYR return series from the already cached position, benchmark and FX candles.
+ // Historical FX is read from KV only; this adds no Yahoo request and never substitutes today's FX for history.
+ const fxHistory=await getCachedYahooDailyData("MYR=X",cache);
+ const fxHistoryLatest=fxHistory?.candles[fxHistory.candles.length-1];
+ const fxHistoryAsOf=fxHistoryLatest?yahooCandleDate(fxHistoryLatest.timestamp,fxHistory?.exchangeTimezone??null):null;
+ const fxHistoryAvailable=reportFx!==null&&fxHistory?.currency==="MYR"&&fxHistoryAsOf===reportFx.asOf;
+ const combinedMarketValueByTicker=new Map(computedReport.combinedPortfolio.positions.map(position=>[position.ticker,position.marketValueMyr]));
+ const riskV2Positions:RiskV2PositionInput[]=computedReport.positions
+  .filter(position=>position.assetType!=="mmf"&&position.portfolio.quantity>0)
+  .map(position=>{
+   const md=marketData.get(position.portfolio.ticker);
+   const fresh=position.freshness.status==="fresh"&&md!==undefined;
+   const prices=(md?.candles??[]).map(candle=>({date:yahooCandleDate(candle.timestamp,md?.exchangeTimezone??null),close:candle.close}));
+   const nativeReturns=fresh?buildRiskV2Returns(prices):[];
+   const localFxPoints=fxHistoryAvailable&&md&&position.portfolio.currency==="USD"
+    ?fxHistory!.candles.map(candle=>({date:yahooCandleDate(candle.timestamp,md.exchangeTimezone),myrPerUsd:candle.close}))
+    :null;
+   const returnsMyr=!fresh?[]:position.portfolio.currency==="USD"
+    ?(localFxPoints?buildRiskV2Returns(prices,localFxPoints):[])
+    :buildRiskV2Returns(prices);
+   const fx=position.portfolio.currency==="MYR"?1:reportFx?.rate??null;
+   const current=position.portfolio.marketPrice,stop=position.bracket.stopLoss;
+   const stopExposureMyr=fresh&&current!==null&&stop!==null&&Number.isFinite(current)&&Number.isFinite(stop)&&current>stop&&fx!==null&&Number.isFinite(fx)&&fx>0
+    ?(current-stop)*position.portfolio.quantity*fx:null;
+   return {ticker:position.portfolio.ticker,currency:position.portfolio.currency,
+    marketValueMyr:combinedMarketValueByTicker.get(position.portfolio.ticker)??null,
+    returnsMyr,nativeReturns,stopExposureMyr};
+  });
+ const riskV2Benchmarks:RiskV2BenchmarkInput[]=[...benchmarkDataByCurrency.entries()].flatMap(([currency,data])=>{
+  if(currency!=="USD"&&currency!=="MYR")return [];
+  const currencyDates=computedReport.positions.filter(position=>position.portfolio.currency===currency&&position.asOf!==null)
+   .map(position=>position.asOf!).sort();
+  const latestPositionDate=currencyDates[currencyDates.length-1];
+  const benchmarkAgeDays=data.asOf&&latestPositionDate
+   ?Math.abs(Date.parse(latestPositionDate+"T00:00:00Z")-Date.parse(data.asOf+"T00:00:00Z"))/86400000
+   :Infinity;
+  const returns=benchmarkAgeDays<=3?buildRiskV2Returns(data.candles.map(candle=>({
+   date:yahooCandleDate(candle.timestamp,data.exchangeTimezone),close:candle.close,
+  }))):[];
+  return [{currency,returns}];
+ });
+ const riskDates=computedReport.positions.flatMap(position=>position.asOf?[position.asOf]:[]).sort();
+ const riskV2AsOfDate=riskDates[riskDates.length-1]??recordedAt.slice(0,10);
+ const riskIncludedValueMyr=riskV2Positions.every(position=>position.marketValueMyr!==null)
+  ?riskV2Positions.reduce((sum,position)=>sum+(position.marketValueMyr??0),0):null;
+ const usdPositionValues=computedReport.combinedPortfolio.positions.filter(position=>position.currency==="USD").map(position=>position.marketValueMyr);
+ const usdCashAmount=cashMap.get("USD")??0;
+ const hasUsdExposure=usdPositionValues.length>0||usdCashAmount>0;
+ const usdExposureMyr=!hasUsdExposure?0:
+  computedReport.combinedPortfolio.valuationComplete&&reportFx!==null&&usdPositionValues.every(value=>value!==null)
+   ?usdPositionValues.reduce((sum,value)=>sum+(value??0),0)+usdCashAmount*reportFx.rate:null;
+ computedReport.portfolioRiskV2=calculatePortfolioRiskV2({
+  asOfDate:riskV2AsOfDate,totalNavMyr:computedReport.combinedPortfolio.totalValueMyr,
+  investedValueMyr:riskIncludedValueMyr,usdExposureMyr,
+  fxAvailable:fxHistoryAvailable,positions:riskV2Positions,benchmarks:riskV2Benchmarks,
+  clusterStopExposureCapPct:2.5,
+ });
  const v1ManagementByTicker=new Map(managementByTicker);
  if(decisionEngineV2Mode==="shadow"||decisionEngineV2Mode==="on"){
  // Calculate and journal Decision Engine v2 independently from v1 in shadow and authoritative modes.
@@ -422,6 +480,26 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    staleData:position.freshness.status!=="fresh",
   }];
  }));
+ const riskV2RankByTicker=new Map((computedReport.portfolioRiskV2?.status==="ready"
+  ?computedReport.portfolioRiskV2.positions.filter(position=>position.shareOfPortfolioRiskPct!==null&&position.shareOfPortfolioRiskPct>0)
+   .slice().sort((a,b)=>(b.shareOfPortfolioRiskPct??0)-(a.shareOfPortfolioRiskPct??0))
+  :[]).map((position,index)=>[position.ticker,index+1] as const));
+ computedReport.portfolioRiskV2ActionQueue=computedReport.portfolioRiskV2?.status==="ready"
+  ?buildDecisionActionQueue(computedReport.positions.flatMap(position=>{
+   const decision=position.decisionV2;
+   if(!decision)return [];
+   const close=position.portfolio.marketPrice,stop=position.bracket.stopLoss,atr=position.indicatorsV2?.atr14;
+   return [{
+    ticker:position.portfolio.ticker,decision,
+    stopBreached:position.management.status==="stop_breached",
+    stopWithinHalfAtr:close!==null&&stop!==null&&atr!==null&&atr!==undefined&&atr>0&&close>stop&&close-stop<=0.5*atr,
+    concentrationOver25:(combinedWeightByTicker.get(position.portfolio.ticker)??0)>25,
+    tpPlanPending:position.management.status==="tp1_reached"||position.management.status==="tp2_reached",
+    riskContributionRank:riskV2RankByTicker.get(position.portfolio.ticker)??null,
+    staleData:position.freshness.status!=="fresh",
+   }];
+  }))
+  :null;
  const v2JournalPositions=computedReport.positions.filter(position=>position.decisionV2&&
   (position.source==="yahoo"||position.source==="cache")&&position.asOf!==null&&
   position.portfolio.marketPrice!==null&&Number.isFinite(position.portfolio.marketPrice)&&position.portfolio.marketPrice>0);
@@ -584,6 +662,38 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  lines.push("A zero additional quantity means the risk, concentration or cash limit leaves no room to add. An excess quantity means the current holding exceeds the model's reference size; it is a review flag, not an automatic sell instruction. This calculation uses current-price-to-stop distance, not cost-basis P/L at stop.");
  lines.push("","","### Combined portfolio risk at current stop levels","","MYR-converted portfolio-wide cost-basis stop scenario, not a forecast. It assumes each non-MMF position exits at its calculated stop; fees, slippage, gaps and liquidity are excluded.");
   if(computedReport.combinedRisk){const r=computedReport.combinedRisk;lines.push("- Combined gross loss: MYR "+(r.grossLoss??0).toFixed(2)+"; gain offset: MYR "+(r.gainOffset??0).toFixed(2)+"; net P/L at stops: MYR "+(r.netPnlAtStops??0).toFixed(2)+"; worst-case loss after gain offsets: MYR "+(r.worstCaseLoss??0).toFixed(2)+"; "+(r.worstCaseLossPct===null?"N/A":r.worstCaseLossPct.toFixed(2)+"% of combined NAV")+". Coverage "+r.coveredPositions+"/"+r.eligiblePositions+".");for(const p of r.positions){lines.push("- "+p.ticker+(p.provisional?" (provisional)":"")+": cost-basis loss at stop MYR "+(p.grossLoss===null?"N/A":p.grossLoss.toFixed(2))+"; gain MYR "+(p.gainAtStop===null?"N/A":p.gainAtStop.toFixed(2))+"; net P/L MYR "+(p.pnlAtStop===null?"N/A":p.pnlAtStop.toFixed(2))+"; current-price-to-stop exposure MYR "+(p.priceToStopExposure===null?"N/A":p.priceToStopExposure.toFixed(2))+".");}}else lines.push("- Combined stop risk withheld because combined valuation, FX or a holding stop is incomplete.");
+  lines.push("","","### Portfolio risk V2 (shadow)","","Historical MYR-denominated return-risk analytics for quoted non-MMF positions. Cash and money-market funds are treated as zero-return NAV weight in the return matrix; USD exposure stress includes USD holdings, MMFs and cash. These are descriptive historical measures, not forecasts, guaranteed losses or trade instructions. V2 sizing flags are informational only and do not change the existing position-sizing output.");
+  const riskV2=computedReport.portfolioRiskV2;
+  if(!riskV2)lines.push("- Portfolio risk V2 is unavailable.");
+  else if(riskV2.status!=="ready"){
+   lines.push("- Status: "+riskV2.status.replace(/_/g," ")+". Portfolio-wide volatility, VaR/ES, drawdown and risk contributions are withheld.");
+   if(riskV2.incompleteTickers.length)lines.push("- Incomplete positions: "+riskV2.incompleteTickers.join(", ")+".");
+   const riskQueue=computedReport.portfolioRiskV2ActionQueue??[];
+   lines.push("","**Risk-contribution attention queue (shadow)**");
+   if(!riskQueue.length)lines.push("- No eligible V2 risk-contribution queue is available.");
+   else for(const item of riskQueue)lines.push("- "+item.ticker+" | "+item.action+" | priority "+item.priority+" | "+item.reasons.join("; "));
+   for(const note of riskV2.notes)lines.push("- "+note);
+  }else{
+   const n=(value:number|null)=>value===null?"N/A":value.toFixed(2)+"%";
+   const count=(value:number|null)=>value===null?"N/A":value.toFixed(2);
+   lines.push("- Observations: "+riskV2.observations+" aligned daily returns through "+riskV2.asOfDate+".");
+   lines.push("- Historical volatility: "+n(riskV2.portfolioVolatilityDailyPct)+" daily; "+n(riskV2.portfolioVolatilityAnnualizedPct)+" annualized.");
+   lines.push("- Historical 95% VaR / ES: 1-day "+n(riskV2.historicalVaR95OneDayPct)+" / "+n(riskV2.historicalES95OneDayPct)+"; 10-day approximation "+n(riskV2.historicalVaR95TenDayPct)+" / "+n(riskV2.historicalES95TenDayPct)+".");
+   lines.push("- Drawdown: maximum "+n(riskV2.maxDrawdownPct)+"; current "+n(riskV2.currentDrawdownPct)+".");
+   lines.push("- Effective number of bets: value-weighted "+count(riskV2.effectiveBetsValueWeighted)+"; risk-weighted "+count(riskV2.effectiveBetsRiskWeighted)+".");
+   lines.push("- USD exposure: "+n(riskV2.usdExposurePctNav)+" of combined NAV; static USD/MYR +5% / -5% stress impact: "+n(riskV2.usdFxUp5PctNavImpact)+" / "+n(riskV2.usdFxDown5PctNavImpact)+".");
+   lines.push("- Simultaneous USD and MYR benchmark -10% stress impact: "+n(riskV2.marketDown10PctStressNavImpact)+" of NAV (beta-based scenario, not a forecast).");
+   lines.push("","**Correlation clusters**","Cluster | Holdings | Combined NAV exposure | Stop exposure | 2.5% stop-risk cap");
+   lines.push("--- | --- | ---: | ---: | ---");
+   for(const cluster of riskV2.clusters)lines.push(cluster.id+" | "+cluster.tickers.join(", ")+" | "+n(cluster.exposurePctNav)+" | "+n(cluster.stopExposurePctNav)+" | "+(cluster.stopExposurePctNav===null?"Not assessed":cluster.overStopExposureCap?"Exceeded":"Within cap"));
+   lines.push("","**Position risk and sizing diagnostics**","Ticker | Annualized volatility | Beta | Risk contribution | Share of portfolio risk | Cluster cap | Volatility scale");
+   lines.push("--- | ---: | ---: | ---: | ---: | --- | ---:");
+   for(const position of [...riskV2.positions].sort((a,b)=>(b.shareOfPortfolioRiskPct??-Infinity)-(a.shareOfPortfolioRiskPct??-Infinity))){
+    lines.push(position.ticker+" | "+n(position.annualizedVolatilityPct)+" | "+count(position.beta)+" | "+n(position.riskContributionPct)+" | "+n(position.shareOfPortfolioRiskPct)+" | "+(position.clusterStopExposurePctNav===null?"Not assessed":position.clusterCapExceeded?"Exceeded":"Within cap")+" | "+count(position.volatilityScale));
+   }
+   for(const beta of riskV2.portfolioBetaByCurrency)lines.push("- "+beta.currency+" sleeve beta: "+count(beta.beta)+" ("+beta.observations+" aligned observations).");
+   for(const note of riskV2.notes)lines.push("- "+note);
+  }
   lines.push("","","### Native-currency stop-risk detail (supplemental)","","The following USD and MYR rows are diagnostic breakdowns only; combined MYR risk above is the portfolio-wide basis.");
  for(const c of risk.currencies){
   const total=c.totalValue===null?"N/A":c.totalValue.toFixed(2);

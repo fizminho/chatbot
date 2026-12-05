@@ -253,6 +253,12 @@ describe("Gemini portfolio prose", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
+  it("describes portfolio risk V2 as historical analysis and not a forecast", () => {
+    expect(PORTFOLIO_SYSTEM_INSTRUCTION).toContain("historical MYR-denominated risk analysis");
+    expect(PORTFOLIO_SYSTEM_INSTRUCTION).toContain("10-day values use an explicitly approximate square-root-of-time scale");
+    expect(PORTFOLIO_SYSTEM_INSTRUCTION).toContain("never replace missing historical FX with the current rate");
+  });
+
   it("describes the active V2 action authority without treating V2 as shadow-only", () => {
     expect(PORTFOLIO_SYSTEM_INSTRUCTION).toContain("deterministic Decision Engine v2 action mapped into management.actionLabel is authoritative");
     expect(PORTFOLIO_SYSTEM_INSTRUCTION).not.toContain("Decision Engine v2 actions, score, conviction, gates, hysteresis and portfolio attention queue are also shadow-only");
