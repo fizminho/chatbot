@@ -253,7 +253,14 @@ describe("Gemini portfolio prose", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  it("describes the active V2 action authority without treating V2 as shadow-only", () => {\n    expect(PORTFOLIO_SYSTEM_INSTRUCTION).toContain("deterministic Decision Engine v2 action mapped into management.actionLabel is authoritative");\n    expect(PORTFOLIO_SYSTEM_INSTRUCTION).not.toContain("Decision Engine v2 actions, score, conviction, gates, hysteresis and portfolio attention queue are also shadow-only");\n    expect(PORTFOLIO_SYSTEM_INSTRUCTION).toContain("candidate_stabilising as Candidate (research)");\n    expect(PORTFOLIO_SYSTEM_INSTRUCTION).not.toContain("Potential Buy");\n  });\n\n  it("instructs models to keep commentary concise and ignore unrelated general headlines", () => {
+  it("describes the active V2 action authority without treating V2 as shadow-only", () => {
+    expect(PORTFOLIO_SYSTEM_INSTRUCTION).toContain("deterministic Decision Engine v2 action mapped into management.actionLabel is authoritative");
+    expect(PORTFOLIO_SYSTEM_INSTRUCTION).not.toContain("Decision Engine v2 actions, score, conviction, gates, hysteresis and portfolio attention queue are also shadow-only");
+    expect(PORTFOLIO_SYSTEM_INSTRUCTION).toContain("candidate_stabilising as Candidate (research)");
+    expect(PORTFOLIO_SYSTEM_INSTRUCTION).not.toContain("Potential Buy");
+  });
+
+  it("instructs models to keep commentary concise and ignore unrelated general headlines", () => {
     const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body));
       expect(body.system_instruction).toContain("at most 250 words");
