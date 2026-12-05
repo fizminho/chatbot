@@ -770,7 +770,7 @@ if(failures.length) lines.push("","Market-data notes: "+failures.join("; ")+".")
  case"add":{
   const h=await one(db,command.ticker);if(!h)missing(command.ticker);
   const now=stamp();
-  const tradeFx=h.currency==="USD"?await getUsdMyrRate(cache).catch(()=>null):null;
+  const tradeFx=h.currency==="USD"&&cache?await getUsdMyrRate(cache).catch(()=>null):null;
   const result=await db.batch([
    db.prepare("UPDATE holdings SET avg_cost=((qty*avg_cost)+(?*?)+?)/(qty+?),qty=qty+?,updated_at=? WHERE ticker=?").bind(command.qty,command.price,command.fee,command.qty,command.qty,now,command.ticker),
    db.prepare("INSERT INTO transactions(ticker,side,qty,price,fee,ts,currency,usd_myr_rate) SELECT ?,'buy',?,?,?,?,?,? WHERE changes()>0").bind(command.ticker,command.qty,command.price,command.fee,now,h.currency,tradeFx?.rate??null),
@@ -786,7 +786,7 @@ if(failures.length) lines.push("","Market-data notes: "+failures.join("; ")+".")
   if(instrument?.sellable===0)throw new CommandInputError(command.ticker+" is marked non-sellable. Sembang will not record a sell or redemption for this holding.");
   if(command.qty>h.qty)throw new CommandInputError("Cannot sell "+command.qty+"; current quantity is "+h.qty+".");
   const now=stamp();
-  const tradeFx=h.currency==="USD"?await getUsdMyrRate(cache).catch(()=>null):null;
+  const tradeFx=h.currency==="USD"&&cache?await getUsdMyrRate(cache).catch(()=>null):null;
   const result=await db.batch([
    db.prepare("UPDATE holdings SET qty=qty-?,updated_at=? WHERE ticker=? AND qty>=?").bind(command.qty,now,command.ticker,command.qty),
    db.prepare("INSERT INTO transactions(ticker,side,qty,price,fee,ts,currency,usd_myr_rate) SELECT ?,'sell',?,?,?,?,?,? WHERE changes()>0").bind(command.ticker,command.qty,command.price,command.fee,now,h.currency,tradeFx?.rate??null),
