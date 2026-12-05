@@ -235,7 +235,7 @@ export function calculateTimeWeightedReturnV2(snapshots:PortfolioSnapshotV2[],as
     growth*=1+periodReturn;
   }
   const days=(Date.parse(rows[rows.length-1].snapshotDate+"T00:00:00Z")-Date.parse(rows[0].snapshotDate+"T00:00:00Z"))/86400000;
-  const annualized=days>0?Math.pow(growth,365/days)-1:null;
+  const annualized=days>=30?Math.pow(growth,365/days)-1:null;
   return {status:"ready",annualizedReturnPct:annualized===null?null:round(annualized*100,6),totalReturnPct:round((growth-1)*100,6),
     observationCount:rows.length,startDate:rows[0].snapshotDate,endDate:rows[rows.length-1].snapshotDate};
 }
