@@ -1618,13 +1618,14 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
 
 const REQUIRED_SCHEMA:{table:string;columns:string[]}[]=[
  {table:"holdings",columns:["ticker","qty","avg_cost","currency"]},
- {table:"transactions",columns:["id","ticker","side","qty","price","fee","ts","currency"]},
+ {table:"transactions",columns:["id","ticker","side","qty","price","fee","ts","currency","usd_myr_rate"]},
  {table:"settings",columns:["key","value"]},
  {table:"chat_messages",columns:["session_id","role","content","ts"]},
  {table:"position_monitoring_history",columns:["ticker","as_of_date","recorded_at","close_price","status","evidence_score","evidence_confidence","evidence_json"]},
  {table:"position_trailing_state",columns:["ticker","quantity","average_cost","highest_close","high_watermark_date","trailing_stop","updated_at"]},
  {table:"portfolio_mutations",columns:["actor","idempotency_key","request_hash","operation","request_json","status","created_at"]},
- {table:"cash_movements",columns:["id","currency","movement_type","amount","description","ts","actor"]},
+ {table:"cash_movements",columns:["id","currency","movement_type","amount","description","reference_ticker","ts","actor"]},
+ {table:"dividends",columns:["id","ticker","currency","gross_amount","tax_amount","net_amount","shares","per_share","ex_date","pay_date","ts","actor"]},
  {table:"portfolio_value_history",columns:["currency","snapshot_date","recorded_at","total_value","net_external_flow","completeness"]},
  {table:"holding_ai_analyses",columns:["id","ticker","created_at","model","news_snapshot_json","analysis_text","created_by"]},
  {table:"decision_journal",columns:["id","ticker","as_of_date","policy_version","action","news_decision","close","features_json","created_at"]},
