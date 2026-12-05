@@ -46,6 +46,18 @@ describe("historical signal research", () => {
     }
   });
 
+  it("samples every configured number of trading sessions", () => {
+    const rows = candles(240);
+    const result = calculateHistoricalSignalResearch(rows, rows[150].date, rows[170].date, 5);
+    expect(result.samplingIntervalSessions).toBe(5);
+    expect(result.snapshots).toHaveLength(5);
+  });
+
+  it("rejects invalid sampling intervals", () => {
+    const rows = candles(100);
+    expect(() => calculateHistoricalSignalResearch(rows, rows[10].date, rows[50].date, 0)).toThrow("Invalid historical research date range.");
+  });
+
   it("rejects invalid date ranges", () => {
     const rows = candles(100);
     expect(() => calculateHistoricalSignalResearch(rows, "2026-02-30", rows[50].date)).toThrow("Invalid historical research date range.");
