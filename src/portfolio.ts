@@ -658,6 +658,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    lines.push("- Drawdown: maximum "+n(riskV2.maxDrawdownPct)+"; current "+n(riskV2.currentDrawdownPct)+".");
    lines.push("- Effective number of bets: value-weighted "+count(riskV2.effectiveBetsValueWeighted)+"; risk-weighted "+count(riskV2.effectiveBetsRiskWeighted)+".");
    lines.push("- USD exposure: "+n(riskV2.usdExposurePctNav)+" of combined NAV; static USD/MYR +5% / -5% stress impact: "+n(riskV2.usdFxUp5PctNavImpact)+" / "+n(riskV2.usdFxDown5PctNavImpact)+".");
+   lines.push("- Simultaneous USD and MYR benchmark -10% stress impact: "+n(riskV2.marketDown10PctStressNavImpact)+" of NAV (beta-based scenario, not a forecast).");
    lines.push("","**Correlation clusters**","Cluster | Holdings | Combined NAV exposure | Stop exposure | 2.5% stop-risk cap");
    lines.push("--- | --- | ---: | ---: | ---");
    for(const cluster of riskV2.clusters)lines.push(cluster.id+" | "+cluster.tickers.join(", ")+" | "+n(cluster.exposurePctNav)+" | "+n(cluster.stopExposurePctNav)+" | "+(cluster.stopExposurePctNav===null?"Not assessed":cluster.overStopExposureCap?"Exceeded":"Within cap"));
