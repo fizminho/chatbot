@@ -49,6 +49,18 @@ describe("brackets v2 reference levels",()=>{
     const result=calculateBracketV2({...base,last:115.8,candles:data,atr14:2,swingLow20:115.2});
     expect(result.status).toBe("no_clean_target");
   });
+  it("uses the nearest weak resistance for open positions instead of hiding TP1",()=>{
+    const data=candles();
+    data[65]={...data[65],high:116};
+    const input={...base,last:115.8,candles:data,atr14:2,swingLow20:115.2};
+    const entry=calculateBracketV2({...input,targetPolicy:"entry"});
+    const holding=calculateBracketV2({...input,targetPolicy:"holding"});
+    expect(entry.status).toBe("no_clean_target");
+    expect(holding.status).toBe("ready");
+    expect(holding.takeProfit1).not.toBeNull();
+    expect(holding.riskReward1).toBeLessThan(0.75);
+    expect(holding.note).toContain("Open-position policy");
+  });
   it("uses the latest confirmed higher low as the structural support reference",()=>{
     const data=Array.from({length:80},(_,i)=>({open:110,high:111,low:109,close:110,volume:1000}));
     data[30].low=100;
