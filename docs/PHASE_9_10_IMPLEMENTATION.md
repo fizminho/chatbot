@@ -29,12 +29,12 @@ No LLM is allowed to calculate financial values, invent numeric claims, or place
 - JSON response/security-header helpers are in src/http.ts.
 - Access authentication and chat rate-limit middleware are in src/middleware.ts.
 - The browser entry is loaded as an ES module. Shared DOM, formatting and Markdown rendering are extracted under public/modules/.
-- Scheduled cron dispatch is isolated in src/scheduled.ts, with a regression test for the exact 30 9 * * 1-5 Daily Losers cron and the fallback portfolio snapshot path.
+- Scheduled cron dispatch is isolated in src/scheduled.ts, with a regression test for the exact 30 9 * * 1-5 Daily Losers cron and the fallback portfolio snapshot path. The weekday portfolio snapshot and its idempotent D1 persistence now live in src/jobs/portfolio-snapshot.ts.
 - Route dispatch, HTTP helper and frontend module-boundary tests protect the extracted contracts.
 
 ### Remaining incremental work
 
-- Remaining Worker-entry responsibilities are now predominantly scheduled job implementations/orchestration and their shared snapshot persistence helper. Continue moving them into job modules, preserving cron dispatch, bounded Yahoo usage, queue limits and D1 idempotency.
+- Remaining Worker-entry responsibilities include the Daily Losers research/backfill job implementation and final Worker composition. Continue moving them into job modules, preserving cron dispatch, bounded Yahoo usage, queue limits and D1 idempotency.
 - Continue moving view-specific browser controllers from public/app.js into modules. Keep textContent-based rendering and the existing XSS tests intact.
 - Continue updating architecture documentation and README limitations as each extraction lands.
 
