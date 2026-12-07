@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { parseNewsClassifierOutput, classifyPortfolioNewsWithIlmu } from "../src/news/llm-classifier";
+import { parseNewsClassifierOutput, classifyPortfolioNewsWithIlmu, applyCachedPortfolioNewsClassifications } from "../src/news/llm-classifier";
 import type { ComputedReport } from "../src/calc/report";
 import type { PortfolioNewsContext } from "../src/news/context";
 import type { D1Database, D1PreparedStatement, D1Result, Env } from "../src/types";
@@ -100,6 +100,29 @@ describe("optional ILMU news classifier", () => {
       .toBe("invalid_classification");
     expect(parseNewsClassifierOutput(JSON.stringify({ classifications: [], extra: true }), []).reasonCode)
       .toBe("invalid_schema");
+  });
+
+  it("reuses saved ILMU classifications without contacting a provider", async () => {
+    mocks.generateIlmuPortfolioAdvice.mockReset();
+    const context = newsContext();
+    const db = {
+      prepare() {
+        const statement = {
+          bind() { return statement; },
+          async first() { return { classification_json: JSON.stringify(classification) }; },
+        };
+        return statement;
+      },
+    } as unknown as D1Database;
+    const result = await applyCachedPortfolioNewsClassifications(context, db, new Date("2026-12-05T12:00:00.000Z"));
+    expect(result.positions[0].articles[0]).toMatchObject({
+      categories: ["debt_or_liquidity"],
+      headlineTone: "potentially_negative",
+      eventNature: "company_specific",
+      materiality: "high",
+      classificationSource: "ilmu",
+    });
+    expect(mocks.generateIlmuPortfolioAdvice).not.toHaveBeenCalled();
   });
 
   it("does not make a model call when the classifier flag is off", async () => {
