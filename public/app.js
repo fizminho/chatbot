@@ -1,4 +1,4 @@
-import { $, $, chip, el } from "./modules/dom.js";
+import { $, $$, chip, el } from "./modules/dom.js";
 import {number,money,signedMoney} from "./modules/format.js";
 const form=$("#chat-form"),input=$("#message-input"),messages=$("#messages"),send=$("#send-button"),notice=$("#notice");
 const SESSION_KEY="portfolio-advisor-session-v1";
