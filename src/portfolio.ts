@@ -631,9 +631,9 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     position.bracketV2?.takeProfit1??position.bracket.takeProfit1,position.bracketV2?.takeProfit2??position.bracket.takeProfit2,
     position.indicatorsV2?.atr14??null,
     JSON.stringify({features:decisionFeaturesByTicker.get(position.portfolio.ticker)?.values??null,families:decisionFeaturesByTicker.get(position.portfolio.ticker)?.families??null,researchComposite:decisionFeaturesByTicker.get(position.portfolio.ticker)?.researchComposite??null,
-     entryQualityMet:decision.entryQualityMet,transition:decision.transition,dataQualityFlags:decision.dataQualityFlags,
+     entryQualityMet:decision.entryQualityMet,addBlockers:decision.addBlockers,advisories:decision.advisories,transition:decision.transition,dataQualityFlags:decision.dataQualityFlags,
      drivers:decision.drivers,counterEvidence:decision.counterEvidence}),
-    JSON.stringify(decision.gatesTriggered),recordedAt);
+    JSON.stringify([...decision.gatesTriggered,...decision.addBlockers]),recordedAt);
  }));
  for(const position of computedReport.positions){
    if(!position.decisionV2)continue;
