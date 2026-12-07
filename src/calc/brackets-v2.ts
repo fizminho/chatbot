@@ -28,6 +28,8 @@ export interface BracketV2Input {
   bursaEtfClass?: BursaEtfClass | null;
   usdMyrRate?: number | null;
   feeQuantity?: number | null;
+  /** Entry policy withholds weak targets; holding policy reports the nearest resistance honestly. */
+  targetPolicy?: "entry" | "holding";
 }
 
 export interface BracketV2Result {
@@ -173,7 +175,8 @@ export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
   }
   const candidates = [...byPrice.values()].sort((a, b) => a.price - b.price);
   const resistanceCandidates = candidates.map(item => item.price);
-  const minimumTarget = last + 0.75 * risk;
+  const holdingPolicy = input.targetPolicy === "holding";
+  const minimumTarget = holdingPolicy ? last : last + 0.75 * risk;
   const eligible = candidates.map(item => ({ ...item, target: item.price + 0.1 * atr14 }))
     .filter(item => item.target >= minimumTarget).sort((a, b) => a.target - b.target);
   const firstTarget = eligible[0] ?? null;
@@ -191,11 +194,11 @@ export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
     .filter(item => item.target > tp1).sort((a, b) => a.target - b.target)[0] ?? null;
   let tp2Raw: number | null = nextTarget?.target ?? null;
   let target2Method: BracketV2TargetMethod | null = nextTarget?.method ?? null;
-  if (tp2Raw === null && targetMethod === "volatility_projection") {
+  if (tp2Raw === null && (targetMethod === "volatility_projection" || holdingPolicy)) {
     tp2Raw = last + 1.6 * atr14 * Math.sqrt(20);
     target2Method = "volatility_projection";
   }
-  if (tp2Raw !== null && finitePositive(high52)) {
+  if (tp2Raw !== null && finitePositive(high52) && !(holdingPolicy && target2Method === "volatility_projection")) {
     const capped = Math.min(tp2Raw, high52);
     tp2Raw = capped > tp1 ? capped : null;
   }
@@ -205,7 +208,7 @@ export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
   const beGross = rr1 !== null ? 1 / (1 + rr1) : null;
   const net = netBreakeven(input, tp1, stop);
   return {
-    status: rr1 !== null && rr1 >= 0.75 ? "ready" : "no_clean_target",
+    status: holdingPolicy ? "ready" : rr1 !== null && rr1 >= 0.75 ? "ready" : "no_clean_target",
     stopLoss: stop, stopBasis, lossCapBinding, volatilityClass, atrMultiplier: multiplier,
     tickSize: tick.size, tickSource: tick.source, tickNote: tick.note,
     takeProfit1: tp1, takeProfit2: tp2, riskReward1: rr1, riskReward2: rr2,
@@ -214,6 +217,7 @@ export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
     feeEstimateComplete: net.complete, feeNote: net.note,
     note: (lossCapBinding ? "The 20% maximum-loss cap is binding. " : "") +
       (tick.note ? tick.note + " " : "") +
+      (holdingPolicy ? "Open-position policy: TP1 is the nearest observed structure, even when reward is weak. " : "") +
       (targetMethod === "volatility_projection" ? "TP1 uses a lower-confidence volatility projection because no resistance was found. " : targetMethod === "measured_move" ? "TP1 uses a measured-move projection from a confirmed 20-bar breakout. " : "Targets use observed structure where available. ") +
       "V2 structural levels are calculated independently; report orchestration activates them only for mature positions with valid history and exchange metadata. No order is placed.",
   };
