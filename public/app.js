@@ -1,7 +1,7 @@
 import { $, $$, chip, el } from "./modules/dom.js";
 import {number,money,signedMoney} from "./modules/format.js";
 import {renderMarkdown} from "./modules/markdown.js";
-import {decisionChip,decisionNeedsAttention,renderDecisionPanel} from "./modules/decision.js";
+import {renderDecisionPanel} from "./modules/decision.js";
 import {renderPositionLevels,renderIndicators,renderEvidenceImprovement,renderPositionHistory} from "./modules/position.js";
 import {loserCurrency,renderSavedLoserResult,renderLoserMarkets,renderLoserBasketPlan,renderLoserEvaluation,showLoserFailure,renderOpportunityWallets,renderOpportunity} from "./modules/opportunities.js";
 import {renderDashboard} from "./modules/dashboard.js";
