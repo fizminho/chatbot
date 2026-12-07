@@ -16,6 +16,7 @@ Mobile-first, read-only portfolio assistant on Cloudflare Workers. One Worker se
 - Daily Losers v2: deterministic drop-cause, trend/stabilisation, structural plan/verdict, budgeted RSS evidence, cumulative basket sizing, journal/outcome calculations and watchlist re-evaluation. V2 verdicts are active as the authoritative research classification by explicit early operator activation; live baseline evaluation remains incomplete.
 - Accounting V2 (always on) diagnostic view (not evidence of improved returns): FIFO lot replay with buy-fee capitalization, sell-fee deduction and split normalization; ticker-linked dividend ledger; per-currency XIRR/TWR; and USD price/FX decomposition when trade-date rates are available. Average-cost accounting remains primary.
 - Python reference implementations and standard-library tests in `python/`, including report-level aggregation; production calculations run in TypeScript inside the Worker.
+- Worker API routing is split into domain modules under src/routes; shared HTTP response and Access/rate-limit middleware live in src/http.ts and src/middleware.ts. The browser entry is an ES module with shared DOM, formatting and safe Markdown modules under public/modules.
 - Vitest coverage for portfolio and indicator calculations.
 
 ## Current limitations
@@ -131,3 +132,9 @@ Do not put the real API key in GitHub or `wrangler.toml`. Production D1 migratio
 ## Phase 3 v2 calculations (reference levels)
 
 The report includes structural bracket v2 and high-watermark trailing v2 as reference levels. Accounting V2 adds alternative FIFO, dividend, per-currency XIRR/TWR and USD price/FX diagnostics; average-cost P/L remains primary. Decision Engine v2 is authoritative for eligible management action labels; V1 values are kept as a journal comparison reference. Stops, exit plans and sizing remain on the v1 calculations. The early V2 activation preceded the multi-week live validation gate. V2 uses Yahoo exchange metadata for tick-market classification: Bursa-listed USD securities use Bursa bands, US OTC and unknown USD exchange listings do not receive assumed NMS bracket levels, and US NMS levels use a conservative display grid. The lot-protective stop uses the latest recorded buy price adjusted for known splits, with average cost as the imported-position fallback. No broker orders are placed. See `docs/PHASE_3_BRACKETS_TRAILING_V2.md` for methodology and limitations.
+
+## Phase 9/10 engineering status
+
+Phase 9 AI foundations are implemented: versioned and deduplicated prompt sections, placeholder-based structured output, shared numeric-evidence rejection for ILMU and Gemini, scoped AI context, golden report scenarios, and an optional schema-validated ILMU news classifier with deterministic keyword fallback. The news classifier remains disabled by default and is not authoritative when unavailable or invalid.
+
+Phase 10 hardening is being delivered as behaviour-preserving extractions. The D1 chat limiter already uses an atomic upsert with RETURNING. API dispatch is separated by domain, shared HTTP/auth middleware is extracted, and the browser entry now imports DOM, formatting and Markdown modules. Endpoint implementations and remaining view-specific browser logic are still being moved incrementally; this modularization does not change route contracts or portfolio calculations.
