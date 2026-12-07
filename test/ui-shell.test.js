@@ -66,8 +66,8 @@ describe("Decision V2 position interface", () => {
     expect(decisionJs).toContain("function decisionChip(d)");
   });
   it("uses the decision action queue for attention and keeps dynamic content in text nodes", () => {
-    expect(appJs).toContain("report.actionQueue||[]");
-    expect(appJs).toContain("decisionNeedsAttention(p)");
+    expect(dashboardJs).toContain("report.actionQueue||[]");
+    expect(dashboardJs).toContain("decisionNeedsAttention(p)");
     expect(decisionJs).not.toContain("innerHTML");
     expect(decisionJs).toContain("Why adding is not supported");
     expect(appJs).not.toMatch(/decision-content[\\s\\S]{0,500}innerHTML/);
