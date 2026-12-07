@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-const workerFiles = import.meta.glob(["../src/index.ts", "../src/routes/decision.ts"], {
+const workerFiles = import.meta.glob(["../src/index.ts", "../src/routes/decision.ts", "../src/routes/opportunities.ts"], {
   query: "?raw",
   import: "default",
   eager: true,
