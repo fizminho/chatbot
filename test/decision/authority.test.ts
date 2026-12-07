@@ -17,7 +17,7 @@ const decision = (action: DecisionV2["action"]): DecisionV2 => ({
   regime: "TREND_UP", highVol: false, gatesTriggered: [], drivers: [], counterEvidence: [],
   invalidation: { level: 9, basis: "test" }, reviewTriggers: [], nextReview: "next daily close",
   dataQualityFlags: [], previousAction: null, transition: "unchanged", isProbability: false,
-  entryQualityMet: action === "ADD_CANDIDATE", addBlockers: [], advisories: [],
+  entryQualityMet: action === "ADD_CANDIDATE",
 });
 
 describe("Decision v2 authoritative action mapping", () => {
