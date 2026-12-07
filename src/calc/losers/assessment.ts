@@ -3,6 +3,7 @@ import { calculateIndicators } from "../indicators";
 import { type MarketRegime, type RegimeInput, regimeInputFromIndicators } from "../regime";
 import { type BracketV2Result } from "../brackets-v2";
 import { analyseStructure } from "../structure";
+import { classifyTickMarket } from "../ticks";
 import { classifyDropCause, type DropCauseResult } from "./drop-cause";
 import { assessLoserTrendAndStabilisation, type LoserTrendAssessment } from "./stabilisation";
 import { buildLosersPlan, type LosersPlanResult } from "./plan";
@@ -105,6 +106,7 @@ export function buildLosersAssessment(input: LosersAssessmentInput): LosersAsses
 
   const { indicatorsV2, regime: regimeAssessment, bracketV2: bracket } = structure;
   const regimeEvidence = regimeInputFromIndicators(indicatorsV2);
+  const tickMarket = classifyTickMarket(currency, input.exchangeName, input.fullExchangeName);
   const relativeStrength60 = indicatorsV2.relativeStrength60;
   // Initial research threshold: no worse than -10 percentage points of 60-session excess return.
   const relativeStrengthOk = relativeStrength60 === null ? null : relativeStrength60 >= -0.10;
