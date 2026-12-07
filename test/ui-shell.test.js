@@ -7,6 +7,7 @@ const domJs = readFileSync(new URL("../public/modules/dom.js", import.meta.url),
 const formatJs = readFileSync(new URL("../public/modules/format.js", import.meta.url), "utf8");
 const markdownJs = readFileSync(new URL("../public/modules/markdown.js", import.meta.url), "utf8");
 const decisionJs = readFileSync(new URL("../public/modules/decision.js", import.meta.url), "utf8");
+const positionJs = readFileSync(new URL("../public/modules/position.js", import.meta.url), "utf8");
 
 describe("mobile navigation shell", () => {
   it("keeps all seven primary destinations in one bottom-navigation row", () => {
@@ -141,11 +142,14 @@ describe("daily losers shortlist",()=>{
 
 describe("frontend ES module boundary", () => {
   it("loads the app as browser modules and keeps shared view helpers outside the entry point", () => {
-    expect(html).toContain('<script type="module" src="/app.js?v=20261207-phase10-decision-ui"></script>');
+    expect(html).toContain('<script type="module" src="/app.js?v=20261207-phase10-position-ui"></script>');
     expect(appJs).toContain('from "./modules/dom.js"');
     expect(appJs).toContain('from "./modules/format.js"');
     expect(appJs).toContain('from "./modules/markdown.js"');
     expect(appJs).toContain('from "./modules/decision.js"');
+    expect(appJs).toContain('from "./modules/position.js"');
+    for (const name of ["renderPositionLevels","renderIndicators","renderEvidenceImprovement","renderPositionHistory"]) expect(positionJs).toContain("export function "+name);
+    expect(positionJs).not.toContain("innerHTML");
     expect(decisionJs).toContain("export function renderDecisionPanel");
     expect(domJs).toContain("export const $ =");
     expect(domJs).toContain("export const $$ =");
