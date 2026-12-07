@@ -723,6 +723,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    if(method==="structure")return label+" uses confirmed chart structure near "+n(reference)+" with an ATR cushion";
    if(method==="measured_move")return label+" uses a measured-move projection from a confirmed breakout";
    if(method==="volatility_projection")return label+" uses a lower-confidence ATR projection because no clean structural target was available";
+   if(method==="no_clean_target")return "no clean structural "+label+" cleared the minimum reward/risk distance; the target is withheld";
    if(method==="technical_resistance")return label+" is capped by observed technical resistance at "+n(reference);
    if(method==="risk_multiple_capped_by_52_week_high")return label+" uses the risk-multiple objective capped by the 52-week high at "+n(reference);
    return label+" uses the legacy risk-multiple fallback";
