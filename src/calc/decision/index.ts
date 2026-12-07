@@ -121,6 +121,7 @@ export function decidePosition(input: DecisionInput): DecisionV2 {
     highVol: input.indicators?.atrPctPercentile !== null && input.indicators?.atrPctPercentile !== undefined
       ? input.indicators.atrPctPercentile >= 80 : false,
     gatesTriggered: gates.gatesTriggered,
+    addBlockers: gates.addBlockers,
     drivers: explanation.drivers,
     counterEvidence: explanation.counterEvidence,
     invalidation: invalidationLevel(input),
