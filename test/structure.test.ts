@@ -84,4 +84,25 @@ describe("shared structure analysis", () => {
     });
     expect(actual.regime).toEqual(classifyRegime(regimeInputFromIndicators(current), prior));
   });
+  it("preserves the Daily Losers Donchian-20 stop anchor", () => {
+    const candles = fixture();
+    const indicators = calculateIndicators(candles);
+    const indicatorsV2 = calculateIndicatorsV2(candles, null);
+    const regime = classifyRegime(regimeInputFromIndicators(indicatorsV2), null);
+    const expected = calculateBracketV2({
+      assetType: "equity", currency: "MYR", market: classifyTickMarket("MYR", "KLS", "Kuala Lumpur"),
+      last: candles[candles.length - 1].close, averageCost: candles[candles.length - 1].close,
+      atr14: indicatorsV2.atr14, swingLow20: indicatorsV2.donchian20.low, candles, indicatorsV2,
+      regime: regime.regime, atrPctPercentile: indicatorsV2.atrPctPercentile,
+      p95AbsGapPct: indicatorsV2.p95AbsGapPct, high52Week: indicatorsV2.high52Week,
+      bollingerUpper20: indicators.bollinger20.upper, targetPolicy: "entry",
+    });
+    const actual = analyseStructure({
+      candles, indicators, benchmarkCandles: null, currency: "MYR", assetType: "equity",
+      exchangeName: "KLS", fullExchangeName: "Kuala Lumpur",
+      last: candles[candles.length - 1].close, averageCost: candles[candles.length - 1].close,
+      targetPolicy: "entry", swingLowSource: "donchian20",
+    });
+    expect(actual.bracketV2).toEqual(expected);
+  });
 });
