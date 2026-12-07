@@ -1,5 +1,8 @@
 # Multi-ticker historical signal research
 
+> **Standardisation note:** Shadow-mode rollout flags have been removed. Decision Engine v2, Accounting V2 and the Daily Losers v2 research label are now authoritative (Daily Losers is switched by `LOSERS_PIPELINE_V2=on|off`). Where this historical design note says "shadow", read it as the reference or comparison output described in `docs/ARCHITECTURE_DECISIONS.md`.
+
+
 ## Usage
 
 The Historical Simulator includes a separate multi-ticker research form for US and Bursa symbols. Submit 1 to 8 unique symbols and a date range. Bursa numeric symbols receive the Yahoo `.KL` suffix automatically; explicit `.KL` symbols are also accepted.

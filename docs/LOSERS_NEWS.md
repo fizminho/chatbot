@@ -1,5 +1,8 @@
 # Daily Losers news evidence overlay
 
+> **Standardisation note:** Shadow-mode rollout flags have been removed. Decision Engine v2, Accounting V2 and the Daily Losers v2 research label are now authoritative (Daily Losers is switched by `LOSERS_PIPELINE_V2=on|off`). Where this historical design note says "shadow", read it as the reference or comparison output described in `docs/ARCHITECTURE_DECISIONS.md`.
+
+
 This module reuses the existing free Google News and Bing News RSS discovery code. It does not use an LLM and cannot create or promote a candidate.
 
 ## Budget

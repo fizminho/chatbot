@@ -11,7 +11,7 @@ function candles(count=80): Candle[] {
 }
 const base={assetType:"equity" as const,currency:"USD" as const,last:130,averageCost:105,atr14:2,swingLow20:110,candles:candles(),indicatorsV2:null,regime:"UNKNOWN" as const};
 
-describe("brackets v2 shadow",()=>{
+describe("brackets v2 reference levels",()=>{
   it("builds a structural stop and volatility-projection targets when price is at highs",()=>{
     const result=calculateBracketV2(base);
     expect(result.status).toBe("ready");

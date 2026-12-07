@@ -13,7 +13,7 @@ The protected read-only endpoint `GET /api/opportunities/losers/queue-status` ve
 
 The response includes total, pending, processed and rejected rows, pending rows exhausted at five attempts, maximum attempts observed, and the oldest pending creation timestamp. It does not return ticker names, provider payloads or per-candidate errors.
 
-The response also reports the current `LOSERS_PIPELINE_V2` mode and documents the scheduled processing cap (two candidates per weekday run, cron `30 9 * * 1-5`). This endpoint is measurement-only and does not enqueue, process, retry or mutate queue records.
+The response also reports the `LOSERS_PIPELINE_V2` on/off state and documents the scheduled processing cap (two candidates per weekday run, cron `30 9 * * 1-5`). This endpoint is measurement-only and does not enqueue, process, retry or mutate queue records.
 
 The endpoint requires the same authenticated access as the other private opportunity diagnostics.
 

@@ -7,7 +7,7 @@ import {aggregateHistoricalSignalResearch} from "./calc/historical-signal-univer
 import {runDecisionOutcomeBackfill,getDecisionOutcomeReadiness,getDecisionOutcomeEvaluation} from "./calc/decision/journal";
 import {executeCommand} from "./portfolio";
 import type {ComputedReport} from "./calc/report";
-import {formatDecisionV2AttentionSummary,formatDecisionV2ShadowPanel} from "./calc/decision/format";
+import {formatDecisionV2AttentionSummary,formatDecisionV2Panel} from "./calc/decision/format";
 import {enrichPortfolioValueHistory} from "./calc/portfolio-history";
 import {calculateTimeWeightedReturnV2,calculateXirrFromSnapshotsV2} from "./calc/accounting-v2";
 import {getUsdMyrRate} from "./data/fx";
@@ -17,7 +17,7 @@ import {getDailyLosers,calculateLiquidityMetrics,BURSA_LIQUIDITY_RULES,US_LIQUID
 import {resolveBursaYahooSymbol} from "./data/yahoo-symbol";
 import {selectTradedValueShortlist} from "./ai/shortlist";
 import {calculateIndicators} from "./calc/indicators";
-import {buildLosersShadowAssessment} from "./calc/losers/assessment";
+import {buildLosersAssessment} from "./calc/losers/assessment";
 import {calculateLoserOutcomes} from "./calc/losers/outcomes";
 import {planLosersBasket} from "./calc/losers/basket";
 import {buildLoserEvaluation} from "./calc/losers/evaluation";
@@ -55,7 +55,7 @@ export async function runDailyPortfolioSnapshot(env:Env,scheduledTime:number):Pr
  if(!env.DB)throw new Error("Daily portfolio snapshot skipped: D1 binding is unavailable.");
  const captured:{report:ComputedReport|null}={report:null};
  // The same deterministic report path records position monitoring and trailing state.
- await executeCommand(env.DB,{kind:"report"},env.CACHE,async computed=>{captured.report=computed;return "";},env.DECISION_ENGINE_V2,env.ACCOUNTING_V2);
+ await executeCommand(env.DB,{kind:"report"},env.CACHE,async computed=>{captured.report=computed;return "";});
  if(!captured.report)throw new Error("Daily portfolio value snapshot skipped: report unavailable.");
  const outcomes=await runDecisionOutcomeBackfill(env.DB,env.CACHE,scheduledTime);
  console.info("Decision Engine outcome backfill completed",outcomes);
@@ -73,7 +73,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
  const baselineQueueOnly=options.baselineQueueOnly===true;
  const baselineQueueBatchSize=normalizeLoserBaselineBatchSize(options.baselineQueueBatchSize);
  const summary={status:"complete" as const,asOfDate,yahooSymbolsUsed:0,tickerGroupsProcessed:0,watchlistReevaluated:0,watchlistTriggered:0,watchlistDeferred:0,outcomeRowsUpserted:0,outcomeTickersDeferred:0,newsChecked:0,baselineQueueProcessed:0,baselineQueueRejected:0,baselineQueueDeferred:0};
- if(!env.DB||(env.LOSERS_PIPELINE_V2!=="shadow"&&env.LOSERS_PIPELINE_V2!=="on"))return {...summary,status:"skipped"};
+ if(!env.DB||env.LOSERS_PIPELINE_V2!=="on")return {...summary,status:"skipped"};
  try{
   const [watchlistRows,pendingRows,baselineQueueRows]=await Promise.all([
    baselineQueueOnly?Promise.resolve([]):listActiveLoserWatchlistWithSymbols(env.DB,asOfDate,200),
@@ -234,7 +234,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
   for(const evidence of watchlistEvidence){
    const news=newsByKey.get(evidence.key);
    const materialNegativeNews=evidence.drop.dropCause==="market_wide"?false:news?.materialNegative??null;
-   const assessment=buildLosersShadowAssessment({
+   const assessment=buildLosersAssessment({
     market:evidence.group.market,candles:evidence.candles,benchmarkCandles:evidence.benchmarkCandles,
     exchangeName:evidence.exchangeName,fullExchangeName:evidence.fullExchangeName,liquidityPassed:evidence.liquidityPassed,
     materialNegativeNews,earningsEvent:news?.earningsRelated??false,unexplainedGap:news?.unexplainedGap??false,
@@ -298,11 +298,11 @@ function json(data:unknown,status=200):Response{return new Response(JSON.stringi
 function secureAsset(response:Response):Response{const h=new Headers(response.headers);h.set("X-Content-Type-Options","nosniff");h.set("Referrer-Policy","strict-origin-when-cross-origin");h.set("Permissions-Policy","camera=(), microphone=(), geolocation=()");h.set("X-Frame-Options","DENY");if(h.get("Content-Type")?.includes("text/html"))h.set("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");return new Response(response.body,{status:response.status,statusText:response.statusText,headers:h})}
 async function requireAccess(request:Request,env:Env):Promise<{subject:string}|Response>{if(!isAccessConfigured(env))return json({error:"authentication_not_configured"},503);const user=await authenticateAccess(request,env);return user??json({error:"unauthorized"},401)}
 async function rateLimit(env:Env,subject:string):Promise<Response|null>{if(!env.DB)return json({error:"rate_limit_storage_not_configured"},503);try{const decision=await consumeChatRateLimit(env.DB,subject,Date.now(),RATE_LIMIT_PER_HOUR);return decision.allowed?null:json({error:"rate_limit_exceeded"},429)}catch(error){console.error("Atomic chat rate limiting failed closed",error);return json({error:"rate_limit_unavailable"},503)}}
-async function chat(request:Request,env:Env):Promise<Response>{if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);const user=await requireAccess(request,env);if(user instanceof Response)return user;if(!env.DB)return json({error:"database_not_configured"},503);const limited=await rateLimit(env,user.subject);if(limited)return limited;let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}const payload=parseChatPayload(body);if(!payload)return json({error:"invalid_request",message:"Message must contain 1 to 4000 characters and session_id must be a UUID."},400);const sessionId=payload.session_id??crypto.randomUUID(),ts=new Date().toISOString();const conversationHistory=await readChatContext(env.CACHE,user.subject,sessionId);let reply:string;let replySource="commands";try{if(payload.message.startsWith("/"))reply=await executeCommand(env.DB,parseCommand(payload.message),env.CACHE,undefined,env.DECISION_ENGINE_V2,env.ACCOUNTING_V2);else if(!env.GEMINI_API_KEY&&!env.ILMU_API_KEY){replySource="configuration";reply="AI commentary is not configured yet. Add ILMU_API_KEY or GEMINI_API_KEY as a Cloudflare Worker secret to enable portfolio questions. You can still use /report and the other commands.";}else {replySource="gemini";reply=await executeCommand(env.DB,{kind:"report"},env.CACHE,async(report,fallback)=>{const keywordNewsContext=await loadPortfolioNews(report,env.CACHE);const newsContext=await classifyPortfolioNewsWithIlmu(keywordNewsContext,report,env,env.DB!,fetch);const fxRate=await getUsdMyrRate(env.CACHE).catch(()=>null);const newsDecision=buildNewsAwarePortfolioDecision(report,newsContext,fxRate?{rate:fxRate.rate,asOf:fxRate.asOf}:null);
+async function chat(request:Request,env:Env):Promise<Response>{if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);const user=await requireAccess(request,env);if(user instanceof Response)return user;if(!env.DB)return json({error:"database_not_configured"},503);const limited=await rateLimit(env,user.subject);if(limited)return limited;let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}const payload=parseChatPayload(body);if(!payload)return json({error:"invalid_request",message:"Message must contain 1 to 4000 characters and session_id must be a UUID."},400);const sessionId=payload.session_id??crypto.randomUUID(),ts=new Date().toISOString();const conversationHistory=await readChatContext(env.CACHE,user.subject,sessionId);let reply:string;let replySource="commands";try{if(payload.message.startsWith("/"))reply=await executeCommand(env.DB,parseCommand(payload.message),env.CACHE,undefined);else if(!env.GEMINI_API_KEY&&!env.ILMU_API_KEY){replySource="configuration";reply="AI commentary is not configured yet. Add ILMU_API_KEY or GEMINI_API_KEY as a Cloudflare Worker secret to enable portfolio questions. You can still use /report and the other commands.";}else {replySource="gemini";reply=await executeCommand(env.DB,{kind:"report"},env.CACHE,async(report,fallback)=>{const keywordNewsContext=await loadPortfolioNews(report,env.CACHE);const newsContext=await classifyPortfolioNewsWithIlmu(keywordNewsContext,report,env,env.DB!,fetch);const fxRate=await getUsdMyrRate(env.CACHE).catch(()=>null);const newsDecision=buildNewsAwarePortfolioDecision(report,newsContext,fxRate?{rate:fxRate.rate,asOf:fxRate.asOf}:null);
 const overlayByTicker=new Map(newsDecision.positions.map(position=>[position.ticker,position.decision]));
 const overlayUpdates=report.positions.filter(position=>position.asOf&&overlayByTicker.has(position.portfolio.ticker)).map(position=>env.DB!.prepare("UPDATE decision_journal SET news_decision=? WHERE ticker=? AND as_of_date=? AND policy_version='decision_v1'").bind(overlayByTicker.get(position.portfolio.ticker)??null,position.portfolio.ticker,position.asOf));
 if(overlayUpdates.length)await env.DB!.batch(overlayUpdates);
-const positionScenarios=buildReportPositionScenarioContext(report,fxRate?.rate??null);const result=await generateRoutedPortfolioAdvice(payload.message,report,env,env.DB!,fetch,{newsContext,newsDecision,positionScenarios,conversationHistory:conversationHistory.map(item=>({role:item.role,content:item.content}))});if(result.ok&&result.text){replySource=result.provider??"gemini";const decisionV2Authoritative=env.DECISION_ENGINE_V2==="on";const attentionSummary=formatDecisionV2AttentionSummary(report,decisionV2Authoritative),shadowPanel=formatDecisionV2ShadowPanel(report,decisionV2Authoritative);return [attentionSummary,result.text,shadowPanel].filter(Boolean).join("\n\n");}replySource="report_fallback";const retry=result.retryAfterMs?" Provider retry window: about "+Math.ceil(result.retryAfterMs/60000)+" minute(s).":"";const decisionLines=newsDecision.positions.map(position=>"\n"+position.ticker+": "+position.decision.toUpperCase()+" | "+position.newsImpact+" | "+position.technicalStatus+" | LEVELS "+position.levelConfidence.toUpperCase()+" ("+position.levelBasis.barsAvailable+" bars) | WEIGHT "+(position.concentration.weightPct===null?"N/A":position.concentration.weightPct.toFixed(1)+"% "+position.concentration.basis)+" | SL "+(position.sl??"N/A")+" | TP1 "+(position.tp1??"N/A")+" | TP2 "+(position.tp2??"N/A")+"\n"+position.reasons.map(reason=>"- "+reason).join("\n")).join("\n");const fmt=(value:number|null|undefined,decimals=2)=>value===null||value===undefined||!Number.isFinite(value)?"N/A":Number(value.toFixed(decimals)).toString();const scenarioLines=positionScenarios.map(position=>"\n"+position.ticker+" ("+position.currency+") scenarios; weight basis: "+position.weightBasis.replace(/_/g," ")+". "+(position.limitation??"")+(position.scenarios.length?"\n"+position.scenarios.map(scenario=>scenario.action+": qty "+fmt(scenario.quantity,4)+", avg cost "+fmt(scenario.averageCost,4)+", value "+fmt(scenario.positionValue)+", sleeve weight "+fmt(scenario.positionWeightPct)+"%, cash after gross proceeds "+fmt(scenario.cashAfter)+", estimated sell fees "+fmt(scenario.estimatedSellFees?.totalKnownFees??null)+" "+(scenario.estimatedSellFees?.currency??"")+" ("+(scenario.estimatedSellFees?.completeness??"not applicable")+"), net trim proceeds "+fmt(scenario.netTrimProceeds)+" "+(scenario.estimatedSellFees?.currency??"")+", cash after net fees "+fmt(scenario.cashAfterNetOfFees)+", gross loss at stop "+fmt(scenario.grossLossAtStop)+", gain at stop "+fmt(scenario.gainAtStop)+", net P/L at stop "+fmt(scenario.netPnlAtStop)+", price-to-stop exposure "+fmt(scenario.priceToStopExposure)+". "+scenario.note).join("\n"):"") ).join("\n");const newsLines=newsContext.positions.map(position=>"\n"+position.ticker+": "+(position.newsStatus==="unavailable"?"News retrieval unavailable: "+(position.retrievalError??"provider error")+".":position.newsStatus==="no_recent_articles"?"No recent headlines found (not evidence of no material news).":position.articles.slice(0,3).map(article=>"- "+article.title+" ("+(article.publishedAt??"undated")+", "+article.publisher+") "+article.url).join("\n"))).join("\n");return fallback+"\n\nDeterministic news-aware assessment:"+decisionLines+"\n\nRead-only position scenario comparison (no trade instruction):"+scenarioLines+"\nBUY_MORE is not assessed without a user-supplied purchase size; REDUCE_25 is illustrative; show gross proceeds separately from estimated net proceeds after Moomoo MY fees. If a fee estimate is partial, do not claim net proceeds or net cash-after values.\n\nNews headlines (unverified discovery; open sources before acting):"+newsLines+"\n\nAI commentary is unavailable ("+(result.reason??"unknown error")+", "+(result.attemptedModels?.length??0)+" model(s) attempted, HTTP "+(result.providerStatus??"unknown")+(result.providerMessage?": "+result.providerMessage:"")+".)"+retry+" The deterministic report is shown instead.";},env.DECISION_ENGINE_V2)} }catch(error){reply=error instanceof CommandInputError?error.message:"The command could not be completed. Check the input and try again."}try{await writeChatContext(env.CACHE,user.subject,sessionId,[...conversationHistory,{role:"user",content:payload.message,ts},{role:"assistant",content:reply,ts:new Date().toISOString()}])}catch(error){console.warn("Ephemeral chat context cache write failed",{reason:error instanceof Error?error.message:"unknown"})}return json({reply,session_id:sessionId,meta:{source:replySource,as_of:ts}})}
+const positionScenarios=buildReportPositionScenarioContext(report,fxRate?.rate??null);const result=await generateRoutedPortfolioAdvice(payload.message,report,env,env.DB!,fetch,{newsContext,newsDecision,positionScenarios,conversationHistory:conversationHistory.map(item=>({role:item.role,content:item.content}))});if(result.ok&&result.text){replySource=result.provider??"gemini";const attentionSummary=formatDecisionV2AttentionSummary(report),decisionPanel=formatDecisionV2Panel(report);return [attentionSummary,result.text,decisionPanel].filter(Boolean).join("\n\n");}replySource="report_fallback";const retry=result.retryAfterMs?" Provider retry window: about "+Math.ceil(result.retryAfterMs/60000)+" minute(s).":"";const decisionLines=newsDecision.positions.map(position=>"\n"+position.ticker+": "+position.decision.toUpperCase()+" | "+position.newsImpact+" | "+position.technicalStatus+" | LEVELS "+position.levelConfidence.toUpperCase()+" ("+position.levelBasis.barsAvailable+" bars) | WEIGHT "+(position.concentration.weightPct===null?"N/A":position.concentration.weightPct.toFixed(1)+"% "+position.concentration.basis)+" | SL "+(position.sl??"N/A")+" | TP1 "+(position.tp1??"N/A")+" | TP2 "+(position.tp2??"N/A")+"\n"+position.reasons.map(reason=>"- "+reason).join("\n")).join("\n");const fmt=(value:number|null|undefined,decimals=2)=>value===null||value===undefined||!Number.isFinite(value)?"N/A":Number(value.toFixed(decimals)).toString();const scenarioLines=positionScenarios.map(position=>"\n"+position.ticker+" ("+position.currency+") scenarios; weight basis: "+position.weightBasis.replace(/_/g," ")+". "+(position.limitation??"")+(position.scenarios.length?"\n"+position.scenarios.map(scenario=>scenario.action+": qty "+fmt(scenario.quantity,4)+", avg cost "+fmt(scenario.averageCost,4)+", value "+fmt(scenario.positionValue)+", sleeve weight "+fmt(scenario.positionWeightPct)+"%, cash after gross proceeds "+fmt(scenario.cashAfter)+", estimated sell fees "+fmt(scenario.estimatedSellFees?.totalKnownFees??null)+" "+(scenario.estimatedSellFees?.currency??"")+" ("+(scenario.estimatedSellFees?.completeness??"not applicable")+"), net trim proceeds "+fmt(scenario.netTrimProceeds)+" "+(scenario.estimatedSellFees?.currency??"")+", cash after net fees "+fmt(scenario.cashAfterNetOfFees)+", gross loss at stop "+fmt(scenario.grossLossAtStop)+", gain at stop "+fmt(scenario.gainAtStop)+", net P/L at stop "+fmt(scenario.netPnlAtStop)+", price-to-stop exposure "+fmt(scenario.priceToStopExposure)+". "+scenario.note).join("\n"):"") ).join("\n");const newsLines=newsContext.positions.map(position=>"\n"+position.ticker+": "+(position.newsStatus==="unavailable"?"News retrieval unavailable: "+(position.retrievalError??"provider error")+".":position.newsStatus==="no_recent_articles"?"No recent headlines found (not evidence of no material news).":position.articles.slice(0,3).map(article=>"- "+article.title+" ("+(article.publishedAt??"undated")+", "+article.publisher+") "+article.url).join("\n"))).join("\n");return fallback+"\n\nDeterministic news-aware assessment:"+decisionLines+"\n\nRead-only position scenario comparison (no trade instruction):"+scenarioLines+"\nBUY_MORE is not assessed without a user-supplied purchase size; REDUCE_25 is illustrative; show gross proceeds separately from estimated net proceeds after Moomoo MY fees. If a fee estimate is partial, do not claim net proceeds or net cash-after values.\n\nNews headlines (unverified discovery; open sources before acting):"+newsLines+"\n\nAI commentary is unavailable ("+(result.reason??"unknown error")+", "+(result.attemptedModels?.length??0)+" model(s) attempted, HTTP "+(result.providerStatus??"unknown")+(result.providerMessage?": "+result.providerMessage:"")+".)"+retry+" The deterministic report is shown instead.";})} }catch(error){reply=error instanceof CommandInputError?error.message:"The command could not be completed. Check the input and try again."}try{await writeChatContext(env.CACHE,user.subject,sessionId,[...conversationHistory,{role:"user",content:payload.message,ts},{role:"assistant",content:reply,ts:new Date().toISOString()}])}catch(error){console.warn("Ephemeral chat context cache write failed",{reason:error instanceof Error?error.message:"unknown"})}return json({reply,session_id:sessionId,meta:{source:replySource,as_of:ts}})}
 
 
 async function auditedMutation(request:Request,env:Env,actor:string,operation:string,ticker:string|null,payload:unknown,action:()=>Promise<Response>):Promise<Response>{
@@ -745,16 +745,16 @@ async function portfolioHistory(request:Request,env:Env):Promise<Response>{
   const points=snapshots.map((row,index)=>({...row,cumulativeExternalFlow:enriched[index].cumulativeExternalFlow,changeExcludingExternalFlows:enriched[index].changeExcludingExternalFlows}));
   const baseline=points.find(point=>point.changeExcludingExternalFlows!==null);
   let externalFlows:{date:string;amount:number;timestamp:string}[]=[];
-  if(env.ACCOUNTING_V2==="on"&&snapshots.length>=2){
+  if(snapshots.length>=2){
    const first=snapshots[0],last=snapshots[snapshots.length-1];
    const flowResult=await env.DB.prepare("SELECT substr(ts,1,10) AS date,ts AS timestamp,amount FROM cash_movements WHERE currency=? AND movement_type IN ('opening_balance','deposit','withdrawal','adjustment') AND ts>? AND ts<=? ORDER BY ts").bind(currency,first.recordedAt,last.recordedAt).all<{date:string;timestamp:string;amount:number}>();
    externalFlows=flowResult.results??[];
   }
   const returnSnapshots=snapshots.map(row=>({snapshotDate:row.snapshotDate,recordedAt:row.recordedAt,totalValue:row.totalValue,netExternalFlow:row.netExternalFlow,completeness:row.completeness}));
-  const performance=env.ACCOUNTING_V2==="on"?{
+  const performance={
    twr:calculateTimeWeightedReturnV2(returnSnapshots,asOfDate),
    xirr:calculateXirrFromSnapshotsV2(returnSnapshots,externalFlows,asOfDate),
-  }:null;
+  };
   return json({currency,points,baselineDate:baseline?.snapshotDate??null,summary:points.length?{
    latestValue:points[points.length-1].totalValue,
    latestDate:points[points.length-1].snapshotDate,
@@ -773,7 +773,7 @@ async function dashboard(request:Request,env:Env):Promise<Response>{
   await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{
    result.report=report;
    return "";
-  },env.DECISION_ENGINE_V2,env.ACCOUNTING_V2);
+  });
   if(!result.report)return json({error:"dashboard_unavailable"},500);
   const usd=result.report.currencies.find(currency=>currency.currency==="USD");
   const myr=result.report.currencies.find(currency=>currency.currency==="MYR");
@@ -802,7 +802,7 @@ async function newsEndpoint(request:Request,env:Env):Promise<Response>{
  if(wanted!==null&&!/^[A-Za-z0-9.^_-]{1,24}$/.test(wanted))return json({error:"invalid_ticker"},400);
  const result:{report:ComputedReport|null}={report:null};
  try{
-  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{result.report=report;return ""},env.DECISION_ENGINE_V2,env.ACCOUNTING_V2);
+  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{result.report=report;return ""});
   if(!result.report)return json({error:"news_unavailable"},500);
   const base=result.report;
   const scoped=wanted?{...base,positions:base.positions.filter(position=>position.portfolio.ticker.toUpperCase()===wanted.toUpperCase())}:base;
@@ -857,7 +857,7 @@ async function createHoldingAnalysis(request:Request,env:Env,ticker:string):Prom
   if(holding.asset_type==="mmf")return json({error:"analysis_not_applicable",message:"AI technical holding analysis is available for equity and ETF positions, not manual NAV funds."},422);
   if(!(Number(holding.qty)>0))return json({error:"empty_position",message:"Add a holding quantity before generating its AI analysis."},422);
   const reportResult:{report:ComputedReport|null}={report:null};
-  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{reportResult.report=report;return "";},env.DECISION_ENGINE_V2,env.ACCOUNTING_V2);
+  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{reportResult.report=report;return "";});
   if(!reportResult.report)return json({error:"position_report_unavailable"},502);
   const report=reportResult.report;
   const position=report.positions.find(item=>item.portfolio.ticker.toUpperCase()===normalized);
@@ -906,7 +906,7 @@ async function positionChart(request:Request,env:Env,ticker:string):Promise<Resp
   }
   if(!yahooSymbol)return json({error:"market_symbol_unavailable"},422);
   const reportResult:{report:ComputedReport|null}={report:null};
-  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{reportResult.report=report;return "";},env.DECISION_ENGINE_V2,env.ACCOUNTING_V2);
+  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{reportResult.report=report;return "";});
   const position=reportResult.report?.positions.find(item=>item.portfolio.ticker===normalized);
   if(!position)return json({error:"position_report_unavailable"},502);
   const market=await getYahooDailyData(yahooSymbol,env.CACHE);
@@ -1012,8 +1012,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
  if(requestedMarket!==null&&requestedMarket!=="US"&&requestedMarket!=="MY")return json({error:"invalid_market"},400);
  const markets=requestedMarket?([requestedMarket] as const):(["US","MY"] as const);
  const yahooBudgetPerMarket=markets.length===2?6:12;
- const pipelineEnabled=env.LOSERS_PIPELINE_V2==="shadow"||env.LOSERS_PIPELINE_V2==="on";
- const pipelineAuthoritative=env.LOSERS_PIPELINE_V2==="on";
+ const pipelineEnabled=env.LOSERS_PIPELINE_V2==="on";
  const results=await Promise.all(markets.map(async market=>{
   const cacheKey="market:traded-value-shortlist:"+(pipelineEnabled?"v9":"v8")+":"+market;
   if(!forceRefresh&&env.CACHE){const cached=await env.CACHE.get(cacheKey);if(cached){try{const parsed=JSON.parse(cached) as {fetchedAt:string};if(Date.now()-Date.parse(parsed.fetchedAt)<30*60*1000)return JSON.parse(cached) as any;}catch{/* refresh malformed cache */}}}
@@ -1060,7 +1059,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
     }else benchmarkStatus="deferred_by_budget";
    }
    const benchmarkCandles=benchmarkDaily?.candles??null;
-   const shadowInputs=new Map<string,Parameters<typeof buildLosersShadowAssessment>[0]>();
+   const assessmentInputs=new Map<string,Parameters<typeof buildLosersAssessment>[0]>();
    const selected=selection.tickers.map(ticker=>source.candidates.find(candidate=>candidate.ticker===ticker)).filter((candidate):candidate is NonNullable<typeof candidate>=>!!candidate);
    const candidates=await Promise.all(selected.map(async candidate=>{
     let yahooSymbol=candidate.yahooSymbol;
@@ -1139,9 +1138,9 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
      const previousRegimeInput=pipelineEnabled&&env.DB&&freshness.latestSessionDate
       ?await getPreviousLoserRegimeInput(env.DB,market,candidate.ticker,freshness.latestSessionDate).catch(()=>null)
       :null;
-     const shadowInput:Parameters<typeof buildLosersShadowAssessment>[0]={market,candles:daily.candles,benchmarkCandles,exchangeName:daily.exchangeName??null,fullExchangeName:daily.fullExchangeName??null,liquidityPassed:liquidityStatus==="liquid",materialNegativeNews:null,previousRegimeInput};
-     if(pipelineEnabled)shadowInputs.set(candidate.ticker,shadowInput);
-     const losersV2=pipelineEnabled?buildLosersShadowAssessment(shadowInput):null;
+     const assessmentInput:Parameters<typeof buildLosersAssessment>[0]={market,candles:daily.candles,benchmarkCandles,exchangeName:daily.exchangeName??null,fullExchangeName:daily.fullExchangeName??null,liquidityPassed:liquidityStatus==="liquid",materialNegativeNews:null,previousRegimeInput};
+     if(pipelineEnabled)assessmentInputs.set(candidate.ticker,assessmentInput);
+     const losersV2=pipelineEnabled?buildLosersAssessment(assessmentInput):null;
      return {...candidate,yahooSymbol,providerAsOf,suspensionStatus,...liquidity,liquidityStatus,tickToPriceRatioPct,tickRatioStatus,liquidityReasons,historyStatus:"loaded" as const,dataFreshnessStatus:freshness.status,dataSkewSessions:freshness.sessionSkew,dataProviderSessionDate:freshness.providerSessionDate,dataYahooSessionDate:freshness.latestSessionDate,liquidityDataAsOf,losersV2};
     }catch(error){
      return {...candidate,yahooSymbol,providerAsOf:candidate.providerAsOf??(market==="MY"?source.asOf:null),suspensionStatus:market==="MY"?(candidate.tradingStatus??"unknown"):"not_applicable",avgDailyTradedValue20d:null,tradingSessions20d:0,activeTradingDays20d:0,liquidityStatus:"insufficient_data" as const,liquidityReasons:["Yahoo daily volume history unavailable"],historyStatus:"error" as const,dataFreshnessStatus:"unavailable" as const,dataSkewSessions:null,liquidityError:error instanceof Error?error.message:"Yahoo daily volume history unavailable.",losersV2:null};
@@ -1160,13 +1159,13 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
    const newsByTicker=new Map<string,NonNullable<typeof newsBatch>["assessments"][number]>();
    for(const item of newsBatch?.assessments??[])newsByTicker.set(item.ticker,item);
    const enrichedCandidates=candidates.map(candidate=>{
-    const shadowInput=shadowInputs.get(candidate.ticker);
-    if(!pipelineEnabled||!shadowInput||!candidate.losersV2)return candidate;
+    const assessmentInput=assessmentInputs.get(candidate.ticker);
+    if(!pipelineEnabled||!assessmentInput||!candidate.losersV2)return candidate;
     const cause=candidate.losersV2.drop.dropCause;
     const news=newsByTicker.get(candidate.ticker);
     const materialNegativeNews=cause==="market_wide"?false:news?.materialNegative??null;
-    const assessment=buildLosersShadowAssessment({
-     ...shadowInput,materialNegativeNews,
+    const assessment=buildLosersAssessment({
+     ...assessmentInput,materialNegativeNews,
      earningsEvent:news?.earningsRelated??false,
      unexplainedGap:news?.unexplainedGap??false,
     });
@@ -1186,22 +1185,22 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
     const journalRows:Parameters<typeof upsertLoserJournal>[1]=[];
     const journalKeys=new Set<string>();
     for(const candidate of enrichedCandidates){
-     const shadow=candidate.losersV2;
-     const shadowInput=shadowInputs.get(candidate.ticker);
-     if(candidate.liquidityStatus!=="liquid"||!shadow||!candidate.yahooSymbol||!candidate.dataYahooSessionDate||!shadowInput)continue;
-     const latest=shadowInput.candles[shadowInput.candles.length-1];
+     const v2=candidate.losersV2;
+     const assessmentInput=assessmentInputs.get(candidate.ticker);
+     if(candidate.liquidityStatus!=="liquid"||!v2||!candidate.yahooSymbol||!candidate.dataYahooSessionDate||!assessmentInput)continue;
+     const latest=assessmentInput.candles[assessmentInput.candles.length-1];
      if(!latest||!Number.isFinite(latest.close)||latest.close<=0)continue;
      journalRows.push({
       market,ticker:candidate.ticker,yahooSymbol:candidate.yahooSymbol,asOfDate:candidate.dataYahooSessionDate,
-      losersVerdict:shadow.plan.losersVerdict,dropCause:shadow.drop.dropCause,retDay:shadow.drop.retDay,
-      gapPct:shadow.drop.gapPct,relVolume:shadow.drop.relVolume,residualZ:shadow.drop.residualZ,
-      stabilisationCount:shadow.trend.stabilisationCount,trendContext:shadow.trend.trendContext,
-      close:latest.close,stop:shadow.plan.stopLoss,tp1:shadow.plan.target,atr:shadow.trend.atr14,
+      losersVerdict:v2.plan.losersVerdict,dropCause:v2.drop.dropCause,retDay:v2.drop.retDay,
+      gapPct:v2.drop.gapPct,relVolume:v2.drop.relVolume,residualZ:v2.drop.residualZ,
+      stabilisationCount:v2.trend.stabilisationCount,trendContext:v2.trend.trendContext,
+      close:latest.close,stop:v2.plan.stopLoss,tp1:v2.plan.target,atr:v2.trend.atr14,
       features:{shortlisted:true,hardFiltersPassed:true,source:"provider_ranked_decliner",liquidityStatus:candidate.liquidityStatus,
-       benchmarkStatus:benchmarkStatus,benchmarkAvailable:shadow.drop.benchmarkAvailable,regime:shadow.regime,regimeEvidence:shadow.regimeEvidence,
-       regimeCandidate:shadow.regimeCandidate,relativeStrength60:shadow.relativeStrength60,highVol:shadow.highVol,volatilitySizeFactor:shadow.plan.volatilitySizeFactor,
-       newsStatus:(shadow as typeof shadow & {news?:{status?:string}}).news?.status??"not_checked",
-       planReasons:shadow.plan.reasons},
+       benchmarkStatus:benchmarkStatus,benchmarkAvailable:v2.drop.benchmarkAvailable,regime:v2.regime,regimeEvidence:v2.regimeEvidence,
+       regimeCandidate:v2.regimeCandidate,relativeStrength60:v2.relativeStrength60,highVol:v2.highVol,volatilitySizeFactor:v2.plan.volatilitySizeFactor,
+       newsStatus:(v2 as typeof v2 & {news?:{status?:string}}).news?.status??"not_checked",
+       planReasons:v2.plan.reasons},
      });
      journalKeys.add(candidate.ticker);
     }
@@ -1265,7 +1264,7 @@ async function opportunityLosers(request:Request,env:Env):Promise<Response>{
     }catch(error){watchlistWriteStatus="unavailable";console.warn("Daily Losers watchlist write failed",error instanceof Error?error.message:"unknown error");}
    }
    const benchmarkAsOf=benchmarkDaily?.candles.length?yahooCandleDate(benchmarkDaily.candles[benchmarkDaily.candles.length-1].timestamp,benchmarkDaily.exchangeTimezone):null;
-   return {...source,candidates:enrichedCandidates,losersV2Enabled:pipelineEnabled,losersV2Authoritative:pipelineAuthoritative,journal:{status:journalWriteStatus,rowsUpserted:journalRowsUpserted,baselineRows:baselineJournalRows},watchlist:{status:watchlistWriteStatus,active:activeWatchlist,upserted:watchlistRowsUpserted},
+   return {...source,candidates:enrichedCandidates,losersV2Enabled:pipelineEnabled,losersV2Authoritative:pipelineEnabled,journal:{status:journalWriteStatus,rowsUpserted:journalRowsUpserted,baselineRows:baselineJournalRows},watchlist:{status:watchlistWriteStatus,active:activeWatchlist,upserted:watchlistRowsUpserted},
     benchmark:pipelineEnabled?{symbol:benchmarkSymbol,status:benchmarkStatus,asOf:benchmarkAsOf}:null,
     newsBudget:newsBatch?{requested:newsBatch.requested,checked:newsBatch.checked,skippedMarketWide:newsBatch.skippedMarketWide,providerCallsPerTickerMax:newsBatch.providerCallsPerTickerMax}:null,
     historyBudget:{limit:yahooBudgetPerMarket,used:marketYahooSymbolsUsed,deferred:marketYahooSymbolsDeferred,scope:"per-request"},
@@ -1417,7 +1416,7 @@ async function runLoserBaselineResearchNow(request:Request,env:Env):Promise<Resp
  if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
  if(!env.DB)return json({error:"database_not_configured"},503);
- if(env.LOSERS_PIPELINE_V2!=="shadow"&&env.LOSERS_PIPELINE_V2!=="on")return json({error:"research_mode_disabled",message:"Daily Losers v2 research is disabled."},409);
+ if(env.LOSERS_PIPELINE_V2!=="on")return json({error:"research_mode_disabled",message:"Daily Losers v2 research is disabled."},409);
  try{
   const table=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='loser_baseline_queue'").first<{name:string}>();
   if(!table)return json({error:"baseline_queue_migration_required",migration:"0014_loser_baseline_queue.sql"},503);
@@ -1437,12 +1436,12 @@ async function runLoserBaselineResearchNow(request:Request,env:Env):Promise<Resp
  if(requested!==undefined&&(!Number.isInteger(Number(requested))||Number(requested)<1||Number(requested)>2))return json({error:"invalid_batch_size",message:"maxCandidates must be an integer from 1 to 2 while Worker CPU limits are enforced."},400);
  try{
   const result=await runLoserResearchBackfill(env,Date.now(),{baselineQueueOnly:true,baselineQueueBatchSize:batchSize});
-  if(result.status!=="complete")return json({status:result.status,error:"baseline_research_not_completed",mode:"shadow",measurementOnly:true,result},503);
-  return json({...result,status:"complete",mode:"shadow",measurementOnly:true,requestedBatchSize:batchSize,
+  if(result.status!=="complete")return json({status:result.status,error:"baseline_research_not_completed",measurementOnly:true,result},503);
+  return json({...result,status:"complete",measurementOnly:true,requestedBatchSize:batchSize,
    note:"Manual baseline-only research run. Existing original-session checks, hard liquidity gates, Yahoo symbol budget and retry limit remain enforced. No holdings, cash or trades are changed."});
  }catch(error){
   console.error("Manual Daily Losers baseline research failed",error instanceof Error?error.message:"unknown error");
-  return json({status:"error",error:"baseline_research_failed",mode:"shadow",measurementOnly:true},502);
+  return json({status:"error",error:"baseline_research_failed",measurementOnly:true},502);
  }
 }
 
@@ -1475,7 +1474,7 @@ async function loserBaselineQueueStatus(request:Request,env:Env):Promise<Respons
   const rejectionDiagnostics=summariseLoserBaselineRejections(rejectedRows.results??[]);
   if(!counts)throw new Error("Queue aggregate returned no result.");
   return json({status:"ready",workerVersion:env.APP_VERSION??"unversioned",checkedAt,
-   mode:env.LOSERS_PIPELINE_V2??"off",measurementOnly:true,migration:"0015_loser_baseline_retry_cooldown.sql",
+   policyVersion:"losers_v2.0",measurementOnly:true,migration:"0015_loser_baseline_retry_cooldown.sql",
    queue:{tableExists:true,total:Number(counts.total)||0,pending:Number(counts.pending)||0,eligiblePending:Number(counts.eligible_pending)||0,processed:Number(counts.processed)||0,
     rejected:Number(counts.rejected)||0,exhaustedPending:Number(counts.exhausted_pending)||0,maxAttempts:Number(counts.max_attempts)||0,
     oldestPendingAt:counts.oldest_pending_at??null,nextRetryAt:counts.next_retry_at??null},
@@ -1555,11 +1554,12 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
   const candles=market.candles,indicators=calculateIndicators(candles);
   const volatilityAtr=indicators.adaptive.atr??indicators.atr14;
   const volatilityAtrPct=volatilityAtr!==null&&latest.close>0?volatilityAtr/latest.close*100:null;
-  const autoVolatilityMode=env.LOSERS_AUTO_VOLATILITY==="on"?"on":env.LOSERS_AUTO_VOLATILITY==="off"?"off":"shadow";
-  const automaticVolatilityClass=requestedVolatilityClass==="auto"&&autoVolatilityMode!=="off"?classifyVolatility(volatilityAtrPct,null):null;
-  const volatilityClass=requestedVolatilityClass==="auto"&&autoVolatilityMode==="on"?(automaticVolatilityClass??"normal"):requestedVolatilityClass==="auto"?"normal":requestedVolatilityClass;
-  const volatilityClassShadow=requestedVolatilityClass==="auto"&&autoVolatilityMode==="shadow"?automaticVolatilityClass:null;
-  const volatilityClassSource=requestedVolatilityClass!=="auto"?"manual":autoVolatilityMode==="off"?"auto_disabled":automaticVolatilityClass===null?"auto_fallback_insufficient_data":autoVolatilityMode==="on"?"auto_atr_pct":"shadow_atr_pct";
+  const autoVolatilityMode=env.LOSERS_AUTO_VOLATILITY==="off"?"off":"on";
+  const automaticVolatilityClass=requestedVolatilityClass==="auto"&&autoVolatilityMode==="on"?classifyVolatility(volatilityAtrPct,null):null;
+  const volatilityClass=requestedVolatilityClass==="auto"?(automaticVolatilityClass??"normal"):requestedVolatilityClass;
+  // volatilityClassShadow is retained as a compatibility alias of the computed class (no longer a shadow value).
+  const volatilityClassShadow=automaticVolatilityClass;
+  const volatilityClassSource=requestedVolatilityClass!=="auto"?"manual":autoVolatilityMode==="off"?"auto_disabled":automaticVolatilityClass===null?"auto_fallback_insufficient_data":"auto_atr_pct";
   const high52Week=candles.length>=200?Math.max(...candles.map(c=>c.high)):null;
   const settings=await env.DB.prepare("SELECT key,value FROM settings WHERE key IN ('max_loss_pct','rr_min')").all<{key:string;value:string}>();
   const config=new Map((settings.results??[]).map(row=>[row.key,Number(row.value)]));
@@ -1670,12 +1670,12 @@ async function runDecisionOutcomesBackfillNow(request:Request,env:Env):Promise<R
   // Refresh the same deterministic report/cache path used by the weekday cron first.
   // This gives the backfill fresh cached Yahoo candles without adding a separate fetch path.
   const captured:{report:ComputedReport|null}={report:null};
-  await executeCommand(env.DB,{kind:"report"},env.CACHE,async computed=>{captured.report=computed;return "";},env.DECISION_ENGINE_V2,env.ACCOUNTING_V2);
+  await executeCommand(env.DB,{kind:"report"},env.CACHE,async computed=>{captured.report=computed;return "";});
   if(!captured.report)return json({status:"unavailable",error:"portfolio_report_unavailable",workerVersion:env.APP_VERSION??"unversioned"},502);
   const summary=await runDecisionOutcomeBackfill(env.DB,env.CACHE,scheduledTime);
   console.info("Manual Decision Engine outcome backfill completed",summary);
   return json({status:summary.status==="error"?"error":"complete",workerVersion:env.APP_VERSION??"unversioned",
-   triggeredAt:new Date(scheduledTime).toISOString(),mode:env.DECISION_ENGINE_V2??"off",measurementOnly:true,
+   triggeredAt:new Date(scheduledTime).toISOString(),policyVersion:"decision_v2.0",measurementOnly:true,
    reportRefreshed:true,backfill:summary,
    note:"This is a measurement-only refresh. The backfill uses cached Yahoo daily candles populated by the normal report refresh; horizons without complete future trading bars remain pending."},
    summary.status==="error"?502:200);
@@ -1690,7 +1690,7 @@ async function decisionOutcomesReadiness(request:Request,env:Env):Promise<Respon
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
  if(!env.DB||!env.CACHE)return json({status:"unavailable",error:"database_or_cache_not_configured",workerVersion:env.APP_VERSION??"unversioned"},503);
  const result=await getDecisionOutcomeReadiness(env.DB,env.CACHE,Date.now());
- return json({ ...result, workerVersion:env.APP_VERSION??"unversioned", mode:env.DECISION_ENGINE_V2??"off", measurementOnly:true },result.status==="available"?200:503);
+ return json({ ...result, workerVersion:env.APP_VERSION??"unversioned", policyVersion:"decision_v2.0", measurementOnly:true },result.status==="available"?200:503);
 }
 
 async function decisionOutcomesEvaluation(request:Request,env:Env):Promise<Response>{
@@ -1699,9 +1699,9 @@ async function decisionOutcomesEvaluation(request:Request,env:Env):Promise<Respo
  try{
   const result=await getDecisionOutcomeEvaluation(env.DB);
   return json({status:"available",workerVersion:env.APP_VERSION??"unversioned",
-   checkedAt:new Date().toISOString(),mode:env.DECISION_ENGINE_V2??"off",measurementOnly:true,...result,
+   checkedAt:new Date().toISOString(),policyVersion:"decision_v2.0",measurementOnly:true,...result,
    aggregateScope:"horizons is the legacy all-policy aggregate; use byPolicyVersion for comparisons.",
-   note:"Descriptive shadow-journal observations only. Paired actions compare v1 labels with v2 legacy-mapped labels. Flip rates compare consecutive user-facing labels per ticker. These are observations, not predictive performance claims."});
+   note:"Descriptive journal observations only. Paired actions compare v1 labels with v2 legacy-mapped labels. Flip rates compare consecutive user-facing labels per ticker. These are observations, not predictive performance claims."});
  }catch(error){
   console.error("Decision outcome evaluation unavailable",error instanceof Error?error.message:"unknown error");
   return json({status:"unavailable",error:"decision_outcome_evaluation_failed",workerVersion:env.APP_VERSION??"unversioned"},503);

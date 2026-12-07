@@ -171,8 +171,8 @@ describe("Phase 5 decision validation scenarios", () => {
     }
   });
 
-  it("discloses that Decision v2 thresholds are defaults, not backtested, in the shadow panel", async () => {
-    const { formatDecisionV2ShadowPanel } = await import("../../src/calc/decision/format");
+  it("discloses that Decision v2 thresholds are defaults, not backtested, in the Decision v2 panel", async () => {
+    const { formatDecisionV2Panel } = await import("../../src/calc/decision/format");
     const report = {
       positions: [{
         decisionV2: {
@@ -183,7 +183,7 @@ describe("Phase 5 decision validation scenarios", () => {
       }],
       actionQueue: [],
     } as never;
-    const panel = formatDecisionV2ShadowPanel(report);
+    const panel = formatDecisionV2Panel(report);
     expect(panel).toContain("not backtested or calibrated");
     expect(panel).toContain("not evidence of predictive edge");
   });

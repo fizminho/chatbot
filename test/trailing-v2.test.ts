@@ -11,7 +11,7 @@ const run=(overrides:Partial<Parameters<typeof updateTrailingStateV2>[0]>={})=>u
  asOf:"2026-12-01",updatedAt:"2026-12-01T23:00:00Z",previous,
  initialRiskPerShare:100,tp1Filled:false,...overrides,
 });
-describe("high-watermark trailing v2 shadow",()=>{
+describe("high-watermark trailing v2 reference",()=>{
  it("uses highs rather than closes for the Chandelier watermark",()=>{
   const r=run({high:126,close:120});
   expect(r.highestHigh).toBe(126);

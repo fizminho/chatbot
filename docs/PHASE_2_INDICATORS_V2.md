@@ -1,5 +1,8 @@
 # Phase 2: Indicators v2 and market regime
 
+> **Standardisation note:** Shadow-mode rollout flags have been removed. Decision Engine v2, Accounting V2 and the Daily Losers v2 research label are now authoritative (Daily Losers is switched by `LOSERS_PIPELINE_V2=on|off`). Where this historical design note says "shadow", read it as the reference or comparison output described in `docs/ARCHITECTURE_DECISIONS.md`.
+
+
 **Status:** Implemented for review. All v2 calculations are additive and shadow-only. The existing v1 signal, bracket, management status, exit plan and action label remain authoritative.
 
 ## New indicator snapshot

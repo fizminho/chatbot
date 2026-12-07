@@ -1,5 +1,7 @@
 # Architecture Decisions and Foundation Baseline
 
+> **Superseded note (standardise-on-v2 change):** The `off`/`shadow`/`on` rollout flags for Decision Engine v2, Accounting V2, Daily Losers v2 and AI output validation/format have been removed. Decision Engine v2, Accounting V2 and the structured AI output path with numeric validation are unconditional; Daily Losers v2 is on/off via `LOSERS_PIPELINE_V2` and auto volatility via `LOSERS_AUTO_VOLATILITY`. The sections below are a dated record of the decisions at the time and mention shadow modes that no longer exist.
+
 **Status (2026-12-05):** The implementation work described in the V2 agent brief, Phases 0–10, is merged to `main`. The owner approved early release without a mandatory multi-week shadow period. Decision Engine V2, Accounting V2 and Daily Losers V2 are active by explicit operator decision. Multi-week outcome evaluation is post-release monitoring, not a release gate; no predictive edge or improved returns are claimed. Production deployment and live D1 journal/migration operation must still be verified independently of GitHub CI.
 
 ## Architecture

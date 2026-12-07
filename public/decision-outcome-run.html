@@ -21,7 +21,7 @@
     <form method="post" action="/api/decision-outcomes/backfill" onsubmit="return confirm('Run the Decision Engine outcome backfill now? This refreshes the normal report and records completed historical outcomes only.');">
       <button type="submit">Run backfill now</button>
     </form>
-    <p class="muted">The run is bounded and safe to repeat. It does not change decisions, holdings, trades, or shadow settings. Horizons without enough complete future trading bars remain pending.</p>
+    <p class="muted">The run is bounded and safe to repeat. It does not change decisions, holdings, trades, or report settings. Horizons without enough complete future trading bars remain pending.</p>
     <p><a href="/api/decision-outcomes/evaluation">View v1/v2 outcomes, paired actions and flip rates</a></p>
     <p><a href="/api/decision-outcomes/readiness">Check journal and horizon readiness</a></p>
   </main>

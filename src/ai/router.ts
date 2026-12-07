@@ -46,8 +46,8 @@ export async function generateRoutedPortfolioAdvice(
     newsContext: aiContext.newsContext ?? undefined,
     newsDecision: aiContext.newsDecision ?? undefined,
     positionScenarios: aiContext.positionScenarios,
-    outputFormat: env.AI_OUTPUT_FORMAT_V2 === "on" || env.AI_OUTPUT_FORMAT_V2 === "shadow" ? "structured" as const : "legacy" as const,
-    validationMode: env.AI_OUTPUT_VALIDATION === "on" ? "on" as const : env.AI_OUTPUT_VALIDATION === "shadow" ? "shadow" as const : "off" as const,
+    outputFormat: "structured" as const,
+    validationMode: "on" as const,
   };
   let ilmuFailure: Awaited<ReturnType<typeof generateIlmuPortfolioAdvice>> | null = null;
   if (env.ILMU_API_KEY) {

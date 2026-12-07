@@ -188,7 +188,7 @@ export function aggregateHistoricalSignalResearch(input: {
       "Longer forward windows overlap across sampled ticker dates, and the same market regime may affect several tickers. Pooled sample counts are not independent observations or statistical significance.",
       "Average metrics are withheld until the pooled bucket has at least 30 completed ticker-date observations per horizon.",
       "No historical fundamentals, news, event calendar, portfolio sizing, trailing stops, fees or historical FX are reconstructed.",
-      "Results are descriptive research, not probabilities, trade instructions or activation evidence. Keep decision flags in shadow mode.",
+      "Results are descriptive research, not probabilities, trade instructions or activation evidence. Decision flags are not activation evidence.",
     ],
   };
 }

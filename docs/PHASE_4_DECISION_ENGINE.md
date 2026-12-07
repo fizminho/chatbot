@@ -1,6 +1,6 @@
-# Phase 4: Decision Engine v2 (shadow)
+# Phase 4: Decision Engine v2
 
-**Status:** Implemented on the feature branch behind `DECISION_ENGINE_V2=shadow`; set the flag to `off` to disable calculation and v2 journal writes. V1 remains authoritative until several weeks of shadow journal comparison satisfy the v2 brief's live-validation criteria.
+**Status:** Implemented and authoritative for eligible management labels. The former `DECISION_ENGINE_V2` rollout flag has been removed; the v2 brief's live-validation criteria still apply to evidence claims.
 
 ## Scope
 
@@ -18,7 +18,7 @@ This phase adds a deterministic, side-effect-free decision layer using the exist
 
 ## Safety and rollout
 
-- `DECISION_ENGINE_V2=shadow` is the explicit rollout flag (Wrangler default is `shadow`); any value other than `shadow` disables v2 calculation and journal writes.
+- Decision Engine v2 is unconditional. The former `DECISION_ENGINE_V2` rollout flag has been removed (see `DECISION_V2_SWITCHOVER.md`).
 - `decision_v2.0` rows are separate from `decision_v1`; upserts preserve one row per ticker/date/policy.
 - The decision score is a deterministic research score in [-1, +1], **not a probability of profit**.
 - Hard gates take precedence over score and cannot be overridden by the AI layer.
@@ -34,7 +34,7 @@ This phase adds a deterministic, side-effect-free decision layer using the exist
 
 ## Journal
 
-The existing `decision_journal` table stores `decision_v2.0` with score, conviction, coverage, regime, close, shadow stop/targets, feature-family evidence, entry-quality qualification and gate reasons. The previous two v2 snapshots are read before writing the current dated row, so repeated same-day reports do not count as separate confirmations.
+The existing `decision_journal` table stores `decision_v2.0` with score, conviction, coverage, regime, close, reference stop/targets, feature-family evidence, entry-quality qualification and gate reasons. The previous two v2 snapshots are read before writing the current dated row, so repeated same-day reports do not count as separate confirmations.
 
 ## Validation
 
@@ -47,5 +47,5 @@ The existing `decision_journal` table stores `decision_v2.0` with score, convict
 
 - Daily Losers pipeline overhaul was delivered separately in Phase 4b; see `docs/DAILY_LOSERS.md`.
 - Historical outcome backfill and decision-quality report (Phase 5 / journal outcome work).
-- Live journal comparison over several weeks. Thresholds and weights are documented defaults, not backtested values; v2 remains shadow-only until the comparison supports a change.
+- Live journal comparison over several weeks. Thresholds and weights are documented defaults, not backtested values; v2 changes should be reviewed against the comparison before any threshold change.
 - News classification and AI prompt changes (Phase 9).

@@ -17,7 +17,7 @@ import {calculateAnchoredTargets} from "./calc/exit-plan";
 import type {ComputedReport} from "./calc/report";
 import {decidePosition,buildDecisionActionQueue,type DecisionHistory,type ActionV2} from "./calc/decision";
 import {applyDecisionV2Authority} from "./calc/decision/authority";
-import {formatDecisionV2AttentionSummary,formatDecisionV2ShadowPanel} from "./calc/decision/format";
+import {formatDecisionV2AttentionSummary,formatDecisionV2Panel} from "./calc/decision/format";
 
 import {getYahooDailyData, getCachedYahooDailyData, yahooCandleDate} from "./data/yahoo";
 import {getBenchmarkDailyData,remainingYahooRefreshSlots} from "./data/benchmarks";
@@ -36,7 +36,7 @@ async function one(db:D1Database,ticker:string):Promise<Holding|null>{return db.
 function missing(ticker:string):never{throw new CommandInputError(`${ticker} is not defined. Add it first with /newpos.`)}
 
 export type ReportFormatter=(report:ComputedReport,fallbackText:string)=>Promise<string>;
-export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter,decisionEngineV2Mode="off",accountingV2Mode="off"):Promise<string>{
+export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter):Promise<string>{
  switch(command.kind){
  case"help":return ["Commands:","/newpos TICKER YAHOO_SYMBOL TYPE CCY NAME","/add TICKER QTY PRICE [FEE]","/sell TICKER QTY PRICE [FEE]","/holdings","/nav TICKER PRICE (money-market funds only)","/cash USD|MYR AMOUNT","/fxrate TRANSACTION_ID USD_MYR_RATE (fills a missing rate for an older USD trade)","/import followed by CSV: ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class","/report (combined MYR portfolio basis; native trading amounts retained)","/instrument TICKER [sellable=true|false lot_size=N fractional=true|false min_order_value=N strategy=trend|pullback|value|income|unknown sector=TEXT benchmark=SYMBOL next_event_date=YYYY-MM-DD notes=TEXT]",].join("\n");
  case"report":{
@@ -138,7 +138,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  }
  for(const h of rows){const state=replayByTicker.get(h.ticker.toUpperCase());if(state&&state.quantity>0&&Math.abs(state.quantity-h.qty)<=1e-6&&state.startDate)positionStartDateByTicker.set(h.ticker.toUpperCase(),state.startDate);}
  for(const h of rows)if(!bracketV2ByTicker.has(h.ticker))bracketV2ByTicker.set(h.ticker,calculateBracketV2({assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency as "USD"|"MYR",last:priceByTicker.get(h.ticker)??null,averageCost:h.avg_cost,atr14:null,swingLow20:null,candles:[],indicatorsV2:null,regime:"UNKNOWN"}));
- // Update persistent v1 trailing state and v2 high-watermark shadow state only from valid dated Yahoo candles.
+ // Update persistent v1 trailing state and v2 high-watermark state only from valid dated Yahoo candles.
  // A position with no new candle retains its last stored watermark and stop.
  for(const h of rows){
   if(h.asset_type==="mmf")continue;
@@ -386,8 +386,8 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   clusterStopExposureCapPct:2.5,
  });
  const v1ManagementByTicker=new Map(managementByTicker);
- if(decisionEngineV2Mode==="shadow"||decisionEngineV2Mode==="on"){
- // Calculate and journal Decision Engine v2 independently from v1 in shadow and authoritative modes.
+ {
+ // Decision Engine v2 is the standard decision path. Its journal rows are written alongside the v1 measurement rows.
  const decisionEligiblePositions=computedReport.positions.filter(position=>
   position.assetType!=="mmf"&&(position.source==="yahoo"||position.source==="cache")&&position.asOf!==null&&position.portfolio.quantity>0);
  const previousDecisionResults=await Promise.all(decisionEligiblePositions.map(async position=>{
@@ -501,7 +501,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    }];
   }))
   :null;
- if(accountingV2Mode==="on"){
+ {
  try{
   const accountingAsOfDate=recordedAt.slice(0,10);
   const fifoAsOfDate=riskV2AsOfDate;
@@ -579,7 +579,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  }catch{
   computedReport.accountingV2=null;
  }
- }else computedReport.accountingV2=null;
+ }
  const v2JournalPositions=computedReport.positions.filter(position=>position.decisionV2&&
   (position.source==="yahoo"||position.source==="cache")&&position.asOf!==null&&
   position.portfolio.marketPrice!==null&&Number.isFinite(position.portfolio.marketPrice)&&position.portfolio.marketPrice>0);
@@ -596,14 +596,12 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
      drivers:decision.drivers,counterEvidence:decision.counterEvidence}),
     JSON.stringify(decision.gatesTriggered),recordedAt);
  }));
- if(decisionEngineV2Mode==="on"){
-  for(const position of computedReport.positions){
+ for(const position of computedReport.positions){
    if(!position.decisionV2)continue;
    const authoritative=applyDecisionV2Authority(position.management,position.decisionV2);
    position.management=authoritative;
    managementByTicker.set(position.portfolio.ticker,authoritative);
   }
- }
  }
  // Record the existing v1 position decision once per dated candle. This is measurement only:
  // no score is inferred, and repeat /report or cron runs update the same unique row.
@@ -641,7 +639,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  for(const position of computedReport.positions) managementByTicker.set(position.portfolio.ticker,position.management);
  const freshnessLabel=computedReport.freshness.status==="stale"?"STALE DATA":computedReport.freshness.status==="fresh"?"Fresh market data":"Freshness unknown";
  const freshnessDetails=computedReport.positions.filter(p=>p.assetType!=="mmf").map(p=>p.portfolio.ticker+": "+p.freshness.status+(p.asOf?" (as of "+p.asOf+", "+p.freshness.ageCalendarDays+" calendar days, "+p.freshness.missedTradingSessions+" completed weekday sessions missed)":" (no dated Yahoo candle)")).join("; ");
- const decisionV2Authoritative=decisionEngineV2Mode==="on";const attentionSummary=formatDecisionV2AttentionSummary(computedReport,decisionV2Authoritative),decisionPanel=formatDecisionV2ShadowPanel(computedReport,decisionV2Authoritative);const lines:string[]=[];if(attentionSummary)lines.push(attentionSummary,"");if(decisionPanel)lines.push(decisionPanel,"");lines.push("## Portfolio calculation (combined MYR basis)","","**Market-data freshness: "+freshnessLabel+".** "+freshnessDetails,"","Prices use the latest available Yahoo Finance daily close, cached for 15 minutes. Manual prices are used when available if Yahoo data cannot be retrieved, but manual fallback values are undated and are not treated as dated market observations for history. Freshness is assessed in each exchange timezone; two or more completed weekday sessions without a newer candle trigger a stale flag. Weekends are excluded and the threshold tolerates one weekday holiday, but the feed does not include an authoritative exchange-holiday calendar. Portfolio-wide NAV, position weights, concentration, stop-risk and sizing use a combined MYR basis across USD and MYR holdings and cash. Individual prices, brackets, quantities, fees and wallet balances remain in their native trading currencies.","","### Market-data freshness","","Ticker | Source | As of | Exchange timezone | Age (calendar days) | Missed weekday sessions | Status","--- | --- | --- | --- | ---: | ---: | ---");
+ const attentionSummary=formatDecisionV2AttentionSummary(computedReport),decisionPanel=formatDecisionV2Panel(computedReport);const lines:string[]=[];if(attentionSummary)lines.push(attentionSummary,"");if(decisionPanel)lines.push(decisionPanel,"");lines.push("## Portfolio calculation (combined MYR basis)","","**Market-data freshness: "+freshnessLabel+".** "+freshnessDetails,"","Prices use the latest available Yahoo Finance daily close, cached for 15 minutes. Manual prices are used when available if Yahoo data cannot be retrieved, but manual fallback values are undated and are not treated as dated market observations for history. Freshness is assessed in each exchange timezone; two or more completed weekday sessions without a newer candle trigger a stale flag. Weekends are excluded and the threshold tolerates one weekday holiday, but the feed does not include an authoritative exchange-holiday calendar. Portfolio-wide NAV, position weights, concentration, stop-risk and sizing use a combined MYR basis across USD and MYR holdings and cash. Individual prices, brackets, quantities, fees and wallet balances remain in their native trading currencies.","","### Market-data freshness","","Ticker | Source | As of | Exchange timezone | Age (calendar days) | Missed weekday sessions | Status","--- | --- | --- | --- | ---: | ---: | ---");
  for(const p of computedReport.positions){if(p.assetType==="mmf")continue;lines.push(p.portfolio.ticker+" | "+p.source+" | "+(p.asOf??"N/A")+" | "+(p.freshness.exchangeTimezone??"Unknown")+" | "+(p.freshness.ageCalendarDays??"N/A")+" | "+(p.freshness.missedTradingSessions??"N/A")+" | "+p.freshness.status);}
  if(computedReport.positions.some(p=>p.assetType!=="mmf"&&p.freshness.status==="unknown"))lines.push("- Undated or unavailable market observations cannot be confirmed fresh; manual fallback prices are shown as undated.");
  lines.push("","","### Positions","","Ticker | Sellability | CCY | Qty | Avg cost | Cost basis | Price | Market value | Unrealised P/L | Realised P/L | Weight of combined MYR portfolio","--- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---:");
@@ -655,7 +653,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const n=(v:number|null)=>v===null?"N/A":v.toFixed(2);
   lines.push(ticker+" | "+data.source+" | "+data.date+" | "+n(i.sma[20])+" | "+n(i.ema[20])+" | "+n(i.rsi14)+" | "+n(i.atr14)+" | "+n(i.atrPct)+" | "+(i.signal.label??"Insufficient data"));
  }
- lines.push("","","### Indicators v2 and market regime (shadow only)","","These additional indicators do not change the existing v1 signal, bracket, management status or action label. Regime changes require two consecutive daily classifications; until then the previous confirmed regime is retained, or UNKNOWN is shown.","","Ticker | Benchmark | Benchmark as of | Candidate regime | Confirmed regime | 2-close confirmation | ADX14 | MACD histogram | SMA20 slope / ATR | Dist SMA20 / ATR | Dist SMA60 / ATR | High volatility","--- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---");
+ lines.push("","","### Indicators v2 and market regime","","These indicators feed Decision v2 as regime and feature inputs. On their own they do not change the v1 signal or bracket. Regime changes require two consecutive daily classifications; until then the previous confirmed regime is retained, or UNKNOWN is shown.","","Ticker | Benchmark | Benchmark as of | Candidate regime | Confirmed regime | 2-close confirmation | ADX14 | MACD histogram | SMA20 slope / ATR | Dist SMA20 / ATR | Dist SMA60 / ATR | High volatility","--- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---");
  for(const [ticker,data] of marketData){
   const v=data.indicatorsV2, r=data.regime;
   const n=(value:number|null)=>value===null?"N/A":value.toFixed(3);
@@ -667,7 +665,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const n=(value:number|null)=>value===null?"N/A":value.toFixed(3);
   lines.push(ticker+" | "+n(v.atrPctPercentile)+" | "+n(v.bbWidthPercentile)+" | "+n(v.donchian20.position)+" | "+n(v.donchian55.position)+" | "+n(v.volumeRatio)+" | "+n(v.upDownVolumeRatio)+" | "+n(v.relativeStrength60)+" | "+n(v.high52Week)+" | "+n(v.low52Week)+" | "+n(v.medianAbsGapPct)+" / "+n(v.p95AbsGapPct));
  }
- lines.push("","","### V2 feature families (shadow only)","","Features are normalised to [-1, 1]. Correlated features are grouped into families; each family contribution is capped at the sum of its regime weights. The research composite and weight coverage are experimental diagnostics only, not a recommendation or trade signal. News remains unavailable unless a separate deterministic headline signal is supplied.","","Ticker | Regime | Trend contribution / weight | Momentum contribution / weight | Relative-strength contribution / weight | Volume contribution / weight | Risk contribution / weight | Research composite | Weight coverage | News feature","--- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---");
+ lines.push("","","### V2 feature families","","Features are normalised to [-1, 1]. Correlated features are grouped into families; each family contribution is capped at the sum of its regime weights. The research composite and weight coverage are experimental diagnostics only, not a recommendation or trade signal. News remains unavailable unless a separate deterministic headline signal is supplied.","","Ticker | Regime | Trend contribution / weight | Momentum contribution / weight | Relative-strength contribution / weight | Volume contribution / weight | Risk contribution / weight | Research composite | Weight coverage | News feature","--- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---");
  for(const position of computedReport.positions){
   const f=position.featuresV2;if(!f)continue;
   const family=(name:"trend"|"momentum"|"relative_strength"|"volume"|"risk")=>{const item=f.families[name];return item.contribution===null?"N/A":item.contribution.toFixed(3)+" / "+item.weight.toFixed(2);};
@@ -697,9 +695,9 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   lines.push("  - TP1 method: "+(b.takeProfit1Method==="technical_resistance"?"capped by observed technical resistance at "+(b.takeProfit1Reference===null?"N/A":n(b.takeProfit1Reference)):"configured minimum reward/risk multiple from latest close")+".");
   lines.push("  - TP2 method: "+(b.takeProfit2Method==="risk_multiple_capped_by_52_week_high"?"2.5R objective capped by the 52-week high at "+(b.takeProfit2Reference===null?"N/A":n(b.takeProfit2Reference)):"2.5R objective from latest close")+".");
  }
- lines.push("","","### Brackets v2 (shadow only)","","V2 structural stops and targets are experimental comparison levels. They do not replace the v1 bracket, management status or action label. Gross breakeven win rate is before costs; the fee-adjusted figure is withheld when the configured Moomoo fee estimate is incomplete. No level is an order instruction.","","Ticker | Status | Stop | Stop basis | Higher low | TP1 | TP2 | R/R TP1 | Gross breakeven | Net breakeven | Volatility | Target method | Tick source","--- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---");
+ lines.push("","","### Brackets v2 (structural levels)","","V2 structural stops and targets are the reference levels Decision v2 uses for invalidation and entry-quality checks. Stops, exit plans and position sizing still use the v1 bracket. Gross breakeven win rate is before costs; the fee-adjusted figure is withheld when the configured Moomoo fee estimate is incomplete. No level is an order instruction.","","Ticker | Status | Stop | Stop basis | Higher low | TP1 | TP2 | R/R TP1 | Gross breakeven | Net breakeven | Volatility | Target method | Tick source","--- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---");
  for(const h of rows){const b=bracketV2ByTicker.get(h.ticker)!;const decimals=b.tickSize===null?(h.currency==="MYR"?3:4):b.tickSize<0.001?4:b.tickSize<0.01?3:2;const n=(v:number|null)=>v===null?"N/A":v.toFixed(decimals);lines.push(h.ticker+" | "+b.status+" | "+n(b.stopLoss)+" | "+(b.stopBasis??"N/A")+(b.lossCapBinding?" (cap binding)":"")+" | "+n(b.recentHigherLow)+" | "+n(b.takeProfit1)+" | "+n(b.takeProfit2)+" | "+(b.riskReward1===null?"N/A":b.riskReward1.toFixed(2))+" | "+(b.breakevenWinRateGross===null?"N/A":(b.breakevenWinRateGross*100).toFixed(1)+"%")+" | "+(b.breakevenWinRateNet===null?"N/A":(b.breakevenWinRateNet*100).toFixed(1)+"%")+" | "+(b.volatilityClass??"N/A")+" | "+(b.targetMethod??"N/A")+" | "+(b.tickSource??"N/A"));if(b.note)lines.push("  - "+h.ticker+": "+b.note);if(b.feeNote)lines.push("  - Fee estimate: "+b.feeNote);}
- lines.push("","","### Trailing stop v2 (shadow only)","","V2 uses the highest daily high as its Chandelier watermark and never resets that global watermark when shares are added. A new lot's protective stop is shown separately when its entry price is known. The 3.0× / 2.5× / 2.0× ATR stages use the persisted first-available risk-per-share anchor; imported holdings are seeded from the first v2 bracket available after rollout. The breakeven floor is advisory; v1 remains authoritative. Time-stop scoring is withheld until a deterministic decision score exists. Intraday breach flags are informational only and never override daily-close logic.","","Ticker | Highest high | High date | Mode | Watermark value | ATR multiplier | V2 chandelier | Lot protective stop | V2 effective stop | Time stop | Intraday breach possible","--- | ---: | --- | ---: | ---: | ---: | ---: | --- | ---");
+ lines.push("","","### Trailing stop v2","","V2 uses the highest daily high as its Chandelier watermark and never resets that global watermark when shares are added. A new lot's protective stop is shown separately when its entry price is known. The 3.0× / 2.5× / 2.0× ATR stages use the persisted first-available risk-per-share anchor; imported holdings are seeded from the first v2 bracket available after rollout. The breakeven floor is advisory; the v1 trailing state still governs the daily-close exit. Time-stop scoring is withheld until a deterministic decision score exists. Intraday breach flags are informational only and never override daily-close logic.","","Ticker | Highest high | High date | Mode | Watermark value | ATR multiplier | V2 chandelier | Lot protective stop | V2 effective stop | Time stop | Intraday breach possible","--- | ---: | --- | ---: | ---: | ---: | ---: | --- | ---");
  for(const h of rows){const t=trailingV2ByTicker.get(h.ticker);const lastPrice=priceByTicker.get(h.ticker)??1;const decimals=h.currency==="USD"&&lastPrice<1?4:h.currency==="MYR"&&lastPrice<3?3:2;const n=(v:number|null|undefined)=>v===null||v===undefined?"N/A":v.toFixed(decimals);lines.push(h.ticker+" | "+n(t?.highestHigh??null)+" | "+(t?.state?.highWatermarkHighDate??"N/A")+" | "+(t?.watermarkMode??"high")+" | "+n(t?.watermarkValue??null)+" | "+n(t?.atrMultiplier??null)+" | "+n(t?.candidateChandelier??null)+" | "+n(t?.lotProtectiveStop??null)+" | "+n(t?.effectiveStop??null)+" | "+(t?.timeStopAdvisory?"Yes":"No / not assessed")+" | "+(t?.intradayStopBreachPossible?"Yes":"No"));}
 
  lines.push("","","### Stop protection review","","The indicative gain-lock reference is recalculated from the current close and average cost. It is not persisted as a stop, is not enforced by the trailing-stop ratchet, and does not place or modify broker orders. The effective stop remains the highest applicable technical bracket, chandelier candidate or previously ratcheted stop. A positive reference-to-stop gap means the effective stop is below the indicative gain-lock reference; it is a level difference, not a guaranteed loss or recoverable amount.","","Ticker | Current price | Indicative gain-lock reference | Price to reference | Effective stop | Price to stop | Reference-to-stop gap/share | Gap total | Review","--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---");
@@ -742,7 +740,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  lines.push("A zero additional quantity means the risk, concentration or cash limit leaves no room to add. An excess quantity means the current holding exceeds the model's reference size; it is a review flag, not an automatic sell instruction. This calculation uses current-price-to-stop distance, not cost-basis P/L at stop.");
  lines.push("","","### Combined portfolio risk at current stop levels","","MYR-converted portfolio-wide cost-basis stop scenario, not a forecast. It assumes each non-MMF position exits at its calculated stop; fees, slippage, gaps and liquidity are excluded.");
   if(computedReport.combinedRisk){const r=computedReport.combinedRisk;lines.push("- Combined gross loss: MYR "+(r.grossLoss??0).toFixed(2)+"; gain offset: MYR "+(r.gainOffset??0).toFixed(2)+"; net P/L at stops: MYR "+(r.netPnlAtStops??0).toFixed(2)+"; worst-case loss after gain offsets: MYR "+(r.worstCaseLoss??0).toFixed(2)+"; "+(r.worstCaseLossPct===null?"N/A":r.worstCaseLossPct.toFixed(2)+"% of combined NAV")+". Coverage "+r.coveredPositions+"/"+r.eligiblePositions+".");for(const p of r.positions){lines.push("- "+p.ticker+(p.provisional?" (provisional)":"")+": cost-basis loss at stop MYR "+(p.grossLoss===null?"N/A":p.grossLoss.toFixed(2))+"; gain MYR "+(p.gainAtStop===null?"N/A":p.gainAtStop.toFixed(2))+"; net P/L MYR "+(p.pnlAtStop===null?"N/A":p.pnlAtStop.toFixed(2))+"; current-price-to-stop exposure MYR "+(p.priceToStopExposure===null?"N/A":p.priceToStopExposure.toFixed(2))+".");}}else lines.push("- Combined stop risk withheld because combined valuation, FX or a holding stop is incomplete.");
-  lines.push("","","### Portfolio risk V2 (shadow)","","Historical MYR-denominated return-risk analytics for quoted non-MMF positions. Cash and money-market funds are treated as zero-return NAV weight in the return matrix; USD exposure stress includes USD holdings, MMFs and cash. These are descriptive historical measures, not forecasts, guaranteed losses or trade instructions. V2 sizing flags are informational only and do not change the existing position-sizing output.");
+  lines.push("","","### Portfolio risk V2","","Historical MYR-denominated return-risk analytics for quoted non-MMF positions. Cash and money-market funds are treated as zero-return NAV weight in the return matrix; USD exposure stress includes USD holdings, MMFs and cash. These are descriptive historical measures, not forecasts, guaranteed losses or trade instructions. V2 sizing flags are informational only and do not change the existing position-sizing output.");
   const riskV2=computedReport.portfolioRiskV2;
   if(!riskV2)lines.push("- Portfolio risk V2 is unavailable.");
   else if(riskV2.status!=="ready"){
@@ -771,10 +769,10 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    for(const note of riskV2.notes)lines.push("- "+note);
   }
   const riskQueue=computedReport.portfolioRiskV2ActionQueue??[];
-  lines.push("","**Risk-contribution attention queue (shadow)**");
+  lines.push("","**Risk-contribution attention queue**");
   if(!riskQueue.length)lines.push("- No eligible V2 risk-contribution queue is available.");
   else for(const item of riskQueue)lines.push("- "+item.ticker+" | "+item.action+" | priority "+item.priority+" | "+item.reasons.join("; "));
-  lines.push("","","### Accounting V2 (shadow)","","FIFO, dividend and per-currency performance diagnostics are an alternative view. Existing average-cost P/L, holdings, sizing, stops and action labels are unchanged.");
+  lines.push("","","### Accounting V2","","FIFO, dividend and per-currency performance diagnostics are an alternative view. Existing average-cost P/L, holdings, sizing, stops and action labels are unchanged.");
   const accounting=computedReport.accountingV2;
   if(!accounting)lines.push("- Accounting V2 is unavailable; the existing portfolio report remains authoritative.");
   else{

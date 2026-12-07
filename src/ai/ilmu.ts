@@ -259,30 +259,28 @@ export async function generateIlmuPortfolioAdvice(
       }
       text = parsed.markdown;
     }
-    if (options.validationMode === "shadow" || options.validationMode === "on") {
+    if (options.validationMode === "on") {
       const validation = validateAiText(text, {
         report: evidence.report, newsContext: evidence.newsContext, newsDecision: evidence.newsDecision,
         positionScenarios: evidence.positionScenarios,
       });
       if (!validation.valid) {
         console.warn("[ai] output evidence validation", {
-          provider: "ilmu", mode: options.validationMode, unsupportedCount: validation.unsupportedCount,
+          provider: "ilmu", unsupportedCount: validation.unsupportedCount,
         });
-        if (options.validationMode === "on") {
-          if (model === paidModel && reservationId) {
-            await settleUsage(db, reservationId, {
-              status: "failed", promptTokens: usage.prompt, completionTokens: usage.completion,
-              cachedTokens: usage.cached, costRm: settledCost, fallbackReason: "numeric_evidence_rejected",
-            });
-            reservationId = null;
-          } else {
-            await db.prepare("INSERT INTO ai_provider_usage (id,provider,model,task_type,prompt_tokens,completion_tokens,cached_tokens,estimated_cost_rm,status,fallback_reason,created_at) VALUES (?,'ilmu',?,?,?,?,?,0,'failed',?,?)")
-              .bind(crypto.randomUUID(), model, task, usage.prompt, usage.completion, usage.cached, "numeric_evidence_rejected", new Date().toISOString()).run();
-          }
-          return { ok: false, text: null, reason: "invalid_response", attemptedModels, providerStatus: response.status,
-            providerMessage: "ILMU output contained unsupported numeric claims.",
-            fallbackReason: "ILMU response failed numeric evidence validation; deterministic report fallback required." };
+        if (model === paidModel && reservationId) {
+          await settleUsage(db, reservationId, {
+            status: "failed", promptTokens: usage.prompt, completionTokens: usage.completion,
+            cachedTokens: usage.cached, costRm: settledCost, fallbackReason: "numeric_evidence_rejected",
+          });
+          reservationId = null;
+        } else {
+          await db.prepare("INSERT INTO ai_provider_usage (id,provider,model,task_type,prompt_tokens,completion_tokens,cached_tokens,estimated_cost_rm,status,fallback_reason,created_at) VALUES (?,'ilmu',?,?,?,?,?,0,'failed',?,?)")
+            .bind(crypto.randomUUID(), model, task, usage.prompt, usage.completion, usage.cached, "numeric_evidence_rejected", new Date().toISOString()).run();
         }
+        return { ok: false, text: null, reason: "invalid_response", attemptedModels, providerStatus: response.status,
+          providerMessage: "ILMU output contained unsupported numeric claims.",
+          fallbackReason: "ILMU response failed numeric evidence validation; deterministic report fallback required." };
       }
     }
     if (model === paidModel && reservationId) {

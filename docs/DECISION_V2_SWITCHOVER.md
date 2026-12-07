@@ -1,19 +1,20 @@
-# Decision Engine v2 switch-over implementation
+# Decision Engine v2 — single authoritative contract
 
-**Implementation status: mode wiring and tests added; production remains in shadow.**
+**Status:** Decision Engine v2 is the only decision system. The former `DECISION_ENGINE_V2` rollout flag (`off` / `shadow` / `on`) has been removed; there is no shadow mode.
 
-## Mode contract
+## Contract
 
-- `off`: do not calculate V2; V1 remains the only management action.
-- `shadow`: calculate and journal V2; V1 remains the user-facing management action.
-- `on`: calculate and journal both versions, then map the V2 action into the existing `management.actionLabel` contract for eligible positions.
-
-The `on` mode preserves the existing V1 defensive label for stop-breached, stop-watch, review-risk, IPO/limited-history and insufficient-data states. A missing V2 decision falls back to V1. Existing stops, brackets, trailing stops, sizing and exit quantities are not changed by the switch-over; the Phase 6 brief only authorises the V2 action/overlay mapping.
+- V2 is calculated for every eligible position and written to the `decision_v2.0` rows of `decision_journal` (idempotent upserts).
+- The V2 action is mapped into `management.actionLabel` for eligible positions.
+- Defensive V1 labels remain in force for stop-breached, stop-watch, review-risk, IPO/limited-history and insufficient-data states. A missing V2 decision falls back to V1.
+- Stops, brackets, trailing stops, sizing and exit quantities are unchanged. They still use the v1 calculations.
+- `decision_v1` rows remain in the journal for comparison.
+- API, cron and health responses report `policyVersion: "decision_v2.0"` instead of a mode flag.
 
 ## Rollback
 
-Set `DECISION_ENGINE_V2=shadow` to immediately restore V1 as the user-facing action while continuing V2 measurement, or `off` to disable V2 calculation. No D1 migration is required.
+There is no runtime switch. To revert behaviour, revert the release commit that introduced this change (or redeploy the previous version). No D1 migration is required, because the journal schema is unchanged.
 
-## Release gate
+## Release gate and evidence
 
-Do not set production to `on` until the Phase 5 review passes. The December 5, 2026 journal snapshot has 12 rows across four tickers, six paired decisions, zero resolved 5/20/60-bar outcomes and only two observed transitions per policy. Its lower V2 flip rate is an early descriptive observation, not sufficient evidence for switch-over. Continue shadow collection for the required multi-week period and document the Section 10.3 decision before activation.
+The evidence gate in `docs/DECISION_V2_NOTES.md` still applies. The December 5, 2026 journal snapshot has 12 rows across four tickers, six paired decisions, zero resolved 5/20/60-bar outcomes and only two observed transitions per policy. Its lower V2 flip rate is an early descriptive observation, not sufficient evidence of improved returns, and no predictive edge is claimed. Continue collecting journal evidence over the required multi-week period. Thresholds and weights are documented starting defaults, not backtested or calibrated values.

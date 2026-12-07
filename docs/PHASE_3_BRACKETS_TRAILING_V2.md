@@ -1,5 +1,8 @@
 # Phase 3: Brackets v2 and trailing stops
 
+> **Standardisation note:** Shadow-mode rollout flags have been removed. Decision Engine v2, Accounting V2 and the Daily Losers v2 research label are now authoritative (Daily Losers is switched by `LOSERS_PIPELINE_V2=on|off`). Where this historical design note says "shadow", read it as the reference or comparison output described in `docs/ARCHITECTURE_DECISIONS.md`.
+
+
 **Status:** Merged to main as shadow-only calculations. V1 remains authoritative for management labels, existing stop logic, exit plans and sizing.
 
 ## Safety boundary
