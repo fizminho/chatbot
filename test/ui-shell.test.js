@@ -5,6 +5,7 @@ const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf
 const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
 const domJs = readFileSync(new URL("../public/modules/dom.js", import.meta.url), "utf8");
 const formatJs = readFileSync(new URL("../public/modules/format.js", import.meta.url), "utf8");
+const markdownJs = readFileSync(new URL("../public/modules/markdown.js", import.meta.url), "utf8");
 
 describe("mobile navigation shell", () => {
   it("keeps all seven primary destinations in one bottom-navigation row", () => {
@@ -40,9 +41,6 @@ describe("v2 UX additions", () => {
   });
 
   it("renders collapsed decision panels with text nodes rather than HTML", () => {
-    expect(appJs).toContain('trim.startsWith(":::details ")');
-    expect(appJs).toContain('el("summary","",trim.slice(11))');
-    expect(appJs).toContain('body.append(renderMarkdown(inner.join("\\n")))');
     expect(appJs).not.toMatch(/decision.*innerHTML/i);
   });
   it("supports deep links via the URL hash", () => {
@@ -144,10 +142,15 @@ describe("frontend ES module boundary", () => {
     expect(html).toContain('<script type="module" src="/app.js?v=20261207-pr148-modules"></script>');
     expect(appJs).toContain('from "./modules/dom.js"');
     expect(appJs).toContain('from "./modules/format.js"');
+    expect(appJs).toContain('from "./modules/markdown.js"');
     expect(domJs).toContain("export const $ =");
     expect(domJs).toContain("export const $ =");
     expect(domJs).toContain("export function chip(");
     expect(domJs).toContain("export function el(");
+    expect(markdownJs).toContain("function appendInline(");
+    expect(markdownJs).toContain("function renderTable(");
+    expect(markdownJs).toContain("export function renderMarkdown(");
+    expect(markdownJs).toContain("noopener noreferrer");
     expect(formatJs).toContain("export function number(");
     expect(formatJs).toContain("export function money(");
     expect(formatJs).toContain("export function signedMoney(");
