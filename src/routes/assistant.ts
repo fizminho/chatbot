@@ -4,6 +4,8 @@ import { json } from "../http";
 import { readChatContext } from "../chat-cache";
 import { isValidSessionId } from "../validation";
 import { executeCommand } from "../portfolio";
+import { getUsdMyrRate } from "../data/fx";
+import { calculateCombinedMyrDisplay } from "../calc/fx";
 import { loadPortfolioNews } from "../news/context";
 import { classifyPortfolioNewsWithIlmu } from "../news/llm-classifier";
 import type { ComputedReport } from "../calc/report";
@@ -52,4 +54,35 @@ export async function newsEndpoint(request: Request, env: Env): Promise<Response
     console.error("Portfolio news request failed", { reason: error instanceof Error ? error.message : "unknown" });
     return json({ error: "news_unavailable", message: "Headlines could not be loaded right now. Your portfolio data is unaffected." }, 502);
   }
+}
+
+
+export async function dashboardEndpoint(request:Request,env:Env):Promise<Response>{
+ const user=await requireAccess(request,env);
+ if(user instanceof Response)return user;
+ if(!env.DB)return json({error:"database_not_configured"},503);
+ const result:{report:ComputedReport|null}={report:null};
+ try{
+  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{
+   result.report=report;
+   return "";
+  });
+  if(!result.report)return json({error:"dashboard_unavailable"},500);
+  const usd=result.report.currencies.find(currency=>currency.currency==="USD");
+  const myr=result.report.currencies.find(currency=>currency.currency==="MYR");
+  let fx:{rate:number;asOf:string;source:"yahoo"|"cache";combinedMyr:number|null}|null=null;
+  if(usd&&myr){
+   try{
+    const rate=await getUsdMyrRate(env.CACHE);
+    const combined=calculateCombinedMyrDisplay(usd.totalValue,myr.totalValue,rate.rate);
+    fx={rate:rate.rate,asOf:rate.asOf,source:rate.source,combinedMyr:combined?.combinedMyr??null};
+   }catch{
+    fx=null;
+   }
+  }
+  return json({generatedAt:result.report.generatedAt,report:result.report,fx});
+ }catch(error){
+  console.error("Portfolio dashboard request failed",{reason:error instanceof Error?error.message:"unknown"});
+  return json({error:"dashboard_unavailable",message:"The portfolio dashboard could not be refreshed. Please try again."},502);
+ }
 }
