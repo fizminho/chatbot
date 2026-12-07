@@ -17,8 +17,8 @@ describe("API and UI compatibility contracts", () => {
     expect(worker).toBeDefined();
     expect(worker).toContain('mode:"on",policyVersion:"losers_v2.0"');
     expect(worker).toContain('mode:"on",policyVersion:"decision_v2.0"');
-    expect((worker.match(/mode:"on",policyVersion:"losers_v2\\.0"/g) ?? [])).toHaveLength(4);
-    expect((worker.match(/mode:"on",policyVersion:"decision_v2\\.0"/g) ?? [])).toHaveLength(3);
+    expect((worker.match(/mode:"on",policyVersion:"losers_v2\.0"/g) ?? [])).toHaveLength(4);
+    expect((worker.match(/mode:"on",policyVersion:"decision_v2\.0"/g) ?? [])).toHaveLength(3);
   });
 
   it("does not reintroduce the duplicated v2 label", () => {
