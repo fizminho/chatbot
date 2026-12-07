@@ -16,7 +16,6 @@ import { advisePosition } from "../calc/management";
 import { adviseAccumulation } from "../calc/accumulation";
 import { comparePositionScenarios } from "../calc/position-scenarios";
 import { json } from "../http";
-import { estimateMoomooMyBuyFees, estimateMoomooMySellFees } from "../calc/fees";
 import { summariseLoserBaselineRejections } from "../calc/losers/queue-diagnostics";
 import { buildLoserEvaluation } from "../calc/losers/evaluation";
 import type { Env } from "../types";
