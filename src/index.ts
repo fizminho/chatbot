@@ -17,6 +17,7 @@ import {runDecisionOutcomeBackfill} from "./calc/decision/journal";
 import {executeCommand} from "./portfolio";
 import type {ComputedReport} from "./calc/report";
 import {getYahooDailyData,yahooCandleDate} from "./data/yahoo";
+import {resolveBursaYahooSymbol} from "./data/yahoo-symbol";
 import {calculateLiquidityMetrics,BURSA_LIQUIDITY_RULES,US_LIQUIDITY_RULES} from "./data/movers";
 import {calculateIndicators} from "./calc/indicators";
 import {buildLosersAssessment} from "./calc/losers/assessment";
