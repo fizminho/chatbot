@@ -23,7 +23,7 @@ No LLM is allowed to calculate financial values, invent numeric claims, or place
 ### Delivered in the current modularization series
 
 - API route matching is separated from the Worker entry point and grouped into research, decision, assistant/news, opportunity and portfolio route modules under src/routes/.
-- Assistant dashboard, news and chat-history endpoint implementations now live in the assistant route module. Decision readiness, evaluation, backfill and schema-diagnostics endpoints now live in the decision route module.
+- Assistant dashboard, news, chat, saved holding-analysis history and holding-analysis generation endpoints now live in the assistant route module. The shared cached/classified decision-news context loader lives in src/news/decision-context.ts. Decision readiness, evaluation, backfill and schema-diagnostics endpoints now live in the decision route module.
 - Portfolio activity, cash-movement listing/creation, portfolio-history, position create/trade/NAV/update/delete, backup/export/restore and position-import endpoints now live in the portfolio route module. The shared idempotent mutation wrapper is in src/mutations.ts.
 - Fee estimates, Daily Losers discovery, manual baseline-backfill endpoint, baseline-queue diagnostics/evaluation, basket planning and full opportunity-analysis endpoints now live in the opportunities route module. The backfill runner is injected to avoid a circular dependency. The shared Malaysia-local date helper is in src/time.ts.
 - JSON response/security-header helpers are in src/http.ts.
@@ -34,7 +34,7 @@ No LLM is allowed to calculate financial values, invent numeric claims, or place
 
 ### Remaining incremental work
 
-- Remaining Worker-entry endpoint bodies include chat, holding-analysis history/generation, position chart and historical research. Continue moving them into their domain route modules, preserving the existing route response contracts and D1 access checks.
+- Remaining Worker-entry endpoint bodies include position chart and historical research, plus scheduled job orchestration. Continue moving them into their domain modules, preserving the existing route response contracts and D1 access checks.
 - Continue moving view-specific browser controllers from public/app.js into modules. Keep textContent-based rendering and the existing XSS tests intact.
 - Continue updating architecture documentation and README limitations as each extraction lands.
 
