@@ -153,7 +153,7 @@ export function buildAiContext(question: string, report: ComputedReport, options
       action: decision.action,
       transition: decision.transition,
       asOfDate: decision.asOfDate,
-      reasons: [...decision.gatesTriggered, ...decision.addBlockers, ...decision.reviewTriggers.map(trigger => trigger.condition)],
+      reasons: [...decision.gatesTriggered, ...(decision.addBlockers ?? []), ...decision.reviewTriggers.map(trigger => trigger.condition)],
     }];
   });
   const riskV2 = report.portfolioRiskV2 ? {
