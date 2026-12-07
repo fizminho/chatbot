@@ -17,25 +17,25 @@ Source: `fizminho-patch-2`, especially `unified-engine-full.patch`. PR #148 itse
 | Patch item | Current main before this PR | Status |
 |---|---|---|
 | Structural brackets V2 | Present; PR #151 makes V2 levels authoritative for mature positions | Applied in core; target-policy delta was missing |
-| Separate entry and holding target policies | V2 bracket only used the entry-style minimum-target filter | Being applied in PR #156 |
-| 2R minimum for structural opportunity entries | Decision Engine V2 already requires 2R for add candidates; generic opportunity analysis did not distinguish structural from provisional levels | Being applied in PR #156 |
+| Separate entry and holding target policies | V2 bracket only used the entry-style minimum-target filter | Applied by PR #156 |
+| 2R minimum for structural opportunity entries | Decision Engine V2 already requires 2R for add candidates; generic opportunity analysis did not distinguish structural from provisional levels | Applied by PR #156 |
 | Reached target freeze | The anchor ladder prevented lowering targets but could still raise a TP after price had already reached it | Being applied in PR #158 with regression tests |
-| AI prompt and context authority | Prompt still said V1 levels were authoritative and AI context included competing legacy/raw V2 level copies | Being applied in PR #158: Decision V2 authority, effective-level slimming and prompt version bump |
-| Cache-only news reuse | Ordinary reports did not consistently consume the shared news cache when recomputing decisions | Being applied in PR #158: KV cache-only retrieval plus saved ILMU classification reuse; no provider refresh on ordinary reports |
+| AI prompt and context authority | Prompt still said V1 levels were authoritative and AI context included competing legacy/raw V2 level copies | Applied by PR #158: Decision V2 authority, effective-level slimming and prompt version bump |
+| Cache-only news reuse | Ordinary reports did not consistently consume the shared news cache when recomputing decisions | Applied by PR #158: KV cache-only retrieval plus saved ILMU classification reuse; no provider refresh on ordinary reports |
 | 50% gain-lock resolver behaviour | Patch `resolveLevels()` proposed promoting a 50%-of-unrealised-gain reference into effective levels | Not applied: current stop-protection review is advisory; this would introduce a new stop policy not required by the brief |
-| Add-blocker diagnostics | Gates exposed a boolean and a list of gate/data flags, not every reason an add was blocked | Being applied in PR #156 |
-| Defensive gate priority | First gate always owned the action, so a softer HOLD_NO_ADD could mask a later defensive gate | Being applied in PR #156 |
+| Add-blocker diagnostics | Gates exposed a boolean and a list of gate/data flags, not every reason an add was blocked | Applied by PR #156 |
+| Defensive gate priority | First gate always owned the action, so a softer HOLD_NO_ADD could mask a later defensive gate | Applied by PR #156 |
 | Decision journal and action hysteresis | Present in current main, with migrations and tests | Applied |
 | V2 decision authority | Present and active for eligible mature positions | Applied |
 | Daily Losers V2 assessment | Drop cause, stabilisation, structural plan, liquidity gates and verdict mapping exist | Applied in core; remaining patch deltas require review |
 | Losers journal and outcomes | Server-side journal, baseline cohort and evaluation endpoints exist | Applied in core; live outcome sample currently insufficient |
 | Python reference parity | Existing references cover bracket V2 and opportunity logic | Patch-specific target-policy and structural-threshold reference updates are included in PR #156 |
-| Migration numbering guard | No regression test for the existing shared prefixes | Being added in PR #156 |
+| Migration numbering guard | No regression test for the existing shared prefixes | Applied by PR #156 |
 | Decision panel UI and readable gate explanations | Added by PR #157: per-position Decision V2 panel, action chips, action queue and blocker/advisory explanations | Applied |
-| Central `resolveLevels()` module | No `src/calc/levels.ts`; `v2BracketAsLegacy`, trailing V2 state and `calculateAnchoredTargets` already compose the effective levels across report orchestration | Refactor deferred; first finish regression coverage and prove one effective stop/target path |
-| Shared `analyseStructure()` module | No `src/calc/structure.ts`; portfolio and Daily Losers currently compose indicators, regime and brackets in their respective paths | Refactor deferred; extract only after verifying equivalent inputs and no look-ahead differences |
-| News findings adapter and deterministic gate wiring | Added by PR #158: material negative news, non-material negative tone, empty coverage and unavailable retrieval are separated and passed into Decision V2 | Being applied in PR #158 |
-| End-to-end report pipeline regression test | The patch test is adapted to the current D1 write shape and report sections; it covers structural/provisional levels, trailing-stop authority, target freeze and news-gate wiring | Being applied in PR #158 |
+| Central `resolveLevels()` module | `v2BracketAsLegacy`, trailing V2 state and `calculateAnchoredTargets` compose effective levels across report orchestration | Deferred: the patch adds a 50% gain-lock into effective levels, which would change stop policy; current protection remains advisory |
+| Shared `analyseStructure()` module | Portfolio and Daily Losers composed indicators, regime and brackets separately | Being applied in PR #159 as a behaviour-preserving shared helper, preserving their different swing anchors and prior-regime semantics |
+| News findings adapter and deterministic gate wiring | Material negative news, non-material negative tone, empty coverage and unavailable retrieval are separated and passed into Decision V2 | Applied by PR #158 |
+| End-to-end report pipeline regression test | Adapted to the current D1 write shape and report sections; covers structural/provisional levels, trailing-stop authority, target freeze and news-gate wiring | Applied by PR #158 |
 | Unified-engine documentation | No `docs/UNIFIED_ENGINE.md`; the patch proposes removing rollout flags, which conflicts with the brief's shadow-mode and validation sequence | Deferred; do not remove flags or claim calibration without satisfying Phase 5 |
 | Generated bytecode | 64 `.pyc` paths in the patch | Excluded; never commit generated bytecode |
 
@@ -49,7 +49,7 @@ PR #156 applies the first group of low-risk, independently testable deltas:
 4. Defensive gate precedence over a softer `HOLD_NO_ADD`.
 5. TypeScript and Python reference tests and a migration numbering guard.
 
-The wider patch is **not fully reconciled** by PR #156. The decision UI, news-to-engine wiring, shared level/structure orchestration and report-pipeline integration test remain separate work.
+The wider patch is **not fully reconciled** by PR #156 alone. PR #157 applied the decision UI; PR #158 applied target freeze, AI context authority, cache-only news reuse, deterministic news-to-engine wiring and the report-pipeline integration test. PR #159 is applying the shared structure orchestration refactor. The `resolveLevels()` gain-lock policy and unified-engine document remain deferred for the reasons above.
 
 ## Safety and rollout notes
 
@@ -59,3 +59,19 @@ The wider patch is **not fully reconciled** by PR #156. The decision UI, news-to
 - No predictive edge should be claimed until live journal outcome samples satisfy the configured minimums.
 - The patch's proposal to remove rollout flags must be evaluated against the improvement brief's shadow-mode and validation requirements; it is not applied automatically.
 - Thresholds such as 2R, liquidity floors and stabilisation counts remain research defaults, not calibrated performance claims.
+
+## PR #158 scope
+
+PR #158 applies the news and report-pipeline deltas:
+
+1. Feed recent material-negative news into Decision V2 as a deterministic defensive gate.
+2. Treat non-material negative headline tone as an add blocker only; it does not force a trim or reduction.
+3. Keep unavailable news distinct from a completed empty check; unavailable retrieval blocks additions but does not itself force a defensive action.
+4. Reuse cached headlines/classifications in ordinary reports without provider refresh; refresh and classify before interactive chat and scheduled daily snapshot decisions.
+5. Freeze reached targets so a recalculation cannot move the target away after price has reached it.
+6. Make Decision V2 and effective levels authoritative in the AI context and prompt.
+7. Add report-pipeline integration tests for structural/provisional levels, trailing stop, target freeze and news states.
+
+## PR #159 scope (in progress)
+
+Extract the shared `analyseStructure()` path and use it from both portfolio reporting and Daily Losers. This is a composition refactor only. It preserves the portfolio's legacy swing-low anchor, Daily Losers' Donchian-20 anchor, both target policies, and the different prior-regime handling. CI must pass before merge.
