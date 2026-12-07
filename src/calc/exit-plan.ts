@@ -176,10 +176,12 @@ export function calculateAnchoredTargets(
   // Targets are monotonic within a purchase cycle: a weaker close cannot pull
   // either objective down, while a newly calculated higher objective may raise
   // it. Only persist a coherent ladder (TP2 must remain above TP1).
-  let takeProfit1 = candidateTargets?.takeProfit1 !== null && candidateTargets?.takeProfit1 !== undefined &&
+  const tp1AlreadyReached = currentPrice !== null && Number.isFinite(currentPrice) && currentPrice >= anchor.takeProfit1;
+  const tp2AlreadyReached = currentPrice !== null && Number.isFinite(currentPrice) && currentPrice >= anchor.takeProfit2;
+  let takeProfit1 = !tp1AlreadyReached && candidateTargets?.takeProfit1 !== null && candidateTargets?.takeProfit1 !== undefined &&
     Number.isFinite(candidateTargets.takeProfit1) && candidateTargets.takeProfit1 > anchor.takeProfit1
       ? candidateTargets.takeProfit1 : anchor.takeProfit1;
-  let takeProfit2 = candidateTargets?.takeProfit2 !== null && candidateTargets?.takeProfit2 !== undefined &&
+  let takeProfit2 = !tp2AlreadyReached && candidateTargets?.takeProfit2 !== null && candidateTargets?.takeProfit2 !== undefined &&
     Number.isFinite(candidateTargets.takeProfit2) && candidateTargets.takeProfit2 > anchor.takeProfit2
       ? candidateTargets.takeProfit2 : anchor.takeProfit2;
   if (takeProfit2 <= takeProfit1) {
@@ -194,6 +196,6 @@ export function calculateAnchoredTargets(
     takeProfit2,
     riskReward1: risk !== null && takeProfit1 > currentPrice! ? (takeProfit1 - currentPrice!) / risk : null,
     riskReward2: risk !== null && takeProfit2 > currentPrice! ? (takeProfit2 - currentPrice!) / risk : null,
-    note: currentNote + " Target ladder is monotonic within the current purchase cycle (first valid plan " + anchor.asOfDate + "): price-only declines cannot lower TP1 or TP2; higher valid objectives may raise them.",
+    note: currentNote + " Target ladder is monotonic within the current purchase cycle (first valid plan " + anchor.asOfDate + "): price-only declines cannot lower TP1 or TP2; higher valid objectives may raise unreached targets, while reached targets are frozen.",
   };
 }

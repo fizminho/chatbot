@@ -70,6 +70,7 @@ export interface BracketResult {
 }
 
 const empty = (status: BracketStatus, note: string): BracketResult => ({
+  levelSource: "provisional",
   status, stopLoss: null, takeProfit1: null, takeProfit2: null,
   riskReward1: null, riskReward2: null, support: null, resistance: null,
   stopPctFromLast: null, takeProfit1PctFromLast: null, takeProfit2PctFromLast: null,
@@ -167,6 +168,7 @@ export function calculateBracket(input: BracketInput): BracketResult {
   const rr2 = (tp2 - last) / risk;
   const status: BracketStatus = rr1 < 1 ? "weak_reward_risk" : "ready";
   return {
+    levelSource: "provisional",
     status,
     stopLoss: stop,
     takeProfit1: tp1,

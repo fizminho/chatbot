@@ -260,7 +260,7 @@ describe("Gemini portfolio prose", () => {
   });
 
   it("describes the active V2 action authority without treating V2 as shadow-only", () => {
-    expect(PORTFOLIO_SYSTEM_INSTRUCTION).toContain("deterministic Decision Engine v2 action mapped into management.actionLabel is authoritative");
+    expect(PORTFOLIO_SYSTEM_INSTRUCTION).toContain("deterministic Decision Engine V2 action mapped into management.actionLabel and decisionV2 is authoritative");
     expect(PORTFOLIO_SYSTEM_INSTRUCTION).not.toContain("Decision Engine v2 actions, score, conviction, gates, hysteresis and portfolio attention queue are also shadow-only");
     expect(PORTFOLIO_SYSTEM_INSTRUCTION).toContain("candidate_stabilising as Candidate (research)");
     expect(PORTFOLIO_SYSTEM_INSTRUCTION).toContain("never Potential Buy or a buy signal");

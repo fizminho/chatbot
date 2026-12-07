@@ -19,6 +19,10 @@ Source: `fizminho-patch-2`, especially `unified-engine-full.patch`. PR #148 itse
 | Structural brackets V2 | Present; PR #151 makes V2 levels authoritative for mature positions | Applied in core; target-policy delta was missing |
 | Separate entry and holding target policies | V2 bracket only used the entry-style minimum-target filter | Being applied in PR #156 |
 | 2R minimum for structural opportunity entries | Decision Engine V2 already requires 2R for add candidates; generic opportunity analysis did not distinguish structural from provisional levels | Being applied in PR #156 |
+| Reached target freeze | The anchor ladder prevented lowering targets but could still raise a TP after price had already reached it | Being applied in PR #158 with regression tests |
+| AI prompt and context authority | Prompt still said V1 levels were authoritative and AI context included competing legacy/raw V2 level copies | Being applied in PR #158: Decision V2 authority, effective-level slimming and prompt version bump |
+| Cache-only news reuse | Ordinary reports did not consistently consume the shared news cache when recomputing decisions | Being applied in PR #158: KV cache-only retrieval plus saved ILMU classification reuse; no provider refresh on ordinary reports |
+| 50% gain-lock resolver behaviour | Patch `resolveLevels()` proposed promoting a 50%-of-unrealised-gain reference into effective levels | Not applied: current stop-protection review is advisory; this would introduce a new stop policy not required by the brief |
 | Add-blocker diagnostics | Gates exposed a boolean and a list of gate/data flags, not every reason an add was blocked | Being applied in PR #156 |
 | Defensive gate priority | First gate always owned the action, so a softer HOLD_NO_ADD could mask a later defensive gate | Being applied in PR #156 |
 | Decision journal and action hysteresis | Present in current main, with migrations and tests | Applied |
@@ -27,12 +31,12 @@ Source: `fizminho-patch-2`, especially `unified-engine-full.patch`. PR #148 itse
 | Losers journal and outcomes | Server-side journal, baseline cohort and evaluation endpoints exist | Applied in core; live outcome sample currently insufficient |
 | Python reference parity | Existing references cover bracket V2 and opportunity logic | Patch-specific target-policy and structural-threshold reference updates are included in PR #156 |
 | Migration numbering guard | No regression test for the existing shared prefixes | Being added in PR #156 |
-| Decision panel UI and readable gate explanations | Current `public/app.js` and `public/index.html` do not contain the panel elements/functions added by the patch | Not applied; separate UI work required |
-| Central `resolveLevels()` module | No `src/calc/levels.ts`; report orchestration currently composes V1/V2 levels and trailing state across existing modules | Not applied as a module; assess whether the existing integration fully covers the intended invariants before adding it |
-| Shared `analyseStructure()` module | No `src/calc/structure.ts`; portfolio and Daily Losers currently compose indicators, regime and brackets in their respective paths | Not applied as a module; avoid duplicating the existing pipeline without a clear integration plan |
-| News findings adapter | No `src/news/findings.ts`; portfolio Decision V2 currently passes `negativeMaterialNews: null` and explicitly notes news is not wired into the deterministic portfolio calculation | Not applied; material decision-input gap |
-| End-to-end report pipeline regression test | No `test/report-pipeline.test.ts` | Not applied; test coverage gap |
-| Unified-engine documentation | No `docs/UNIFIED_ENGINE.md` | Not applied; needs a current-state rewrite, not a blind copy |
+| Decision panel UI and readable gate explanations | Added by PR #157: per-position Decision V2 panel, action chips, action queue and blocker/advisory explanations | Applied |
+| Central `resolveLevels()` module | No `src/calc/levels.ts`; `v2BracketAsLegacy`, trailing V2 state and `calculateAnchoredTargets` already compose the effective levels across report orchestration | Refactor deferred; first finish regression coverage and prove one effective stop/target path |
+| Shared `analyseStructure()` module | No `src/calc/structure.ts`; portfolio and Daily Losers currently compose indicators, regime and brackets in their respective paths | Refactor deferred; extract only after verifying equivalent inputs and no look-ahead differences |
+| News findings adapter and deterministic gate wiring | Added by PR #158: material negative news, non-material negative tone, empty coverage and unavailable retrieval are separated and passed into Decision V2 | Being applied in PR #158 |
+| End-to-end report pipeline regression test | The patch test is adapted to the current D1 write shape and report sections; it covers structural/provisional levels, trailing-stop authority, target freeze and news-gate wiring | Being applied in PR #158 |
+| Unified-engine documentation | No `docs/UNIFIED_ENGINE.md`; the patch proposes removing rollout flags, which conflicts with the brief's shadow-mode and validation sequence | Deferred; do not remove flags or claim calibration without satisfying Phase 5 |
 | Generated bytecode | 64 `.pyc` paths in the patch | Excluded; never commit generated bytecode |
 
 ## PR #156 scope

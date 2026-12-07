@@ -18,6 +18,9 @@ import type {ComputedReport} from "./calc/report";
 import {decidePosition,buildDecisionActionQueue,type DecisionHistory,type ActionV2} from "./calc/decision";
 import {applyDecisionAuthority} from "./calc/decision/authority";
 import {formatDecisionV2AttentionSummary,formatDecisionV2Panel} from "./calc/decision/format";
+import {loadCachedPortfolioNews, type PortfolioNewsContext} from "./news/context";
+import {summarizeNewsFindings} from "./news/findings";
+import {applyCachedPortfolioNewsClassifications} from "./news/llm-classifier";
 
 import {getYahooDailyData, getCachedYahooDailyData, yahooCandleDate} from "./data/yahoo";
 import {getBenchmarkDailyData,remainingYahooRefreshSlots} from "./data/benchmarks";
@@ -36,7 +39,8 @@ async function one(db:D1Database,ticker:string):Promise<Holding|null>{return db.
 function missing(ticker:string):never{throw new CommandInputError(`${ticker} is not defined. Add it first with /newpos.`)}
 
 export type ReportFormatter=(report:ComputedReport,fallbackText:string)=>Promise<string>;
-export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter):Promise<string>{
+export interface ExecuteOptions { newsLoader?:(report:ComputedReport)=>Promise<PortfolioNewsContext> }
+export async function executeCommand(db:D1Database,command:Command,cache?:KVNamespace,reportFormatter?:ReportFormatter,options:ExecuteOptions={}):Promise<string>{
  switch(command.kind){
  case"help":return ["Commands:","/newpos TICKER YAHOO_SYMBOL TYPE CCY NAME","/add TICKER QTY PRICE [FEE]","/sell TICKER QTY PRICE [FEE]","/holdings","/nav TICKER PRICE (money-market funds only)","/cash USD|MYR AMOUNT","/fxrate TRANSACTION_ID USD_MYR_RATE (fills a missing rate for an older USD trade)","/import followed by CSV: ticker,yahoo_symbol,name,type,ccy,qty,avg_cost,vol_class","/report (combined MYR portfolio basis; native trading amounts retained)","/instrument TICKER [sellable=true|false lot_size=N fractional=true|false min_order_value=N strategy=trend|pullback|value|income|unknown sector=TEXT benchmark=SYMBOL next_event_date=YYYY-MM-DD notes=TEXT]",].join("\n");
  case"report":{
@@ -50,6 +54,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const bracketV2ByTicker=new Map<string,BracketV2Result>();
  const levelsAuthorityByTicker=new Map<string,"v1"|"v2">();
  const trailingV2ByTicker=new Map<string,TrailingUpdateV2>();
+ const barsHeldByTicker=new Map<string,number|null>();
  const managementByTicker=new Map<string,ManagementAdvice>();
  const priceByTicker=new Map<string,number|null>();
  const failures:string[]=[];
@@ -198,6 +203,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const historicalHighCandle=historySinceEntry.reduce<(typeof md.candles)[number]|null>((best,candle)=>!best||candle.high>best.high?candle:best,null);
   const historicalCloseCandle=historySinceEntry.reduce<(typeof md.candles)[number]|null>((best,candle)=>!best||candle.close>best.close?candle:best,null);
   const barsHeld=historySinceEntry.length||null;
+  barsHeldByTicker.set(h.ticker,barsHeld);
   const updateV2=updateTrailingStateV2({ticker:h.ticker,quantity:h.qty,averageCost:h.avg_cost,close:priceByTicker.get(h.ticker)!,high:md.candles[md.candles.length-1].high,atr14:md.indicators.atr14,technicalStop:v2Bracket.stopLoss,asOf:md.date,updatedAt:recordedAt,previous:previousStateV2,historicalHighestHigh:historicalHighCandle?.high??null,historicalHighestHighDate:historicalHighCandle?.date??null,historicalHighestClose:historicalCloseCandle?.close??null,historicalHighestCloseDate:historicalCloseCandle?.date??null,initialRiskPerShare:initialRisk!==null&&Number.isFinite(initialRisk)&&initialRisk>0?initialRisk:null,tp1Filled:latestTrade?.side==="sell",newLotEntryPrice:latestLotEntryPrice,barsHeld,decisionScore:null,regularMarketPrice:md.regularMarketPrice,regularMarketTime:md.regularMarketTime,nowEpochMs:Date.now(),splitRatioSincePrevious:splitRatio,currency:h.currency as "USD"|"MYR",assetType:h.asset_type as "equity"|"etf",market:classifyTickMarket(h.currency as "USD"|"MYR",md.exchangeName,md.fullExchangeName)});
   trailingV2ByTicker.set(h.ticker,updateV2);
   if(levelsAuthorityByTicker.get(h.ticker)==="v2"){
@@ -356,6 +362,8 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   ],
   trades:transactions.results??[],
  });
+ const newsContext=options.newsLoader?await options.newsLoader(computedReport).catch(()=>null):await loadCachedPortfolioNews(computedReport,cache).then(cached=>applyCachedPortfolioNewsClassifications(cached,db)).catch(()=>null);
+ const newsFindingsByTicker=new Map((newsContext?.positions??[]).map(item=>[item.ticker.toUpperCase(),summarizeNewsFindings(item,newsContext!.retrievedAt)]));
  // Build historical MYR return series from the already cached position, benchmark and FX candles.
  // Historical FX is read from KV only; this adds no Yahoo request and never substitutes today's FX for history.
  const fxHistory=await getCachedYahooDailyData("MYR=X",cache);
@@ -490,8 +498,12 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    projectedStopExposurePct,
    riskContributionRank:riskRankByTicker.get(position.portfolio.ticker)??null,
    nextEventDate:position.instrumentConfig.nextEventDate,
-   // News is not yet wired into the deterministic portfolio calculation. Unknown is not treated as safe.
-   negativeMaterialNews:null,
+   negativeMaterialNews:(newsFindingsByTicker.get(position.portfolio.ticker.toUpperCase())?.status==="checked"
+    ?newsFindingsByTicker.get(position.portfolio.ticker.toUpperCase())!.negativeMaterialNews:null),
+   negativeNewsTone:newsFindingsByTicker.get(position.portfolio.ticker.toUpperCase())?.negativeTone??false,
+   barsHeld:barsHeldByTicker.get(position.portfolio.ticker)??null,
+   positionReturnAtr:position.portfolio.marketPrice!==null&&position.indicatorsV2?.atr14!==null&&position.indicatorsV2?.atr14!==undefined&&position.indicatorsV2.atr14>0
+    ?(position.portfolio.marketPrice-position.portfolio.averageCost)/position.indicatorsV2.atr14:null,
    previousDecisions:previousDecisionByTicker.get(position.portfolio.ticker)??[],
   });
  }
@@ -620,9 +632,9 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     position.bracketV2?.takeProfit1??position.bracket.takeProfit1,position.bracketV2?.takeProfit2??position.bracket.takeProfit2,
     position.indicatorsV2?.atr14??null,
     JSON.stringify({features:decisionFeaturesByTicker.get(position.portfolio.ticker)?.values??null,families:decisionFeaturesByTicker.get(position.portfolio.ticker)?.families??null,researchComposite:decisionFeaturesByTicker.get(position.portfolio.ticker)?.researchComposite??null,
-     entryQualityMet:decision.entryQualityMet,transition:decision.transition,dataQualityFlags:decision.dataQualityFlags,
+     entryQualityMet:decision.entryQualityMet,addBlockers:decision.addBlockers,advisories:decision.advisories,transition:decision.transition,dataQualityFlags:decision.dataQualityFlags,
      drivers:decision.drivers,counterEvidence:decision.counterEvidence}),
-    JSON.stringify(decision.gatesTriggered),recordedAt);
+    JSON.stringify([...decision.gatesTriggered,...decision.addBlockers]),recordedAt);
  }));
  for(const position of computedReport.positions){
    if(!position.decisionV2)continue;

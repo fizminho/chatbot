@@ -27,7 +27,7 @@ export interface PositionNewsContext {
 }
 
 export interface PortfolioNewsContext {
-  provider: "Google News RSS + Bing News RSS (+ Yahoo Finance RSS fallback)";
+  provider: "Google News RSS + Bing News RSS (+ Yahoo Finance RSS fallback)" | "Shared news cache (no provider refresh)";
   retrievedAt: string;
   coverage: { requested: number; successful: number; unavailableTickers: string[]; partialTickers: string[] };
   positions: PositionNewsContext[];
@@ -221,6 +221,83 @@ export async function loadPortfolioNews(
       "While Google News is cooling down, results rely on Bing News RSS and are marked as partial coverage; an empty Bing result is unavailable, not proof that no recent news exists.",
       "Provider failures are not cached as news results; successful empty feeds are cached briefly. When all providers fail, the last successful headlines (up to 24 hours old) are served and flagged as cached.",
       "News does not change computed indicators, stop-loss, take-profit or position quantities.",
+    ],
+  };
+}
+
+
+/**
+ * Reads the shared news KV cache without contacting any provider. Ordinary reports use this path;
+ * only explicit chat/scheduled refreshes should call loadPortfolioNews.
+ */
+export async function loadCachedPortfolioNews(
+  report: ComputedReport,
+  cache?: KVNamespace,
+  now = new Date(),
+): Promise<PortfolioNewsContext> {
+  const positions = report.positions
+    .filter(position => position.assetType !== "mmf" && position.portfolio.quantity > 0)
+    .slice(0, MAX_TICKERS);
+  const output: PositionNewsContext[] = [];
+  const unavailableTickers: string[] = [];
+  const partialTickers: string[] = [];
+  let successful = 0;
+  for (const position of positions) {
+    const ticker = position.portfolio.ticker;
+    const name = position.name || ticker;
+    let saved: { articles?: NewsArticle[]; partialCoverage?: boolean } | null = null;
+    let stale = false;
+    if (cache) {
+      try {
+        const value = await cache.get(cacheKey(ticker, name));
+        if (value) {
+          const parsed = JSON.parse(value) as { articles?: NewsArticle[]; partialCoverage?: boolean };
+          if (Array.isArray(parsed.articles)) saved = parsed;
+        }
+        if (!saved) {
+          const staleValue = await cache.get(staleKey(cacheKey(ticker, name)));
+          if (staleValue) {
+            const parsed = JSON.parse(staleValue) as { articles?: NewsArticle[]; savedAt?: string; partialCoverage?: boolean };
+            const age = now.getTime() - Date.parse(parsed.savedAt ?? "");
+            if (Array.isArray(parsed.articles) && Number.isFinite(age) && age >= 0 && age <= STALE_MAX_AGE_MS) {
+              saved = parsed;
+              stale = true;
+            }
+          }
+        }
+      } catch {
+        // A cache read or parse failure is unavailable evidence, never a clean news check.
+      }
+    }
+    if (!saved) {
+      unavailableTickers.push(ticker);
+      output.push({
+        ticker, name, newsStatus: "unavailable", articles: [],
+        retrievalError: cache ? "No cached news check is available." : "Shared news cache is unavailable.",
+      });
+      continue;
+    }
+    successful++;
+    if (saved.partialCoverage) partialTickers.push(ticker);
+    const articles = (saved.articles ?? []).slice(0, 8).map(classifyHeadline);
+    output.push({
+      ticker, name,
+      newsStatus: articles.length ? "available" : "no_recent_articles",
+      articles,
+      retrievalError: stale ? "Live providers unavailable; showing cached headlines from the last 24 hours." : null,
+    });
+  }
+  return {
+    provider: "Shared news cache (no provider refresh)",
+    retrievedAt: now.toISOString(),
+    coverage: { requested: positions.length, successful, unavailableTickers, partialTickers },
+    positions: output,
+    limitations: [
+      "This report reads only the shared news cache and does not contact external news providers.",
+      "Headlines are discovery signals, not verified facts or investment advice.",
+      "Headline tone, event type and materiality labels are keyword-based triage labels, not verified facts; open the source before acting.",
+      "No recent headline is not evidence that a company has no material news.",
+      "A missing cached check is unavailable evidence, not a clean news assessment.",
     ],
   };
 }

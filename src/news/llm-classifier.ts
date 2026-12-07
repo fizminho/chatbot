@@ -114,6 +114,41 @@ function applyClassification(article: ClassifiedNewsArticle, classification: New
   };
 }
 
+/** Applies previously saved ILMU classifications only. This path never calls an AI or news provider. */
+export async function applyCachedPortfolioNewsClassifications(
+  context: PortfolioNewsContext,
+  db: D1Database,
+  now = new Date(),
+): Promise<PortfolioNewsContext> {
+  const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+  const classifications = new Map<string, NewsLlmClassification>();
+  try {
+    for (const position of context.positions) {
+      for (const article of position.articles) {
+        const row = await db.prepare(
+          "SELECT classification_json FROM news_classifications WHERE ticker=? AND article_url=? AND classified_at>=?",
+        ).bind(position.ticker, article.url, cutoff).first<{ classification_json: string }>();
+        const cached = row ? parseClassification(JSON.parse(row.classification_json)) : null;
+        if (cached) classifications.set(cacheKey(position.ticker, article.url), cached);
+      }
+    }
+  } catch (error) {
+    console.warn("[news] cached classifier lookup unavailable", { reason: error instanceof Error ? error.message : "unknown" });
+    return context;
+  }
+  return {
+    ...context,
+    positions: context.positions.map(position => ({
+      ...position,
+      articles: position.articles.map(article =>
+        classifications.has(cacheKey(position.ticker, article.url))
+          ? applyClassification(article, classifications.get(cacheKey(position.ticker, article.url))!)
+          : article,
+      ),
+    })),
+  };
+}
+
 /** Optional ILMU mini classifier. Any budget, provider, cache or schema failure leaves keyword classifications untouched. */
 export async function classifyPortfolioNewsWithIlmu(
   context: PortfolioNewsContext,
