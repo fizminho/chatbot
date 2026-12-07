@@ -1185,3 +1185,66 @@ button:disabled {
     transition: none;
   }
 }
+
+
+/* Global interaction floor: compact visuals may vary, touch areas do not. */
+button:not(.nav-item) {
+  min-height: 44px;
+}
+
+input,
+select,
+textarea {
+  min-height: 44px;
+}
+
+.nav-item {
+  cursor: pointer;
+}
+
+.nav-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+a[href] {
+  color: #a1e5df;
+  text-underline-offset: 3px;
+}
+
+a[href]:hover {
+  color: #c0f1ec;
+}
+
+[aria-live] {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 759px) {
+  .main-content {
+    padding-bottom: calc(32px + env(safe-area-inset-bottom));
+  }
+
+  .view,
+  .view > *,
+  .panel,
+  .panel > *,
+  .holding-card,
+  .state-card {
+    min-width: 0;
+  }
+
+  .bottom-nav {
+    min-height: calc(62px + env(safe-area-inset-bottom));
+  }
+
+  .notice {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (min-width: 760px) {
+  .bottom-nav {
+    display: none;
+  }
+}
