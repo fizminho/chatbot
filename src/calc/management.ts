@@ -109,8 +109,8 @@ export function advisePosition(input: ManagementInput): ManagementAdvice {
   // effective-stop inputs used by the live position review. A stale base-bracket
   // status must not override a valid tighter effective stop.
   const stopRisk = input.last - input.stopLoss;
-  const tp1RemainingReward = input.takeProfit1 - input.last;
-  const tp1RewardRisk = stopRisk > 0 && tp1RemainingReward > 0
+  const tp1RemainingReward = input.takeProfit1 !== null ? input.takeProfit1 - input.last : null;
+  const tp1RewardRisk = stopRisk > 0 && tp1RemainingReward !== null && tp1RemainingReward > 0
     ? tp1RemainingReward / stopRisk
     : null;
   const weakRewardRisk = input.bracketStatus === "weak_reward_risk" &&
