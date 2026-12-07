@@ -49,6 +49,7 @@ function legacyReportJson(report: ReturnType<typeof computeReport>): string {
     delete row.decisionV2;
     delete row.bracketV2;
     delete row.trailingV2;
+    delete row.levelsAuthority;
   }
   const root = legacy as unknown as Record<string, unknown>;
   delete root.portfolioRiskV2;
