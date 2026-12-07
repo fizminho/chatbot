@@ -96,6 +96,7 @@ export function v2BracketAsLegacy(
   const targetMethod = v2.targetMethod ?? (v2.status === "no_clean_target" ? "no_clean_target" : "risk_multiple");
   return {
     ...base,
+    levelSource: "structural",
     status,
     stopLoss,
     takeProfit1: v2.takeProfit1,
