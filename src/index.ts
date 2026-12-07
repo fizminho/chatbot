@@ -1,5 +1,5 @@
 import {dispatchApiRoute} from "./routes/api";
-import {historyEndpoint as history,newsEndpoint} from "./routes/assistant";
+import {historyEndpoint as history,newsEndpoint,dashboardEndpoint as dashboard} from "./routes/assistant";
 import {cleanupExpiredChatRateLimits} from "./rate-limit";
 import {json,secureAsset} from "./http";
 import {requireAccess,rateLimit} from "./middleware";
