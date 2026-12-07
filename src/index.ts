@@ -1,4 +1,5 @@
 import {dispatchApiRoute} from "./routes/api";
+import {runDailyPortfolioSnapshot} from "./jobs/portfolio-snapshot";
 import {historicalSimulationEndpoint as historicalSimulation,historicalUniverseResearchEndpoint as historicalUniverseResearch} from "./routes/research";
 import {createPositionEndpoint as createPosition,tradePositionEndpoint as tradePosition,updatePositionNavEndpoint as updatePositionNav,deletePositionEndpoint as deletePosition,updatePositionMetadataEndpoint as updatePositionMetadata,positionChartEndpoint as positionChart} from "./routes/portfolio";
 import {opportunityLosersEndpoint as opportunityLosers,createRunLoserBaselineResearchHandler} from "./routes/opportunities";
@@ -10,12 +11,8 @@ import {estimateTradeFeesEndpoint as estimateTradeFees,loserBaselineQueueStatusE
 import {activityEndpoint as activity,cashMovementsEndpoint as cashMovements,createCashMovementEndpoint as createCashMovement,portfolioHistoryEndpoint as portfolioHistory,exportBackupEndpoint as exportBackup,restorePreviewEndpoint as restorePreview,restoreConfirmEndpoint as restoreConfirm,previewImportEndpoint as previewImport,confirmImportEndpoint as confirmImport} from "./routes/portfolio";
 import {releaseReadinessEndpoint as releaseReadiness,runDecisionOutcomesBackfillNowEndpoint as runDecisionOutcomesBackfillNow,decisionOutcomesReadinessEndpoint as decisionOutcomesReadiness,decisionOutcomesEvaluationEndpoint as decisionOutcomesEvaluation} from "./routes/decision";
 import {historyEndpoint as history,newsEndpoint,dashboardEndpoint as dashboard,chatEndpoint as chat,holdingAnalysesEndpoint as holdingAnalyses,createHoldingAnalysisEndpoint as createHoldingAnalysis} from "./routes/assistant";
-import {loadDecisionNews} from "./news/decision-context";
 import {cleanupExpiredChatRateLimits} from "./rate-limit";
 import {json,secureAsset} from "./http";
-import {runDecisionOutcomeBackfill} from "./calc/decision/journal";
-import {executeCommand} from "./portfolio";
-import type {ComputedReport} from "./calc/report";
 import {getYahooDailyData,yahooCandleDate} from "./data/yahoo";
 import {resolveBursaYahooSymbol} from "./data/yahoo-symbol";
 import {calculateLiquidityMetrics,BURSA_LIQUIDITY_RULES,US_LIQUIDITY_RULES} from "./data/movers";
@@ -29,20 +26,8 @@ import {assessLoserTrendAndStabilisation} from "./calc/losers/stabilisation";
 import {upsertLoserJournal,upsertLoserWatchlist,markLoserWatchlistTriggered,listActiveLoserWatchlist,getPreviousLoserRegimeInput,listPendingLoserOutcomes,listActiveLoserWatchlistWithSymbols,upsertLoserOutcomes,listPendingLoserBaselineQueue,markLoserBaselineQueue,normalizeLoserBaselineBatchSize} from "./calc/losers/journal";
 import {loadLoserNews} from "./news/losers";
 import {getBursaEquityTickToPriceRatioPct} from "./calc/ticks";
-import type {D1Database,Env} from "./types";
+import type {Env} from "./types";
 
-
-export async function runDailyPortfolioSnapshot(env:Env,scheduledTime:number):Promise<void>{
- if(!env.DB)throw new Error("Daily portfolio snapshot skipped: D1 binding is unavailable.");
- const captured:{report:ComputedReport|null}={report:null};
- // The same deterministic report path records position monitoring and trailing state.
- await executeCommand(env.DB,{kind:"report"},env.CACHE,async computed=>{captured.report=computed;return "";},{newsLoader:report=>loadDecisionNews(report,env)});
- if(!captured.report)throw new Error("Daily portfolio value snapshot skipped: report unavailable.");
- const outcomes=await runDecisionOutcomeBackfill(env.DB,env.CACHE,scheduledTime);
- console.info("Decision Engine outcome backfill completed",outcomes);
- await persistPortfolioValueSnapshots(env.DB,captured.report,scheduledTime);
- console.info("Daily portfolio and position snapshots completed",{scheduledAt:new Date(scheduledTime).toISOString()});
-}
 
 export async function runLoserResearchBackfill(env:Env,scheduledTime:number,options:{baselineQueueOnly?:boolean;baselineQueueBatchSize?:number}={}):Promise<{
  status:"complete"|"skipped"|"error";asOfDate:string;yahooSymbolsUsed:number;tickerGroupsProcessed:number;
@@ -255,21 +240,6 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
 }
 
 
-async function persistPortfolioValueSnapshots(db:D1Database,report:ComputedReport,scheduledTime:number):Promise<void>{
- const snapshotDate=malaysiaDate(scheduledTime),recordedAt=new Date(scheduledTime).toISOString();
- const positions=report.positions;
- for(const currency of report.currencies){
-  const members=positions.filter(position=>position.portfolio.currency===currency.currency&&position.portfolio.quantity>0);
-  const priced=members.filter(position=>position.portfolio.marketValue!==null);
-  const unpriced=members.length-priced.length;
-  const completeness=currency.totalValue===null?"incomplete":members.some(position=>position.source==="manual")?"manual_data":"complete";
-  const previous=await db.prepare("SELECT recorded_at FROM portfolio_value_history WHERE currency=? AND snapshot_date<? ORDER BY snapshot_date DESC LIMIT 1").bind(currency.currency,snapshotDate).first<{recorded_at:string}>();
-  const previousTime=previous?.recorded_at??null;
-  const flow=await db.prepare("SELECT COALESCE(SUM(amount),0) AS amount FROM cash_movements WHERE currency=? AND movement_type IN ('opening_balance','deposit','withdrawal','adjustment') AND ts>? AND ts<=?").bind(currency.currency,previousTime??"0000-01-01T00:00:00.000Z",recordedAt).first<{amount:number}>();
-  const investedValue=priced.reduce((sum,position)=>sum+(position.portfolio.marketValue??0),0);
-  await db.prepare("INSERT INTO portfolio_value_history(currency,snapshot_date,recorded_at,total_value,invested_value,cash_balance,net_external_flow,position_count,priced_positions,unpriced_positions,completeness) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(currency,snapshot_date) DO UPDATE SET recorded_at=excluded.recorded_at,total_value=excluded.total_value,invested_value=excluded.invested_value,cash_balance=excluded.cash_balance,net_external_flow=excluded.net_external_flow,position_count=excluded.position_count,priced_positions=excluded.priced_positions,unpriced_positions=excluded.unpriced_positions,completeness=excluded.completeness")
-   .bind(currency.currency,snapshotDate,recordedAt,currency.totalValue,investedValue,currency.cash,flow?.amount??0,members.length,priced.length,unpriced,completeness).run();
- }
-}
+
 const runLoserBaselineResearchNow=createRunLoserBaselineResearchHandler(runLoserResearchBackfill);
 export default{async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="GET"&&u.pathname==="/health")return json({status:"ok",version:env.APP_VERSION??"unversioned",deployment:env.CF_VERSION_METADATA?{versionId:env.CF_VERSION_METADATA.id,versionTag:env.CF_VERSION_METADATA.tag,createdAt:env.CF_VERSION_METADATA.timestamp}:null});const routed=await dispatchApiRoute(request,env,{historicalSimulation,historicalUniverseResearch,releaseReadiness,decisionOutcomesReadiness,decisionOutcomesEvaluation,runDecisionOutcomesBackfillNow,chat,history,dashboard,newsEndpoint,holdingAnalyses,createHoldingAnalysis,opportunityLosers,planLosersBasketEndpoint,loserBaselineQueueStatus,runLoserBaselineResearchNow,losersEvaluation,opportunityAnalysis,estimateTradeFees,exportBackup,restorePreview,restoreConfirm,previewImport,confirmImport,activity,cashMovements,createCashMovement,portfolioHistory,createPosition,tradePosition,updatePositionNav,deletePosition,updatePositionMetadata,positionChart},json);if(routed)return routed;if(u.pathname.startsWith("/api/"))return json({error:"not_found"},404);if(request.method==="GET"||request.method==="HEAD")return secureAsset(await env.ASSETS.fetch(request));return json({error:"method_not_allowed"},405)},scheduled(controller:ScheduledControllerLike,env:Env,ctx:ExecutionContextLike):void{dispatchScheduled(controller,env,ctx,{cleanupExpiredChatRateLimits,runLoserResearchBackfill,runDailyPortfolioSnapshot})}};
