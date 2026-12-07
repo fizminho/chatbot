@@ -117,6 +117,12 @@ describe("Decision Engine v2", () => {
     expect(result.addBlockers).toContain("negative_material_news");
     expect(result.entryQualityMet).toBe(false);
   });
+  it("treats negative headline tone as an add blocker, not a defensive action", () => {
+    const result = decidePosition(base({ negativeNewsTone: true }));
+    expect(result.action).toBe("WATCH");
+    expect(result.addBlockers).toContain("negative_news_tone");
+    expect(result.gatesTriggered).toContain("negative_news_tone");
+  });
   it("maps severe trend deterioration to exit review but preserves value thesis", () => {
     const severe = { ...features, researchComposite: -0.8 };
     const trend = decidePosition(base({ features: severe, previousDecisions: [{ action: "HOLD", score: -0.2, asOfDate: "2026-11-30" }] }));
