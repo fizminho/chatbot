@@ -37,6 +37,26 @@ const base: ComputeReportInput = {
   trades: [],
 };
 
+function legacyReportJson(report: ReturnType<typeof computeReport>): string {
+  const legacy = structuredClone(report);
+  for (const position of legacy.positions) {
+    const row = position as unknown as Record<string, unknown>;
+    delete row.indicatorsV2;
+    delete row.regime;
+    delete row.benchmarkSymbol;
+    delete row.benchmarkAsOf;
+    delete row.featuresV2;
+    delete row.decisionV2;
+    delete row.bracketV2;
+    delete row.trailingV2;
+  }
+  const root = legacy as unknown as Record<string, unknown>;
+  delete root.portfolioRiskV2;
+  delete root.portfolioRiskV2ActionQueue;
+  delete root.accountingV2;
+  return JSON.stringify(legacy);
+}
+
 describe("computeReport deterministic orchestration", () => {
   it("returns structured position metrics, native-currency totals, brackets, advice and risk", () => {
     const report = computeReport(base);
@@ -103,6 +123,9 @@ describe("computeReport deterministic orchestration", () => {
     expect(report.positions[0].benchmarkSymbol).toBe("SPY");
     expect(report.positions[0].benchmarkAsOf).toBe("2026-12-01");
     expect(report.positions[0].featuresV2?.researchComposite).toBe(featuresV2.researchComposite);
+    // The complete legacy report contract must serialize identically whether
+    // additive v2 analysis fields are present or absent.
+    expect(legacyReportJson(report)).toBe(legacyReportJson(baselineReport));
     expect(report.positions[0].management).toEqual(baselineReport.positions[0].management);
     expect(report.positions[0].bracket).toEqual(baselineReport.positions[0].bracket);
     expect(report.positions[0].exitPlan).toEqual(baselineReport.positions[0].exitPlan);
