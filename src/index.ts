@@ -8,7 +8,7 @@ import {calculateHistoricalSimulation} from "./calc/historical-simulation";
 import {calculateHistoricalTechnicalTimeline} from "./calc/historical-technical-replay";
 import {calculateHistoricalSignalResearch} from "./calc/historical-signal-research";
 import {aggregateHistoricalSignalResearch} from "./calc/historical-signal-universe";
-import {runDecisionOutcomeBackfill,getDecisionOutcomeReadiness,getDecisionOutcomeEvaluation} from "./calc/decision/journal";
+import {runDecisionOutcomeBackfill} from "./calc/decision/journal";
 import {executeCommand} from "./portfolio";
 import type {ComputedReport} from "./calc/report";
 import {formatDecisionV2AttentionSummary,formatDecisionV2Panel} from "./calc/decision/format";
