@@ -113,8 +113,8 @@ describe("daily losers shortlist",()=>{
   expect(html).toContain("How to read this:");
   expect(appJs).toContain("/api/opportunities/losers/plan");
   expect(appJs).toContain("/api/opportunities/losers/evaluation");
-  expect(appJs).toContain("Triggered since last visit");
-  expect(appJs).toContain("Candidate (research)");
+  expect(opportunityJs).toContain("Triggered since last visit");
+  expect(opportunityJs).toContain("Candidate (research)");
   expect(appJs).not.toContain("shadow");
   expect(appJs).toContain("saved.version!==2");
   expect(appJs).not.toContain("Potential Buy");
@@ -129,7 +129,7 @@ describe("daily losers shortlist",()=>{
   expect(refresh).not.toContain("/api/opportunities/losers");
   expect(refresh).toContain("persistLoserSnapshot();");
   expect(refresh).toContain("existing ");
-  expect(appJs).toContain('el("button","secondary-button","Refresh analysis")');
+  expect(opportunityJs).toContain('el("button","secondary-button","Refresh analysis")');
   expect(appJs).toContain("No new shortlist or AI selection was requested.");
   expect(appJs).toContain('const LOSER_SNAPSHOT_KEY="sembang-losers-snapshot-v2"');
   expect(appJs).toContain("restoreLoserSnapshot();");
