@@ -1,7 +1,7 @@
 import type {Command} from "./commands";
 import {CommandInputError} from "./commands";
 import type {D1Database} from "./types";
-import {computeReport} from "./calc/report";
+import {computeReport,v2BracketAsLegacy} from "./calc/report";
 import {calculateIndicators} from "./calc/indicators";
 import {calculateIndicatorsV2, type IndicatorSnapshotV2} from "./calc/indicators-v2";
 import {classifyRegime,regimeInputFromIndicators,type RegimeAssessment} from "./calc/regime";
@@ -48,6 +48,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const trailingByTicker=new Map<string,{state:TrailingState|null;resetReason:"new_position"|"added_shares"|"cost_basis_changed"|"split_adjusted"|null;candidateChandelier:number|null;effectiveStop:number|null;technicalStop:number|null;previousStop:number|null}>();
  const bracketByTicker=new Map<string,BracketResult>();
  const bracketV2ByTicker=new Map<string,BracketV2Result>();
+ const levelsAuthorityByTicker=new Map<string,"v1"|"v2">();
  const trailingV2ByTicker=new Map<string,TrailingUpdateV2>();
  const managementByTicker=new Map<string,ManagementAdvice>();
  const priceByTicker=new Map<string,number|null>();
@@ -94,6 +95,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
      const regime=classifyRegime(regimeInputFromIndicators(indicatorsV2),previousIndicatorsV2?regimeInputFromIndicators(previousIndicatorsV2):null);
      const bracketV2=calculateBracketV2({assetType:h.asset_type as "equity"|"etf"|"mmf",currency:h.currency,market:classifyTickMarket(h.currency as "USD"|"MYR",data.exchangeName??null,data.fullExchangeName??null),last:latest.close,averageCost:h.avg_cost,atr14:indicators.atr14,swingLow20:indicators.swing20.low,candles:data.candles,indicatorsV2,regime:regime.regime,atrPctPercentile:indicatorsV2.atrPctPercentile,p95AbsGapPct:indicatorsV2.p95AbsGapPct,high52Week:indicatorsV2.high52Week,bollingerUpper20:indicators.bollinger20.upper,usdMyrRate:reportFx?.rate??null,feeQuantity:h.qty});
      bracketV2ByTicker.set(h.ticker,bracketV2);
+     levelsAuthorityByTicker.set(h.ticker,indicators.adaptive.mode==="standard"&&indicators.barsAvailable>=60&&bracketV2.stopLoss!==null&&(bracketV2.status==="ready"||bracketV2.status==="no_clean_target")?"v2":"v1");
      marketData.set(h.ticker,{source:data.source,date:yahooCandleDate(latest.timestamp,data.exchangeTimezone),exchangeTimezone:data.exchangeTimezone,exchangeName:data.exchangeName??null,fullExchangeName:data.fullExchangeName??null,splits:data.splits??[],candles:data.candles,regularMarketPrice:data.regularMarketPrice,regularMarketTime:data.regularMarketTime,indicators,indicatorsV2,regime,benchmarkSymbol:benchmark?.symbol??null,benchmarkAsOf:benchmark?.asOf??null,bracket,bracketV2});
     }
    }catch(error){
@@ -198,6 +200,20 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const barsHeld=historySinceEntry.length||null;
   const updateV2=updateTrailingStateV2({ticker:h.ticker,quantity:h.qty,averageCost:h.avg_cost,close:priceByTicker.get(h.ticker)!,high:md.candles[md.candles.length-1].high,atr14:md.indicators.atr14,technicalStop:v2Bracket.stopLoss,asOf:md.date,updatedAt:recordedAt,previous:previousStateV2,historicalHighestHigh:historicalHighCandle?.high??null,historicalHighestHighDate:historicalHighCandle?.date??null,historicalHighestClose:historicalCloseCandle?.close??null,historicalHighestCloseDate:historicalCloseCandle?.date??null,initialRiskPerShare:initialRisk!==null&&Number.isFinite(initialRisk)&&initialRisk>0?initialRisk:null,tp1Filled:latestTrade?.side==="sell",newLotEntryPrice:latestLotEntryPrice,barsHeld,decisionScore:null,regularMarketPrice:md.regularMarketPrice,regularMarketTime:md.regularMarketTime,nowEpochMs:Date.now(),splitRatioSincePrevious:splitRatio,currency:h.currency as "USD"|"MYR",assetType:h.asset_type as "equity"|"etf",market:classifyTickMarket(h.currency as "USD"|"MYR",md.exchangeName,md.fullExchangeName)});
   trailingV2ByTicker.set(h.ticker,updateV2);
+  if(levelsAuthorityByTicker.get(h.ticker)==="v2"){
+   const current=bracketByTicker.get(h.ticker)!;
+   const v2=bracketV2ByTicker.get(h.ticker)!;
+   bracketByTicker.set(h.ticker,v2BracketAsLegacy(current,v2,priceByTicker.get(h.ticker)!,{
+    highestHigh:updateV2.highestHigh??updateV2.state?.highestHigh??0,
+    highWatermarkHighDate:updateV2.state?.highWatermarkHighDate??md.date,
+    watermarkMode:updateV2.watermarkMode??"high",
+    watermarkValue:updateV2.watermarkValue??updateV2.highestHigh??0,
+    candidateChandelier:updateV2.candidateChandelier,effectiveStop:updateV2.effectiveStop,
+    previousStop:updateV2.previousStop,atrMultiplier:updateV2.atrMultiplier,
+    lotProtectiveStop:updateV2.lotProtectiveStop,timeStopAdvisory:updateV2.timeStopAdvisory,
+    intradayStopBreachPossible:updateV2.intradayStopBreachPossible,resetReason:updateV2.resetReason,
+   },h.avg_cost));
+  }
   if(updateV2.state&&updateV2.changed){
    await db.prepare("UPDATE position_trailing_state SET highest_high=?,high_watermark_high_date=?,highest_close_v2=?,high_watermark_close_date=?,watermark_mode_v2=?,trailing_stop_v2=?,initial_risk_per_share_v2=? WHERE ticker=?").bind(updateV2.state.highestHigh,updateV2.state.highWatermarkHighDate,updateV2.state.highestCloseV2,updateV2.state.highWatermarkCloseDate,updateV2.state.watermarkMode,updateV2.state.trailingStop,updateV2.state.initialRiskPerShare,h.ticker).run();
   }
@@ -254,7 +270,17 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    anchor,priceByTicker.get(h.ticker)??null,current.stopLoss,current.note,
    {takeProfit1:current.takeProfit1,takeProfit2:current.takeProfit2},
   );
-  if(anchored)bracketByTicker.set(h.ticker,{...current,...anchored});
+  if(anchored){
+   bracketByTicker.set(h.ticker,{...current,...anchored});
+   if(levelsAuthorityByTicker.get(h.ticker)==="v2"){
+    const v2=bracketV2ByTicker.get(h.ticker)!;
+    const targetChanged=anchored.takeProfit1!==v2.takeProfit1||anchored.takeProfit2!==v2.takeProfit2;
+    bracketV2ByTicker.set(h.ticker,{...v2,takeProfit1:anchored.takeProfit1,takeProfit2:anchored.takeProfit2,
+     riskReward1:anchored.riskReward1,riskReward2:anchored.riskReward2,
+     breakevenWinRateGross:anchored.riskReward1!==null?1/(1+anchored.riskReward1):null,
+     ...(targetChanged?{breakevenWinRateNet:null,feeEstimateComplete:false,feeNote:"Fee-adjusted breakeven is withheld after the monotonic target anchor changes the structural target."}:{})});
+   }
+  }
  }
  // Refresh management after applying the final monotonic target ladder. This keeps
  // status, action labels and the persisted monitoring snapshot aligned with the
@@ -309,6 +335,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     exchangeTimezone:market?.exchangeTimezone??null,
     bracket:finalBracket,
     bracketV2:bracketV2ByTicker.get(h.ticker)??null,
+    levelsAuthority:levelsAuthorityByTicker.get(h.ticker)??"v1",
     trailingV2:(()=>{const t=trailingV2ByTicker.get(h.ticker);return t?.state?{highestHigh:t.state.highestHigh,highWatermarkHighDate:t.state.highWatermarkHighDate,watermarkMode:t.watermarkMode??"high",watermarkValue:t.watermarkValue??t.state.highestHigh,candidateChandelier:t.candidateChandelier,effectiveStop:t.effectiveStop,previousStop:t.previousStop,atrMultiplier:t.atrMultiplier,lotProtectiveStop:t.lotProtectiveStop,timeStopAdvisory:t.timeStopAdvisory,intradayStopBreachPossible:t.intradayStopBreachPossible,resetReason:t.resetReason}:null})(),
     indicators:market?.indicators??null,
     indicatorsV2:market?.indicatorsV2??null,
@@ -437,13 +464,13 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const additionalQuantity=position.sizing?.status==="ready"?position.sizing.recommendedAdditionalQuantity:null;
   const projectedCombinedWeightPct=navMyr!==null&&navMyr>0&&currentValueMyr!==null&&priceMyr!==null&&
    additionalQuantity!==null&&additionalQuantity>0?((currentValueMyr+priceMyr*additionalQuantity)/navMyr)*100:null;
-  const v2Stop=position.bracketV2?.stopLoss??null;
+  const v2Stop=position.bracket.stopLoss;
   const additionalStopLossMyr=position.portfolio.marketPrice!==null&&v2Stop!==null&&
    additionalQuantity!==null&&additionalQuantity>0&&fxToMyr!==null
     ?Math.max(0,position.portfolio.marketPrice-v2Stop)*additionalQuantity*fxToMyr:null;
   const projectedStopExposurePct=navMyr!==null&&navMyr>0&&aggregateStopExposureMyr!==null&&additionalStopLossMyr!==null
    ?((aggregateStopExposureMyr+additionalStopLossMyr)/navMyr)*100:null;
-  const decisionFeatures=position.indicatorsV2?calculateV2Features({indicators:position.indicatorsV2,regime:position.regime?.regime??"UNKNOWN",stopLoss:position.bracketV2?.stopLoss??null,riskReward1:position.bracketV2?.riskReward1??null}):null;
+  const decisionFeatures=position.indicatorsV2?calculateV2Features({indicators:position.indicatorsV2,regime:position.regime?.regime??"UNKNOWN",stopLoss:position.bracket.stopLoss,riskReward1:position.bracket.riskReward1}):null;
   decisionFeaturesByTicker.set(position.portfolio.ticker,decisionFeatures);
   position.decisionV2=decidePosition({
    ticker:position.portfolio.ticker,asOfDate:position.asOf,quantity:position.portfolio.quantity,
