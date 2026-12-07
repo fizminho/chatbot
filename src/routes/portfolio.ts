@@ -9,7 +9,7 @@ import { getUsdMyrRate } from "../data/fx";
 import { calculateCombinedBuyingPower } from "../calc/fx";
 import { enrichPortfolioValueHistory } from "../calc/portfolio-history";
 import { calculateTimeWeightedReturnV2, calculateXirrFromSnapshotsV2 } from "../calc/accounting-v2";
-import { isSameOriginRequest } from "../validation";
+
 import type { Env } from "../types";
 export async function dispatchPortfolioRoutes(context: RouteContext): Promise<Response | null> {
  const {request}=context, path=new URL(request.url).pathname, method=request.method;
