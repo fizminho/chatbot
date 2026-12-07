@@ -3,7 +3,7 @@ import { renderMarkdown } from "./markdown.js";
 
 function relativeAge(iso){if(!iso)return"undated";const ms=Date.now()-Date.parse(iso);if(!Number.isFinite(ms)||ms<0)return"undated";const h=Math.floor(ms/3600000);if(h<1)return"under 1h ago";if(h<48)return h+"h ago";return Math.floor(h/24)+"d ago"}
 function safeHttps(url){try{const parsed=new URL(url);return parsed.protocol==="https:"?parsed.toString():null}catch{return null}}
-function renderNewsInto(root,news,{limit=3,onRetry}={}){
+export function renderNewsInto(root,news,{limit=3,onRetry}={}){
  root.replaceChildren();
  if(!news||!Array.isArray(news.positions)||!news.positions.length){root.append(el("p","empty-note","No held equities or ETFs to look up headlines for."));return}
  const cov=news.coverage||{requested:news.positions.length,successful:0};
