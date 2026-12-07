@@ -1,7 +1,8 @@
 import { routeCall, type RouteContext } from "./types";
 import { requireAccess } from "../middleware";
 import { auditedMutation } from "../mutations";
-import { executeCommand, CommandInputError } from "../portfolio";
+import { executeCommand } from "../portfolio";
+import { CommandInputError } from "../commands";
 import { resolveBursaYahooSymbol } from "../data/yahoo-symbol";
 import { isSameOriginRequest } from "../validation";
 import { json } from "../http";
