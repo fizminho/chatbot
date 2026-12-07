@@ -133,6 +133,11 @@ export function evaluateDecisionGates(input: DecisionInput): GateAssessment {
     blockAdd = true;
     block("news_assessment_unavailable");
   }
+  if (input.negativeNewsTone === true && input.negativeMaterialNews !== true) {
+    gatesTriggered.push("negative_news_tone");
+    blockAdd = true;
+    block("negative_news_tone");
+  }
 
   if (!input.indicators || !input.features || input.regime === "UNKNOWN") {
     dataQualityFlags.push("v2_features_or_regime_unavailable");
