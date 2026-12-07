@@ -52,6 +52,23 @@ describe("anchored take-profit targets", () => {
     expect(result?.riskReward2).toBeCloseTo((0.61 - 0.54) / (0.54 - 0.32));
   });
 
+  it("freezes TP1 once reached while allowing an unreached TP2 to rise", () => {
+    const result = calculateAnchoredTargets(anchor, 0.54, 0.32, "Current bracket.", {
+      takeProfit1: 0.57, takeProfit2: 0.67,
+    });
+    expect(result?.takeProfit1).toBe(anchor.takeProfit1);
+    expect(result?.takeProfit2).toBe(0.67);
+    expect(result?.note).toContain("reached targets are frozen");
+  });
+
+  it("freezes both targets once TP2 has been reached", () => {
+    const result = calculateAnchoredTargets(anchor, 0.62, 0.32, "Current bracket.", {
+      takeProfit1: 0.70, takeProfit2: 0.80,
+    });
+    expect(result?.takeProfit1).toBe(anchor.takeProfit1);
+    expect(result?.takeProfit2).toBe(anchor.takeProfit2);
+  });
+
   it("rejects invalid or inverted anchor levels", () => {
     expect(calculateAnchoredTargets({ ...anchor, takeProfit2: 0.5 }, 0.4, 0.3, "")).toBeNull();
   });
