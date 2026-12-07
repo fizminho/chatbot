@@ -9,6 +9,7 @@ const markdownJs = readFileSync(new URL("../public/modules/markdown.js", import.
 const decisionJs = readFileSync(new URL("../public/modules/decision.js", import.meta.url), "utf8");
 const positionJs = readFileSync(new URL("../public/modules/position.js", import.meta.url), "utf8");
 const opportunityJs = readFileSync(new URL("../public/modules/opportunities.js", import.meta.url), "utf8");
+const dashboardJs = readFileSync(new URL("../public/modules/dashboard.js", import.meta.url), "utf8");
 
 describe("mobile navigation shell", () => {
   it("keeps all seven primary destinations in one bottom-navigation row", () => {
@@ -65,8 +66,8 @@ describe("Decision V2 position interface", () => {
     expect(decisionJs).toContain("function decisionChip(d)");
   });
   it("uses the decision action queue for attention and keeps dynamic content in text nodes", () => {
-    expect(appJs).toContain("report.actionQueue||[]");
-    expect(appJs).toContain("decisionNeedsAttention(p)");
+    expect(dashboardJs).toContain("report.actionQueue||[]");
+    expect(dashboardJs).toContain("decisionNeedsAttention(p)");
     expect(decisionJs).not.toContain("innerHTML");
     expect(decisionJs).toContain("Why adding is not supported");
     expect(appJs).not.toMatch(/decision-content[\\s\\S]{0,500}innerHTML/);
@@ -143,13 +144,16 @@ describe("daily losers shortlist",()=>{
 
 describe("frontend ES module boundary", () => {
   it("loads the app as browser modules and keeps shared view helpers outside the entry point", () => {
-    expect(html).toContain('<script type="module" src="/app.js?v=20261207-phase10-opportunity-ui"></script>');
+    expect(html).toContain('<script type="module" src="/app.js?v=20261207-phase10-dashboard-ui"></script>');
     expect(appJs).toContain('from "./modules/dom.js"');
     expect(appJs).toContain('from "./modules/format.js"');
     expect(appJs).toContain('from "./modules/markdown.js"');
     expect(appJs).toContain('from "./modules/decision.js"');
     expect(appJs).toContain('from "./modules/position.js"');
     expect(appJs).toContain('from "./modules/opportunities.js"');
+    expect(appJs).toContain('from "./modules/dashboard.js"');
+    expect(dashboardJs).toContain("export function renderDashboard");
+    expect(dashboardJs).not.toContain("innerHTML");
     for (const name of ["renderLoserMarkets","renderLoserBasketPlan","renderLoserEvaluation","renderOpportunityWallets","renderOpportunity"]) expect(opportunityJs).toContain("export function "+name);
     expect(opportunityJs).not.toContain("innerHTML");
     for (const name of ["renderPositionLevels","renderIndicators","renderEvidenceImprovement","renderPositionHistory"]) expect(positionJs).toContain("export function "+name);
