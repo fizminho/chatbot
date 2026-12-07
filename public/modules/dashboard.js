@@ -2,7 +2,7 @@ import { $, el, chip } from "./dom.js";
 import { money, number, signedMoney } from "./format.js";
 import { decisionChip, decisionNeedsAttention } from "./decision.js";
 
-export function renderDashboard(data,{renderHoldings,renderAnalysis,loadPosition}){
+export function renderDashboard(data,{renderHoldings,loadPosition}){
  const report=data.report,positions=report.positions||[],currencies=report.currencies||[];
  $("#updated-at").textContent="Updated "+new Date(data.generatedAt||report.generatedAt).toLocaleString("en-MY",{dateStyle:"medium",timeStyle:"short"});
  const freshness=report.freshness?.status||"unknown";
@@ -83,5 +83,109 @@ function renderAttention(positions,concentration,queue,loadPosition){
   if(p.freshness.status!=="fresh"&&p.assetType!=="mmf")item.append(el("p","muted","Market data: "+p.freshness.status+(p.asOf?" · "+p.asOf:" · no dated close")));
   const open=el("button","attention-open","View position");open.type="button";open.addEventListener("click",()=>void loadPosition(p.portfolio.ticker));item.append(open);
   root.append(item);
+ }
+}
+
+
+function renderAnalysis(report){
+ const root=$("#risk-content");root.replaceChildren();
+ const positions=report.positions||[];
+ const riskRows=report.risk||[];
+ for(const risk of riskRows){
+  const card=el("article","risk-card"),heading=el("div","risk-card-heading");
+  heading.append(el("h3","",risk.currency+" combined stop-risk scenario"));
+  heading.append(chip(risk.incompleteTickers?.length?"incomplete":"calculated"));
+  card.append(heading);
+  const loss=risk.worstCaseLoss;
+  card.append(el("div","risk-amount",loss===null?"Incomplete":money(loss,risk.currency)));
+  card.append(el("div","risk-meta",loss===null?"A complete stop-risk amount cannot be calculated.":number(risk.worstCaseLossPct,2)+"% of "+money(risk.totalValue,risk.currency)+" portfolio value"));
+  const breakdown=el("div","risk-breakdown");
+  for(const [label,scenario,note] of [
+   ["Confirmed stops",risk.confirmed,"Excludes limited-history / IPO provisional stops."],
+   ["Provisional stops",risk.provisional,"Short-history reference levels only. Not confirmed risk controls."]
+  ]){
+   if(!scenario)continue;
+   const row=el("div","risk-breakdown-row"),copy=el("div","");
+   copy.append(el("strong","",label),el("small","",note));
+   row.append(copy,el("strong","",scenario.worstCaseLoss===null?"Incomplete":money(scenario.worstCaseLoss,risk.currency)));
+   if(scenario.worstCaseLossPct!==null)row.append(el("small","",number(scenario.worstCaseLossPct,2)+"% of native-currency portfolio value"));
+   breakdown.append(row);
+  }
+  if(breakdown.childElementCount)card.append(breakdown);
+  if(risk.provisionalTickers?.length)card.append(el("p","risk-meta","Provisional positions: "+risk.provisionalTickers.join(", ")+". Combined risk includes these reference levels; confirmed risk above does not."));
+  const coverage=el("div","risk-coverage");
+  coverage.append(el("strong","",risk.coveredPositions+" of "+risk.eligiblePositions+" covered"));
+  coverage.append(el("span","",risk.eligiblePositions===0?"No open equity/ETF positions are eligible for stop-risk.":risk.incompleteTickers?.length?"Missing or invalid stop data excludes a complete estimate.":"All eligible positions have a usable stop level."));
+  card.append(coverage);
+  if(risk.incompleteTickers?.length){
+   const missing=el("div","risk-ticker-list");missing.append(el("span","risk-list-label","Needs review"));
+   for(const ticker of risk.incompleteTickers){const button=el("button","analysis-ticker-link",ticker+" · review");button.type="button";button.dataset.analysisTicker=ticker;missing.append(button)}
+   card.append(missing);
+  }
+  const covered=positions.filter(p=>p.portfolio.currency===risk.currency&&p.assetType!=="mmf"&&p.portfolio.quantity>0&&!risk.incompleteTickers?.includes(p.portfolio.ticker)&&p.bracket.stopLoss!==null);
+  if(covered.length){
+   const details=el("details","risk-covered-details"),summary=el("summary","","Covered positions ("+covered.length+")");
+   details.append(summary);
+   for(const p of covered){const row=el("div","risk-covered-row");const label=el("span","",p.portfolio.ticker+" · stop "+money(p.bracket.stopLoss,risk.currency));const button=el("button","analysis-ticker-link","View");button.type="button";button.dataset.analysisTicker=p.portfolio.ticker;row.append(label,button);details.append(row)}
+   card.append(details);
+  }
+  root.append(card);
+ }
+ if(!riskRows.length)root.append(el("p","empty-note","Stop-risk analysis will appear when the portfolio report contains currency totals."));
+ const concentration=$("#concentration-content");concentration.replaceChildren();
+ const concentrated=report.concentration||[];
+ if(!concentrated.length){concentration.append(el("p","empty-note","No priced position currently exceeds the 25% review threshold. Unpriced positions and incomplete currency totals can limit this check."));}
+ else for(const item of concentrated){
+  const row=el("div","concentration-row"),button=el("button","analysis-ticker-link",item.ticker+" · "+item.currency);
+  button.type="button";button.dataset.analysisTicker=item.ticker;
+  row.append(button,el("span","status-chip warning",number(item.weightPct,2)+"% of "+item.currency+" portfolio"));concentration.append(row);
+ }
+ renderDataQuality(report);
+}
+function openAnalysisPosition(event){
+ const button=event.target.closest("[data-analysis-ticker]");
+ if(!button)return;
+ void loadPosition(button.dataset.analysisTicker);
+}
+$("#risk-content").addEventListener("click",openAnalysisPosition);
+$("#concentration-content").addEventListener("click",openAnalysisPosition);
+$("#quality-list").addEventListener("click",openAnalysisPosition);
+
+function renderDataQuality(report){
+ const positions=report.positions||[],root=$("#quality-list"),summary=$("#quality-summary-grid");
+ root.replaceChildren();summary.replaceChildren();
+ const issuesByPosition=positions.map(p=>{
+  const v=p.portfolio,issues=[];
+  if(v.marketPrice===null)issues.push("No usable market price");
+  if(p.assetType!=="mmf"&&p.freshness.status==="stale")issues.push("Daily price is stale");
+  else if(p.assetType!=="mmf"&&p.freshness.status==="unknown")issues.push("Price observation is undated");
+  if(p.source==="manual")issues.push("Manual fallback valuation, not a dated market observation");
+  if(p.source==="unavailable")issues.push("Market-data provider did not return a usable observation");
+  if(p.assetType!=="mmf"&&p.bracket.stopLoss===null)issues.push("Stop-loss cannot be calculated");
+  if(p.assetType!=="mmf"&&!p.indicators)issues.push("Technical indicators unavailable");
+  if(!v.realizedHistoryComplete)issues.push("Trade history does not reconcile to current quantity and average cost");
+  return {position:p,issues};
+ });
+ const noPrice=issuesByPosition.filter(x=>x.position.portfolio.marketPrice===null).length;
+ const stale=issuesByPosition.filter(x=>x.position.assetType!=="mmf"&&["stale","unknown"].includes(x.position.freshness.status)).length;
+ const manual=issuesByPosition.filter(x=>x.position.source==="manual").length;
+ const noBrackets=issuesByPosition.filter(x=>x.position.assetType!=="mmf"&&x.position.bracket.stopLoss===null).length;
+ const incomplete=issuesByPosition.filter(x=>!x.position.portfolio.realizedHistoryComplete).length;
+ for(const [label,value] of [["Unpriced",noPrice],["Stale / undated",stale],["Manual valuation",manual],["No stop level",noBrackets],["History incomplete",incomplete]]){
+  const card=el("div","quality-metric");card.append(el("span","",label),el("strong","",String(value)));summary.append(card);
+ }
+ const flagged=issuesByPosition.filter(x=>x.issues.length);
+ $("#quality-summary").textContent=flagged.length+" of "+positions.length+" positions flagged";
+ if(!positions.length){root.append(el("p","empty-note","No positions to assess yet."));return}
+ for(const item of issuesByPosition){
+  const p=item.position,v=p.portfolio,row=el("article","quality-row"),heading=el("div","quality-heading");
+  heading.append(el("strong","",""+v.ticker),el("span","muted",(p.name||v.ticker)+" · "+v.currency));
+  heading.append(el("span","status-chip "+(item.issues.length?"warning":"positive"),item.issues.length?"Review":"No flags"));row.append(heading);
+  row.append(el("p","quality-source","Source: "+(p.source||"unavailable")+" · Observation: "+(p.asOf||"no date")+" · Freshness: "+p.freshness.status));
+  const details=el("ul","quality-issues");
+  for(const issue of (item.issues.length?item.issues:["No current data-quality flags detected."]))details.append(el("li","",issue));
+  row.append(details);
+  const action=el("button","analysis-ticker-link","Open position details");action.type="button";action.dataset.analysisTicker=v.ticker;row.append(action);
+  root.append(row);
  }
 }
