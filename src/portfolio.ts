@@ -719,8 +719,16 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   if(b.status!=="ready") lines.push("  - "+h.ticker+": "+b.note);
   else if(b.note.includes("Target ladder anchored")) lines.push("  - "+h.ticker+": "+b.note);
   if(b.analysisMode!=="standard") lines.push("  - Analysis mode: "+b.analysisMode+" ("+b.confidence+" confidence; "+b.barsAvailable+" bars). ATR("+b.atrPeriod+") and "+b.swingPeriod+"-bar swing levels are provisional.");
-  lines.push("  - TP1 method: "+(b.takeProfit1Method==="technical_resistance"?"capped by observed technical resistance at "+(b.takeProfit1Reference===null?"N/A":n(b.takeProfit1Reference)):"configured minimum reward/risk multiple from latest close")+".");
-  lines.push("  - TP2 method: "+(b.takeProfit2Method==="risk_multiple_capped_by_52_week_high"?"2.5R objective capped by the 52-week high at "+(b.takeProfit2Reference===null?"N/A":n(b.takeProfit2Reference)):"2.5R objective from latest close")+".");
+  const describeTarget=(method:string,reference:number|null,label:string)=>{
+   if(method==="structure")return label+" uses confirmed chart structure near "+n(reference)+" with an ATR cushion";
+   if(method==="measured_move")return label+" uses a measured-move projection from a confirmed breakout";
+   if(method==="volatility_projection")return label+" uses a lower-confidence ATR projection because no clean structural target was available";
+   if(method==="technical_resistance")return label+" is capped by observed technical resistance at "+n(reference);
+   if(method==="risk_multiple_capped_by_52_week_high")return label+" uses the risk-multiple objective capped by the 52-week high at "+n(reference);
+   return label+" uses the legacy risk-multiple fallback";
+  };
+  lines.push("  - TP1 method: "+describeTarget(b.takeProfit1Method,b.takeProfit1Reference,"TP1")+".");
+  lines.push("  - TP2 method: "+describeTarget(b.takeProfit2Method,b.takeProfit2Reference,"TP2")+".");
  }
  lines.push("","","### Brackets v2 (structural levels)","","For mature positions with standard history and valid exchange metadata, V2 structural stops, targets and the ratcheted high-watermark stop are authoritative for management, exit planning, portfolio risk and sizing. Short-history or incomplete-market cases retain the explicitly labelled provisional V1 levels. Gross breakeven win rate is before costs; the fee-adjusted figure is withheld when the configured Moomoo fee estimate is incomplete. No level is an order instruction.","","Ticker | Status | Stop | Stop basis | Higher low | TP1 | TP2 | R/R TP1 | Gross breakeven | Net breakeven | Volatility | Target method | Tick source","--- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---");
  for(const h of rows){const b=bracketV2ByTicker.get(h.ticker)!;const decimals=b.tickSize===null?(h.currency==="MYR"?3:4):b.tickSize<0.001?4:b.tickSize<0.01?3:2;const n=(v:number|null)=>v===null?"N/A":v.toFixed(decimals);lines.push(h.ticker+" | "+b.status+" | "+n(b.stopLoss)+" | "+(b.stopBasis??"N/A")+(b.lossCapBinding?" (cap binding)":"")+" | "+n(b.recentHigherLow)+" | "+n(b.takeProfit1)+" | "+n(b.takeProfit2)+" | "+(b.riskReward1===null?"N/A":b.riskReward1.toFixed(2))+" | "+(b.breakevenWinRateGross===null?"N/A":(b.breakevenWinRateGross*100).toFixed(1)+"%")+" | "+(b.breakevenWinRateNet===null?"N/A":(b.breakevenWinRateNet*100).toFixed(1)+"%")+" | "+(b.volatilityClass??"N/A")+" | "+(b.targetMethod??"N/A")+" | "+(b.tickSource??"N/A"));if(b.note)lines.push("  - "+h.ticker+": "+b.note);if(b.feeNote)lines.push("  - Fee estimate: "+b.feeNote);}
