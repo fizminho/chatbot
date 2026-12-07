@@ -23,6 +23,7 @@ No LLM is allowed to calculate financial values, invent numeric claims, or place
 ### Delivered in the current modularization series
 
 - API route matching is separated from the Worker entry point and grouped into research, decision, assistant/news, opportunity and portfolio route modules under src/routes/.
+- Assistant dashboard, news and chat-history endpoint implementations now live in the assistant route module. Decision readiness, evaluation, backfill and schema-diagnostics endpoints now live in the decision route module.
 - JSON response/security-header helpers are in src/http.ts.
 - Access authentication and chat rate-limit middleware are in src/middleware.ts.
 - The browser entry is loaded as an ES module. Shared DOM, formatting and Markdown rendering are extracted under public/modules/.
@@ -30,7 +31,7 @@ No LLM is allowed to calculate financial values, invent numeric claims, or place
 
 ### Remaining incremental work
 
-- Move endpoint implementation bodies from src/index.ts into their domain route modules, preserving the existing route response contracts and D1 access checks.
+- Continue moving the remaining endpoint implementation bodies from src/index.ts into their domain route modules, preserving the existing route response contracts and D1 access checks.
 - Continue moving view-specific browser controllers from public/app.js into modules. Keep textContent-based rendering and the existing XSS tests intact.
 - Continue updating architecture documentation and README limitations as each extraction lands.
 
