@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildAiContext, routeAiQuestion } from "../src/ai/context";
+import { PORTFOLIO_SYSTEM_INSTRUCTION, PROMPT_VERSION } from "../src/ai/prompt";
 import type { ComputedReport } from "../src/calc/report";
 
 function reportFixture(): ComputedReport {
@@ -8,8 +9,13 @@ function reportFixture(): ComputedReport {
     portfolio: { ticker, currency: "USD", quantity: 2, averageCost: 100, marketPrice: 110, marketValue: 220, weightPct: 10 },
     decisionV2: {
       action, transition, previousAction: transition === "unchanged" ? action : "HOLD", asOfDate: "2026-12-05",
-      gatesTriggered: [], reviewTriggers: [{ condition: "Review the stop level", level: 100 }],
+      gatesTriggered: [], addBlockers: ["negative_news_tone"], advisories: ["stalled_position"], reviewTriggers: [{ condition: "Review the stop level", level: 100 }],
     },
+    bracket: { levelSource: "structural", stopLoss: 95, takeProfit1: 120 },
+    bracketV2: { stopLoss: 90, takeProfit1: 118, stopBasis: "higher_low", lossCapBinding: false, targetMethod: "structure", target2Method: "volatility_projection", recentHigherLow: 96, breakevenWinRateGross: 0.4, breakevenWinRateNet: 0.45, feeEstimateComplete: true, tickSize: 0.01 },
+    trailing: { effectiveStop: 94 },
+    trailingV2: { effectiveStop: 95, timeStopAdvisory: true, candidateChandelier: 93 },
+    indicators: { signal: { label: "Negative" }, rsi14: 55 },
     freshness: { status: "fresh" },
   });
   const positions = [
@@ -68,6 +74,26 @@ describe("deterministic AI question routing and context slimming", () => {
     expect((context.report.positions as unknown[])).toHaveLength(1);
     expect((context.report.combinedPortfolio as { positions: unknown[]; totalValueMyr: number }).positions).toHaveLength(1);
     expect((context.report.combinedPortfolio as { totalValueMyr: number }).totalValueMyr).toBe(5000);
+  });
+
+  it("removes competing level copies while retaining non-price structural metadata", () => {
+    const context = buildAiContext("Review NVDA risk", report);
+    const position = (context.report.positions as Array<Record<string, unknown>>)[0];
+    expect(position).not.toHaveProperty("bracketV2");
+    expect(position).not.toHaveProperty("trailing");
+    expect(position.bracket).toMatchObject({ levelSource: "structural", stopLoss: 95 });
+    expect(position.levelDetails).toMatchObject({ stopBasis: "higher_low", targetMethod: "structure" });
+    expect(position.trailingV2).not.toHaveProperty("timeStopAdvisory");
+    expect(position.indicators).not.toHaveProperty("signal");
+  });
+
+  it("includes add blockers in what-changed context and uses the Decision V2 prompt contract", () => {
+    const context = buildAiContext("What changed since yesterday?", report);
+    expect(context.whatChanged[0].reasons).toContain("negative_news_tone");
+    expect(PROMPT_VERSION).toBe("portfolio_prompt_v2.5");
+    expect(PORTFOLIO_SYSTEM_INSTRUCTION).toContain("Decision Engine V2");
+    expect(PORTFOLIO_SYSTEM_INSTRUCTION).toContain("single set of effective levels");
+    expect(PORTFOLIO_SYSTEM_INSTRUCTION).not.toContain("V1 calculations remain the source for stops");
   });
 
   it("routes portfolio risk and ranks only the top risk contributors", () => {
