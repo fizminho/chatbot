@@ -20,6 +20,7 @@ import {applyDecisionAuthority} from "./calc/decision/authority";
 import {formatDecisionV2AttentionSummary,formatDecisionV2Panel} from "./calc/decision/format";
 import {loadCachedPortfolioNews, type PortfolioNewsContext} from "./news/context";
 import {summarizeNewsFindings} from "./news/findings";
+import {applyCachedPortfolioNewsClassifications} from "./news/llm-classifier";
 
 import {getYahooDailyData, getCachedYahooDailyData, yahooCandleDate} from "./data/yahoo";
 import {getBenchmarkDailyData,remainingYahooRefreshSlots} from "./data/benchmarks";
@@ -361,7 +362,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   ],
   trades:transactions.results??[],
  });
- const newsContext=options.newsLoader?await options.newsLoader(computedReport).catch(()=>null):await loadCachedPortfolioNews(computedReport,cache).catch(()=>null);
+ const newsContext=options.newsLoader?await options.newsLoader(computedReport).catch(()=>null):await loadCachedPortfolioNews(computedReport,cache).then(cached=>applyCachedPortfolioNewsClassifications(cached,db)).catch(()=>null);
  const newsFindingsByTicker=new Map((newsContext?.positions??[]).map(item=>[item.ticker.toUpperCase(),summarizeNewsFindings(item,newsContext!.retrievedAt)]));
  // Build historical MYR return series from the already cached position, benchmark and FX candles.
  // Historical FX is read from KV only; this adds no Yahoo request and never substitutes today's FX for history.
