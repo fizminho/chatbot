@@ -32,10 +32,12 @@ No LLM is allowed to calculate financial values, invent numeric claims, or place
 - Scheduled cron dispatch is isolated in src/scheduled.ts, with a regression test for the exact 30 9 * * 1-5 Daily Losers cron and the fallback portfolio snapshot path. The weekday portfolio snapshot and its idempotent D1 persistence live in src/jobs/portfolio-snapshot.ts; Daily Losers watchlist/outcome/baseline backfill lives in src/jobs/losers.ts.
 - Route dispatch, HTTP helper and frontend module-boundary tests protect the extracted contracts.
 
-### Remaining incremental work
+### Phase 10 completion
 
-- Remaining Worker-entry responsibilities are the final Worker composition and route-handler dependency map. The job implementations are now isolated; preserve cron dispatch, bounded Yahoo usage, queue limits and D1 idempotency in any further cleanup.
-- Keep public/app.js as orchestration and only extract additional UI code when a stable feature boundary exists. Preserve textContent-based rendering and the XSS tests.
-- Continue updating architecture documentation and README limitations as each extraction lands.
+- The Worker entry point is now a readable composition layer: it declares the route-handler map, scheduled-job map, health endpoint and static-asset fallback. Endpoint and job implementations live in their domain modules.
+- public/app.js remains the application orchestrator for cross-view event wiring and the remaining form workflows. Stable feature renderers/controllers are separated into browser modules and covered by syntax/import checks.
+- CI and Validate run the TypeScript build, JavaScript and browser-module syntax checks, Vitest, Python unit tests, npm audit and Wrangler deploy dry run.
 
-These are structural changes only. They must not alter decision policy, accounting, portfolio calculations, market-data budgets, API fields, or UI behaviour.
+Phase 10 is complete. Future feature work should continue to preserve the existing route contracts, cron dispatch, bounded Yahoo usage, queue limits, D1 idempotency and textContent-based rendering.
+
+These changes are structural only. They do not alter decision policy, accounting, portfolio calculations, market-data budgets, API fields, or UI behaviour.
