@@ -411,6 +411,8 @@ describe("computeReport deterministic orchestration", () => {
     expect(report.positions[0].bracket.stopLoss).toBe(110);
     expect(report.positions[0].bracket.takeProfit1).toBeNull();
     expect(report.positions[0].management.status).toBe("stop_breached");
+    expect(report.positions[0].exitPlan?.decision.status).toBe("sell_all_stop");
+    expect(report.positions[0].exitPlan?.slEstimatedProceeds).toBeCloseTo(220);
   });
 
 });
