@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 
 const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
 const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+const domJs = readFileSync(new URL("../public/modules/dom.js", import.meta.url), "utf8");
+const formatJs = readFileSync(new URL("../public/modules/format.js", import.meta.url), "utf8");
 
 describe("mobile navigation shell", () => {
   it("keeps all seven primary destinations in one bottom-navigation row", () => {
@@ -134,4 +136,21 @@ describe("daily losers shortlist",()=>{
   expect(appJs).toContain("persistLoserSnapshot();");
   expect(appJs).toContain('"/api/opportunities/losers?market="+market+"&refresh=1"');
  });
+});
+
+
+describe("frontend ES module boundary", () => {
+  it("loads the app as a browser module and keeps shared DOM/format helpers outside the entry point", () => {
+    expect(html).toContain('<script type="module" src="/app.js?v=20261207-pr148-modules"></script>');
+    expect(appJs).toContain('from "./modules/dom.js"');
+    expect(appJs).toContain('from "./modules/format.js"');
+    expect(domJs).toContain("export const $ =");
+    expect(domJs).toContain("export const $ =");
+    expect(domJs).toContain("export function chip(");
+    expect(domJs).toContain("export function el(");
+    expect(formatJs).toContain("export function number(");
+    expect(formatJs).toContain("export function money(");
+    expect(formatJs).toContain("export function signedMoney(");
+    expect(appJs).not.toContain("function signedMoney(");
+  });
 });
