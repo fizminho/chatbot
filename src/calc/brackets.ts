@@ -60,7 +60,7 @@ export interface BracketResult {
   barsAvailable: number;
   atrPeriod: number | null;
   swingPeriod: number | null;
-  targetMethod: "technical_resistance" | "risk_multiple" | "structure" | "measured_move" | "volatility_projection";
+  targetMethod: "technical_resistance" | "risk_multiple" | "structure" | "measured_move" | "volatility_projection" | "no_clean_target";
   takeProfit1Method: "technical_resistance" | "risk_multiple" | "structure" | "measured_move" | "volatility_projection";
   takeProfit1Reference: number | null;
   takeProfit2Method: "risk_multiple" | "risk_multiple_capped_by_52_week_high" | "structure" | "measured_move" | "volatility_projection";
