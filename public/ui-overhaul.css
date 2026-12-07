@@ -1248,3 +1248,47 @@ a[href]:hover {
     display: none;
   }
 }
+
+
+.skip-link {
+  position: fixed;
+  z-index: 100;
+  top: 8px;
+  left: 8px;
+  padding: 10px 13px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 750;
+  text-decoration: none;
+  transform: translateY(-160%);
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+
+.app-footer {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 var(--space-page) 18px;
+}
+
+.app-footer p {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted-quiet);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+@media (max-width: 759px) {
+  .app-footer {
+    padding-inline: 13px;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+}
