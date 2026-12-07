@@ -1,0 +1,37 @@
+# Phase 9 and 10 implementation status
+
+## Phase 9: AI reliability
+
+The requested Phase 9 architecture is already present and is retained without replacing working behaviour:
+
+- src/ai/prompt/ splits instructions into named, deduplicated sections and versions the prompt.
+- src/ai/structured-output.ts accepts the strict JSON contract, resolves only allow-listed placeholders from deterministic report fields, and rejects malformed placeholders, literal numeric claims, unsupported tickers, unsafe trade instructions and decision conflicts.
+- src/ai/validation.ts is shared by ILMU and Gemini. src/ai/router.ts forces structured output and validation on for both providers.
+- src/ai/context.ts scopes position questions and slims context to the relevant holdings, risk queue and evidence.
+- Golden AI fixtures cover 11 report scenarios. Provider tests cover evidence rejection and routing behaviour.
+- src/news/llm-classifier.ts is an optional schema-validated ILMU classifier. It is disabled by default, capped per classification request, cached, and falls back to the existing deterministic keyword classification if disabled or invalid.
+- The Daily Losers shortlist is deterministic. AI does not select or rank candidates.
+
+No LLM is allowed to calculate financial values, invent numeric claims, or place trades. Invalid portfolio commentary falls back to deterministic report output.
+
+## Phase 10: hardening and hygiene
+
+### Completed before this extraction
+
+- Chat rate limiting uses one atomic D1 upsert with ON CONFLICT ... DO UPDATE and RETURNING. The application fails closed when the counter cannot be read. The existing rate-limit test exercises concurrent calls and asserts the atomic SQL contract.
+
+### Delivered in the current modularization series
+
+- API route matching is separated from the Worker entry point and grouped into research, decision, assistant/news, opportunity and portfolio route modules under src/routes/.
+- JSON response/security-header helpers are in src/http.ts.
+- Access authentication and chat rate-limit middleware are in src/middleware.ts.
+- The browser entry is loaded as an ES module. Shared DOM, formatting and Markdown rendering are extracted under public/modules/.
+- Route dispatch, HTTP helper and frontend module-boundary tests protect the extracted contracts.
+
+### Remaining incremental work
+
+- Move endpoint implementation bodies from src/index.ts into their domain route modules, preserving the existing route response contracts and D1 access checks.
+- Continue moving view-specific browser controllers from public/app.js into modules. Keep textContent-based rendering and the existing XSS tests intact.
+- Continue updating architecture documentation and README limitations as each extraction lands.
+
+These are structural changes only. They must not alter decision policy, accounting, portfolio calculations, market-data budgets, API fields, or UI behaviour.
