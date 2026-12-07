@@ -110,6 +110,13 @@ describe("Decision Engine v2", () => {
     expect(result.legacyActionLabel).toBe("Reduce Risk");
     expect(result.legacyNewsDecision).toBe("review_thesis");
   });
+  it("reports every add blocker and lets a defensive news gate override concentration", () => {
+    const result = decidePosition(base({ combinedWeightPct: 26, negativeMaterialNews: true }));
+    expect(result.action).toBe("TRIM_REVIEW");
+    expect(result.addBlockers).toContain("concentration_over_25");
+    expect(result.addBlockers).toContain("negative_material_news");
+    expect(result.entryQualityMet).toBe(false);
+  });
   it("maps severe trend deterioration to exit review but preserves value thesis", () => {
     const severe = { ...features, researchComposite: -0.8 };
     const trend = decidePosition(base({ features: severe, previousDecisions: [{ action: "HOLD", score: -0.2, asOfDate: "2026-11-30" }] }));
