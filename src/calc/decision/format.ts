@@ -31,6 +31,7 @@ export function formatDecisionV2Panel(report: ComputedReport): string {
       [...decision.gatesTriggered, ...decision.dataQualityFlags].join(", "),
     );
     if ((decision.addBlockers ?? []).length) lines.push("  - Why adding is blocked: " + (decision.addBlockers ?? []).join(", ") + ".");
+    if ((decision.advisories ?? []).length) lines.push("  - Advisories: " + decision.advisories.join(", ") + ".");
     if (decision.drivers.length) lines.push("  - Drivers: " + decision.drivers.map(item => item.text).join("; ") + ".");
     if (decision.counterEvidence.length) lines.push("  - Counter-evidence: " + decision.counterEvidence.map(item => item.text).join("; ") + ".");
     lines.push(
