@@ -1,10 +1,12 @@
 import { routeCall, type RouteContext } from "./types";
 import { requireAccess } from "../middleware";
+import { auditedMutation } from "../mutations";
 import { json } from "../http";
 import { getUsdMyrRate } from "../data/fx";
 import { calculateCombinedBuyingPower } from "../calc/fx";
 import { enrichPortfolioValueHistory } from "../calc/portfolio-history";
 import { calculateTimeWeightedReturnV2, calculateXirrFromSnapshotsV2 } from "../calc/accounting-v2";
+import { isSameOriginRequest } from "../validation";
 import type { Env } from "../types";
 export async function dispatchPortfolioRoutes(context: RouteContext): Promise<Response | null> {
  const {request}=context, path=new URL(request.url).pathname, method=request.method;
@@ -97,4 +99,50 @@ export async function portfolioHistoryEndpoint(request:Request,env:Env):Promise<
    completeness:points[points.length-1].completeness,
   }:null,performance});
  }catch{return json({error:"portfolio_history_unavailable"},500)}
+}
+
+
+export async function createCashMovementEndpoint(request:Request,env:Env):Promise<Response>{
+ if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
+ const user=await requireAccess(request,env);if(user instanceof Response)return user;
+ if(!env.DB)return json({error:"database_not_configured"},503);
+ let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}
+ if(!body||typeof body!=="object"||Array.isArray(body))return json({error:"invalid_request"},400);
+ const input=body as Record<string,unknown>,currency=input.currency,type=input.type;
+ const description=typeof input.description==="string"?input.description.trim():"";
+ const amount=Number(input.amount);
+ if(!["USD","MYR"].includes(String(currency))||!["deposit","withdrawal","dividend","interest","fee","adjustment"].includes(String(type))||!Number.isFinite(amount)||amount===0||description.length<1||description.length>120)return json({error:"invalid_cash_movement",message:"Choose a currency and movement type, enter a non-zero amount and a description up to 120 characters."},400);
+ if(type!=="adjustment"&&amount<0)return json({error:"invalid_cash_amount",message:"Enter a positive amount. The movement type determines whether cash increases or decreases."},400);
+ const signedAmount=type==="withdrawal"||type==="fee"?-amount:amount;
+ const ticker=typeof input.ticker==="string"?input.ticker.trim().toUpperCase():"";
+ const grossAmount=input.grossAmount===undefined||input.grossAmount===null||input.grossAmount===""?amount:Number(input.grossAmount);
+ const taxAmount=input.taxAmount===undefined||input.taxAmount===null||input.taxAmount===""?0:Number(input.taxAmount);
+ const shares=input.shares===undefined||input.shares===null||input.shares===""?null:Number(input.shares);
+ const perShare=input.perShare===undefined||input.perShare===null||input.perShare===""?null:Number(input.perShare);
+ const exDate=typeof input.exDate==="string"&&input.exDate?input.exDate:null;
+ const payDate=typeof input.payDate==="string"&&input.payDate?input.payDate:new Date().toISOString().slice(0,10);
+ const validIsoDate=(value:string)=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+"T00:00:00Z"))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;
+ if(type==="dividend"&&ticker){
+  if(!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)||!Number.isFinite(grossAmount)||grossAmount<0||!Number.isFinite(taxAmount)||taxAmount<0||Math.abs(grossAmount-taxAmount-amount)>0.02||
+     (shares!==null&&(!Number.isFinite(shares)||shares<=0))||(perShare!==null&&(!Number.isFinite(perShare)||perShare<=0))||
+     (exDate!==null&&!validIsoDate(exDate))||!validIsoDate(payDate)||payDate>new Date().toISOString().slice(0,10)){
+   return json({error:"invalid_dividend",message:"For a dividend, provide a valid ticker, net amount, gross amount less tax equal to the net amount, and a pay date no later than today."},400);
+  }
+ }
+ const referenceTicker=type==="dividend"&&ticker?ticker:null;
+ const payload={currency,type,amount:signedAmount,description,referenceTicker,...(type==="dividend"?{grossAmount,taxAmount,shares,perShare,exDate,payDate}:{})};
+ return auditedMutation(request,env,user.subject,"cash.movement",referenceTicker,payload,async()=>{
+  try{
+   const ts=new Date().toISOString();
+   if(type==="dividend"&&referenceTicker){
+    await env.DB!.batch([
+     env.DB!.prepare("INSERT INTO cash_movements(currency,movement_type,amount,description,reference_ticker,ts,actor) VALUES(?,?,?,?,?,?,?)").bind(currency,type,signedAmount,description,referenceTicker,ts,user.subject),
+     env.DB!.prepare("INSERT INTO dividends(ticker,currency,gross_amount,tax_amount,net_amount,shares,per_share,ex_date,pay_date,ts,actor) VALUES(?,?,?,?,?,?,?,?,?,?,?)").bind(ticker,currency,grossAmount,taxAmount,amount,shares,perShare,exDate,payDate,ts,user.subject),
+    ]);
+   }else{
+    await env.DB!.prepare("INSERT INTO cash_movements(currency,movement_type,amount,description,reference_ticker,ts,actor) VALUES(?,?,?,?,?,?,?)").bind(currency,type,signedAmount,description,null,ts,user.subject).run();
+   }
+   return json({message:"Cash movement recorded.",currency,amount:signedAmount,...(referenceTicker?{ticker:referenceTicker,netDividend:amount,payDate}:{})},201);
+  }catch{return json({error:"cash_movement_failed",message:"The cash movement could not be recorded."},500)}
+ });
 }
