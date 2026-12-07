@@ -11,6 +11,7 @@ const positionJs = readFileSync(new URL("../public/modules/position.js", import.
 const opportunityJs = readFileSync(new URL("../public/modules/opportunities.js", import.meta.url), "utf8");
 const dashboardJs = readFileSync(new URL("../public/modules/dashboard.js", import.meta.url), "utf8");
 const newsJs = readFileSync(new URL("../public/modules/news.js", import.meta.url), "utf8");
+const holdingsJs = readFileSync(new URL("../public/modules/holdings.js", import.meta.url), "utf8");
 
 describe("mobile navigation shell", () => {
   it("keeps all seven primary destinations in one bottom-navigation row", () => {
@@ -148,7 +149,7 @@ describe("daily losers shortlist",()=>{
 
 describe("frontend ES module boundary", () => {
   it("loads the app as browser modules and keeps shared view helpers outside the entry point", () => {
-    expect(html).toContain('<script type="module" src="/app.js?v=20261207-phase10-news-ui"></script>');
+    expect(html).toContain('<script type="module" src="/app.js?v=20261207-phase10-holdings-ui"></script>');
     expect(appJs).toContain('from "./modules/dom.js"');
     expect(appJs).toContain('from "./modules/format.js"');
     expect(appJs).toContain('from "./modules/markdown.js"');
@@ -157,6 +158,11 @@ describe("frontend ES module boundary", () => {
     expect(appJs).toContain('from "./modules/opportunities.js"');
     expect(appJs).toContain('from "./modules/dashboard.js"');
     expect(appJs).toContain('from "./modules/news.js"');
+    expect(appJs).toContain('from "./modules/holdings.js"');
+    expect(holdingsJs).toContain("export function renderHoldingsView");
+    expect(holdingsJs).not.toContain("innerHTML");
+    expect(dashboardJs).toContain("function renderAnalysis(report)");
+    expect(dashboardJs).toContain("function renderDataQuality(report)");
     expect(dashboardJs).toContain("export function renderDashboard");
     expect(dashboardJs).not.toContain("innerHTML");
     for (const name of ["renderLoserMarkets","renderLoserBasketPlan","renderLoserEvaluation","renderOpportunityWallets","renderOpportunity"]) expect(opportunityJs).toContain("export function "+name);
