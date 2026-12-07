@@ -11,7 +11,7 @@
 - Limited-history positions, IPO discovery and securities with unavailable V2 exchange/price-level evidence retain the existing V1 provisional path; the report exposes `levelsAuthority` as `v1` or `v2`.
 - V1 trailing state continues to be maintained for comparison/rollback, but it does not override V2 levels for mature positions.
 - No order execution or broker API is present.
-- Migration 0013 adds v2 watermark and initial-risk columns to the existing position_trailing_state table. The normal Wrangler deployment workflow applies migrations; no manual SQLite or local migration step is required.
+- Migration 0013 adds v2 watermark and initial-risk columns to the existing position_trailing_state table. Migration 0020 adds `levels_authority` to position monitoring history so V1 and V2 target anchors cannot contaminate one another. The normal Wrangler deployment workflow applies migrations; no manual SQLite or local migration step is required.
 - V2 intraday breach is informational only. The daily-close path remains authoritative.
 - The time-stop advisory remains inactive until Phase 4 supplies a deterministic decision score.
 
