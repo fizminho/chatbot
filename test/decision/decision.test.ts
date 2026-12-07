@@ -53,7 +53,7 @@ function base(overrides: Partial<DecisionInput> = {}): DecisionInput {
   };
 }
 
-describe("Decision Engine v2 shadow", () => {
+describe("Decision Engine v2", () => {
   it("keeps score deterministic and explicitly not a probability", () => {
     const result = decidePosition(base());
     expect(result.score).toBe(0.6);

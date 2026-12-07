@@ -263,19 +263,17 @@ export async function generatePortfolioAdvice(
         }
         text = parsed.markdown;
       }
-      if (options.validationMode === "shadow" || options.validationMode === "on") {
+      if (options.validationMode === "on") {
         const validation = validateAiText(text, {
           report: evidence.report, newsContext: evidence.newsContext, newsDecision: evidence.newsDecision,
           positionScenarios: evidence.positionScenarios,
         });
         if (!validation.valid) {
           console.warn("[ai] output evidence validation", {
-            provider: "gemini", mode: options.validationMode, unsupportedCount: validation.unsupportedCount,
+            provider: "gemini", unsupportedCount: validation.unsupportedCount,
           });
-          if (options.validationMode === "on") {
-            return { ok: false, text: null, reason: "invalid_response", attemptedModels,
-              providerStatus: response.status, providerMessage: "Gemini output contained unsupported numeric claims." };
-          }
+          return { ok: false, text: null, reason: "invalid_response", attemptedModels,
+            providerStatus: response.status, providerMessage: "Gemini output contained unsupported numeric claims." };
         }
       }
       const usage = root.usage && typeof root.usage === "object" ? root.usage as Record<string, unknown> : {};

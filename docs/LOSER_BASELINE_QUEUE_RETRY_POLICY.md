@@ -1,5 +1,8 @@
 # Daily Losers baseline queue retry policy
 
+> **Standardisation note:** Shadow-mode rollout flags have been removed. Decision Engine v2, Accounting V2 and the Daily Losers v2 research label are now authoritative (Daily Losers is switched by `LOSERS_PIPELINE_V2=on|off`). Where this historical design note says "shadow", read it as the reference or comparison output described in `docs/ARCHITECTURE_DECISIONS.md`.
+
+
 The baseline validation queue uses a durable `next_attempt_at` timestamp so repeated manual runs cannot burn through retries while Yahoo data is still catching up.
 
 - Missing original-session stock candles: defer for 24 hours and do not increment the retry count.

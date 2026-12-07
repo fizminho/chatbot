@@ -157,7 +157,7 @@ export interface ComputedReport {
   concentration: Array<{ ticker: string; currency: Currency; weightPct: number }>;
   /** Optional historical risk analytics, populated by the Worker after cached market data is assembled. */
   portfolioRiskV2?: PortfolioRiskV2Result | null;
-  /** Separate V2 risk-contribution ranking; shadow only, does not replace the existing attention queue. */
+  /** Separate V2 risk-contribution ranking; it is shown alongside, not instead of, the decision attention queue. */
   portfolioRiskV2ActionQueue?: DecisionQueueItem[] | null;
   /** Per-currency return and FIFO accounting diagnostics; average-cost fields remain primary. */
   accountingV2?: AccountingV2Report | null;

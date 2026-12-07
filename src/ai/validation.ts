@@ -1,4 +1,4 @@
-export type AiOutputValidationMode = "off" | "shadow" | "on";
+export type AiOutputValidationMode = "off" | "on";
 
 export interface AiValidationEvidence {
   report: unknown;

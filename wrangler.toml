@@ -11,10 +11,6 @@ run_worker_first = true
 [vars]
 APP_ENV = "production"
 APP_VERSION = "ui25-ai-news-classifier-20261205"
-DECISION_ENGINE_V2 = "on"
-ACCOUNTING_V2 = "on"
-AI_OUTPUT_VALIDATION = "shadow"
-AI_OUTPUT_FORMAT_V2 = "shadow"
 AI_NEWS_CLASSIFIER = "off"
 LOSERS_AUTO_VOLATILITY = "on"
 LOSERS_PIPELINE_V2 = "on"

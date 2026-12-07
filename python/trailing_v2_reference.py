@@ -1,4 +1,4 @@
-"""Reference implementation of the shadow high-watermark trailing state machine."""
+"""Reference implementation of the high-watermark trailing state machine."""
 from math import ceil, floor
 
 

@@ -85,7 +85,7 @@ describe("computeReport deterministic orchestration", () => {
 
   it("marks the user's Maybank fund as non-sellable in the report",()=>{const fund={...base.positions[1],ticker:"18003765.FD",instrumentConfig:{ticker:"18003765.FD",assetType:"mmf" as const,sellable:false,lotSize:null,fractional:false,minOrderValue:null,strategy:"income" as const,sector:null,benchmark:null,nextEventDate:null,notes:null}};const report=computeReport({...base,positions:[fund]});expect(report.positions[0].sellable).toBe(false);expect(report.positions[0].management.status).toBe("cash_equivalent")});
 
-  it("exposes v2 indicators and the confirmed regime as additive shadow fields", () => {
+  it("exposes v2 indicators and the confirmed regime as additive reference fields", () => {
     const candles = Array.from({ length: 80 }, (_, index) => ({
       high: 101 + index * 0.2, low: 99 + index * 0.2, close: 100 + index * 0.2,
     }));
@@ -307,14 +307,14 @@ describe("computeReport deterministic orchestration", () => {
   });
 
 
-  it("exposes bracket and trailing v2 as shadow context without changing v1 decisions", () => {
+  it("exposes bracket and trailing v2 as reference context without changing v1 decisions", () => {
     const shadowBracket = {
       status: "ready" as const, stopLoss: 108, stopBasis: "structure" as const, lossCapBinding: false,
       volatilityClass: "normal" as const, atrMultiplier: 2.5, tickSize: 0.01, tickSource: "test",
       tickNote: null, takeProfit1: 120, takeProfit2: 130, riskReward1: 2, riskReward2: 3,
       targetMethod: "structure" as const, target2Method: "structure" as const, resistanceCandidates: [120, 130], recentHigherLow: null,
       breakevenWinRateGross: 1/3, breakevenWinRateNet: null, feeEstimateComplete: false,
-      feeNote: "withheld", note: "shadow only",
+      feeNote: "withheld", note: "reference only",
     };
     const shadowTrailing = {
       highestHigh: 125, highWatermarkHighDate: "2026-11-30", watermarkMode: "high" as const, watermarkValue: 125, candidateChandelier: 117.5,

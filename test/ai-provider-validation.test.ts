@@ -55,12 +55,12 @@ describe("provider integration with shared AI evidence validation", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps shadow-mode Gemini output unchanged while measuring unsupported claims", async () => {
+  it("rejects Gemini output with unsupported numeric claims instead of passing it through", async () => {
     const fetcher = vi.fn(async () => geminiResponse("AAPL is trading at 999.99."));
     const result = await generatePortfolioAdvice("Review AAPL", report, "test-key", fetcher, {
-      validationMode: "shadow",
+      validationMode: "on",
     });
-    expect(result).toMatchObject({ ok: true, text: "AAPL is trading at 999.99." });
+    expect(result).toMatchObject({ ok: false, text: null, reason: "invalid_response" });
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
@@ -68,7 +68,7 @@ describe("provider integration with shared AI evidence validation", () => {
     const scenario = goldenAiScenarios[4];
     const fetcher = vi.fn(async () => geminiResponse(JSON.stringify(scenario.output)));
     const result = await generatePortfolioAdvice("Review NVDA", scenario.report as unknown as ComputedReport, "test-key", fetcher, {
-      outputFormat: "structured", validationMode: "shadow",
+      outputFormat: "structured", validationMode: "on",
     });
     expect(result).toMatchObject({ ok: true });
     expect(result.text).toContain("USD 123.46");

@@ -1,5 +1,8 @@
 # Decision Engine v2: forward outcome backfill
 
+> **Standardisation note:** Shadow-mode rollout flags have been removed. Decision Engine v2, Accounting V2 and the Daily Losers v2 research label are now authoritative (Daily Losers is switched by `LOSERS_PIPELINE_V2=on|off`). Where this historical design note says "shadow", read it as the reference or comparison output described in `docs/ARCHITECTURE_DECISIONS.md`.
+
+
 This change implements the missing §6.2 measurement path for the existing decision_journal table.
 
 ## What is recorded

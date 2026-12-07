@@ -1,5 +1,8 @@
 # Daily Losers drop-cause research calculation
 
+> **Standardisation note:** Shadow-mode rollout flags have been removed. Decision Engine v2, Accounting V2 and the Daily Losers v2 research label are now authoritative (Daily Losers is switched by `LOSERS_PIPELINE_V2=on|off`). Where this historical design note says "shadow", read it as the reference or comparison output described in `docs/ARCHITECTURE_DECISIONS.md`.
+
+
 This is the first pure-calculation slice of Daily Losers v2. It is not wired into the live shortlist or verdict response. Existing Daily Losers behaviour remains authoritative until the later shadow-integration change.
 
 ## Inputs and outputs

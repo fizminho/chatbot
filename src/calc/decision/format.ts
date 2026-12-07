@@ -1,23 +1,21 @@
 import type { ComputedReport } from "../report";
 
 /** Visible one-line queue summary so urgent attention items lead the report. */
-export function formatDecisionV2AttentionSummary(report: ComputedReport, authoritative = false): string {
+export function formatDecisionV2AttentionSummary(report: ComputedReport): string {
   if (!report.actionQueue.length) return "";
   const items = report.actionQueue.slice(0, 5).map(item =>
     item.ticker + ": " + item.action + " (priority " + item.priority + ")",
   );
-  return "**Attention queue (Decision v2 " + (authoritative ? "authoritative" : "shadow") + "):** " + items.join("; ") +
+  return "**Attention queue (Decision v2):** " + items.join("; ") +
     ". Priority is an attention ranking, not expected return or probability.";
 }
 
 /** Safe Markdown fragment rendered as a collapsed, text-only details panel by the chat UI. */
-export function formatDecisionV2ShadowPanel(report: ComputedReport, authoritative = false): string {
+export function formatDecisionV2Panel(report: ComputedReport): string {
   if (!report.positions.some(position => position.decisionV2 !== null) && report.actionQueue.length === 0) return "";
   const lines = [
-    ":::details Decision v2 (" + (authoritative ? "authoritative action" : "shadow") + ")",
-    authoritative
-      ? "Decision v2 supplies the user-facing management action for eligible positions. Existing defensive V1 labels remain in force for stop-breached, stop-watch, review-risk, IPO/limited-history and insufficient-data states; positions without a valid V2 decision fall back to V1. Stops, brackets, trailing levels, sizing and exit quantities remain unchanged. This is not a probability of profit. Thresholds and weights are documented starting defaults, not backtested or calibrated values. Missing news assessment blocks ADD_CANDIDATE rather than being treated as no risk."
-      : "Deterministic research assessment only. It is not a probability of profit and does not change v1 management, stops, sizing or exit plans. Thresholds and weights are documented starting defaults, not backtested or calibrated values and not evidence of predictive edge. Missing news assessment blocks ADD_CANDIDATE rather than being treated as no risk.",
+    ":::details Decision v2",
+    "Decision v2 supplies the user-facing management action for eligible positions. Existing defensive V1 labels remain in force for stop-breached, stop-watch, review-risk, IPO/limited-history and insufficient-data states; positions without a valid V2 decision fall back to V1. Stops, brackets, trailing levels, sizing and exit quantities remain unchanged. This is not a probability of profit. Thresholds and weights are documented starting defaults, not backtested or calibrated values and not evidence of predictive edge. Missing news assessment blocks ADD_CANDIDATE rather than being treated as no risk.",
     "",
     "Ticker | Action | Score | Conviction | Coverage | Regime | Transition | Gates / data flags",
     "--- | --- | ---: | --- | ---: | --- | --- | ---",

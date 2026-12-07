@@ -137,7 +137,7 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
    async put(){},
   };
   const state=fakeD1();
-  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers?market=US"),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud",LOSERS_PIPELINE_V2:"shadow",DB:state.db,CACHE:cache} as unknown as Env);
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers?market=US"),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud",LOSERS_PIPELINE_V2:"on",DB:state.db,CACHE:cache} as unknown as Env);
   expect(response.status).toBe(200);
   const body=await response.json() as {markets:Array<{journal:{rowsUpserted:number;baselineRows:number};historyBudget:{used:number;deferred:number}} >};
   expect(body.markets[0].journal.baselineRows).toBe(1);
@@ -148,7 +148,7 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
   expect(state.batches.find(batch=>batch[0]?.sql.includes("loser_baseline_queue"))).toHaveLength(1);
  });
 
- it("writes hard-filter-passing shadow candidates to the D1 journal",async()=>{
+ it("writes hard-filter-passing candidates to the D1 journal",async()=>{
   const dailyCandles=Array.from({length:60},(_,i)=>({
    timestamp:Math.floor(Date.parse("2026-12-04T12:00:00Z")/1000)-(59-i)*86400,
    date:new Date(Date.UTC(2026,0,1+i)).toISOString().slice(0,10),
@@ -158,7 +158,7 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
   const daily=(symbol:string)=>({symbol,currency:"USD" as const,exchangeTimezone:"America/New_York",exchangeName:"NMS",fullExchangeName:"NasdaqGS",regularMarketPrice:null,regularMarketTime:null,candles:dailyCandles,source:"cache" as const,fetchedAt:new Date().toISOString(),splits:[]});
   vi.mocked(getYahooDailyData).mockResolvedValueOnce(daily("^GSPC")).mockResolvedValueOnce(daily("JOURNAL"));
   const state=fakeD1();
-  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers?market=US"),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud",LOSERS_PIPELINE_V2:"shadow",DB:state.db} as Env);
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers?market=US"),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud",LOSERS_PIPELINE_V2:"on",DB:state.db} as Env);
   expect(response.status).toBe(200);
   const body=await response.json() as {markets:Array<{journal:{status:string;rowsUpserted:number;baselineRows:number};watchlist:{status:string;active:unknown[]}} >};
   expect(body.markets[0].journal).toMatchObject({status:"saved",rowsUpserted:1,baselineRows:0});
@@ -167,7 +167,7 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
   expect(state.batches[0][0].sql).toContain("loser_candidate_journal");
  });
 
- it("includes the benchmark inside the 12-symbol budget in shadow mode",async()=>{
+ it("includes the benchmark inside the 12-symbol budget",async()=>{
   const dailyCandles=Array.from({length:60},(_,i)=>({
    timestamp:Math.floor(Date.parse("2026-12-04T12:00:00Z")/1000)-(59-i)*86400,
    date:new Date(Date.UTC(2026,0,1+i)).toISOString().slice(0,10),
@@ -176,7 +176,7 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
   vi.mocked(getDailyLosers).mockResolvedValueOnce(usSource([{ticker:"SHADOW",price:10,volume:500000,tradedValue:5000000}]));
   const daily=(symbol:string)=>({symbol,currency:"USD" as const,exchangeTimezone:"America/New_York",exchangeName:"NMS",fullExchangeName:"NasdaqGS",regularMarketPrice:null,regularMarketTime:null,candles:dailyCandles,source:"cache" as const,fetchedAt:new Date().toISOString(),splits:[]});
   vi.mocked(getYahooDailyData).mockResolvedValueOnce(daily("^GSPC")).mockResolvedValueOnce(daily("SHADOW"));
-  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers?market=US"),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud",LOSERS_PIPELINE_V2:"shadow"} as Env);
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers?market=US"),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud",LOSERS_PIPELINE_V2:"on"} as Env);
   expect(response.status).toBe(200);
   const body=await response.json() as {markets:Array<{losersV2Enabled:boolean;benchmark:{symbol:string;status:string};historyBudget:{limit:number;used:number;deferred:number};candidates:Array<{losersV2:{status:string;drop:{benchmarkAvailable:boolean}}|null}>}>};
   const market=body.markets[0];

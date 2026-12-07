@@ -27,7 +27,7 @@ const input = (cause: DropCauseResult["dropCause"]) => ({
 
 describe("Daily Losers plan and verdict", () => {
   it("blocks failed hard liquidity gates", () => expect(buildLosersPlan({...input("market_wide"),liquidityPassed:false}).losersVerdict).toBe("blocked_liquidity"));
-  it("maps every shadow verdict conservatively to the legacy vocabulary",()=>{
+  it("maps every Daily Losers verdict conservatively to the legacy vocabulary",()=>{
     const cases=[
       ["candidate_stabilising","potential_setup"],
       ["watch_trigger_pending","wait_for_better_entry"],

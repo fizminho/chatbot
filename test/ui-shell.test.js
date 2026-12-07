@@ -91,7 +91,8 @@ describe("daily losers shortlist",()=>{
   expect(appJs).toContain("/api/opportunities/losers/plan");
   expect(appJs).toContain("/api/opportunities/losers/evaluation");
   expect(appJs).toContain("Triggered since last visit");
-  expect(appJs).toContain("Candidate (research) · shadow");
+  expect(appJs).toContain("Candidate (research)");
+  expect(appJs).not.toContain("shadow");
   expect(appJs).toContain("saved.version!==2");
   expect(appJs).not.toContain("Potential Buy");
   const basketUi=appJs.slice(appJs.indexOf("function renderLoserBasketPlan"),appJs.indexOf("async function submitLoserBasket"));

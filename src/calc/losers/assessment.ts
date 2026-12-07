@@ -8,7 +8,7 @@ import { classifyDropCause, type DropCauseResult } from "./drop-cause";
 import { assessLoserTrendAndStabilisation, type LoserTrendAssessment } from "./stabilisation";
 import { buildLosersPlan, type LosersPlanResult } from "./plan";
 
-export interface LosersShadowInput {
+export interface LosersAssessmentInput {
   market: "US" | "MY";
   candles: Candle[];
   benchmarkCandles: Candle[] | null;
@@ -21,7 +21,7 @@ export interface LosersShadowInput {
   sessionsSinceDrop?: number;
   previousRegimeInput?: RegimeInput | null;
 }
-export interface LosersShadowAssessment {
+export interface LosersAssessment {
   status: "ready" | "insufficient_data";
   drop: DropCauseResult;
   trend: LoserTrendAssessment;
@@ -42,7 +42,7 @@ const nullPlan: LosersPlanResult = {
   reasons:["A valid daily candle history is required."],
 };
 
-export function buildLosersShadowAssessment(input: LosersShadowInput): LosersShadowAssessment {
+export function buildLosersAssessment(input: LosersAssessmentInput): LosersAssessment {
   const currency = input.market === "MY" ? "MYR" : "USD";
   const latest = input.candles[input.candles.length - 1];
   const drop = classifyDropCause(input.candles, input.benchmarkCandles);
@@ -53,7 +53,7 @@ export function buildLosersShadowAssessment(input: LosersShadowInput): LosersSha
       status:"insufficient_data",stopLoss:null,stopBasis:null,lossCapBinding:false,volatilityClass:null,atrMultiplier:null,
       tickSize:null,tickSource:null,tickNote:null,takeProfit1:null,takeProfit2:null,riskReward1:null,riskReward2:null,
       targetMethod:null,target2Method:null,resistanceCandidates:[],recentHigherLow:null,breakevenWinRateGross:null,
-      breakevenWinRateNet:null,feeEstimateComplete:false,feeNote:null,note:"At least 60 daily bars are required for the shadow assessment.",
+      breakevenWinRateNet:null,feeEstimateComplete:false,feeNote:null,note:"At least 60 daily bars are required for the Daily Losers v2 assessment.",
     };
     return {status:"insufficient_data",drop,trend,regime:"UNKNOWN",regimeCandidate:"UNKNOWN",regimeEvidence:null,regimeConfirmed:false,highVol:null,
       relativeStrength60:null,relativeStrengthOk:null,bracket:emptyBracket,plan:nullPlan,notes:["Insufficient daily history; no candidate status is possible."]};
@@ -99,7 +99,7 @@ export function buildLosersShadowAssessment(input: LosersShadowInput): LosersSha
     regime:regimeAssessment.regime,highVol:highVol === true,
   });
   const notes = [
-    "Shadow research only; legacy Daily Losers verdict remains authoritative.",
+    "Research classification under Daily Losers v2; v1 sizing is shown for reference.",
     "Market-wide relative-strength gate uses an initial -10 percentage-point 60-session excess-return threshold.",
     ...(drop.benchmarkAvailable ? [] : ["Benchmark unavailable or not date-aligned; market-relative cause and relative strength are not assumed."]),
     ...(!regimeAssessment.confirmed ? ["Regime candidate is unconfirmed because a prior consecutive-close snapshot is not supplied."] : []),

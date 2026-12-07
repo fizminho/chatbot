@@ -1,6 +1,6 @@
 # Daily Losers structure plan and verdict
 
-This pure calculation is a shadow research layer. It never changes the existing opportunity verdict and never creates or routes an order.
+This pure calculation is the Daily Losers v2 research layer. It never changes the existing opportunity verdict and never creates or routes an order.
 
 ## Rules implemented
 

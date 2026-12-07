@@ -19,4 +19,4 @@ Daily rolling forward windows overlap. Their sample counts are therefore not ind
 
 This is a price-only technical research replay. It does not reconstruct historical portfolio NAV, position quantities, concentration, stop exposure, historical trailing state, historical fees, fundamentals, news, event dates or historical FX. Relative strength is unavailable because a historical benchmark series is not supplied. Missing features reduce score coverage.
 
-The output is descriptive research, not a probability, trade instruction, full V1/V2 policy comparison or activation criterion. Keep `DECISION_ENGINE_V2`, `LOSERS_AUTO_VOLATILITY` and `LOSERS_PIPELINE_V2` in shadow mode. Full live observation and the existing Phase 5 switching criteria remain required.
+The output is descriptive research, not a probability, trade instruction, full V1/V2 policy comparison or activation criterion. Decision Engine v2 is unconditional. `LOSERS_AUTO_VOLATILITY` and `LOSERS_PIPELINE_V2` remain on/off kill switches. Full live observation remains required before any evidence-based claim.

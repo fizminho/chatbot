@@ -57,12 +57,12 @@ describe("POST /api/opportunities/analyse",()=>{
   const body=await response.json() as {volatilityClass:string;volatilityClassShadow:string;volatilityClassSource:string;volatilityClassMode:string;volatilityAtrPct:number|null};
   expect(body.volatilityClass).toBe("normal");
   expect(body.volatilityClassShadow).toBe("normal");
-  expect(body.volatilityClassSource).toBe("shadow_atr_pct");
-  expect(body.volatilityClassMode).toBe("shadow");
+  expect(body.volatilityClassSource).toBe("auto_atr_pct");
+  expect(body.volatilityClassMode).toBe("on");
   expect(body.volatilityAtrPct).not.toBeNull();
   expect(state.writes()).toBe(0);
  });
- it("activates the computed volatility class only when the rollout flag is on",async()=>{
+ it("applies the computed volatility class when auto is requested",async()=>{
   const state=database();
   const highVolCandles=Array.from({length:45},(_,index)=>{
    const close=80+index*.8;
@@ -77,7 +77,7 @@ describe("POST /api/opportunities/analyse",()=>{
   expect(response.status).toBe(200);
   const body=await response.json() as {volatilityClass:string;volatilityClassShadow:string|null;volatilityClassSource:string;volatilityClassMode:string};
   expect(body.volatilityClass).toBe("high");
-  expect(body.volatilityClassShadow).toBeNull();
+  expect(body.volatilityClassShadow).toBe("high");
   expect(body.volatilityClassSource).toBe("auto_atr_pct");
   expect(body.volatilityClassMode).toBe("on");
   expect(state.writes()).toBe(0);

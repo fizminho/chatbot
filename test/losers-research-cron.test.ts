@@ -58,7 +58,7 @@ describe("Daily Losers scheduled watchlist and outcome backfill",()=>{
    async put(){},
   };
   const fetchSpy=vi.spyOn(globalThis,"fetch").mockRejectedValue(new Error("network should not be used for cached history"));
-  const result=await runLoserResearchBackfill({DB:state.db,CACHE:cache,LOSERS_PIPELINE_V2:"shadow"} as unknown as Env,Date.parse("2026-12-04T09:30:00Z"));
+  const result=await runLoserResearchBackfill({DB:state.db,CACHE:cache,LOSERS_PIPELINE_V2:"on"} as unknown as Env,Date.parse("2026-12-04T09:30:00Z"));
   expect(result).toMatchObject({status:"complete",asOfDate:"2026-12-04",yahooSymbolsUsed:12,tickerGroupsProcessed:10,watchlistReevaluated:6,outcomeRowsUpserted:40,watchlistDeferred:0,outcomeTickersDeferred:0});
   expect(fetchSpy).not.toHaveBeenCalled();
   expect(state.batches.some(batch=>batch.length===40)).toBe(true);

@@ -1,5 +1,8 @@
 # Daily Losers journal, watchlist and outcome foundation
 
+> **Standardisation note:** Shadow-mode rollout flags have been removed. Decision Engine v2, Accounting V2 and the Daily Losers v2 research label are now authoritative (Daily Losers is switched by `LOSERS_PIPELINE_V2=on|off`). Where this historical design note says "shadow", read it as the reference or comparison output described in `docs/ARCHITECTURE_DECISIONS.md`.
+
+
 Migration `0013_loser_journal.sql` adds three independent tables:
 
 - `loser_candidate_journal`: idempotent daily rows keyed by market, ticker, date and policy version. The `in_pool=1` field records the provider-ranked decliner baseline. Store only market features and verdict evidence, never portfolio JSON.

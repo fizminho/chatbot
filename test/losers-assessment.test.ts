@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLosersShadowAssessment } from "../src/calc/losers/assessment";
+import { buildLosersAssessment } from "../src/calc/losers/assessment";
 import type { Candle } from "../src/calc/indicators";
 
 function rising(count=230):Candle[]{
@@ -8,9 +8,9 @@ function rising(count=230):Candle[]{
     return {date:new Date(Date.UTC(2026,0,1+i)).toISOString().slice(0,10),open:close,high:close+1,low:close-1,close,volume:1000};
   });
 }
-describe("Daily Losers shadow assessment composition",()=>{
+describe("Daily Losers assessment composition",()=>{
   it("returns insufficient data before calculating a candidate",()=>{
-    const result=buildLosersShadowAssessment({market:"US",candles:rising(59),benchmarkCandles:null,exchangeName:"NMS",fullExchangeName:"NASDAQ",liquidityPassed:true,materialNegativeNews:null});
+    const result=buildLosersAssessment({market:"US",candles:rising(59),benchmarkCandles:null,exchangeName:"NMS",fullExchangeName:"NASDAQ",liquidityPassed:true,materialNegativeNews:null});
     expect(result.status).toBe("insufficient_data");
     expect(result.plan.losersVerdict).toBe("insufficient_data");
   });
@@ -18,29 +18,29 @@ describe("Daily Losers shadow assessment composition",()=>{
     const candles=rising();
     const latest=candles[candles.length-1],previous=candles[candles.length-2];
     candles[candles.length-1]={...latest,open:previous.close,high:previous.close,low:previous.close*.94,close:previous.close*.95};
-    const result=buildLosersShadowAssessment({market:"US",candles,benchmarkCandles:null,exchangeName:"NMS",fullExchangeName:"NASDAQ",liquidityPassed:true,materialNegativeNews:null});
+    const result=buildLosersAssessment({market:"US",candles,benchmarkCandles:null,exchangeName:"NMS",fullExchangeName:"NASDAQ",liquidityPassed:true,materialNegativeNews:null});
     expect(result.drop.benchmarkAvailable).toBe(false);
     expect(["unclassified","large_unexplained"]).toContain(result.drop.dropCause);
     expect(["watch_only","insufficient_data"]).toContain(result.plan.losersVerdict);
   });
   it("withholds US structural levels when Yahoo exchange identity is unknown",()=>{
-    const result=buildLosersShadowAssessment({market:"US",candles:rising(),benchmarkCandles:null,exchangeName:null,fullExchangeName:null,liquidityPassed:true,materialNegativeNews:false});
+    const result=buildLosersAssessment({market:"US",candles:rising(),benchmarkCandles:null,exchangeName:null,fullExchangeName:null,liquidityPassed:true,materialNegativeNews:false});
     expect(result.bracket.status).toBe("insufficient_data");
     expect(result.bracket.tickSize).toBeNull();
   });
   it("keeps regime candidate separate from confirmed regime without prior snapshot",()=>{
-    const result=buildLosersShadowAssessment({market:"MY",candles:rising(),benchmarkCandles:null,exchangeName:"KLS",fullExchangeName:"Bursa Malaysia",liquidityPassed:true,materialNegativeNews:false});
+    const result=buildLosersAssessment({market:"MY",candles:rising(),benchmarkCandles:null,exchangeName:"KLS",fullExchangeName:"Bursa Malaysia",liquidityPassed:true,materialNegativeNews:false});
     expect(result.regimeConfirmed).toBe(false);
     expect(result.regime).toBe("UNKNOWN");
     expect(result.notes.some(note=>note.includes("unconfirmed"))).toBe(true);
   });
   it("confirms a regime only when the prior consecutive-close evidence matches",()=>{
     const base={market:"US" as const,candles:rising(),benchmarkCandles:null,exchangeName:"NMS",fullExchangeName:"NASDAQ",liquidityPassed:true,materialNegativeNews:false};
-    const first=buildLosersShadowAssessment(base);
+    const first=buildLosersAssessment(base);
     expect(first.regimeCandidate).toBe("TREND_UP");
     expect(first.regimeConfirmed).toBe(false);
     expect(first.regimeEvidence).not.toBeNull();
-    const second=buildLosersShadowAssessment({...base,previousRegimeInput:first.regimeEvidence});
+    const second=buildLosersAssessment({...base,previousRegimeInput:first.regimeEvidence});
     expect(second.regimeConfirmed).toBe(true);
     expect(second.regime).toBe("TREND_UP");
   });
@@ -48,7 +48,7 @@ describe("Daily Losers shadow assessment composition",()=>{
     const candles=rising();
     const latest=candles[candles.length-1],previous=candles[candles.length-2];
     candles[candles.length-1]={...latest,open:previous.close*.90,high:previous.close*.91,low:previous.close*.88,close:previous.close*.89,volume:5000};
-    const result=buildLosersShadowAssessment({market:"MY",candles,benchmarkCandles:null,exchangeName:"KLS",fullExchangeName:"Bursa Malaysia",liquidityPassed:true,materialNegativeNews:null});
+    const result=buildLosersAssessment({market:"MY",candles,benchmarkCandles:null,exchangeName:"KLS",fullExchangeName:"Bursa Malaysia",liquidityPassed:true,materialNegativeNews:null});
     expect(["watch_only","avoid_falling_knife","insufficient_data"]).toContain(result.plan.losersVerdict);
     expect(result.plan.losersVerdict).not.toBe("candidate_stabilising");
   });

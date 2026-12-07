@@ -1185,10 +1185,10 @@ function renderSavedLoserResult(cell,result,market){
  }
  showLoserFailure(cell,result.label||"Unavailable",result.message||"Analysis unavailable");
 }
-function renderLoserShadowResult(cell,assessment,market){
+function renderLoserV2Result(cell,assessment,market){
  if(!assessment){cell.textContent="Not computed";return}
  const plan=assessment.plan||{},verdict=plan.losersVerdict||"insufficient_data";
- const labels={candidate_stabilising:market.losersV2Authoritative?"Candidate (research)":"Candidate (research) · shadow",watch_trigger_pending:"Trigger pending",watch_only:"Watch only",avoid_falling_knife:"Avoid falling knife",avoid_news_driven:"News wait",blocked_liquidity:"Blocked",insufficient_data:"Insufficient data"};
+ const labels={candidate_stabilising:"Candidate (research)",watch_trigger_pending:"Trigger pending",watch_only:"Watch only",avoid_falling_knife:"Avoid falling knife",avoid_news_driven:"News wait",blocked_liquidity:"Blocked",insufficient_data:"Insufficient data"};
  const tone=verdict==="candidate_stabilising"?"positive":verdict==="avoid_falling_knife"||verdict==="avoid_news_driven"||verdict==="blocked_liquidity"?"warning":"neutral";
  const badge=el("span","status-chip "+tone,labels[verdict]||verdict.replaceAll("_"," "));
  const digits=market.market==="MY"?3:2;
@@ -1219,23 +1219,23 @@ function renderLoserMarkets(markets){
   if(market.error){section.append(el("p","form-warning",market.error));root.append(section);continue}
   const selection=market.selection||{};
   const meta=el("p","muted","Fetched "+new Date(market.fetchedAt).toLocaleString("en-MY")+(market.asOf?" · Provider timestamp "+market.asOf:"")+" · Retrieved "+(selection.poolSize??market.candidates.length)+" · Eligible "+(selection.eligibleCount??"N/A")+" · Shortlisted "+(selection.selectedCount??market.candidates.length)+" · Ranked by "+(selection.provider?selection.provider+" AI":"traded value (deterministic)")+(market.historyBudget?" · Yahoo history budget "+market.historyBudget.used+"/"+market.historyBudget.limit+(market.historyBudget.deferred?" · "+market.historyBudget.deferred+" deferred":""):"")+(market.analysisBudget?" · Last analysis budget "+money(market.analysisBudget,loserCurrency(market)):""));
-  section.append(meta);if(market.losersV2Enabled)section.append(el("p","loser-shadow-note",market.losersV2Authoritative?"V2 verdict is authoritative. Legacy v1 is retained for comparison. Benchmark: "+(market.benchmark?.symbol||"N/A")+" · "+(market.benchmark?.status||"unavailable")+(market.newsBudget?" · News checks "+market.newsBudget.checked+"/"+market.newsBudget.requested:""):"V2 shadow research only. Legacy v1 remains authoritative. Benchmark: "+(market.benchmark?.symbol||"N/A")+" · "+(market.benchmark?.status||"unavailable")+(market.newsBudget?" · News checks "+market.newsBudget.checked+"/"+market.newsBudget.requested:"")));
+  section.append(meta);if(market.losersV2Enabled)section.append(el("p","loser-note","V2 verdict is authoritative for the research label. Legacy v1 sizing is shown for reference. Benchmark: "+(market.benchmark?.symbol||"N/A")+" · "+(market.benchmark?.status||"unavailable")+(market.newsBudget?" · News checks "+market.newsBudget.checked+"/"+market.newsBudget.requested:"")));
   const status=el("p","muted",market.analysisAt?"Legacy v1 reference analysis · "+new Date(market.analysisAt).toLocaleString("en-MY"):"Legacy v1 reference analysis not run yet.");status.className="loser-market-status";section.append(status);
-  const table=el("div","loser-table"+(market.losersV2Enabled?" loser-table-shadow":""));
-  const header=el("div","loser-row loser-row-head");for(const label of ["Ticker","Change","Volume (shares)","Today value","20D avg value","Liquidity",market.losersV2Authoritative?"Legacy v1 (reference)":"Legacy v1",...(market.losersV2Enabled?[market.losersV2Authoritative?"V2 verdict (authoritative)":"V2 shadow"]:[])])header.append(el("strong","",label));table.append(header);
+  const table=el("div","loser-table"+(market.losersV2Enabled?" loser-table-v2":""));
+  const header=el("div","loser-row loser-row-head");for(const label of ["Ticker","Change","Volume (shares)","Today value","20D avg value","Liquidity","Legacy v1 (reference)",...(market.losersV2Enabled?["V2 verdict (authoritative)"]:[])])header.append(el("strong","",label));table.append(header);
   for(const candidate of market.candidates||[]){
    const row=el("div","loser-row"),tickerCell=el("strong","","");
    tickerCell.textContent=candidate.ticker;tickerCell.title=candidate.name||candidate.ticker;
-   const resultCell=el("span","loser-analysis");renderSavedLoserResult(resultCell,candidate.analysisResult,market);const shadowCell=el("span","loser-shadow");if(market.losersV2Enabled)renderLoserShadowResult(shadowCell,candidate.losersV2,market);
-   const volume=el("span","loser-metric",candidate.volume===null?"N/A":number(candidate.volume,0));const todayValue=el("span","loser-metric",candidate.tradedValue===null?"N/A":money(candidate.tradedValue,loserCurrency(market),0));const average=el("span","loser-metric",candidate.avgDailyTradedValue20d===null||candidate.avgDailyTradedValue20d===undefined?"N/A":money(candidate.avgDailyTradedValue20d,loserCurrency(market),0));const liquidityLabel=candidate.liquidityStatus==="liquid"?"Pass":candidate.liquidityStatus==="illiquid"?"Low":"Insufficient data";const tickLabel=market.market==="MY"&&Number.isFinite(candidate.tickToPriceRatioPct)?" · tick "+number(candidate.tickToPriceRatioPct,2)+"%":"";const skewLabel=candidate.dataFreshnessStatus==="pass"&&Number.isFinite(candidate.dataSkewSessions)?" · skew "+candidate.dataSkewSessions+" session"+(candidate.dataSkewSessions===1?"":"s"):candidate.dataFreshnessStatus==="stale"?" · date mismatch":"";const suspensionLabel=market.market==="MY"?(candidate.suspensionStatus==="suspended"?" · suspended":candidate.suspensionStatus==="halted"?" · halted":candidate.suspensionStatus==="active_by_recent_volume"?" · volume proxy":candidate.suspensionStatus==="active"?" · active":""):"";const liquidity=el("span","status-chip "+(candidate.liquidityStatus==="liquid"?"positive":candidate.liquidityStatus==="illiquid"?"warning":"neutral"),liquidityLabel+tickLabel+skewLabel+suspensionLabel);row.append(tickerCell,el("span","loser-change",number(candidate.changePercent,2)+"%"),volume,todayValue,average,liquidity,resultCell);if(market.losersV2Enabled)row.append(shadowCell);
+   const resultCell=el("span","loser-analysis");renderSavedLoserResult(resultCell,candidate.analysisResult,market);const v2Cell=el("span","loser-v2");if(market.losersV2Enabled)renderLoserV2Result(v2Cell,candidate.losersV2,market);
+   const volume=el("span","loser-metric",candidate.volume===null?"N/A":number(candidate.volume,0));const todayValue=el("span","loser-metric",candidate.tradedValue===null?"N/A":money(candidate.tradedValue,loserCurrency(market),0));const average=el("span","loser-metric",candidate.avgDailyTradedValue20d===null||candidate.avgDailyTradedValue20d===undefined?"N/A":money(candidate.avgDailyTradedValue20d,loserCurrency(market),0));const liquidityLabel=candidate.liquidityStatus==="liquid"?"Pass":candidate.liquidityStatus==="illiquid"?"Low":"Insufficient data";const tickLabel=market.market==="MY"&&Number.isFinite(candidate.tickToPriceRatioPct)?" · tick "+number(candidate.tickToPriceRatioPct,2)+"%":"";const skewLabel=candidate.dataFreshnessStatus==="pass"&&Number.isFinite(candidate.dataSkewSessions)?" · skew "+candidate.dataSkewSessions+" session"+(candidate.dataSkewSessions===1?"":"s"):candidate.dataFreshnessStatus==="stale"?" · date mismatch":"";const suspensionLabel=market.market==="MY"?(candidate.suspensionStatus==="suspended"?" · suspended":candidate.suspensionStatus==="halted"?" · halted":candidate.suspensionStatus==="active_by_recent_volume"?" · volume proxy":candidate.suspensionStatus==="active"?" · active":""):"";const liquidity=el("span","status-chip "+(candidate.liquidityStatus==="liquid"?"positive":candidate.liquidityStatus==="illiquid"?"warning":"neutral"),liquidityLabel+tickLabel+skewLabel+suspensionLabel);row.append(tickerCell,el("span","loser-change",number(candidate.changePercent,2)+"%"),volume,todayValue,average,liquidity,resultCell);if(market.losersV2Enabled)row.append(v2Cell);
    table.append(row);candidate._row=row;
   }
   section.append(table);
   if(market.losersV2Enabled){
    const journalStatus=market.journal?.status==="saved"?"Journal rows "+(market.journal.rowsUpserted??0)+" (baseline "+(market.journal.baselineRows??0)+")":market.journal?.status||"not configured";
    const watchlistItems=market.watchlist?.active||[];
-   const shadowMeta=section.querySelector(".loser-shadow-note");
-   if(shadowMeta)shadowMeta.textContent=shadowMeta.textContent+" · "+journalStatus+" · 10-session watchlist "+watchlistItems.length;
+   const v2Meta=section.querySelector(".loser-note");
+   if(v2Meta)v2Meta.textContent=v2Meta.textContent+" · "+journalStatus+" · 10-session watchlist "+watchlistItems.length;
    if(watchlistItems.length){
     const watch=el("div","loser-watchlist");
     watch.append(el("h4","","10-session watchlist"));
@@ -1436,7 +1436,7 @@ async function runLoserBaselineBatch(){
   if(!response.ok)throw new Error(data.message||data.error||"Manual baseline research could not run.");
   let queueText="";
   try{const queueResponse=await fetch("/api/opportunities/losers/queue-status",{headers:{Accept:"application/json"},cache:"no-store"});const queue=await queueResponse.json();if(queueResponse.ok&&queue.status==="ready")queueText=" Queue now: "+queue.queue.pending+" pending, "+queue.queue.processed+" processed, "+queue.queue.rejected+" rejected.";}catch{/* the run summary remains useful without a queue refresh */}
-  status.textContent="Baseline batch complete. "+data.baselineQueueProcessed+" validated into the in-pool baseline · "+data.baselineQueueRejected+" rejected by hard filters · "+data.baselineQueueDeferred+" deferred. Yahoo symbols used: "+data.yahooSymbolsUsed+"/12."+queueText+" Shadow mode remains on; no portfolio data was changed.";
+  status.textContent="Baseline batch complete. "+data.baselineQueueProcessed+" validated into the in-pool baseline · "+data.baselineQueueRejected+" rejected by hard filters · "+data.baselineQueueDeferred+" deferred. Yahoo symbols used: "+data.yahooSymbolsUsed+"/12."+queueText+" No portfolio data was changed.";
  }catch(error){status.textContent=error instanceof Error?error.message:"Manual baseline research failed."}
  finally{button.disabled=false;button.textContent="Run baseline batch (2)"}
 }
