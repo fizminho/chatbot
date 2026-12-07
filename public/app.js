@@ -708,6 +708,7 @@ function renderPositionLevels(data,portfolio){
   if(method==="structure")return which+" uses confirmed chart structure near "+reference(referenceValue)+", with an ATR cushion.";
   if(method==="measured_move")return which+" uses a measured-move projection from a confirmed breakout.";
   if(method==="volatility_projection")return which+" uses a lower-confidence ATR volatility projection because no clean structural target was available.";
+  if(method==="no_clean_target")return "No clean structural "+which+" cleared the minimum reward/risk distance; the target is withheld.";
   if(method==="technical_resistance")return "TP1 is capped by observed technical resistance at "+reference(referenceValue)+".";
   if(method==="risk_multiple_capped_by_52_week_high")return "TP2 uses the risk-multiple objective capped by the available 52-week high at "+reference(referenceValue)+".";
   return which+" uses the legacy risk-multiple fallback because a mature structural level was unavailable.";
