@@ -25,7 +25,7 @@ No LLM is allowed to calculate financial values, invent numeric claims, or place
 - API route matching is separated from the Worker entry point and grouped into research, decision, assistant/news, opportunity and portfolio route modules under src/routes/.
 - Assistant dashboard, news and chat-history endpoint implementations now live in the assistant route module. Decision readiness, evaluation, backfill and schema-diagnostics endpoints now live in the decision route module.
 - Portfolio activity, cash-movement listing/creation and portfolio-history endpoints now live in the portfolio route module. The shared idempotent mutation wrapper is in src/mutations.ts.
-- Fee estimates, Daily Losers baseline-queue diagnostics/evaluation and full opportunity-analysis endpoints now live in the opportunities route module.
+- Fee estimates, Daily Losers baseline-queue diagnostics/evaluation, basket planning and full opportunity-analysis endpoints now live in the opportunities route module. The shared Malaysia-local date helper is in src/time.ts.
 - JSON response/security-header helpers are in src/http.ts.
 - Access authentication and chat rate-limit middleware are in src/middleware.ts.
 - The browser entry is loaded as an ES module. Shared DOM, formatting and Markdown rendering are extracted under public/modules/.
