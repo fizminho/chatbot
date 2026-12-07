@@ -107,7 +107,7 @@ describe("optional ILMU news classifier", () => {
     const context = newsContext();
     const db = {
       prepare() {
-        const statement = {
+        const statement: any = {
           bind() { return statement; },
           async first() { return { classification_json: JSON.stringify(classification) }; },
         };
