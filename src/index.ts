@@ -1,4 +1,5 @@
 import {dispatchApiRoute} from "./routes/api";
+import {historicalSimulationEndpoint as historicalSimulation,historicalUniverseResearchEndpoint as historicalUniverseResearch} from "./routes/research";
 import {createPositionEndpoint as createPosition,tradePositionEndpoint as tradePosition,updatePositionNavEndpoint as updatePositionNav,deletePositionEndpoint as deletePosition,updatePositionMetadataEndpoint as updatePositionMetadata,positionChartEndpoint as positionChart} from "./routes/portfolio";
 import {opportunityLosersEndpoint as opportunityLosers,createRunLoserBaselineResearchHandler} from "./routes/opportunities";
 import {planLosersBasketEndpoint} from "./routes/opportunities";
