@@ -4,6 +4,9 @@ import { auditedMutation } from "../mutations";
 import { executeCommand } from "../portfolio";
 import { CommandInputError } from "../commands";
 import { resolveBursaYahooSymbol } from "../data/yahoo-symbol";
+import { getYahooDailyData, yahooCandleDate } from "../data/yahoo";
+import { calculateIndicators } from "../calc/indicators";
+import type { ComputedReport } from "../calc/report";
 import { isSameOriginRequest } from "../validation";
 import { json } from "../http";
 import { getUsdMyrRate } from "../data/fx";
@@ -491,3 +494,99 @@ export async function restoreConfirmEndpoint(request:Request,env:Env):Promise<Re
 
 
 
+
+
+export async function positionChartEndpoint(request:Request,env:Env,ticker:string):Promise<Response>{
+ const user=await requireAccess(request,env);
+ if(user instanceof Response)return user;
+ if(!env.DB)return json({error:"database_not_configured"},503);
+ const normalized=ticker.toUpperCase();
+ if(!/^[A-Z0-9.^_-]{1,24}$/.test(normalized))return json({error:"invalid_ticker"},400);
+ try{
+  const holding=await env.DB.prepare("SELECT ticker,name,yahoo_symbol,asset_type,currency,qty,avg_cost,vol_class FROM holdings WHERE ticker=?").bind(normalized).first<{ticker:string;name:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR";qty:number;avg_cost:number;vol_class:"low"|"normal"|"high"}>();
+  if(!holding)return json({error:"position_not_found"},404);
+  if(holding.asset_type==="mmf")return json({error:"chart_not_applicable",message:"Money-market funds use NAV history and do not have an equity price chart."},422);
+  let yahooSymbol=holding.yahoo_symbol??"";
+  if(holding.currency==="MYR"&&(!yahooSymbol||yahooSymbol===normalized||yahooSymbol===normalized+".KL")){
+   const resolved=await resolveBursaYahooSymbol(normalized,holding.name,env.CACHE);
+   if(!resolved)return json({error:"market_symbol_unavailable",message:"Yahoo Finance could not confidently match this Bursa holding. No chart data was loaded."},422);
+   yahooSymbol=resolved;
+   await env.DB.prepare("UPDATE holdings SET yahoo_symbol=?,updated_at=? WHERE ticker=?").bind(resolved,new Date().toISOString(),normalized).run();
+  }
+  if(!yahooSymbol)return json({error:"market_symbol_unavailable"},422);
+  const reportResult:{report:ComputedReport|null}={report:null};
+  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{reportResult.report=report;return "";});
+  const position=reportResult.report?.positions.find(item=>item.portfolio.ticker===normalized);
+  if(!position)return json({error:"position_report_unavailable"},502);
+  const market=await getYahooDailyData(yahooSymbol,env.CACHE);
+  const candles=market.candles.map(candle=>({
+   date:yahooCandleDate(candle.timestamp,market.exchangeTimezone),
+   timestamp:candle.timestamp,
+   high:candle.high,
+   low:candle.low,
+   close:candle.close,
+  }));
+  const latest=market.candles[market.candles.length-1];
+  const indicators=calculateIndicators(market.candles);
+  // Reuse the dashboard's adaptive bracket and management result. Recalculating
+  // here with only standard indicators would silently hide IPO provisional levels.
+  const calculated=position.bracket;
+  const trailingState=await env.DB.prepare("SELECT trailing_stop FROM position_trailing_state WHERE ticker=?").bind(normalized).first<{trailing_stop:number|null}>();
+  const ipoDiscoveryWithoutBracket=calculated.analysisMode==="ipo_early_stage"&&calculated.barsAvailable<5;
+  const effectiveStop=ipoDiscoveryWithoutBracket?null:calculated.stopLoss===null?trailingState?.trailing_stop??null:
+   trailingState?.trailing_stop===null||trailingState?.trailing_stop===undefined?calculated.stopLoss:
+   Math.max(calculated.stopLoss,trailingState.trailing_stop);
+  const history=await env.DB.prepare("SELECT as_of_date,close_price,status,stop_loss,take_profit1,take_profit2,gain_lock_floor,evidence_score,evidence_confidence,evidence_json FROM position_monitoring_history WHERE ticker=? ORDER BY as_of_date DESC LIMIT 60").bind(normalized).all<{as_of_date:string;close_price:number|null;status:string;stop_loss:number|null;take_profit1:number|null;take_profit2:number|null;gain_lock_floor:number|null;evidence_score:number|null;evidence_confidence:"high"|"moderate"|"low"|null;evidence_json:string|null}>();
+  return json({
+   ticker:holding.ticker,
+   name:holding.name,
+   yahooSymbol,
+   volatilityClass:holding.vol_class,
+   assetType:holding.asset_type,
+   currency:holding.currency,
+   source:market.source,
+   asOf:candles[candles.length-1]?.date??null,
+   exchangeTimezone:market.exchangeTimezone,
+   candles,
+   levels:{
+    averageCost:holding.avg_cost,
+    latestClose:latest?.close??null,
+    stopLoss:effectiveStop,
+    technicalStop:calculated.stopLoss,
+    takeProfit1:calculated.takeProfit1,
+    takeProfit2:calculated.takeProfit2,
+    trailingStop:ipoDiscoveryWithoutBracket?null:trailingState?.trailing_stop??null,
+    gainLockFloor:calculated.profitLockLevel,
+    support:calculated.support,
+    resistance:calculated.resistance,
+    targetMethod:calculated.targetMethod,
+    takeProfit1Method:calculated.takeProfit1Method,
+    takeProfit1Reference:calculated.takeProfit1Reference,
+    takeProfit2Method:calculated.takeProfit2Method,
+    takeProfit2Reference:calculated.takeProfit2Reference,
+    analysisMode:calculated.analysisMode,
+    maturityStage:calculated.maturityStage,
+    confidence:calculated.confidence,
+    barsAvailable:calculated.barsAvailable,
+    atrPeriod:calculated.atrPeriod,
+    swingPeriod:calculated.swingPeriod,
+    anchoredVwap:calculated.anchoredVwap,
+    listingDayHigh:calculated.listingDayHigh,
+    listingDayLow:calculated.listingDayLow,
+   },
+   indicators:position.indicators??indicators,
+   evidence:position.evidence,
+   management:position.management,
+   exitPlan:position.exitPlan??null,
+   trailing:position.trailing??null,
+   history:(history.results??[]).reverse(),
+   generatedAt:reportResult.report?.generatedAt??new Date().toISOString(),
+  });
+ }catch(error){
+  console.error("Position chart request failed",{ticker:normalized,reason:error instanceof Error?error.message:"unknown"});
+  return json({error:"position_chart_unavailable",message:"Price history or position analysis could not be loaded."},502);
+ }
+}
+
+
+interface OpportunityRequest {ticker:string;yahooSymbol:string;assetType:"equity"|"etf";currency:"USD"|"MYR";volatilityClass:"low"|"normal"|"high";quantity:number|null;spend:number|null;fee:number}

@@ -22,7 +22,7 @@ No LLM is allowed to calculate financial values, invent numeric claims, or place
 
 ### Delivered in the current modularization series
 
-- API route matching is separated from the Worker entry point and grouped into research, decision, assistant/news, opportunity and portfolio route modules under src/routes/.
+- API route matching is separated from the Worker entry point and grouped into research, decision, assistant/news, opportunity and portfolio route modules under src/routes/. Historical simulation/universe research endpoints and position chart generation now live in their corresponding research and portfolio modules.
 - Assistant dashboard, news, chat, saved holding-analysis history and holding-analysis generation endpoints now live in the assistant route module. The shared cached/classified decision-news context loader lives in src/news/decision-context.ts. Decision readiness, evaluation, backfill and schema-diagnostics endpoints now live in the decision route module.
 - Portfolio activity, cash-movement listing/creation, portfolio-history, position create/trade/NAV/update/delete, backup/export/restore and position-import endpoints now live in the portfolio route module. The shared idempotent mutation wrapper is in src/mutations.ts.
 - Fee estimates, Daily Losers discovery, manual baseline-backfill endpoint, baseline-queue diagnostics/evaluation, basket planning and full opportunity-analysis endpoints now live in the opportunities route module. The backfill runner is injected to avoid a circular dependency. The shared Malaysia-local date helper is in src/time.ts.
@@ -34,7 +34,7 @@ No LLM is allowed to calculate financial values, invent numeric claims, or place
 
 ### Remaining incremental work
 
-- Remaining Worker-entry endpoint bodies include position chart and historical research, plus scheduled job orchestration. Continue moving them into their domain modules, preserving the existing route response contracts and D1 access checks.
+- Remaining Worker-entry responsibilities are now predominantly scheduled job implementations/orchestration and their shared snapshot persistence helper. Continue moving them into job modules, preserving cron dispatch, bounded Yahoo usage, queue limits and D1 idempotency.
 - Continue moving view-specific browser controllers from public/app.js into modules. Keep textContent-based rendering and the existing XSS tests intact.
 - Continue updating architecture documentation and README limitations as each extraction lands.
 
