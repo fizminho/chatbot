@@ -1,5 +1,5 @@
 import {dispatchApiRoute} from "./routes/api";
-import {createPositionEndpoint as createPosition,tradePositionEndpoint as tradePosition,updatePositionNavEndpoint as updatePositionNav,deletePositionEndpoint as deletePosition,updatePositionMetadataEndpoint as updatePositionMetadata} from "./routes/portfolio";
+import {createPositionEndpoint as createPosition,tradePositionEndpoint as tradePosition,updatePositionNavEndpoint as updatePositionNav,deletePositionEndpoint as deletePosition,updatePositionMetadataEndpoint as updatePositionMetadata,positionChartEndpoint as positionChart} from "./routes/portfolio";
 import {opportunityLosersEndpoint as opportunityLosers,createRunLoserBaselineResearchHandler} from "./routes/opportunities";
 import {planLosersBasketEndpoint} from "./routes/opportunities";
 import {malaysiaDate} from "./time";
@@ -12,18 +12,11 @@ import {historyEndpoint as history,newsEndpoint,dashboardEndpoint as dashboard,c
 import {loadDecisionNews} from "./news/decision-context";
 import {cleanupExpiredChatRateLimits} from "./rate-limit";
 import {json,secureAsset} from "./http";
-import {requireAccess} from "./middleware";
-import {isSameOriginRequest} from "./validation";
-import {calculateHistoricalSimulation} from "./calc/historical-simulation";
-import {calculateHistoricalTechnicalTimeline} from "./calc/historical-technical-replay";
-import {calculateHistoricalSignalResearch} from "./calc/historical-signal-research";
-import {aggregateHistoricalSignalResearch} from "./calc/historical-signal-universe";
 import {runDecisionOutcomeBackfill} from "./calc/decision/journal";
 import {executeCommand} from "./portfolio";
 import type {ComputedReport} from "./calc/report";
 import {getYahooDailyData,yahooCandleDate} from "./data/yahoo";
 import {calculateLiquidityMetrics,BURSA_LIQUIDITY_RULES,US_LIQUIDITY_RULES} from "./data/movers";
-import {resolveBursaYahooSymbol} from "./data/yahoo-symbol";
 import {calculateIndicators} from "./calc/indicators";
 import {buildLosersAssessment} from "./calc/losers/assessment";
 import {calculateLoserOutcomes} from "./calc/losers/outcomes";
@@ -276,205 +269,5 @@ async function persistPortfolioValueSnapshots(db:D1Database,report:ComputedRepor
    .bind(currency.currency,snapshotDate,recordedAt,currency.totalValue,investedValue,currency.cash,flow?.amount??0,members.length,priced.length,unpriced,completeness).run();
  }
 }
-async function positionChart(request:Request,env:Env,ticker:string):Promise<Response>{
- const user=await requireAccess(request,env);
- if(user instanceof Response)return user;
- if(!env.DB)return json({error:"database_not_configured"},503);
- const normalized=ticker.toUpperCase();
- if(!/^[A-Z0-9.^_-]{1,24}$/.test(normalized))return json({error:"invalid_ticker"},400);
- try{
-  const holding=await env.DB.prepare("SELECT ticker,name,yahoo_symbol,asset_type,currency,qty,avg_cost,vol_class FROM holdings WHERE ticker=?").bind(normalized).first<{ticker:string;name:string;yahoo_symbol:string|null;asset_type:string;currency:"USD"|"MYR";qty:number;avg_cost:number;vol_class:"low"|"normal"|"high"}>();
-  if(!holding)return json({error:"position_not_found"},404);
-  if(holding.asset_type==="mmf")return json({error:"chart_not_applicable",message:"Money-market funds use NAV history and do not have an equity price chart."},422);
-  let yahooSymbol=holding.yahoo_symbol??"";
-  if(holding.currency==="MYR"&&(!yahooSymbol||yahooSymbol===normalized||yahooSymbol===normalized+".KL")){
-   const resolved=await resolveBursaYahooSymbol(normalized,holding.name,env.CACHE);
-   if(!resolved)return json({error:"market_symbol_unavailable",message:"Yahoo Finance could not confidently match this Bursa holding. No chart data was loaded."},422);
-   yahooSymbol=resolved;
-   await env.DB.prepare("UPDATE holdings SET yahoo_symbol=?,updated_at=? WHERE ticker=?").bind(resolved,new Date().toISOString(),normalized).run();
-  }
-  if(!yahooSymbol)return json({error:"market_symbol_unavailable"},422);
-  const reportResult:{report:ComputedReport|null}={report:null};
-  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{reportResult.report=report;return "";});
-  const position=reportResult.report?.positions.find(item=>item.portfolio.ticker===normalized);
-  if(!position)return json({error:"position_report_unavailable"},502);
-  const market=await getYahooDailyData(yahooSymbol,env.CACHE);
-  const candles=market.candles.map(candle=>({
-   date:yahooCandleDate(candle.timestamp,market.exchangeTimezone),
-   timestamp:candle.timestamp,
-   high:candle.high,
-   low:candle.low,
-   close:candle.close,
-  }));
-  const latest=market.candles[market.candles.length-1];
-  const indicators=calculateIndicators(market.candles);
-  // Reuse the dashboard's adaptive bracket and management result. Recalculating
-  // here with only standard indicators would silently hide IPO provisional levels.
-  const calculated=position.bracket;
-  const trailingState=await env.DB.prepare("SELECT trailing_stop FROM position_trailing_state WHERE ticker=?").bind(normalized).first<{trailing_stop:number|null}>();
-  const ipoDiscoveryWithoutBracket=calculated.analysisMode==="ipo_early_stage"&&calculated.barsAvailable<5;
-  const effectiveStop=ipoDiscoveryWithoutBracket?null:calculated.stopLoss===null?trailingState?.trailing_stop??null:
-   trailingState?.trailing_stop===null||trailingState?.trailing_stop===undefined?calculated.stopLoss:
-   Math.max(calculated.stopLoss,trailingState.trailing_stop);
-  const history=await env.DB.prepare("SELECT as_of_date,close_price,status,stop_loss,take_profit1,take_profit2,gain_lock_floor,evidence_score,evidence_confidence,evidence_json FROM position_monitoring_history WHERE ticker=? ORDER BY as_of_date DESC LIMIT 60").bind(normalized).all<{as_of_date:string;close_price:number|null;status:string;stop_loss:number|null;take_profit1:number|null;take_profit2:number|null;gain_lock_floor:number|null;evidence_score:number|null;evidence_confidence:"high"|"moderate"|"low"|null;evidence_json:string|null}>();
-  return json({
-   ticker:holding.ticker,
-   name:holding.name,
-   yahooSymbol,
-   volatilityClass:holding.vol_class,
-   assetType:holding.asset_type,
-   currency:holding.currency,
-   source:market.source,
-   asOf:candles[candles.length-1]?.date??null,
-   exchangeTimezone:market.exchangeTimezone,
-   candles,
-   levels:{
-    averageCost:holding.avg_cost,
-    latestClose:latest?.close??null,
-    stopLoss:effectiveStop,
-    technicalStop:calculated.stopLoss,
-    takeProfit1:calculated.takeProfit1,
-    takeProfit2:calculated.takeProfit2,
-    trailingStop:ipoDiscoveryWithoutBracket?null:trailingState?.trailing_stop??null,
-    gainLockFloor:calculated.profitLockLevel,
-    support:calculated.support,
-    resistance:calculated.resistance,
-    targetMethod:calculated.targetMethod,
-    takeProfit1Method:calculated.takeProfit1Method,
-    takeProfit1Reference:calculated.takeProfit1Reference,
-    takeProfit2Method:calculated.takeProfit2Method,
-    takeProfit2Reference:calculated.takeProfit2Reference,
-    analysisMode:calculated.analysisMode,
-    maturityStage:calculated.maturityStage,
-    confidence:calculated.confidence,
-    barsAvailable:calculated.barsAvailable,
-    atrPeriod:calculated.atrPeriod,
-    swingPeriod:calculated.swingPeriod,
-    anchoredVwap:calculated.anchoredVwap,
-    listingDayHigh:calculated.listingDayHigh,
-    listingDayLow:calculated.listingDayLow,
-   },
-   indicators:position.indicators??indicators,
-   evidence:position.evidence,
-   management:position.management,
-   exitPlan:position.exitPlan??null,
-   trailing:position.trailing??null,
-   history:(history.results??[]).reverse(),
-   generatedAt:reportResult.report?.generatedAt??new Date().toISOString(),
-  });
- }catch(error){
-  console.error("Position chart request failed",{ticker:normalized,reason:error instanceof Error?error.message:"unknown"});
-  return json({error:"position_chart_unavailable",message:"Price history or position analysis could not be loaded."},502);
- }
-}
-
-
-interface OpportunityRequest {ticker:string;yahooSymbol:string;assetType:"equity"|"etf";currency:"USD"|"MYR";volatilityClass:"low"|"normal"|"high";quantity:number|null;spend:number|null;fee:number}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-async function historicalSimulation(request:Request,env:Env):Promise<Response>{
- const user=await requireAccess(request,env);if(user instanceof Response)return user;
- if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
- if(!env.CACHE)return json({error:"market_cache_unavailable"},503);
- let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}
- if(!body||typeof body!=="object"||Array.isArray(body)||JSON.stringify(body).length>4000)return json({error:"invalid_request"},400);
- const p=body as Record<string,unknown>;
- const market=p.market,ticker=typeof p.ticker==="string"?p.ticker.trim().toUpperCase():"";
- const entryDate=typeof p.entryDate==="string"?p.entryDate:"",exitDate=typeof p.exitDate==="string"?p.exitDate:"";
- const quantity=p.quantity===undefined||p.quantity===""?1:Number(p.quantity);
- const yahooSymbolInput=typeof p.yahooSymbol==="string"?p.yahooSymbol.trim().toUpperCase():"";
- const validDate=(value:string)=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+"T00:00:00Z"))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;
- if((market!=="US"&&market!=="MY")||! /^[A-Z0-9.^_-]{1,24}$/.test(ticker)||
-    (yahooSymbolInput&&!/^[A-Z0-9.^=_-]{1,32}$/.test(yahooSymbolInput))||
-    !validDate(entryDate)||!validDate(exitDate)||exitDate<=entryDate||
-    !Number.isFinite(quantity)||quantity<=0||quantity>100000000){
-  return json({error:"invalid_simulation_request",message:"Enter a valid ticker, market, entry date, later exit date and positive quantity."},400);
- }
- let yahooSymbol=yahooSymbolInput|| (market==="MY"?(/^\d{4,6}$/.test(ticker)?ticker+".KL":ticker.endsWith(".KL")?ticker:ticker+".KL"):ticker);
- try{
-  const daily=await getYahooDailyData(yahooSymbol,env.CACHE);
-  const expectedCurrency=market==="MY"?"MYR":"USD";
-  if(daily.currency&&daily.currency!==expectedCurrency)return json({error:"market_currency_mismatch",message:"Yahoo Finance reports "+daily.currency+" for this symbol; selected market expects "+expectedCurrency+"."},422);
-  const candles=daily.candles.map(candle=>({date:yahooCandleDate(candle.timestamp,daily.exchangeTimezone),open:candle.open,high:candle.high,low:candle.low,close:candle.close,volume:candle.volume}));
-  const result=calculateHistoricalSimulation({ticker,market,currency:expectedCurrency,entryDate,exitDate,quantity,candles});
-  if(!result)return json({error:"historical_prices_unavailable",message:"Exact completed daily candles were not found for both dates. Choose dates with a trading session inside the available Yahoo history.",availableFrom:candles[0]?.date??null,availableTo:candles[candles.length-1]?.date??null},422);
-  let technicalTimeline:ReturnType<typeof calculateHistoricalTechnicalTimeline>;try{technicalTimeline=calculateHistoricalTechnicalTimeline(candles,entryDate,exitDate);}catch(error){return json({error:"historical_technical_replay_unavailable",message:error instanceof Error?error.message:"Historical technical replay is unavailable."},422);}
-  const researchReplay=calculateHistoricalSignalResearch(candles,entryDate,exitDate);
-  return json({...result,technicalTimeline,researchReplay,yahooSymbol,exchangeName:daily.fullExchangeName??daily.exchangeName??null,source:daily.source,historyRange:{from:candles[0]?.date??null,to:candles[candles.length-1]?.date??null},limitations:["Price-only simulation using daily Yahoo OHLC data.","Excludes broker fees, taxes, dividends and cash interest.","Technical score is partial and not a probability; missing inputs reduce coverage.","Does not reconstruct historical fundamentals, news, events, portfolio exposure or the full Sembang decision verdict.","Results remain in the instrument currency; no historical MYR/USD conversion is applied."]});
- }catch(error){
-  console.warn("Historical simulation failed",error instanceof Error?error.message:"unknown error");
-  return json({error:"historical_simulation_unavailable",message:"Yahoo historical prices could not be loaded for this ticker."},502);
- }
-}
-
-async function historicalUniverseResearch(request:Request,env:Env):Promise<Response>{
- const user=await requireAccess(request,env);if(user instanceof Response)return user;
- if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
- if(!env.CACHE)return json({error:"market_cache_unavailable"},503);
- let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}
- if(!body||typeof body!=="object"||Array.isArray(body)||JSON.stringify(body).length>4000)return json({error:"invalid_request"},400);
- const p=body as Record<string,unknown>,market=p.market;
- const fromDate=typeof p.fromDate==="string"?p.fromDate:"",toDate=typeof p.toDate==="string"?p.toDate:"";
- const validDate=(value:string)=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+"T00:00:00Z"))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;
- if((market!=="US"&&market!=="MY")||!validDate(fromDate)||!validDate(toDate)||toDate<fromDate||!Array.isArray(p.tickers))
-  return json({error:"invalid_research_request",message:"Choose a market, valid date range and a list of ticker symbols."},400);
- const rawTickers=p.tickers;
- if(rawTickers.length<1||rawTickers.length>8||rawTickers.some(value=>typeof value!=="string"))
-  return json({error:"invalid_ticker_count",message:"Enter between 1 and 8 ticker symbols per research run."},400);
- const tickers=[...new Set((rawTickers as string[]).map(value=>value.trim().toUpperCase()).filter(Boolean))];
- if(!tickers.length||tickers.some(ticker=>!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)))
-  return json({error:"invalid_tickers",message:"Use comma, space or newline separated ticker symbols without unsupported characters."},400);
- const expectedCurrency=market==="MY"?"MYR":"USD";
- const successful:Array<{ticker:string;yahooSymbol:string;source:"yahoo"|"cache";historyFrom:string|null;historyTo:string|null;research:ReturnType<typeof calculateHistoricalSignalResearch>}>= [];
- const failed:Array<{ticker:string;yahooSymbol:string;error:string}>=[];
- for(let offset=0;offset<tickers.length;offset+=4){
-  const batch=tickers.slice(offset,offset+4);
-  const loaded:Array<
-   {ticker:string;yahooSymbol:string;source:"yahoo"|"cache";historyFrom:string|null;historyTo:string|null;research:ReturnType<typeof calculateHistoricalSignalResearch>} |
-   {ticker:string;yahooSymbol:string;error:string}
-  >=await Promise.all(batch.map(async ticker=>{
-   const yahooSymbol=market==="MY"?(ticker.endsWith(".KL")?ticker:/^\d{4,6}$/.test(ticker)?ticker+".KL":ticker+".KL"):ticker;
-   try{
-    const daily=await getYahooDailyData(yahooSymbol,env.CACHE);
-    if(daily.currency&&daily.currency!==expectedCurrency)throw new Error("Currency mismatch");
-    const candles=daily.candles.map(candle=>({date:yahooCandleDate(candle.timestamp,daily.exchangeTimezone),open:candle.open,high:candle.high,low:candle.low,close:candle.close,volume:candle.volume}));
-    const research=calculateHistoricalSignalResearch(candles,fromDate,toDate,5);
-    return {ticker,yahooSymbol,source:daily.source,historyFrom:candles[0]?.date??null,historyTo:candles[candles.length-1]?.date??null,research};
-   }catch(error){
-    return {ticker,yahooSymbol,error:error instanceof Error&&error.message==="Currency mismatch"?"Yahoo Finance currency does not match the selected market.":"Historical Yahoo data or replay is unavailable."};
-   }
-  }));
-  for(const item of loaded){
-   if("research" in item)successful.push(item);
-   else failed.push(item);
-  }
- }
- const result=aggregateHistoricalSignalResearch({fromDate,toDate,tickers:successful,failed});
- return json({...result,samplingIntervalSessions:5,maxTickersPerRun:8});
-}
-
 const runLoserBaselineResearchNow=createRunLoserBaselineResearchHandler(runLoserResearchBackfill);
 export default{async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="GET"&&u.pathname==="/health")return json({status:"ok",version:env.APP_VERSION??"unversioned",deployment:env.CF_VERSION_METADATA?{versionId:env.CF_VERSION_METADATA.id,versionTag:env.CF_VERSION_METADATA.tag,createdAt:env.CF_VERSION_METADATA.timestamp}:null});const routed=await dispatchApiRoute(request,env,{historicalSimulation,historicalUniverseResearch,releaseReadiness,decisionOutcomesReadiness,decisionOutcomesEvaluation,runDecisionOutcomesBackfillNow,chat,history,dashboard,newsEndpoint,holdingAnalyses,createHoldingAnalysis,opportunityLosers,planLosersBasketEndpoint,loserBaselineQueueStatus,runLoserBaselineResearchNow,losersEvaluation,opportunityAnalysis,estimateTradeFees,exportBackup,restorePreview,restoreConfirm,previewImport,confirmImport,activity,cashMovements,createCashMovement,portfolioHistory,createPosition,tradePosition,updatePositionNav,deletePosition,updatePositionMetadata,positionChart},json);if(routed)return routed;if(u.pathname.startsWith("/api/"))return json({error:"not_found"},404);if(request.method==="GET"||request.method==="HEAD")return secureAsset(await env.ASSETS.fetch(request));return json({error:"method_not_allowed"},405)},scheduled(controller:ScheduledControllerLike,env:Env,ctx:ExecutionContextLike):void{dispatchScheduled(controller,env,ctx,{cleanupExpiredChatRateLimits,runLoserResearchBackfill,runDailyPortfolioSnapshot})}};
