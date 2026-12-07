@@ -28,7 +28,7 @@ No LLM is allowed to calculate financial values, invent numeric claims, or place
 - Fee estimates, Daily Losers discovery, manual baseline-backfill endpoint, baseline-queue diagnostics/evaluation, basket planning and full opportunity-analysis endpoints now live in the opportunities route module. The backfill runner is injected to avoid a circular dependency. The shared Malaysia-local date helper is in src/time.ts.
 - JSON response/security-header helpers are in src/http.ts.
 - Access authentication and chat rate-limit middleware are in src/middleware.ts.
-- The browser entry is loaded as an ES module. Shared DOM, formatting and Markdown rendering are extracted under public/modules/.
+- The browser entry is loaded as an ES module. Shared DOM, formatting, Markdown rendering and the Decision V2 panel controller are extracted under public/modules/.
 - Scheduled cron dispatch is isolated in src/scheduled.ts, with a regression test for the exact 30 9 * * 1-5 Daily Losers cron and the fallback portfolio snapshot path. The weekday portfolio snapshot and its idempotent D1 persistence live in src/jobs/portfolio-snapshot.ts; Daily Losers watchlist/outcome/baseline backfill lives in src/jobs/losers.ts.
 - Route dispatch, HTTP helper and frontend module-boundary tests protect the extracted contracts.
 
