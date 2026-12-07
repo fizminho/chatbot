@@ -18,6 +18,7 @@ export interface StructureInput {
   usdMyrRate?: number | null;
   feeQuantity?: number | null;
   targetPolicy: "entry" | "holding";
+  swingLowSource?: "legacy" | "donchian20";
   previousRegimeInput?: RegimeInput | null;
 }
 
@@ -47,7 +48,7 @@ export function analyseStructure(input: StructureInput): StructureResult {
     last: input.last,
     averageCost: input.averageCost,
     atr14: input.indicators.atr14,
-    swingLow20: input.indicators.swing20.low,
+    swingLow20: input.swingLowSource === "donchian20" ? indicatorsV2.donchian20.low : input.indicators.swing20.low,
     candles: input.candles,
     indicatorsV2,
     regime: regime.regime,
