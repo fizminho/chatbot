@@ -5,6 +5,7 @@ import {renderDecisionPanel} from "./modules/decision.js";
 import {renderPositionLevels,renderIndicators,renderEvidenceImprovement,renderPositionHistory} from "./modules/position.js";
 import {loserCurrency,renderSavedLoserResult,renderLoserMarkets,renderLoserBasketPlan,renderLoserEvaluation,showLoserFailure,renderOpportunityWallets,renderOpportunity} from "./modules/opportunities.js";
 import {renderDashboard} from "./modules/dashboard.js";
+import {renderNewsInto,renderHoldingAnalyses} from "./modules/news.js";
 const form=$("#chat-form"),input=$("#message-input"),messages=$("#messages"),send=$("#send-button"),notice=$("#notice");
 const SESSION_KEY="portfolio-advisor-session-v1";
 let dashboardData=null,refreshing=false;
@@ -606,33 +607,6 @@ function renderChartLegend(defs){
 }
 /* ---------- News (headline discovery, never changes calculated levels) ---------- */
 let newsLoading=false;
-function relativeAge(iso){if(!iso)return"undated";const ms=Date.now()-Date.parse(iso);if(!Number.isFinite(ms)||ms<0)return"undated";const h=Math.floor(ms/3600000);if(h<1)return"under 1h ago";if(h<48)return h+"h ago";return Math.floor(h/24)+"d ago"}
-function safeHttps(url){try{const parsed=new URL(url);return parsed.protocol==="https:"?parsed.toString():null}catch{return null}}
-function renderNewsInto(root,news,{limit=3,onRetry}={}){
- root.replaceChildren();
- if(!news||!Array.isArray(news.positions)||!news.positions.length){root.append(el("p","empty-note","No held equities or ETFs to look up headlines for."));return}
- const cov=news.coverage||{requested:news.positions.length,successful:0};
- root.append(el("p","muted news-coverage","Headlines loaded for "+cov.successful+" of "+cov.requested+" holding"+(cov.requested===1?"":"s")+". Open the publisher before acting; headlines do not change stops or targets."));
- for(const position of news.positions){
-  const block=el("article","news-block"),head=el("div","news-head");
-  head.append(el("strong","",position.ticker),el("span","muted",position.name&&position.name!==position.ticker?position.name:""));
-  if(position.newsStatus==="unavailable"){head.append(el("span","status-chip danger","Unavailable"));block.append(head);block.append(el("p","news-empty","News providers did not respond for this ticker. This is not evidence of no news."));if(onRetry){const retry=el("button","secondary-button news-retry","Retry");retry.type="button";retry.addEventListener("click",()=>onRetry(position.ticker));block.append(retry)}root.append(block);continue}
-  if(position.retrievalError)head.append(el("span","status-chip warning","Cached"));
-  block.append(head);
-  if(position.retrievalError)block.append(el("p","news-empty",position.retrievalError));
-  if(!position.articles.length){block.append(el("p","news-empty","No recent headlines found (not evidence of no material news)."));root.append(block);continue}
-  const list=el("ul","news-list");
-  for(const article of position.articles.slice(0,limit)){
-   const item=el("li","news-item"),href=safeHttps(article.url);
-   if(href){const link=el("a","news-link",article.title);link.href=href;link.target="_blank";link.rel="noopener noreferrer";item.append(link)}else item.append(el("span","news-link",article.title));
-   const meta=el("div","news-meta");meta.append(el("span","muted",article.publisher+" · "+relativeAge(article.publishedAt)));
-   if(article.materiality==="high")meta.append(el("span","status-chip warning","Verify first"));
-   if(article.headlineTone==="potentially_negative")meta.append(el("span","status-chip danger","Negative wording"));else if(article.headlineTone==="potentially_positive")meta.append(el("span","status-chip positive","Positive wording"));
-   item.append(meta);list.append(item);
-  }
-  block.append(list);root.append(block);
- }
-}
 async function fetchNews(ticker,forceRefresh=false){
  const params=new URLSearchParams();if(ticker)params.set("ticker",ticker);if(forceRefresh)params.set("refresh","1");
  const response=await fetch("/api/news"+(params.toString()?"?"+params.toString():""),{headers:{Accept:"application/json"},cache:"no-store"});
@@ -659,41 +633,13 @@ $("#news-refresh").addEventListener("click",()=>void loadNews(true));
 $("#position-news-refresh").addEventListener("click",()=>{if(activePositionTicker)void loadPositionNews(activePositionTicker,true)});
 
 let holdingAnalysisLoading=false,holdingAnalysisRows=[];
-function renderHoldingAnalyses(){
- const root=$("#holding-ai-results");root.replaceChildren();
- if(!holdingAnalysisRows.length){root.append(el("p","empty-note","No saved AI analysis for this holding yet. Select Analyse with AI to create the first saved review."));$("#holding-ai-updated").textContent="No saved analysis yet.";$("#holding-ai-run").textContent="Analyse with AI";return}
- const latest=holdingAnalysisRows[0];$("#holding-ai-updated").textContent="Last saved "+new Date(latest.createdAt).toLocaleString("en-MY")+" · "+(latest.model||"Gemini");
- $("#holding-ai-run").textContent="Refresh AI analysis";
- holdingAnalysisRows.forEach((record,index)=>{
-  const card=el("article","holding-analysis-record"),details=document.createElement("details");details.open=index===0;
-  const summary=document.createElement("summary");summary.append(el("strong","",index===0?"Latest saved review":"Previous review"),el("span","muted",new Date(record.createdAt).toLocaleString("en-MY")+" · "+(record.model||"Gemini")));details.append(summary);
-  const content=el("div","holding-analysis-copy");content.append(renderMarkdown(record.text||"No analysis text was saved."));
-  const snapshot=record.newsSnapshot||{},positions=Array.isArray(snapshot.positions)?snapshot.positions:[],position=positions[0],articles=Array.isArray(position?.articles)?position.articles:[];
-  const news=el("section","holding-ai-sources"),heading=el("div","holding-ai-sources-heading");
-  heading.append(el("strong","","Saved source headlines"),el("span","muted",snapshot.retrievedAt?"Retrieved "+new Date(snapshot.retrievedAt).toLocaleString("en-MY"):"Retrieval time unavailable"));news.append(heading);
-  if(position?.retrievalError)news.append(el("p","news-empty",position.retrievalError));
-  if(position?.newsStatus==="unavailable")news.append(el("p","news-empty","News retrieval unavailable. This is not evidence that no news exists."));
-  else if(!articles.length)news.append(el("p","news-empty","No usable headlines were saved for this run. This is not evidence that no material news exists."));
-  else{
-   const list=el("ul","news-list");
-   articles.forEach(article=>{
-    const item=el("li","news-item"),href=safeHttps(article.url);
-    if(href){const link=el("a","news-link",article.title);link.href=href;link.target="_blank";link.rel="noopener noreferrer";item.append(link)}else item.append(el("span","news-link",article.title));
-    const meta=el("div","news-meta");meta.append(el("span","muted",(article.publisher||"Unknown publisher")+" · "+(article.publishedAt?new Date(article.publishedAt).toLocaleString("en-MY"):"undated")+" · "+(article.source||"RSS")));
-    if(article.materiality==="high")meta.append(el("span","status-chip warning","Verify first"));item.append(meta);list.append(item);
-   });news.append(list);
-  }
-  if(snapshot.coverage?.partialTickers?.length)news.append(el("p","form-warning","Partial provider coverage: Google News was in cooldown for this result."));
-  content.append(news);details.append(content);card.append(details);root.append(card);
- });
-}
 async function loadHoldingAnalyses(ticker){
  const root=$("#holding-ai-results");root.replaceChildren(el("p","empty-note","Loading saved AI reviews…"));
  try{
   const response=await fetch("/api/positions/"+encodeURIComponent(ticker)+"/analyses",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
   if(!response.ok)throw new Error(data.message||data.error||"Saved analyses could not be loaded.");
   if(activePositionTicker!==ticker)return;
-  holdingAnalysisRows=Array.isArray(data.analyses)?data.analyses:[];renderHoldingAnalyses();
+  holdingAnalysisRows=Array.isArray(data.analyses)?data.analyses:[];renderHoldingAnalyses(holdingAnalysisRows);
  }catch(error){root.replaceChildren(el("p","news-empty",error instanceof Error?error.message:"Saved analyses could not be loaded."))}
 }
 async function runHoldingAnalysis(ticker){
@@ -704,7 +650,7 @@ async function runHoldingAnalysis(ticker){
   const response=await fetch("/api/positions/"+encodeURIComponent(ticker)+"/analyse",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({refreshNews:true}),cache:"no-store"});
   const data=await response.json();if(!response.ok)throw new Error(data.message||data.error||"AI analysis could not be generated.");
   if(activePositionTicker!==ticker)return;
-  holdingAnalysisRows=[data.analysis,...holdingAnalysisRows.filter(item=>item.id!==data.analysis.id)];renderHoldingAnalyses();notify("AI review and source headlines saved for "+ticker+".");
+  holdingAnalysisRows=[data.analysis,...holdingAnalysisRows.filter(item=>item.id!==data.analysis.id)];renderHoldingAnalyses(holdingAnalysisRows);notify("AI review and source headlines saved for "+ticker+".");
  }catch(error){$("#holding-ai-results").replaceChildren(el("p","form-error",error instanceof Error?error.message:"AI analysis could not be generated. Your previous saved reviews remain available."));}
  finally{holdingAnalysisLoading=false;button.disabled=false;button.textContent=holdingAnalysisRows.length?"Refresh AI analysis":old;}
 }
