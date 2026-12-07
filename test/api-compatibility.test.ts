@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-const workerFiles = import.meta.glob("../src/index.ts", {
+const workerFiles = import.meta.glob(["../src/index.ts", "../src/routes/decision.ts"], {
   query: "?raw",
   import: "default",
   eager: true,
@@ -13,7 +13,7 @@ const uiFiles = import.meta.glob("../public/index.html", {
 
 describe("API and UI compatibility contracts", () => {
   it("keeps legacy mode fields beside the explicit policy version", () => {
-    const worker = workerFiles["../src/index.ts"];
+    const worker = Object.values(workerFiles).join("\n");
     expect(worker).toBeDefined();
     expect(worker).toContain('mode:"on",policyVersion:"losers_v2.0"');
     expect(worker).toContain('mode:"on",policyVersion:"decision_v2.0"');

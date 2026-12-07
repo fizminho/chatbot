@@ -1,4 +1,6 @@
 import {dispatchApiRoute} from "./routes/api";
+import {releaseReadinessEndpoint as releaseReadiness,runDecisionOutcomesBackfillNowEndpoint as runDecisionOutcomesBackfillNow,decisionOutcomesReadinessEndpoint as decisionOutcomesReadiness,decisionOutcomesEvaluationEndpoint as decisionOutcomesEvaluation} from "./routes/decision";
+import {historyEndpoint as history,newsEndpoint,dashboardEndpoint as dashboard} from "./routes/assistant";
 import {cleanupExpiredChatRateLimits} from "./rate-limit";
 import {json,secureAsset} from "./http";
 import {requireAccess,rateLimit} from "./middleware";
@@ -6,14 +8,14 @@ import {calculateHistoricalSimulation} from "./calc/historical-simulation";
 import {calculateHistoricalTechnicalTimeline} from "./calc/historical-technical-replay";
 import {calculateHistoricalSignalResearch} from "./calc/historical-signal-research";
 import {aggregateHistoricalSignalResearch} from "./calc/historical-signal-universe";
-import {runDecisionOutcomeBackfill,getDecisionOutcomeReadiness,getDecisionOutcomeEvaluation} from "./calc/decision/journal";
+import {runDecisionOutcomeBackfill} from "./calc/decision/journal";
 import {executeCommand} from "./portfolio";
 import type {ComputedReport} from "./calc/report";
 import {formatDecisionV2AttentionSummary,formatDecisionV2Panel} from "./calc/decision/format";
 import {enrichPortfolioValueHistory} from "./calc/portfolio-history";
 import {calculateTimeWeightedReturnV2,calculateXirrFromSnapshotsV2} from "./calc/accounting-v2";
 import {getUsdMyrRate} from "./data/fx";
-import {calculateCombinedMyrDisplay,calculateCombinedBuyingPower} from "./calc/fx";
+import {calculateCombinedBuyingPower} from "./calc/fx";
 import {getYahooDailyData,yahooCandleDate} from "./data/yahoo";
 import {getDailyLosers,calculateLiquidityMetrics,BURSA_LIQUIDITY_RULES,US_LIQUIDITY_RULES} from "./data/movers";
 import {resolveBursaYahooSymbol} from "./data/yahoo-symbol";
@@ -48,7 +50,7 @@ import {estimateMoomooMyBuyFees,estimateMoomooMySellFees} from "./calc/fees";
 import {calculateExitPlan, calculateAutomaticExitPolicy} from "./calc/exit-plan";
 import {CommandInputError,parseCommand} from "./commands";
 import {readChatContext,writeChatContext} from "./chat-cache";
-import {isSameOriginRequest,isValidSessionId,parseChatPayload} from "./validation";
+import {isSameOriginRequest,parseChatPayload} from "./validation";
 import type {D1Database,D1PreparedStatement,Env} from "./types";
 interface ScheduledControllerLike { scheduledTime:number; cron:string }
 interface ExecutionContextLike { waitUntil(promise:Promise<unknown>):void }
@@ -767,56 +769,9 @@ async function portfolioHistory(request:Request,env:Env):Promise<Response>{
   }:null,performance});
  }catch{return json({error:"portfolio_history_unavailable"},500)}
 }
-async function dashboard(request:Request,env:Env):Promise<Response>{
- const user=await requireAccess(request,env);
- if(user instanceof Response)return user;
- if(!env.DB)return json({error:"database_not_configured"},503);
- const result:{report:ComputedReport|null}={report:null};
- try{
-  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{
-   result.report=report;
-   return "";
-  });
-  if(!result.report)return json({error:"dashboard_unavailable"},500);
-  const usd=result.report.currencies.find(currency=>currency.currency==="USD");
-  const myr=result.report.currencies.find(currency=>currency.currency==="MYR");
-  let fx:{rate:number;asOf:string;source:"yahoo"|"cache";combinedMyr:number|null}|null=null;
-  if(usd&&myr){
-   try{
-    const rate=await getUsdMyrRate(env.CACHE);
-    const combined=calculateCombinedMyrDisplay(usd.totalValue,myr.totalValue,rate.rate);
-    fx={rate:rate.rate,asOf:rate.asOf,source:rate.source,combinedMyr:combined?.combinedMyr??null};
-   }catch{
-    fx=null;
-   }
-  }
-  return json({generatedAt:result.report.generatedAt,report:result.report,fx});
- }catch(error){
-  console.error("Portfolio dashboard request failed",{reason:error instanceof Error?error.message:"unknown"});
-  return json({error:"dashboard_unavailable",message:"The portfolio dashboard could not be refreshed. Please try again."},502);
- }
-}
 
-async function newsEndpoint(request:Request,env:Env):Promise<Response>{
- const user=await requireAccess(request,env);
- if(user instanceof Response)return user;
- if(!env.DB)return json({error:"database_not_configured"},503);
- const wanted=new URL(request.url).searchParams.get("ticker");
- if(wanted!==null&&!/^[A-Za-z0-9.^_-]{1,24}$/.test(wanted))return json({error:"invalid_ticker"},400);
- const result:{report:ComputedReport|null}={report:null};
- try{
-  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{result.report=report;return ""});
-  if(!result.report)return json({error:"news_unavailable"},500);
-  const base=result.report;
-  const scoped=wanted?{...base,positions:base.positions.filter(position=>position.portfolio.ticker.toUpperCase()===wanted.toUpperCase())}:base;
-  const forceRefresh=new URL(request.url).searchParams.get("refresh")==="1";
-  const keywordNews=await loadPortfolioNews(scoped,env.CACHE,fetch,new Date(),forceRefresh);const news=await classifyPortfolioNewsWithIlmu(keywordNews,scoped,env,env.DB!,fetch);
-  return json({generatedAt:new Date().toISOString(),news});
- }catch(error){
-  console.error("Portfolio news request failed",{reason:error instanceof Error?error.message:"unknown"});
-  return json({error:"news_unavailable",message:"Headlines could not be loaded right now. Your portfolio data is unaffected."},502);
- }
-}
+
+
 
 
 interface StoredHoldingAnalysis {
@@ -1625,92 +1580,16 @@ async function opportunityAnalysis(request:Request,env:Env):Promise<Response>{
  }catch(error){console.error("Opportunity analysis failed",{ticker,yahooSymbol,reason:error instanceof Error?error.message:"unknown"});return json({error:"opportunity_analysis_unavailable",message:error instanceof Error?error.message:"Market data or portfolio cash could not be loaded."},502);}
 }
 
-const REQUIRED_SCHEMA:{table:string;columns:string[]}[]=[
- {table:"holdings",columns:["ticker","qty","avg_cost","currency"]},
- {table:"transactions",columns:["id","ticker","side","qty","price","fee","ts","currency","usd_myr_rate"]},
- {table:"settings",columns:["key","value"]},
- {table:"chat_messages",columns:["session_id","role","content","ts"]},
- {table:"position_monitoring_history",columns:["ticker","as_of_date","recorded_at","close_price","status","evidence_score","evidence_confidence","evidence_json","levels_authority"]},
- {table:"position_trailing_state",columns:["ticker","quantity","average_cost","highest_close","high_watermark_date","trailing_stop","updated_at"]},
- {table:"portfolio_mutations",columns:["actor","idempotency_key","request_hash","operation","request_json","status","created_at"]},
- {table:"cash_movements",columns:["id","currency","movement_type","amount","description","reference_ticker","ts","actor"]},
- {table:"dividends",columns:["id","ticker","currency","gross_amount","tax_amount","net_amount","shares","per_share","ex_date","pay_date","ts","actor"]},
- {table:"portfolio_value_history",columns:["currency","snapshot_date","recorded_at","total_value","net_external_flow","completeness"]},
- {table:"holding_ai_analyses",columns:["id","ticker","created_at","model","prompt_version","news_snapshot_json","analysis_text","created_by"]},
- {table:"decision_journal",columns:["id","ticker","as_of_date","policy_version","action","news_decision","close","features_json","created_at"]},
- {table:"decision_outcome",columns:["journal_id","horizon_days","resolved_at"]},
- {table:"instrument_config",columns:["ticker","asset_type","sellable","lot_size","fractional","strategy","updated_at"]},
- {table:"loser_candidate_journal",columns:["id","market","ticker","yahoo_symbol","as_of_date","policy_version","losers_verdict","drop_cause","close","features_json","in_pool","created_at"]},
- {table:"loser_watchlist",columns:["market","ticker","added_date","expires_date","trigger_level","trigger_text","last_verdict","updated_at"]},
- {table:"loser_outcome",columns:["journal_id","horizon_days","fwd_return_pct","fwd_excess_vs_benchmark_pct","mae_pct","mfe_pct","stop_hit","resolved_at"]},
-];
-async function releaseReadiness(request:Request,env:Env):Promise<Response>{
- const user=await requireAccess(request,env);if(user instanceof Response)return user;
- const deployment=env.CF_VERSION_METADATA?{versionId:env.CF_VERSION_METADATA.id,versionTag:env.CF_VERSION_METADATA.tag,createdAt:env.CF_VERSION_METADATA.timestamp}:null;
- if(!env.DB)return json({status:"unavailable",error:"database_not_configured",workerVersion:env.APP_VERSION??"unversioned",deployment},503);
- try{
-  const tablesResult=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all<{name:string}>();
-  const available=new Set((tablesResult.results??[]).map(row=>row.name));
-  const checks=await Promise.all(REQUIRED_SCHEMA.map(async expected=>{
-   if(!available.has(expected.table))return {table:expected.table,ready:false,missingTable:true,missingColumns:expected.columns};
-   const columns=await env.DB!.prepare("PRAGMA table_info("+expected.table+")").all<{name:string}>();
-   const present=new Set((columns.results??[]).map(column=>column.name));
-   const missingColumns=expected.columns.filter(column=>!present.has(column));
-   return {table:expected.table,ready:missingColumns.length===0,missingTable:false,missingColumns};
-  }));
-  const ready=checks.every(check=>check.ready);
-  return json({status:ready?"ready":"incomplete",workerVersion:env.APP_VERSION??"unversioned",deployment,checkedAt:new Date().toISOString(),database:{ready,tables:checks}});
- }catch{
-  return json({status:"unavailable",error:"schema_check_failed",workerVersion:env.APP_VERSION??"unversioned",deployment},503);
- }
-}
 
 
-async function runDecisionOutcomesBackfillNow(request:Request,env:Env):Promise<Response>{
- const user=await requireAccess(request,env);if(user instanceof Response)return user;
- if(!env.DB||!env.CACHE)return json({status:"unavailable",error:"database_or_cache_not_configured",workerVersion:env.APP_VERSION??"unversioned"},503);
- const scheduledTime=Date.now();
- try{
-  // Refresh the same deterministic report/cache path used by the weekday cron first.
-  // This gives the backfill fresh cached Yahoo candles without adding a separate fetch path.
-  const captured:{report:ComputedReport|null}={report:null};
-  await executeCommand(env.DB,{kind:"report"},env.CACHE,async computed=>{captured.report=computed;return "";});
-  if(!captured.report)return json({status:"unavailable",error:"portfolio_report_unavailable",workerVersion:env.APP_VERSION??"unversioned"},502);
-  const summary=await runDecisionOutcomeBackfill(env.DB,env.CACHE,scheduledTime);
-  console.info("Manual Decision Engine outcome backfill completed",summary);
-  return json({status:summary.status==="error"?"error":"complete",workerVersion:env.APP_VERSION??"unversioned",
-   triggeredAt:new Date(scheduledTime).toISOString(),mode:"on",policyVersion:"decision_v2.0",measurementOnly:true,
-   reportRefreshed:true,backfill:summary,
-   note:"This is a measurement-only refresh. The backfill uses cached Yahoo daily candles populated by the normal report refresh; horizons without complete future trading bars remain pending."},
-   summary.status==="error"?502:200);
- }catch(error){
-  console.error("Manual Decision Engine outcome backfill failed",error instanceof Error?error.message:"unknown error");
-  return json({status:"error",error:"decision_outcome_backfill_failed",workerVersion:env.APP_VERSION??"unversioned"},502);
- }
-}
 
 
-async function decisionOutcomesReadiness(request:Request,env:Env):Promise<Response>{
- const user=await requireAccess(request,env);if(user instanceof Response)return user;
- if(!env.DB||!env.CACHE)return json({status:"unavailable",error:"database_or_cache_not_configured",workerVersion:env.APP_VERSION??"unversioned"},503);
- const result=await getDecisionOutcomeReadiness(env.DB,env.CACHE,Date.now());
- return json({ ...result, workerVersion:env.APP_VERSION??"unversioned", mode:"on", policyVersion:"decision_v2.0", measurementOnly:true },result.status==="available"?200:503);
-}
 
-async function decisionOutcomesEvaluation(request:Request,env:Env):Promise<Response>{
- const user=await requireAccess(request,env);if(user instanceof Response)return user;
- if(!env.DB)return json({status:"unavailable",error:"database_not_configured",workerVersion:env.APP_VERSION??"unversioned"},503);
- try{
-  const result=await getDecisionOutcomeEvaluation(env.DB);
-  return json({status:"available",workerVersion:env.APP_VERSION??"unversioned",
-   checkedAt:new Date().toISOString(),mode:"on",policyVersion:"decision_v2.0",measurementOnly:true,...result,
-   aggregateScope:"horizons is the legacy all-policy aggregate; use byPolicyVersion for comparisons.",
-   note:"Descriptive journal observations only. Paired actions compare v1 labels with v2 legacy-mapped labels. Flip rates compare consecutive user-facing labels per ticker. These are observations, not predictive performance claims."});
- }catch(error){
-  console.error("Decision outcome evaluation unavailable",error instanceof Error?error.message:"unknown error");
-  return json({status:"unavailable",error:"decision_outcome_evaluation_failed",workerVersion:env.APP_VERSION??"unversioned"},503);
- }
-}
+
+
+
+
+
 
 async function historicalSimulation(request:Request,env:Env):Promise<Response>{
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
@@ -1793,5 +1672,4 @@ async function historicalUniverseResearch(request:Request,env:Env):Promise<Respo
  return json({...result,samplingIntervalSessions:5,maxTickersPerRun:8});
 }
 
-async function history(request:Request,env:Env):Promise<Response>{const user=await requireAccess(request,env);if(user instanceof Response)return user;const id=new URL(request.url).searchParams.get("session_id");if(!id||!isValidSessionId(id))return json({error:"invalid_session_id"},400);return json({messages:await readChatContext(env.CACHE,user.subject,id)})}
 export default{async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="GET"&&u.pathname==="/health")return json({status:"ok",version:env.APP_VERSION??"unversioned",deployment:env.CF_VERSION_METADATA?{versionId:env.CF_VERSION_METADATA.id,versionTag:env.CF_VERSION_METADATA.tag,createdAt:env.CF_VERSION_METADATA.timestamp}:null});const routed=await dispatchApiRoute(request,env,{historicalSimulation,historicalUniverseResearch,releaseReadiness,decisionOutcomesReadiness,decisionOutcomesEvaluation,runDecisionOutcomesBackfillNow,chat,history,dashboard,newsEndpoint,holdingAnalyses,createHoldingAnalysis,opportunityLosers,planLosersBasketEndpoint,loserBaselineQueueStatus,runLoserBaselineResearchNow,losersEvaluation,opportunityAnalysis,estimateTradeFees,exportBackup,restorePreview,restoreConfirm,previewImport,confirmImport,activity,cashMovements,createCashMovement,portfolioHistory,createPosition,tradePosition,updatePositionNav,deletePosition,updatePositionMetadata,positionChart},json);if(routed)return routed;if(u.pathname.startsWith("/api/"))return json({error:"not_found"},404);if(request.method==="GET"||request.method==="HEAD")return secureAsset(await env.ASSETS.fetch(request));return json({error:"method_not_allowed"},405)},scheduled(controller:ScheduledControllerLike,env:Env,ctx:ExecutionContextLike):void{ctx.waitUntil((async()=>{if(env.DB)await cleanupExpiredChatRateLimits(env.DB,controller.scheduledTime);if(controller.cron==="30 9 * * 1-5")await runLoserResearchBackfill(env,controller.scheduledTime);else await runDailyPortfolioSnapshot(env,controller.scheduledTime)})())}};
