@@ -102,7 +102,20 @@ export function calculateExitPlan(input:{
 }):ExitPlan {
   const quantity=valid(input.quantity)?input.quantity:0;
   if(!input.policy||!Number.isFinite(input.policy.tp1Fraction)||input.policy.tp1Fraction<=0||input.policy.tp1Fraction>=1||!valid(input.policy.lotSize)){
-    return {configured:false,decision:{status:"unavailable",quantity:null,triggerPrice:null,reason:"Automatic sizing is unavailable because the instrument trading increment or required technical evidence is incomplete."},policySource:"unavailable",quantity,lotSize:null,tp1Fraction:null,tp1ActualFraction:null,tp1AlreadyFilled:false,tp1Quantity:null,tp1Remaining:null,tp2QuantityAfterTp1:null,slQuantity:quantity>0?quantity:null,tp1EstimatedProceeds:null,tp2EstimatedProceedsAfterTp1:null,slEstimatedProceeds:null,notes:["TP1 allocation is unavailable because the instrument trading increment or required technical evidence is incomplete. The full recorded holding quantity remains available as the SL exit quantity. No manual override is available; refresh the analysis when reliable inputs are available."]};
+    const stopPrice=valid(input.stopPrice??Number.NaN)?input.stopPrice!:null;
+    const currentPrice=valid(input.currentPrice??Number.NaN)?input.currentPrice!:null;
+    const stopTriggered=input.sellable!==false&&input.priceIsFresh===true&&stopPrice!==null&&currentPrice!==null&&currentPrice<=stopPrice;
+    return {
+      configured:false,
+      decision:stopTriggered
+        ?{status:"sell_all_stop",quantity,triggerPrice:stopPrice,reason:"The latest fresh daily close is at or below the active protective stop. Review the full remaining position; this is a read-only advisory, not an order."}
+        :{status:"unavailable",quantity:null,triggerPrice:null,reason:"The TP allocation is unavailable because structural targets or the instrument trading increment are incomplete. The protective stop remains independently monitored."},
+      policySource:"unavailable",quantity,lotSize:null,tp1Fraction:null,tp1ActualFraction:null,tp1AlreadyFilled:false,
+      tp1Quantity:null,tp1Remaining:null,tp2QuantityAfterTp1:null,slQuantity:quantity>0?quantity:null,
+      tp1EstimatedProceeds:null,tp2EstimatedProceedsAfterTp1:null,
+      slEstimatedProceeds:stopPrice!==null&&quantity>0?quantity*stopPrice:null,
+      notes:["The full TP ladder is unavailable because a clean target or valid instrument increment is missing. The protective stop remains active independently; no TP percentage is fabricated."],
+    };
   }
   const tp1AlreadyFilled=input.policy.tp1Filled===true;
   let tp1Quantity=tp1AlreadyFilled?0:floorToLot(quantity*input.policy.tp1Fraction,input.policy.lotSize);
