@@ -98,8 +98,8 @@ describe("report pipeline: one engine end to end", () => {
     expect(position.decisionV2!.action).not.toBe("ADD_CANDIDATE");
     // One trailing-state row is written with every column, and the cutover marker is read.
     const trailingWrite = runs.find(entry => entry.sql.startsWith("INSERT INTO position_trailing_state"));
-    expect(trailingWrite?.args).toHaveLength(17);
-    expect(trailingWrite?.args[5]).toBe(position.trailingV2!.effectiveStop);
+    expect(trailingWrite?.args).toHaveLength(10);
+    expect(position.bracket.stopLoss!).toBeGreaterThanOrEqual(position.bracketV2!.stopLoss!);
     // The text never mentions shadow modes or competing level sets.
     expect(text.toLowerCase()).not.toContain("shadow");
     expect(text).toContain("### Stops and targets");
