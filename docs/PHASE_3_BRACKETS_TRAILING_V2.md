@@ -3,11 +3,13 @@
 > **Standardisation note:** Shadow-mode rollout flags have been removed. Decision Engine v2, Accounting V2 and the Daily Losers v2 research label are now authoritative (Daily Losers is switched by `LOSERS_PIPELINE_V2=on|off`). Where this historical design note says "shadow", read it as the reference or comparison output described in `docs/ARCHITECTURE_DECISIONS.md`.
 
 
-**Status:** Merged to main as shadow-only calculations. V1 remains authoritative for management labels, existing stop logic, exit plans and sizing.
+**Status:** V2 is authoritative for mature positions with at least 60 valid daily bars, standard-history mode and a valid V2 structural stop. V1 remains the explicitly provisional fallback when V2 cannot establish a valid market/level set or when history is limited.
 
 ## Safety boundary
 
-- V2 bracket and trailing levels are research comparisons only. They do not replace the v1 bracket, trailing stop, management status, action label or v1 sizing.
+- Mature positions meeting the authority criteria use V2 structural stop/targets and the V2 ratcheted high-watermark stop for management, exit planning, portfolio risk and sizing.
+- Limited-history positions, IPO discovery and securities with unavailable V2 exchange/price-level evidence retain the existing V1 provisional path; the report exposes `levelsAuthority` as `v1` or `v2`.
+- V1 trailing state continues to be maintained for comparison/rollback, but it does not override V2 levels for mature positions.
 - No order execution or broker API is present.
 - Migration 0013 adds v2 watermark and initial-risk columns to the existing position_trailing_state table. The normal Wrangler deployment workflow applies migrations; no manual SQLite or local migration step is required.
 - V2 intraday breach is informational only. The daily-close path remains authoritative.
@@ -61,7 +63,7 @@ Official SEC sources:
 
 - Portfolio average-cost replay and transaction-lot accounting do not yet fully process corporate-action splits. The v2 trailing reference adjusts its own lot-entry reference when Yahoo supplies the split event, but this is not a replacement for the Phase 8 accounting work.
 - The current instrument configuration does not identify Bursa bond ETF, equity ETF, commodity ETF or ETBS subtypes. Unknown ETF tick size is therefore not guessed.
-- US OTC and unknown-market v2 brackets are withheld. Trailing chandelier math may still be shown as an unrounded analytical level where a tick schedule is unavailable; it is not an order price.
+- US OTC and unknown-market V2 brackets are withheld. Those positions retain the V1 provisional path rather than silently assuming a tick schedule. Trailing chandelier math may still be shown as an unrounded analytical level where a tick schedule is unavailable; it is not an order price.
 - No empirical hit-rate samples are available yet, so the empirical break-even path cannot qualify an add-candidate.
 
 ## Validation
@@ -72,4 +74,4 @@ Official SEC sources:
 
 ## Rollback
 
-Keep v1 authoritative and ignore the v2 report fields. The v2 watermark columns may remain unused; no v1 state or decision logic needs to be reverted.
+Revert the V2 authority adapter and the `levelsAuthority` promotion in portfolio orchestration. V1 trailing columns remain maintained, and V2 watermark columns may remain in D1 unused. No trade or broker integration is involved.
