@@ -15,7 +15,7 @@ import {formatDecisionV2AttentionSummary,formatDecisionV2Panel} from "./calc/dec
 import {enrichPortfolioValueHistory} from "./calc/portfolio-history";
 import {calculateTimeWeightedReturnV2,calculateXirrFromSnapshotsV2} from "./calc/accounting-v2";
 import {getUsdMyrRate} from "./data/fx";
-import {calculateCombinedMyrDisplay,calculateCombinedBuyingPower} from "./calc/fx";
+import {calculateCombinedBuyingPower} from "./calc/fx";
 import {getYahooDailyData,yahooCandleDate} from "./data/yahoo";
 import {getDailyLosers,calculateLiquidityMetrics,BURSA_LIQUIDITY_RULES,US_LIQUIDITY_RULES} from "./data/movers";
 import {resolveBursaYahooSymbol} from "./data/yahoo-symbol";
@@ -50,7 +50,7 @@ import {estimateMoomooMyBuyFees,estimateMoomooMySellFees} from "./calc/fees";
 import {calculateExitPlan, calculateAutomaticExitPolicy} from "./calc/exit-plan";
 import {CommandInputError,parseCommand} from "./commands";
 import {readChatContext,writeChatContext} from "./chat-cache";
-import {isSameOriginRequest,isValidSessionId,parseChatPayload} from "./validation";
+import {isSameOriginRequest,parseChatPayload} from "./validation";
 import type {D1Database,D1PreparedStatement,Env} from "./types";
 interface ScheduledControllerLike { scheduledTime:number; cron:string }
 interface ExecutionContextLike { waitUntil(promise:Promise<unknown>):void }
