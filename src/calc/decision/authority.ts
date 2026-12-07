@@ -2,21 +2,25 @@ import type { ManagementAdvice } from "../management";
 import type { DecisionV2 } from "./types";
 
 /**
- * Applies the V2 action to the existing user-facing management contract.
- * Existing stop, data-quality and limited-history safeguards remain authoritative.
+ * Applies the decision-engine action to the user-facing management contract.
+ *
+ * Level-based safety states (stop reached / close to stop) and data-maturity states
+ * (IPO, limited history, insufficient data) outrank the score. A weak TP1 reward/risk
+ * on a mature (standard-mode) position is evidence the engine already scores through
+ * its reward_room feature, so it no longer forces an Exit Review by itself.
  * Stops, brackets, sizing and exit quantities are deliberately not changed here.
  */
-export function applyDecisionV2Authority(
+export function applyDecisionAuthority(
   management: ManagementAdvice,
   decision: DecisionV2 | null,
+  analysisMode: "standard" | "limited_history" | "ipo_early_stage" = "standard",
 ): ManagementAdvice {
   if (!decision) return management;
 
-  // Preserve the existing defensive response for safety-critical V1 states.
   if (management.status === "stop_breached" || management.status === "stop_watch") {
     return { ...management, actionLabel: "Reduce Risk" };
   }
-  if (management.status === "review_risk") {
+  if (management.status === "review_risk" && analysisMode !== "standard") {
     return { ...management, actionLabel: "Exit Review" };
   }
   if (management.status === "ipo_early_stage" || management.status === "limited_history" ||
@@ -49,9 +53,9 @@ export function applyDecisionV2Authority(
   const actionName = decision.action.replace(/_/g, " ").toLowerCase();
   return {
     ...management,
-    title: "Decision v2: " + actionName,
+    title: "Decision: " + actionName,
     action: descriptions[decision.action],
     actionLabel: labels[decision.action],
-    reasons: [...management.reasons, "User-facing management action is mapped from deterministic Decision Engine v2."],
+    reasons: [...management.reasons, "The user-facing action is produced by the deterministic decision engine."],
   };
 }

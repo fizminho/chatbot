@@ -133,7 +133,8 @@ export function advisePosition(input: ManagementInput): ManagementAdvice {
   } else if (bracketStatusMismatch) {
     flags.push("The supplied bracket status flags weak reward/risk, but TP1 provides " + tp1RewardRisk!.toFixed(2) + "R against the effective stop; the effective-stop calculation takes precedence.");
   }
-  if (input.signal === "Negative") flags.push("The technical rule-count signal is Negative; review the position thesis and risk rather than relying on targets alone.");
+  // The legacy rule-count signal only informs provisional (short-history) reviews; mature positions are judged by the decision engine.
+  if (input.signal === "Negative" && analysisMode !== "standard") flags.push("The provisional technical rule-count signal is Negative; review the position thesis and risk rather than relying on targets alone.");
   if (input.rsi14 !== null && input.rsi14 >= 70) flags.push("RSI(" + (input.rsiPeriod ?? 14) + ") is at or above 70, indicating an overbought reading, not a sell signal by itself.");
 
   const stopDistanceAtr = (input.last - input.stopLoss) / input.atr14;
