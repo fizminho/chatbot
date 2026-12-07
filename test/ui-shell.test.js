@@ -6,6 +6,7 @@ const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8
 const domJs = readFileSync(new URL("../public/modules/dom.js", import.meta.url), "utf8");
 const formatJs = readFileSync(new URL("../public/modules/format.js", import.meta.url), "utf8");
 const markdownJs = readFileSync(new URL("../public/modules/markdown.js", import.meta.url), "utf8");
+const decisionJs = readFileSync(new URL("../public/modules/decision.js", import.meta.url), "utf8");
 
 describe("mobile navigation shell", () => {
   it("keeps all seven primary destinations in one bottom-navigation row", () => {
@@ -56,15 +57,16 @@ describe("Decision V2 position interface", () => {
     expect(html).toContain('id="decision-chip"');
     expect(html).toContain('id="decision-content"');
     for (const label of ["What supports it","What argues against it","Invalidation","Safety gates active","Why adding is not supported"]) {
-      expect(appJs).toContain(label);
+      expect(decisionJs).toContain(label);
     }
-    expect(appJs).toContain("function renderDecisionPanel(summary)");
-    expect(appJs).toContain("function decisionChip(d)");
+    expect(decisionJs).toContain("function renderDecisionPanel(summary)");
+    expect(decisionJs).toContain("function decisionChip(d)");
   });
   it("uses the decision action queue for attention and keeps dynamic content in text nodes", () => {
     expect(appJs).toContain("report.actionQueue||[]");
     expect(appJs).toContain("decisionNeedsAttention(p)");
-    expect(appJs).toContain("Why adding is not supported");
+    expect(decisionJs).not.toContain("innerHTML");
+    expect(decisionJs).toContain("Why adding is not supported");
     expect(appJs).not.toMatch(/decision-content[\\s\\S]{0,500}innerHTML/);
   });
 });
@@ -138,11 +140,13 @@ describe("daily losers shortlist",()=>{
 
 
 describe("frontend ES module boundary", () => {
-  it("loads the app as a browser module and keeps shared DOM/format helpers outside the entry point", () => {
-    expect(html).toContain('<script type="module" src="/app.js?v=20261207-pr148-modules"></script>');
+  it("loads the app as browser modules and keeps shared view helpers outside the entry point", () => {
+    expect(html).toContain('<script type="module" src="/app.js?v=20261207-phase10-decision-ui"></script>');
     expect(appJs).toContain('from "./modules/dom.js"');
     expect(appJs).toContain('from "./modules/format.js"');
     expect(appJs).toContain('from "./modules/markdown.js"');
+    expect(appJs).toContain('from "./modules/decision.js"');
+    expect(decisionJs).toContain("export function renderDecisionPanel");
     expect(domJs).toContain("export const $ =");
     expect(domJs).toContain("export const $$ =");
     expect(domJs).toContain("export function chip(");
