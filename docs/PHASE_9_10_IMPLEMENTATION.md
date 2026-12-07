@@ -28,14 +28,14 @@ No LLM is allowed to calculate financial values, invent numeric claims, or place
 - Fee estimates, Daily Losers discovery, manual baseline-backfill endpoint, baseline-queue diagnostics/evaluation, basket planning and full opportunity-analysis endpoints now live in the opportunities route module. The backfill runner is injected to avoid a circular dependency. The shared Malaysia-local date helper is in src/time.ts.
 - JSON response/security-header helpers are in src/http.ts.
 - Access authentication and chat rate-limit middleware are in src/middleware.ts.
-- The browser entry is loaded as an ES module. Shared DOM, formatting, Markdown rendering and the Decision V2 panel controller are extracted under public/modules/.
+- The browser entry is loaded as an ES module and reduced to app orchestration. Shared DOM, formatting, Markdown, chat, news, dashboard, holdings, opportunities, Decision V2 and position-detail controllers are separated under public/modules/. Every module is syntax-checked and the module graph is imported in Vitest.
 - Scheduled cron dispatch is isolated in src/scheduled.ts, with a regression test for the exact 30 9 * * 1-5 Daily Losers cron and the fallback portfolio snapshot path. The weekday portfolio snapshot and its idempotent D1 persistence live in src/jobs/portfolio-snapshot.ts; Daily Losers watchlist/outcome/baseline backfill lives in src/jobs/losers.ts.
 - Route dispatch, HTTP helper and frontend module-boundary tests protect the extracted contracts.
 
 ### Remaining incremental work
 
 - Remaining Worker-entry responsibilities are the final Worker composition and route-handler dependency map. The job implementations are now isolated; preserve cron dispatch, bounded Yahoo usage, queue limits and D1 idempotency in any further cleanup.
-- Continue moving view-specific browser controllers from public/app.js into modules. Keep textContent-based rendering and the existing XSS tests intact.
+- Keep public/app.js as orchestration and only extract additional UI code when a stable feature boundary exists. Preserve textContent-based rendering and the XSS tests.
 - Continue updating architecture documentation and README limitations as each extraction lands.
 
 These are structural changes only. They must not alter decision policy, accounting, portfolio calculations, market-data budgets, API fields, or UI behaviour.

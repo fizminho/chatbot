@@ -6,6 +6,16 @@ import {loserCurrency,renderSavedLoserResult,renderLoserMarkets,renderLoserBaske
 import {renderDashboard} from "./modules/dashboard.js";
 import {renderNewsInto,renderHoldingAnalyses} from "./modules/news.js";
 import {renderHoldingsView} from "./modules/holdings.js";
+function openAnalysisPosition(event){
+ const button=event.target.closest("[data-analysis-ticker]");
+ if(!button)return;
+ void loadPosition(button.dataset.analysisTicker);
+}
+$("#risk-content").addEventListener("click",openAnalysisPosition);
+$("#concentration-content").addEventListener("click",openAnalysisPosition);
+$("#quality-list").addEventListener("click",openAnalysisPosition);
+
+
 import {initChat} from "./modules/chat.js";
 const notice=$("#notice");
 let dashboardData=null,refreshing=false;
