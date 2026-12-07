@@ -89,6 +89,7 @@ export function buildLosersAssessment(input: LosersAssessmentInput): LosersAsses
       last: latest.close,
       averageCost: latest.close,
       targetPolicy: "entry",
+      swingLowSource: "donchian20",
       previousRegimeInput: input.previousRegimeInput,
     });
   } catch {
