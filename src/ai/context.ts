@@ -95,6 +95,39 @@ function filterNews(context: PortfolioNewsContext | undefined, tickers: Set<stri
   };
 }
 
+/**
+ * The model receives one effective set of levels. Compatibility duplicates are removed so a second, conflicting
+ * bracket or trailing-stop value cannot be quoted as if it were authoritative.
+ */
+function slimPositionForAi(position: ComputedReportPosition): Record<string, unknown> {
+  const { trailing: _legacyTrailing, bracketV2, trailingV2, indicators, ...rest } = position as ComputedReportPosition & { trailing?: unknown };
+  const out: Record<string, unknown> = { ...rest };
+  if (bracketV2) {
+    out.levelDetails = {
+      stopBasis: bracketV2.stopBasis,
+      lossCapBinding: bracketV2.lossCapBinding,
+      targetMethod: bracketV2.targetMethod,
+      target2Method: bracketV2.target2Method,
+      recentHigherLow: bracketV2.recentHigherLow,
+      breakevenWinRateGross: bracketV2.breakevenWinRateGross,
+      breakevenWinRateNet: bracketV2.breakevenWinRateNet,
+      feeEstimateComplete: bracketV2.feeEstimateComplete,
+      tickSize: bracketV2.tickSize,
+    };
+  }
+  if (trailingV2) {
+    const { timeStopAdvisory: _unused, ...trailingRest } = trailingV2 as typeof trailingV2 & { timeStopAdvisory?: unknown };
+    out.trailingV2 = trailingRest;
+  }
+  if (indicators) {
+    if (position.bracket?.levelSource === "structural") {
+      const { signal: _ruleCount, ...indicatorRest } = indicators;
+      out.indicators = indicatorRest;
+    } else out.indicators = indicators;
+  }
+  return out;
+}
+
 /** Produces a bounded report slice. Portfolio-wide MYR totals remain intact; the full position inventory is never sent. */
 export function buildAiContext(question: string, report: ComputedReport, options: AiContextOptions = {}): AiContextPayload {
   const route = routeAiQuestion(question, report);
@@ -120,7 +153,7 @@ export function buildAiContext(question: string, report: ComputedReport, options
       action: decision.action,
       transition: decision.transition,
       asOfDate: decision.asOfDate,
-      reasons: [...decision.gatesTriggered, ...decision.reviewTriggers.map(trigger => trigger.condition)],
+      reasons: [...decision.gatesTriggered, ...decision.addBlockers, ...decision.reviewTriggers.map(trigger => trigger.condition)],
     }];
   });
   const riskV2 = report.portfolioRiskV2 ? {
@@ -149,7 +182,7 @@ export function buildAiContext(question: string, report: ComputedReport, options
       staleTickers,
       undatedTickers,
     },
-    positions,
+    positions: positions.map(slimPositionForAi),
     actionQueue: actionQueue.filter(item => tickers.has(item.ticker)).slice(0,5),
     currencies: report.currencies ?? [],
     combinedPortfolio: combined ? {
