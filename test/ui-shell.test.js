@@ -44,7 +44,7 @@ describe("v2 UX additions", () => {
     expect(newsJs).toContain("export function renderNewsInto");
     expect(newsJs).toContain("export function renderHoldingAnalyses");
     expect(newsJs).not.toContain("innerHTML");
-    expect(appJs).toContain("noopener noreferrer");
+    expect(newsJs).toContain("noopener noreferrer");
     expect(appJs).not.toMatch(/news[\s\S]{0,200}innerHTML/);
   });
 
