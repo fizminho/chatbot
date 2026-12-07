@@ -28,35 +28,52 @@ const LEGACY_NEWS: Record<ActionV2, DecisionV2["legacyNewsDecision"]> = {
   WAIT: "wait", WAIT_DATA: "wait",
 };
 
-function entryQuality(input: DecisionInput, score: number | null, coverage: number, blockAdd: boolean, eventWithinThreeSessions: boolean): boolean {
+/**
+ * Evaluates every technical, risk and sizing condition so the user can see why an addition is not supported.
+ */
+function evaluateEntryQuality(input: DecisionInput, score: number | null, coverage: number, gateBlockers: string[]): { met: boolean; blockers: string[] } {
+  const blockers = [...gateBlockers];
+  const block = (code: string) => { if (!blockers.includes(code)) blockers.push(code); };
   const indicators = input.indicators;
   const bracket = input.bracketV2;
-  if (blockAdd || score === null || score < 0.45 || coverage < 0.7 || !indicators || !bracket ||
-      bracket.status !== "ready" || bracket.riskReward1 === null || bracket.riskReward1 < 2 ||
-      bracket.breakevenWinRateNet === null || !bracket.feeEstimateComplete ||
-      (input.regime !== "TREND_UP" && input.regime !== "RANGE") ||
-      input.close === null || indicators.atr14 === null || indicators.atr14 <= 0 ||
-      indicators.relativeStrength60 === null || indicators.relativeStrength60 < 0) return false;
+  if (score === null || score < 0.45) block("score_below_0_45");
+  if (coverage < 0.7) block("evidence_coverage_below_0_7");
+  if (!indicators) block("indicators_unavailable");
+  if (!bracket || bracket.status !== "ready" || bracket.riskReward1 === null) block("structural_bracket_unavailable");
+  else if (bracket.riskReward1 < 2) block("reward_risk_below_2");
+  if (bracket && (bracket.breakevenWinRateNet === null || !bracket.feeEstimateComplete)) block("fee_estimate_incomplete");
+  if (input.regime !== "TREND_UP" && input.regime !== "RANGE") block("regime_not_trend_up_or_range");
+  if (indicators && (indicators.relativeStrength60 === null || indicators.relativeStrength60 < 0)) block("relative_strength_unavailable_or_negative");
 
-  const stopDistanceAtr = bracket.stopLoss === null ? null : (input.close - bracket.stopLoss) / indicators.atr14;
-  if (stopDistanceAtr === null || stopDistanceAtr <= 0 || stopDistanceAtr > 3) return false;
-  const distanceSma20 = indicators.distanceSma20Atr;
-  if (distanceSma20 !== null && distanceSma20 > 2.5) return false;
-  const pullbackQuality = distanceSma20 !== null && Math.abs(distanceSma20) <= 1;
-  const breakoutQuality = indicators.donchian20.position !== null && indicators.donchian20.position >= 0.98 &&
-    indicators.volumeRatio !== null && indicators.volumeRatio >= 1.2 &&
-    (distanceSma20 === null || distanceSma20 <= 2.5);
-  if (input.regime === "TREND_UP" && !pullbackQuality && !breakoutQuality) return false;
-
-  if (input.regime === "RANGE") {
-    const nearHigherLow = bracket.recentHigherLow !== null && input.close >= bracket.recentHigherLow &&
-      input.close - bracket.recentHigherLow <= indicators.atr14;
-    if (!nearHigherLow) return false;
+  if (indicators && bracket && input.close !== null && indicators.atr14 !== null && indicators.atr14 > 0) {
+    const stopDistanceAtr = bracket.stopLoss === null ? null : (input.close - bracket.stopLoss) / indicators.atr14;
+    if (stopDistanceAtr === null || stopDistanceAtr <= 0 || stopDistanceAtr > 3) block("stop_distance_over_3_atr");
+    const distanceSma20 = indicators.distanceSma20Atr;
+    if (distanceSma20 !== null && distanceSma20 > 2.5) block("extended_above_sma20");
+    const pullbackQuality = distanceSma20 !== null && Math.abs(distanceSma20) <= 1;
+    const breakoutQuality = indicators.donchian20.position !== null && indicators.donchian20.position >= 0.98 &&
+      indicators.volumeRatio !== null && indicators.volumeRatio >= 1.2 &&
+      (distanceSma20 === null || distanceSma20 <= 2.5);
+    if (input.regime === "TREND_UP" && !pullbackQuality && !breakoutQuality) block("no_pullback_or_breakout_setup");
+    if (input.regime === "RANGE") {
+      const nearHigherLow = bracket.recentHigherLow !== null && input.close >= bracket.recentHigherLow &&
+        input.close - bracket.recentHigherLow <= indicators.atr14;
+      if (!nearHigherLow) block("range_not_near_higher_low");
+    }
+  } else if (indicators && (indicators.atr14 === null || indicators.atr14 <= 0)) {
+    block("atr_unavailable");
   }
-  return input.combinedNavComplete && input.projectedAddQuantity !== null && input.projectedAddQuantity > 0 &&
-    input.projectedCombinedWeightPct !== null && input.projectedCombinedWeightPct <= 25 &&
-    input.projectedStopExposurePct !== null && input.projectedStopExposurePct <= 5 &&
-    input.negativeMaterialNews === false && !eventWithinThreeSessions;
+
+  if (!input.combinedNavComplete || input.projectedAddQuantity === null || input.projectedAddQuantity <= 0 ||
+      input.projectedCombinedWeightPct === null || input.projectedCombinedWeightPct > 25 ||
+      input.projectedStopExposurePct === null || input.projectedStopExposurePct > 5) {
+    block("sizing_or_portfolio_fit_unavailable");
+  }
+  if (input.negativeMaterialNews !== false) {
+    block(input.negativeMaterialNews === true ? "negative_material_news" : "news_assessment_unavailable");
+  }
+  if (input.negativeNewsTone === true && input.negativeMaterialNews !== true) block("negative_news_tone");
+  return { met: blockers.length === 0, blockers };
 }
 
 function actionForScore(score: number | null, input: DecisionInput, eligible: boolean): ActionV2 {
@@ -71,16 +88,17 @@ function actionForScore(score: number | null, input: DecisionInput, eligible: bo
 }
 
 function invalidationLevel(input: DecisionInput): { level: number | null; basis: string } {
+  if (input.stopLoss !== null && Number.isFinite(input.stopLoss)) return { level: input.stopLoss, basis: "effective stop: the higher of the structural stop and high-watermark trailing stop" };
   const structuralStop = input.bracketV2?.stopLoss ?? null;
-  if (structuralStop !== null && Number.isFinite(structuralStop)) return { level: structuralStop, basis: "v2 structural stop reference" };
-  if (input.stopLoss !== null && Number.isFinite(input.stopLoss)) return { level: input.stopLoss, basis: "existing effective daily-close stop reference (v1)" };
+  if (structuralStop !== null && Number.isFinite(structuralStop)) return { level: structuralStop, basis: "structural stop reference" };
   return { level: null, basis: "unavailable: no validated stop level" };
 }
 
 export function decidePosition(input: DecisionInput): DecisionV2 {
   const gates = evaluateDecisionGates(input);
   const scored = calculateDecisionScore(input.features, input.negativeMaterialNews);
-  const entryQualityMet = entryQuality(input, scored.score, scored.coverage, gates.blockAdd, gates.eventWithinThreeSessions);
+  const entry = evaluateEntryQuality(input, scored.score, scored.coverage, gates.addBlockers);
+  const entryQualityMet = entry.met && !gates.eventWithinThreeSessions;
   const candidate = gates.forcedAction ?? actionForScore(scored.score, input, entryQualityMet);
   const transition = applyDecisionHysteresis({
     candidate,
@@ -105,6 +123,14 @@ export function decidePosition(input: DecisionInput): DecisionV2 {
   if (input.negativeMaterialNews === true) reviewTriggers.push({ condition: "reassess thesis after negative material news", level: null });
   if (transition.transition === "held_by_hysteresis") reviewTriggers.push({ condition: "score must confirm across another daily snapshot before changing the action", level: null });
 
+  const advisories: string[] = [];
+  const stalled = (input.barsHeld ?? 0) >= 30 && input.positionReturnAtr !== null && input.positionReturnAtr !== undefined &&
+    Math.abs(input.positionReturnAtr) < 0.5 && scored.score !== null && scored.score <= 0;
+  if (stalled) {
+    advisories.push("stalled_position");
+    reviewTriggers.push({ condition: "stalled position: no meaningful progress for 30+ sessions with a non-positive score; reassess the thesis and use of capital", level: null });
+  }
+
   const dataQualityFlags = [...gates.dataQualityFlags];
   if (input.regime === "UNKNOWN") dataQualityFlags.push("market_regime_unknown");
   return {
@@ -121,7 +147,8 @@ export function decidePosition(input: DecisionInput): DecisionV2 {
     highVol: input.indicators?.atrPctPercentile !== null && input.indicators?.atrPctPercentile !== undefined
       ? input.indicators.atrPctPercentile >= 80 : false,
     gatesTriggered: gates.gatesTriggered,
-    addBlockers: gates.addBlockers,
+    addBlockers: entryQualityMet ? [] : entry.blockers,
+    advisories,
     drivers: explanation.drivers,
     counterEvidence: explanation.counterEvidence,
     invalidation: invalidationLevel(input),
