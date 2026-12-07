@@ -812,3 +812,376 @@ button:disabled {
     transition-duration: .01ms !important;
   }
 }
+
+
+/* Phase 2: screen-specific hierarchy. Each treatment follows the decision made
+   on that screen; the existing data renderers and event handlers stay intact. */
+
+/* Holdings: make the instrument and its current state the first scan. */
+#view-holdings .toolbar {
+  align-items: stretch;
+  margin-bottom: 9px;
+}
+#view-holdings .toolbar-secondary {
+  margin: 0 0 10px;
+}
+#view-holdings .holdings-count {
+  min-height: 20px;
+  margin: 0 2px 8px;
+  color: var(--muted);
+}
+#view-holdings .holding-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+#view-holdings .holding-main {
+  align-items: flex-start;
+}
+#view-holdings .holding-meta {
+  gap: 6px;
+  margin-top: 11px;
+}
+#view-holdings .holding-levels {
+  gap: 9px;
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top-color: var(--line);
+}
+#view-holdings .level-cell strong {
+  font-size: 12px;
+}
+#view-holdings .holding-actions {
+  gap: 7px;
+}
+#view-holdings .holding-actions button {
+  min-height: 42px;
+  border-radius: 9px;
+}
+
+/* Analysis: put risk amounts and their explanations in a clear reading order. */
+#view-analysis .analysis-grid {
+  gap: 9px;
+}
+#view-analysis .risk-card {
+  padding: 15px;
+  border-radius: var(--radius-panel);
+}
+#view-analysis .risk-card h3 {
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+#view-analysis .risk-amount {
+  font-size: clamp(20px, 5vw, 25px);
+}
+#view-analysis .concentration-row {
+  min-height: 48px;
+  border-bottom-color: var(--line);
+}
+#view-analysis .quality-summary-grid {
+  gap: 8px;
+}
+
+/* Position: keep the decision visible before the technical evidence. */
+#view-position .position-heading {
+  margin-bottom: 12px;
+}
+#view-position .back-button {
+  min-height: 44px;
+  margin-bottom: 14px;
+  border-radius: 9px;
+  background: transparent;
+}
+#view-position .position-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 0 0 13px;
+}
+#view-position .position-actions button {
+  flex: 1 1 125px;
+  min-height: 44px;
+}
+#view-position .decision-panel {
+  border-color: rgba(112, 213, 206, .28);
+  background: #11212e;
+}
+#view-position .decision-panel .panel-heading {
+  align-items: center;
+}
+#view-position .position-levels {
+  gap: 0 16px;
+}
+#view-position .level-row {
+  min-height: 44px;
+  border-bottom-color: var(--line);
+}
+#view-position .chart-panel {
+  padding: 14px;
+}
+#view-position .chart-ranges {
+  max-width: 100%;
+}
+#view-position .selected-candle {
+  gap: 8px 14px;
+  color: var(--muted);
+}
+#view-position .holding-ai-panel {
+  border-color: rgba(112, 213, 206, .22);
+}
+#view-position .holding-ai-actions button {
+  min-height: 44px;
+}
+
+/* Opportunities: keep inputs grouped and the hypothetical impact easy to audit. */
+#view-opportunities .opportunity-form-panel form {
+  display: grid;
+  gap: 14px;
+}
+#view-opportunities .opportunity-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 11px;
+}
+#view-opportunities .form-field {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+#view-opportunities .form-warning {
+  margin: 0;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-raised);
+  line-height: 1.55;
+}
+#view-opportunities .opportunity-submit {
+  width: 100%;
+}
+#view-opportunities .opportunity-result {
+  display: grid;
+  gap: 2px;
+}
+#view-opportunities .opportunity-result > .panel:first-child {
+  border-color: rgba(112, 213, 206, .28);
+}
+#view-opportunities .opportunity-impact {
+  min-width: 0;
+}
+#view-opportunities .cash-balance-grid {
+  gap: 8px;
+}
+#view-opportunities .cash-balance-card {
+  min-width: 0;
+  border-color: var(--line);
+  border-radius: 10px;
+  background: var(--surface-raised);
+}
+
+/* Market shortlist: controls first, research evidence beneath each market. */
+#view-movers .losers-panel > .panel-heading {
+  align-items: flex-start;
+}
+#view-movers .losers-panel > .panel-heading > div {
+  flex: 1 1 100%;
+}
+#view-movers .losers-panel > .panel-heading > button {
+  flex: 1 1 140px;
+}
+#view-movers .loser-basket,
+#view-movers .loser-evaluation {
+  padding: 13px;
+  background: var(--surface-soft);
+}
+#view-movers .loser-market {
+  padding: 13px;
+  border-radius: 11px;
+  background: var(--surface);
+}
+#view-movers .loser-row {
+  border-top-color: var(--line);
+}
+#view-movers .loser-row-head {
+  color: var(--muted);
+}
+#view-movers .loser-how-to-read {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+/* Performance: let the chart lead, with controls in a predictable order. */
+#view-performance .performance-controls {
+  align-items: stretch;
+  gap: 8px;
+}
+#view-performance .chart-ranges button {
+  min-height: 44px;
+}
+#view-performance .performance-summary {
+  gap: 8px;
+  margin-bottom: 12px;
+}
+#view-performance .performance-metric {
+  border-radius: 11px;
+}
+#view-performance .performance-metric span {
+  color: var(--muted);
+}
+#view-performance .price-chart {
+  min-height: 160px;
+}
+
+/* Activity: filters wrap instead of compressing their labels and fields. */
+#view-activity .activity-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+}
+#view-activity .activity-filters label {
+  display: grid;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 11px;
+}
+#view-activity .activity-filters input,
+#view-activity .activity-filters select {
+  width: 100%;
+  padding: 9px 10px;
+}
+#view-activity .backup-panel > button {
+  margin: 0 6px 8px 0;
+}
+#view-activity .cash-balance-card {
+  min-width: 0;
+  border-color: var(--line);
+  border-radius: 10px;
+  background: var(--surface-raised);
+}
+
+/* Assistant: readable conversation first, suggestions remain secondary. */
+#view-assistant .chat-panel {
+  min-height: min(680px, calc(100dvh - 180px));
+  border-radius: var(--radius-feature);
+  background: var(--surface);
+}
+#view-assistant .prompt-suggestions {
+  padding: 13px;
+  border-bottom-color: var(--line);
+}
+#view-assistant .prompt-suggestions-heading strong {
+  font-size: 13px;
+}
+#view-assistant .prompt-suggestions-heading span {
+  color: var(--muted);
+}
+#view-assistant .quick-actions {
+  gap: 7px;
+}
+#view-assistant .quick-actions button {
+  min-height: 42px;
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 11px;
+}
+#view-assistant .messages {
+  padding: 15px;
+}
+#view-assistant .message-bubble {
+  border-color: var(--line);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.7;
+}
+#view-assistant .message.user .message-bubble {
+  background: #17363b;
+}
+#view-assistant .composer {
+  border-color: var(--line-strong);
+  background: var(--surface-soft);
+}
+#view-assistant .composer button {
+  min-width: 72px;
+  min-height: 44px;
+}
+#view-assistant .composer-note {
+  color: var(--muted);
+}
+
+@media (min-width: 560px) {
+  #view-opportunities .opportunity-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #view-activity .activity-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #view-activity .activity-search-field {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 760px) {
+  #view-opportunities .opportunity-fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  #view-activity .activity-filters {
+    grid-template-columns: minmax(130px, 1fr) minmax(130px, 1fr) minmax(220px, 2fr);
+  }
+
+  #view-activity .activity-search-field {
+    grid-column: auto;
+  }
+
+  #view-assistant .chat-panel {
+    min-height: 620px;
+  }
+}
+
+@media (max-width: 420px) {
+  #view-holdings .holding-main {
+    gap: 8px;
+  }
+
+  #view-holdings .holding-value {
+    max-width: 48%;
+    overflow-wrap: anywhere;
+  }
+
+  #view-position .position-actions button {
+    flex-basis: calc(50% - 7px);
+  }
+
+  #view-movers .losers-panel > .panel-heading > button {
+    flex-basis: 100%;
+  }
+
+  #view-assistant .message.user {
+    max-width: 94%;
+  }
+
+  #view-assistant .message-avatar {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  .primary-button,
+  .secondary-button,
+  .holding-open {
+    transition: none;
+  }
+}
