@@ -650,7 +650,7 @@ async function runHoldingAnalysis(ticker){
   const response=await fetch("/api/positions/"+encodeURIComponent(ticker)+"/analyse",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({refreshNews:true}),cache:"no-store"});
   const data=await response.json();if(!response.ok)throw new Error(data.message||data.error||"AI analysis could not be generated.");
   if(activePositionTicker!==ticker)return;
-  holdingAnalysisRows=[data.analysis,...holdingAnalysisRows.filter(item=>item.id!==data.analysis.id)];renderHoldingAnalyses();notify("AI review and source headlines saved for "+ticker+".");
+  holdingAnalysisRows=[data.analysis,...holdingAnalysisRows.filter(item=>item.id!==data.analysis.id)];renderHoldingAnalyses(holdingAnalysisRows);notify("AI review and source headlines saved for "+ticker+".");
  }catch(error){$("#holding-ai-results").replaceChildren(el("p","form-error",error instanceof Error?error.message:"AI analysis could not be generated. Your previous saved reviews remain available."));}
  finally{holdingAnalysisLoading=false;button.disabled=false;button.textContent=holdingAnalysisRows.length?"Refresh AI analysis":old;}
 }
