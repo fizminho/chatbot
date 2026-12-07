@@ -1,4 +1,5 @@
 import {dispatchApiRoute} from "./routes/api";
+import {createPositionEndpoint as createPosition,tradePositionEndpoint as tradePosition,updatePositionNavEndpoint as updatePositionNav,deletePositionEndpoint as deletePosition,updatePositionMetadataEndpoint as updatePositionMetadata} from "./routes/portfolio";
 import {opportunityLosersEndpoint as opportunityLosers,createRunLoserBaselineResearchHandler} from "./routes/opportunities";
 import {planLosersBasketEndpoint} from "./routes/opportunities";
 import {malaysiaDate} from "./time";
@@ -298,87 +299,11 @@ const positionScenarios=buildReportPositionScenarioContext(report,fxRate?.rate??
 
 
 
-async function createPosition(request:Request,env:Env):Promise<Response>{
- if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
- const user=await requireAccess(request,env);if(user instanceof Response)return user;
- if(!env.DB)return json({error:"database_not_configured"},503);
- let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}
- if(!body||typeof body!=="object"||Array.isArray(body))return json({error:"invalid_request"},400);
- const input=body as Record<string,unknown>;
- const ticker=typeof input.ticker==="string"?input.ticker.trim().toUpperCase():"";
- const name=typeof input.name==="string"?input.name.trim():"";
- const assetType=input.assetType,currency=input.currency;
- if(!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)||!name||name.length>120||!["equity","etf","mmf"].includes(String(assetType))||!["USD","MYR"].includes(String(currency)))return json({error:"invalid_request",message:"Enter a valid ticker, name, asset type and currency."},400);
- let yahooSymbol:string|null=null;
- if(assetType!=="mmf"){
-  const supplied=typeof input.yahooSymbol==="string"&&input.yahooSymbol.trim()?input.yahooSymbol.trim().toUpperCase():null;
-  if(supplied){if(!/^[A-Z0-9.^=_-]{1,32}$/.test(supplied))return json({error:"invalid_yahoo_symbol"},400);yahooSymbol=supplied.replace(/\.BMS$/,".KL")}
-  else if(currency==="MYR"){
-   try{yahooSymbol=await resolveBursaYahooSymbol(ticker,name,env.CACHE)}catch(error){console.error("Bursa Yahoo symbol lookup failed",{ticker,reason:error instanceof Error?error.message:"unknown"})}
-   if(!yahooSymbol)return json({error:"yahoo_symbol_unresolved",message:"Yahoo Finance could not confidently match this Bursa ticker to a company. Check the instrument name and try again."},422);
-  }else yahooSymbol=ticker;
- }
- return auditedMutation(request,env,user.subject,"position.create",ticker,input,async()=>{try{const message=await executeCommand(env.DB!,{kind:"newpos",ticker,yahooSymbol,assetType:assetType as "equity"|"etf"|"mmf",currency:currency as "USD"|"MYR",name},env.CACHE);return json({message,ticker},201)}catch(error){return json({error:"position_create_failed",message:error instanceof CommandInputError?error.message:"The position could not be created."},400)}})
-}
-async function tradePosition(request:Request,env:Env,ticker:string):Promise<Response>{
- if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
- const user=await requireAccess(request,env);if(user instanceof Response)return user;
- if(!env.DB)return json({error:"database_not_configured"},503);
- const normalized=ticker.toUpperCase();if(!/^[A-Z0-9.^_-]{1,24}$/.test(normalized))return json({error:"invalid_ticker"},400);
- let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}
- if(!body||typeof body!=="object"||Array.isArray(body))return json({error:"invalid_request"},400);
- const input=body as Record<string,unknown>,side=input.side,qty=Number(input.quantity),price=Number(input.price),fee=Number(input.fee??0);
- if(!["buy","sell"].includes(String(side))||!Number.isFinite(qty)||qty<=0||!Number.isFinite(price)||price<=0||!Number.isFinite(fee)||fee<0)return json({error:"invalid_trade",message:"Enter a valid buy/sell action, positive quantity and price, and a non-negative fee."},400);
- return auditedMutation(request,env,user.subject,"position.trade",normalized,input,async()=>{try{const kind=side==="buy"?"add":"sell";const message=await executeCommand(env.DB!,{kind,ticker:normalized,qty,price,fee},env.CACHE);return json({message,ticker:normalized,side},201)}catch(error){return json({error:"trade_failed",message:error instanceof CommandInputError?error.message:"The transaction could not be recorded."},400)}})
-}
-async function updatePositionNav(request:Request,env:Env,ticker:string):Promise<Response>{
- if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
- const user=await requireAccess(request,env);if(user instanceof Response)return user;
- if(!env.DB)return json({error:"database_not_configured"},503);
- let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}
- const price=body&&typeof body==="object"&&!Array.isArray(body)?Number((body as Record<string,unknown>).price):NaN;
- if(!Number.isFinite(price)||price<=0)return json({error:"invalid_nav"},400);
- const normalized=ticker.toUpperCase();if(!/^[A-Z0-9.^_-]{1,24}$/.test(normalized))return json({error:"invalid_ticker"},400);return auditedMutation(request,env,user.subject,"position.nav",normalized,{price},async()=>{try{return json({message:await executeCommand(env.DB!,{kind:"nav",ticker:normalized,price},env.CACHE),ticker:normalized})}catch(error){return json({error:"nav_update_failed",message:error instanceof CommandInputError?error.message:"The NAV could not be updated."},400)}})
-}
-async function deletePosition(request:Request,env:Env,ticker:string):Promise<Response>{
- if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
- const user=await requireAccess(request,env);if(user instanceof Response)return user;
- if(!env.DB)return json({error:"database_not_configured"},503);
- const normalized=ticker.toUpperCase();if(!/^[A-Z0-9.^_-]{1,24}$/.test(normalized))return json({error:"invalid_ticker"},400);
- let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}
- if(!body||typeof body!=="object"||Array.isArray(body)||(body as Record<string,unknown>).confirmation!=="DELETE HOLDING")return json({error:"confirmation_required",message:"Confirm deletion of this empty holding draft."},400);
- return auditedMutation(request,env,user.subject,"position.delete",normalized,{confirmation:"DELETE HOLDING"},async()=>{
-  try{
-   const holding=await env.DB!.prepare("SELECT qty FROM holdings WHERE ticker=?").bind(normalized).first<{qty:number}>();
-   if(!holding)return json({error:"position_not_found",message:"This holding no longer exists. Refresh Holdings."},404);
-   if(Number(holding.qty)!==0)return json({error:"position_not_empty",message:"This holding has a non-zero quantity. Record a sell transaction to close it; deletion is blocked to protect your portfolio accounting."},409);
-   const [trades,cash,monitoring,trailing]=await Promise.all([
-    env.DB!.prepare("SELECT COUNT(*) AS count FROM transactions WHERE ticker=?").bind(normalized).first<{count:number}>(),
-    env.DB!.prepare("SELECT COUNT(*) AS count FROM cash_movements WHERE reference_ticker=?").bind(normalized).first<{count:number}>(),
-    env.DB!.prepare("SELECT COUNT(*) AS count FROM position_monitoring_history WHERE ticker=?").bind(normalized).first<{count:number}>(),
-    env.DB!.prepare("SELECT COUNT(*) AS count FROM position_trailing_state WHERE ticker=?").bind(normalized).first<{count:number}>()
-   ]);
-   if((trades?.count??0)>0||(cash?.count??0)>0||(monitoring?.count??0)>0||(trailing?.count??0)>0)return json({error:"position_has_history",message:"This holding has linked transaction, cash or monitoring history. It cannot be deleted without damaging your portfolio records. Keep it in the portfolio history."},409);
-   const result=await env.DB!.prepare("DELETE FROM holdings WHERE ticker=? AND qty=0").bind(normalized).run();
-   if((result.meta?.changes??0)!==1)return json({error:"position_not_deleted",message:"The holding changed before deletion. Refresh Holdings and try again."},409);
-   return json({deleted:true,ticker:normalized,message:"Empty holding draft deleted. Portfolio transactions and cash history were not changed."});
-  }catch(error){console.error("Position deletion failed",{ticker:normalized,reason:error instanceof Error?error.message:"unknown"});return json({error:"position_delete_failed",message:"The holding could not be deleted safely. Refresh Holdings and try again."},500)}
- });
-}
-async function updatePositionMetadata(request:Request,env:Env,ticker:string):Promise<Response>{
- if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
- const user=await requireAccess(request,env);if(user instanceof Response)return user;
- if(!env.DB)return json({error:"database_not_configured"},503);
- const normalized=ticker.toUpperCase();if(!/^[A-Z0-9.^_-]{1,24}$/.test(normalized))return json({error:"invalid_ticker"},400);
- let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}
- if(!body||typeof body!=="object"||Array.isArray(body))return json({error:"invalid_request"},400);
- const input=body as Record<string,unknown>,sets:string[]=[],values:unknown[]=[];
- if(input.name!==undefined){if(typeof input.name!=="string"||!input.name.trim()||input.name.trim().length>120)return json({error:"invalid_name"},400);sets.push("name=?");values.push(input.name.trim())}
- if(input.yahooSymbol!==undefined){if(input.yahooSymbol!==null&&(typeof input.yahooSymbol!=="string"||! /^[A-Z0-9.^=_-]{1,32}$/i.test(input.yahooSymbol.trim())))return json({error:"invalid_yahoo_symbol"},400);sets.push("yahoo_symbol=?");values.push(typeof input.yahooSymbol==="string"?input.yahooSymbol.trim().toUpperCase().replace(/\.BMS$/,".KL"):null)}
- if(input.volClass!==undefined){if(!["low","normal","high"].includes(String(input.volClass)))return json({error:"invalid_volatility_class"},400);sets.push("vol_class=?");values.push(input.volClass)}
- if(!sets.length)return json({error:"no_changes"},400);
- return auditedMutation(request,env,user.subject,"position.update",normalized,input,async()=>{try{const updateValues=[...values,new Date().toISOString(),normalized];const result=await env.DB!.prepare("UPDATE holdings SET "+sets.join(",")+",updated_at=? WHERE ticker=?").bind(...updateValues).run();if((result.meta?.changes??0)!==1)return json({error:"position_not_found"},404);return json({message:"Position details updated.",ticker:normalized})}catch{return json({error:"position_update_failed"},500)}})
-}
+
+
+
+
+
 
 type ImportPosition={ticker:string;name:string;assetType:"equity"|"etf"|"mmf";currency:"USD"|"MYR";yahooSymbol:string|null;volClass:"low"|"normal"|"high"};
 function parseImportPositions(value:unknown):{rows:ImportPosition[];errors:string[]}{
