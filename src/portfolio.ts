@@ -253,8 +253,9 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const anchorSince=latestBuyByTicker.get(h.ticker.toUpperCase())?.ts??h.updated_at;
   // Replay this purchase cycle's valid target snapshots in date order.
   // Each update may raise the ladder, but an incoherent pair is never accepted.
-  const anchorRows=await db.prepare("SELECT as_of_date,take_profit1,take_profit2 FROM position_monitoring_history WHERE ticker=? AND recorded_at>=? AND take_profit1 IS NOT NULL AND take_profit2 IS NOT NULL ORDER BY as_of_date ASC")
-   .bind(h.ticker,anchorSince).all<{as_of_date:string;take_profit1:number;take_profit2:number}>();
+  const authority=levelsAuthorityByTicker.get(h.ticker)??"v1";
+  const anchorRows=await db.prepare("SELECT as_of_date,take_profit1,take_profit2 FROM position_monitoring_history WHERE ticker=? AND recorded_at>=? AND levels_authority=? AND take_profit1 IS NOT NULL AND take_profit2 IS NOT NULL ORDER BY as_of_date ASC")
+   .bind(h.ticker,anchorSince,authority).all<{as_of_date:string;take_profit1:number;take_profit2:number}>();
   let anchor:{asOfDate:string;takeProfit1:number;takeProfit2:number}|null=null;
   for(const row of anchorRows.results??[]){
    if(!anchor){
@@ -309,8 +310,8 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const md=marketData.get(h.ticker)!;
   const b=bracketByTicker.get(h.ticker)!;
   const a=managementByTicker.get(h.ticker)!;
-  return db.prepare("INSERT INTO position_monitoring_history (ticker,as_of_date,recorded_at,close_price,status,stop_loss,take_profit1,take_profit2,gain_lock_floor,atr14,rsi14,signal,stop_distance_atr) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(ticker,as_of_date) DO UPDATE SET recorded_at=excluded.recorded_at,close_price=excluded.close_price,status=excluded.status,stop_loss=excluded.stop_loss,take_profit1=excluded.take_profit1,take_profit2=excluded.take_profit2,gain_lock_floor=excluded.gain_lock_floor,atr14=excluded.atr14,rsi14=excluded.rsi14,signal=excluded.signal,stop_distance_atr=excluded.stop_distance_atr")
-   .bind(h.ticker,md.date,recordedAt,priceByTicker.get(h.ticker)??null,a.status,b.stopLoss,b.takeProfit1,b.takeProfit2,b.profitLockLevel,md.indicators.atr14,md.indicators.rsi14,md.indicators.signal.label,a.stopDistanceAtr);
+  return db.prepare("INSERT INTO position_monitoring_history (ticker,as_of_date,recorded_at,close_price,status,stop_loss,take_profit1,take_profit2,gain_lock_floor,atr14,rsi14,signal,stop_distance_atr,levels_authority) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(ticker,as_of_date) DO UPDATE SET recorded_at=excluded.recorded_at,close_price=excluded.close_price,status=excluded.status,stop_loss=excluded.stop_loss,take_profit1=excluded.take_profit1,take_profit2=excluded.take_profit2,gain_lock_floor=excluded.gain_lock_floor,atr14=excluded.atr14,rsi14=excluded.rsi14,signal=excluded.signal,stop_distance_atr=excluded.stop_distance_atr,levels_authority=excluded.levels_authority")
+   .bind(h.ticker,md.date,recordedAt,priceByTicker.get(h.ticker)??null,a.status,b.stopLoss,b.takeProfit1,b.takeProfit2,b.profitLockLevel,md.indicators.atr14,md.indicators.rsi14,md.indicators.signal.label,a.stopDistanceAtr,levelsAuthorityByTicker.get(h.ticker)??"v1");
  }));
 
  const cashRows=await db.prepare("SELECT currency,COALESCE(SUM(amount),0) AS amount FROM cash_movements GROUP BY currency").all<{currency:"USD"|"MYR";amount:number}>();
