@@ -83,11 +83,16 @@ describe("read-only position management advisor", () => {
     expect(advisePosition({ ...base, atr14: null }).status).toBe("insufficient_data");
   });
 
-  it("flags negative trend and overbought RSI as cautions, not automatic sell signals", () => {
+  it("flags overbought RSI as a caution, not an automatic sell signal, and leaves trend judgement to the decision engine", () => {
     const result = advisePosition({ ...base, signal: "Negative", rsi14: 72 });
-    expect(result.flags.some(flag => flag.includes("Negative"))).toBe(true);
+    expect(result.flags.some(flag => flag.includes("Negative"))).toBe(false);
     expect(result.flags.some(flag => flag.includes("overbought"))).toBe(true);
     expect(result.status).toBe("protect_gains");
+  });
+
+  it("still flags the provisional negative rule-count signal for short-history positions", () => {
+    const result = advisePosition({ ...base, signal: "Negative", rsi14: 50, analysisMode: "limited_history", barsAvailable: 30, confidence: "low" });
+    expect(result.flags.some(flag => flag.includes("Negative"))).toBe(true);
   });
 });
 
