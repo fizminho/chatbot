@@ -1,6 +1,7 @@
-import {authenticateAccess,isAccessConfigured} from "./auth";
 import {dispatchApiRoute} from "./routes/api";
-import {consumeChatRateLimit,cleanupExpiredChatRateLimits} from "./rate-limit";
+import {cleanupExpiredChatRateLimits} from "./rate-limit";
+import {json,secureAsset} from "./http";
+import {requireAccess,rateLimit} from "./middleware";
 import {calculateHistoricalSimulation} from "./calc/historical-simulation";
 import {calculateHistoricalTechnicalTimeline} from "./calc/historical-technical-replay";
 import {calculateHistoricalSignalResearch} from "./calc/historical-signal-research";
@@ -49,7 +50,6 @@ import {CommandInputError,parseCommand} from "./commands";
 import {readChatContext,writeChatContext} from "./chat-cache";
 import {isSameOriginRequest,isValidSessionId,parseChatPayload} from "./validation";
 import type {D1Database,D1PreparedStatement,Env} from "./types";
-const RATE_LIMIT_PER_HOUR=30;
 interface ScheduledControllerLike { scheduledTime:number; cron:string }
 interface ExecutionContextLike { waitUntil(promise:Promise<unknown>):void }
 
@@ -301,10 +301,6 @@ async function persistPortfolioValueSnapshots(db:D1Database,report:ComputedRepor
    .bind(currency.currency,snapshotDate,recordedAt,currency.totalValue,investedValue,currency.cash,flow?.amount??0,members.length,priced.length,unpriced,completeness).run();
  }
 }
-function json(data:unknown,status=200):Response{return new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}})}
-function secureAsset(response:Response):Response{const h=new Headers(response.headers);h.set("X-Content-Type-Options","nosniff");h.set("Referrer-Policy","strict-origin-when-cross-origin");h.set("Permissions-Policy","camera=(), microphone=(), geolocation=()");h.set("X-Frame-Options","DENY");if(h.get("Content-Type")?.includes("text/html"))h.set("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");return new Response(response.body,{status:response.status,statusText:response.statusText,headers:h})}
-async function requireAccess(request:Request,env:Env):Promise<{subject:string}|Response>{if(!isAccessConfigured(env))return json({error:"authentication_not_configured"},503);const user=await authenticateAccess(request,env);return user??json({error:"unauthorized"},401)}
-async function rateLimit(env:Env,subject:string):Promise<Response|null>{if(!env.DB)return json({error:"rate_limit_storage_not_configured"},503);try{const decision=await consumeChatRateLimit(env.DB,subject,Date.now(),RATE_LIMIT_PER_HOUR);return decision.allowed?null:json({error:"rate_limit_exceeded"},429)}catch(error){console.error("Atomic chat rate limiting failed closed",error);return json({error:"rate_limit_unavailable"},503)}}
 async function chat(request:Request,env:Env):Promise<Response>{if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);const user=await requireAccess(request,env);if(user instanceof Response)return user;if(!env.DB)return json({error:"database_not_configured"},503);const limited=await rateLimit(env,user.subject);if(limited)return limited;let body:unknown;try{body=await request.json()}catch{return json({error:"invalid_json"},400)}const payload=parseChatPayload(body);if(!payload)return json({error:"invalid_request",message:"Message must contain 1 to 4000 characters and session_id must be a UUID."},400);const sessionId=payload.session_id??crypto.randomUUID(),ts=new Date().toISOString();const conversationHistory=await readChatContext(env.CACHE,user.subject,sessionId);let reply:string;let replySource="commands";try{if(payload.message.startsWith("/")){const command=parseCommand(payload.message);reply=await executeCommand(env.DB,command,env.CACHE,undefined,command.kind==="report"?{newsLoader:report=>loadDecisionNews(report,env)}:{});}else if(!env.GEMINI_API_KEY&&!env.ILMU_API_KEY){replySource="configuration";reply="AI commentary is not configured yet. Add ILMU_API_KEY or GEMINI_API_KEY as a Cloudflare Worker secret to enable portfolio questions. You can still use /report and the other commands.";}else {replySource="gemini";let loadedNewsContext:PortfolioNewsContext|null=null;reply=await executeCommand(env.DB,{kind:"report"},env.CACHE,async(report,fallback)=>{const newsContext=loadedNewsContext??await loadDecisionNews(report,env);const fxRate=await getUsdMyrRate(env.CACHE).catch(()=>null);const newsDecision=buildNewsAwarePortfolioDecision(report,newsContext,fxRate?{rate:fxRate.rate,asOf:fxRate.asOf}:null);
 const overlayByTicker=new Map(newsDecision.positions.map(position=>[position.ticker,position.decision]));
 const overlayUpdates=report.positions.filter(position=>position.asOf&&overlayByTicker.has(position.portfolio.ticker)).map(position=>env.DB!.prepare("UPDATE decision_journal SET news_decision=? WHERE ticker=? AND as_of_date=? AND policy_version='decision_v1'").bind(overlayByTicker.get(position.portfolio.ticker)??null,position.portfolio.ticker,position.asOf));
