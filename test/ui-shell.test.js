@@ -144,7 +144,7 @@ describe("frontend ES module boundary", () => {
     expect(appJs).toContain('from "./modules/format.js"');
     expect(appJs).toContain('from "./modules/markdown.js"');
     expect(domJs).toContain("export const $ =");
-    expect(domJs).toContain("export const $ =");
+    expect(domJs).toContain("export const $$ =");
     expect(domJs).toContain("export function chip(");
     expect(domJs).toContain("export function el(");
     expect(markdownJs).toContain("function appendInline(");
