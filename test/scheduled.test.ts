@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
+import { dispatchScheduled } from "../src/scheduled";
 import type { D1Database, D1PreparedStatement, Env } from "../src/types";
 
 function emptyDatabase() {
@@ -59,5 +60,25 @@ describe("Cloudflare daily portfolio snapshot trigger", () => {
       { waitUntil(promise) { task = promise; } },
     );
     await expect(task).rejects.toThrow("D1 binding is unavailable");
+  });
+});
+
+
+describe("scheduled cron routing contract", () => {
+  it("routes the exact numeric weekday research cron to Daily Losers backfill", async () => {
+    const calls: string[] = [];
+    let task: Promise<unknown> | undefined;
+    dispatchScheduled(
+      { cron: "30 9 * * 1-5", scheduledTime: 789 },
+      { DB: {} as D1Database } as Env,
+      { waitUntil(promise) { task = promise; } },
+      {
+        cleanupExpiredChatRateLimits: async (_db, now) => { calls.push("cleanup:" + now); },
+        runLoserResearchBackfill: async (_env, now) => { calls.push("losers:" + now); },
+        runDailyPortfolioSnapshot: async (_env, now) => { calls.push("snapshot:" + now); },
+      },
+    );
+    await task;
+    expect(calls).toEqual(["cleanup:789", "losers:789"]);
   });
 });
