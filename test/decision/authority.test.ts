@@ -14,7 +14,7 @@ const decision = (action: DecisionV2["action"]): DecisionV2 => ({
     : action === "EXIT_REVIEW" ? "Exit Review"
     : action === "WAIT" || action === "WAIT_DATA" ? "Wait" : "Hold",
   legacyNewsDecision: "hold", score: 0.2, conviction: "low", coverage: 0.7,
-  regime: "TREND_UP", highVol: false, gatesTriggered: [], addBlockers: [], drivers: [], counterEvidence: [],
+  regime: "TREND_UP", highVol: false, gatesTriggered: [], addBlockers: [], advisories: [], drivers: [], counterEvidence: [],
   invalidation: { level: 9, basis: "test" }, reviewTriggers: [], nextReview: "next daily close",
   dataQualityFlags: [], previousAction: null, transition: "unchanged", isProbability: false,
   entryQualityMet: action === "ADD_CANDIDATE",
