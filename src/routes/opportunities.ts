@@ -16,7 +16,7 @@ import { planLosersBasket } from "../calc/losers/basket";
 import { expectedCompletedSessionDate } from "../calc/losers/scheduled";
 import { malaysiaDate } from "../time";
 import { getYahooDailyData, yahooCandleDate } from "../data/yahoo";
-import { resolveBursaYahooSymbol } from "../data/yahoo-symbol";
+
 import { calculateIndicators } from "../calc/indicators";
 import { classifyVolatility } from "../calc/volatility";
 import { calculateBracket } from "../calc/brackets";
