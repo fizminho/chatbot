@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { dispatchApiRoute } from "../src/routes/api";
 import type { Env } from "../src/types";
 
