@@ -1,5 +1,5 @@
 import {describe,expect,it,vi} from "vitest";
-import {runLoserResearchBackfill} from "../src/index";
+import {runLoserResearchBackfill} from "../src/jobs/losers";
 import type {Env} from "../src/types";
 
 function tradingCandles(latestDate:string,my:boolean){
