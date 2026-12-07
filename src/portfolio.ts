@@ -16,7 +16,7 @@ import {updateTrailingState, type TrailingState} from "./calc/trailing";
 import {calculateAnchoredTargets} from "./calc/exit-plan";
 import type {ComputedReport} from "./calc/report";
 import {decidePosition,buildDecisionActionQueue,type DecisionHistory,type ActionV2} from "./calc/decision";
-import {applyDecisionV2Authority} from "./calc/decision/authority";
+import {applyDecisionAuthority} from "./calc/decision/authority";
 import {formatDecisionV2AttentionSummary,formatDecisionV2Panel} from "./calc/decision/format";
 
 import {getYahooDailyData, getCachedYahooDailyData, yahooCandleDate} from "./data/yahoo";
@@ -598,7 +598,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  }));
  for(const position of computedReport.positions){
    if(!position.decisionV2)continue;
-   const authoritative=applyDecisionV2Authority(position.management,position.decisionV2);
+   const authoritative=applyDecisionAuthority(position.management,position.decisionV2,position.indicators?.adaptive.mode??position.bracket.analysisMode);
    position.management=authoritative;
    managementByTicker.set(position.portfolio.ticker,authoritative);
   }
