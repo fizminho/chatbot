@@ -36,6 +36,8 @@ export interface DecisionV2 {
   gatesTriggered: string[];
   /** Every active condition that prevents an add candidate. */
   addBlockers: string[];
+  /** Non-binding observations, such as a stalled position. */
+  advisories: string[];
   drivers: DecisionExplanationItem[];
   counterEvidence: DecisionExplanationItem[];
   invalidation: { level: number | null; basis: string };
@@ -73,6 +75,12 @@ export interface DecisionInput {
   nextEventDate: string | null;
   /** null means no reliable news assessment was available, not "no negative news". */
   negativeMaterialNews: boolean | null;
+  /** Negative headline tone without a material topic; blocks additions but never forces a defensive action. */
+  negativeNewsTone?: boolean;
+  /** Trading sessions held in the current purchase cycle, when known. */
+  barsHeld?: number | null;
+  /** Current return from average cost measured in ATR units, when known. */
+  positionReturnAtr?: number | null;
   previousDecisions: DecisionHistory[];
 }
 export interface DecisionQueueCandidate {
