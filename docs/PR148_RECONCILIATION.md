@@ -10,7 +10,7 @@ Source: `fizminho-patch-2`, especially `unified-engine-full.patch`. PR #148 itse
 - 64 paths are generated Python bytecode under `__pycache__`; these are excluded from implementation.
 - 78 paths remain as source, tests, UI, documentation or configuration.
 - 72 of those 78 paths already exist on current `main`; path existence is not proof that their patch behaviour is present.
-- Six patch paths do not exist on current `main`: `docs/UNIFIED_ENGINE.md`, `src/calc/levels.ts`, `src/calc/structure.ts`, `src/news/findings.ts`, `test/migrations.test.js`, and `test/report-pipeline.test.ts`.
+- At the initial audit, six patch paths did not exist on `main`. PRs #156–#159 subsequently added the relevant source/test paths: `src/calc/structure.ts`, `src/news/findings.ts`, `test/migrations.test.js`, and `test/report-pipeline.test.ts`. The two intentionally deferred paths are `src/calc/levels.ts` and `docs/UNIFIED_ENGINE.md`.
 
 ## Reconciliation decisions
 
@@ -33,7 +33,7 @@ Source: `fizminho-patch-2`, especially `unified-engine-full.patch`. PR #148 itse
 | Migration numbering guard | No regression test for the existing shared prefixes | Applied by PR #156 |
 | Decision panel UI and readable gate explanations | Added by PR #157: per-position Decision V2 panel, action chips, action queue and blocker/advisory explanations | Applied |
 | Central `resolveLevels()` module | `v2BracketAsLegacy`, trailing V2 state and `calculateAnchoredTargets` compose effective levels across report orchestration | Deferred: the patch adds a 50% gain-lock into effective levels, which would change stop policy; current protection remains advisory |
-| Shared `analyseStructure()` module | Portfolio and Daily Losers composed indicators, regime and brackets separately | Being applied in PR #159 as a behaviour-preserving shared helper, preserving their different swing anchors and prior-regime semantics |
+| Shared `analyseStructure()` module | Portfolio and Daily Losers composed indicators, regime and brackets separately | Applied by PR #159; parity tests preserve different swing anchors, target policies and prior-regime semantics |
 | News findings adapter and deterministic gate wiring | Material negative news, non-material negative tone, empty coverage and unavailable retrieval are separated and passed into Decision V2 | Applied by PR #158 |
 | End-to-end report pipeline regression test | Adapted to the current D1 write shape and report sections; covers structural/provisional levels, trailing-stop authority, target freeze and news-gate wiring | Applied by PR #158 |
 | Unified-engine documentation | No `docs/UNIFIED_ENGINE.md`; the patch proposes removing rollout flags, which conflicts with the brief's shadow-mode and validation sequence | Deferred; do not remove flags or claim calibration without satisfying Phase 5 |
@@ -49,7 +49,7 @@ PR #156 applies the first group of low-risk, independently testable deltas:
 4. Defensive gate precedence over a softer `HOLD_NO_ADD`.
 5. TypeScript and Python reference tests and a migration numbering guard.
 
-The wider patch is **not fully reconciled** by PR #156 alone. PR #157 applied the decision UI; PR #158 applied target freeze, AI context authority, cache-only news reuse, deterministic news-to-engine wiring and the report-pipeline integration test. PR #159 is applying the shared structure orchestration refactor. The `resolveLevels()` gain-lock policy and unified-engine document remain deferred for the reasons above.
+The functional patch reconciliation is complete for the accepted changes. PR #156 applied decision policy and diagnostics; PR #157 applied the decision UI; PR #158 applied target freeze, AI context authority, cache-only news reuse, deterministic news-to-engine wiring and the report-pipeline integration test; PR #159 applied shared structure orchestration. Two patch artefacts remain deliberately excluded: the `resolveLevels()` 50% gain-lock policy because it changes effective stop behaviour, and the unified-engine document because its rollout-flag removal conflicts with the improvement brief.
 
 ## Safety and rollout notes
 
@@ -72,6 +72,12 @@ PR #158 applies the news and report-pipeline deltas:
 6. Make Decision V2 and effective levels authoritative in the AI context and prompt.
 7. Add report-pipeline integration tests for structural/provisional levels, trailing stop, target freeze and news states.
 
-## PR #159 scope (in progress)
+## PR #159 scope (merged)
 
-Extract the shared `analyseStructure()` path and use it from both portfolio reporting and Daily Losers. This is a composition refactor only. It preserves the portfolio's legacy swing-low anchor, Daily Losers' Donchian-20 anchor, both target policies, and the different prior-regime handling. CI must pass before merge.
+Extract the shared `analyseStructure()` path and use it from both portfolio reporting and Daily Losers. This is a composition refactor only. It preserves the portfolio's legacy swing-low anchor, Daily Losers' Donchian-20 anchor, both target policies, and the different prior-regime handling. Merged after CI and Validate both passed.
+
+## Final reconciliation outcome
+
+As of the merge of PR #159, the functional source and test changes from PR #148 have been reviewed and reconciled against current `main`. The accepted behaviour is implemented across PRs #156, #157, #158 and #159. The remaining two source/document proposals are intentionally not applied; they are not unaccounted-for omissions. The 64 generated Python bytecode files remain excluded.
+
+PR #148 should remain open only as an archival patch bundle until the owner confirms that the reconciliation record is satisfactory. It must not be merged wholesale.
