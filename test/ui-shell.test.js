@@ -150,7 +150,7 @@ describe("frontend ES module boundary", () => {
     expect(appJs).toContain('from "./modules/decision.js"');
     expect(appJs).toContain('from "./modules/position.js"');
     expect(appJs).toContain('from "./modules/opportunities.js"');
-    for (const name of ["renderLoserMarkets","renderLoserBasketPlan","renderLoserEvaluation","renderOpportunityWallets"]) expect(opportunityJs).toContain("export function "+name);
+    for (const name of ["renderLoserMarkets","renderLoserBasketPlan","renderLoserEvaluation","renderOpportunityWallets","renderOpportunity"]) expect(opportunityJs).toContain("export function "+name);
     expect(opportunityJs).not.toContain("innerHTML");
     for (const name of ["renderPositionLevels","renderIndicators","renderEvidenceImprovement","renderPositionHistory"]) expect(positionJs).toContain("export function "+name);
     expect(positionJs).not.toContain("innerHTML");
