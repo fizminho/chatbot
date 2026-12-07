@@ -34,6 +34,8 @@ export interface DecisionV2 {
   regime: MarketRegime;
   highVol: boolean;
   gatesTriggered: string[];
+  /** Every active condition that prevents an add candidate. */
+  addBlockers: string[];
   drivers: DecisionExplanationItem[];
   counterEvidence: DecisionExplanationItem[];
   invalidation: { level: number | null; basis: string };
