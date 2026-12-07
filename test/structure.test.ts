@@ -105,4 +105,16 @@ describe("shared structure analysis", () => {
     });
     expect(actual.bracketV2).toEqual(expected);
   });
+  it("preserves an explicitly unavailable prior regime instead of deriving one from the last candle", () => {
+    const candles = fixture();
+    const indicators = calculateIndicators(candles);
+    const current = calculateIndicatorsV2(candles, null);
+    const actual = analyseStructure({
+      candles, indicators, benchmarkCandles: null, currency: "USD", assetType: "equity",
+      exchangeName: "NMS", fullExchangeName: "NasdaqGS",
+      last: candles[candles.length - 1].close, averageCost: 50,
+      targetPolicy: "holding", previousRegimeInput: null,
+    });
+    expect(actual.regime).toEqual(classifyRegime(regimeInputFromIndicators(current), null));
+  });
 });
