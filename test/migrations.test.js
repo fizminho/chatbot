@@ -10,7 +10,7 @@ describe("migration files", () => {
     const counts = new Map();
     for (const name of files) {
       const prefix = name.slice(0, 4);
-      expect(prefix).toMatch(/^\\d{4}$/);
+      expect(prefix).toMatch(/^[0-9]{4}$/);
       counts.set(prefix, (counts.get(prefix) ?? 0) + 1);
     }
     const duplicated = [...counts].filter(([, count]) => count > 1).map(([prefix]) => prefix);
