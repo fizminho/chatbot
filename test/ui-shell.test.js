@@ -144,7 +144,8 @@ describe("frontend ES module boundary", () => {
     expect(html).toContain('<script type="module" src="/app.js?v=20261207-pr148-modules"></script>');
     expect(appJs).toContain('from "./modules/dom.js"');
     expect(appJs).toContain('from "./modules/format.js"');
-    expect(domJs).toContain("export const $=");
+    expect(domJs).toContain("export const $ =");
+    expect(domJs).toContain("export const $ =");
     expect(domJs).toContain("export function chip(");
     expect(domJs).toContain("export function el(");
     expect(formatJs).toContain("export function number(");
