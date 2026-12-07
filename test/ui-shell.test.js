@@ -50,6 +50,25 @@ describe("v2 UX additions", () => {
 });
 
 
+describe("Decision V2 position interface", () => {
+  it("shows the deterministic decision panel and its explanatory sections", () => {
+    expect(html).toContain('id="decision-panel"');
+    expect(html).toContain('id="decision-chip"');
+    expect(html).toContain('id="decision-content"');
+    for (const label of ["What supports it","What argues against it","Invalidation","Safety gates active","Why adding is not supported"]) {
+      expect(appJs).toContain(label);
+    }
+    expect(appJs).toContain("function renderDecisionPanel(summary)");
+    expect(appJs).toContain("function decisionChip(d)");
+  });
+  it("uses the decision action queue for attention and keeps dynamic content in text nodes", () => {
+    expect(appJs).toContain("report.actionQueue||[]");
+    expect(appJs).toContain("decisionNeedsAttention(p)");
+    expect(appJs).toContain("Why adding is not supported");
+    expect(appJs).not.toMatch(/decision-content[\\s\\S]{0,500}innerHTML/);
+  });
+});
+
 describe("accounting V2 interface", () => {
   it("exposes per-currency TWR and XIRR without a combined return label", () => {
     expect(appJs).toContain("Time-weighted return");

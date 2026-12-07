@@ -250,3 +250,16 @@ body{background:radial-gradient(ellipse at 50% -24%,rgba(48,91,119,.24),transpar
 .trade-impact-section{margin-top:14px;padding-top:11px;border-top:1px solid rgba(139,216,191,.22)}.trade-impact-heading{display:block;margin:0 0 4px;color:#7bd8cf;font-size:10px;letter-spacing:.12em}.trade-impact-emphasis strong{color:#8be0d7;font-size:12px}.form-note{margin:9px 0 0;color:#9eb2c8;font-size:10px;line-height:1.5}
 
 .message-bubble details{margin:10px 0;border:1px solid var(--line);border-radius:10px;background:rgba(12,22,37,.55);overflow:hidden}.message-bubble details>summary{padding:10px 12px;color:#cfe2f1;font-weight:750;cursor:pointer;user-select:none}.message-bubble details[open]>summary{border-bottom:1px solid var(--line)}.message-bubble details>div{padding:0 10px 10px}.message-bubble details>div>p:first-child{margin-top:10px}
+
+
+/* Decision engine panel */
+.decision-panel{margin-top:14px}
+.decision-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.decision-cell{display:grid;gap:3px;padding:10px;border:1px solid var(--line);border-radius:10px;background:rgba(12,24,38,.55);min-width:0}
+.decision-cell span{color:var(--muted);font-size:9px;text-transform:uppercase;letter-spacing:.04em}
+.decision-cell strong{font-size:12px;overflow-wrap:anywhere;text-transform:capitalize}
+.decision-section{margin-top:12px}
+.decision-section h3{margin:0 0 6px;font-size:11px}
+.decision-list{margin:0;padding-left:16px;display:grid;gap:4px;color:var(--muted);font-size:11px;line-height:1.5}
+.holding-decision-line{margin:6px 0 0;color:var(--muted);font-size:10px;line-height:1.5}
+@media(min-width:620px){.decision-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
