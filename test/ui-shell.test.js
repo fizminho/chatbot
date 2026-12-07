@@ -12,6 +12,7 @@ const opportunityJs = readFileSync(new URL("../public/modules/opportunities.js",
 const dashboardJs = readFileSync(new URL("../public/modules/dashboard.js", import.meta.url), "utf8");
 const newsJs = readFileSync(new URL("../public/modules/news.js", import.meta.url), "utf8");
 const holdingsJs = readFileSync(new URL("../public/modules/holdings.js", import.meta.url), "utf8");
+const chatJs = readFileSync(new URL("../public/modules/chat.js", import.meta.url), "utf8");
 
 describe("mobile navigation shell", () => {
   it("keeps all seven primary destinations in one bottom-navigation row", () => {
@@ -149,16 +150,22 @@ describe("daily losers shortlist",()=>{
 
 describe("frontend ES module boundary", () => {
   it("loads the app as browser modules and keeps shared view helpers outside the entry point", () => {
-    expect(html).toContain('<script type="module" src="/app.js?v=20261207-phase10-holdings-ui"></script>');
+    expect(html).toContain('<script type="module" src="/app.js?v=20261207-phase10-chat-ui"></script>');
     expect(appJs).toContain('from "./modules/dom.js"');
     expect(appJs).toContain('from "./modules/format.js"');
-    expect(appJs).toContain('from "./modules/markdown.js"');
+    expect(chatJs).toContain('from "./markdown.js"');
+    expect(newsJs).toContain('from "./markdown.js"');
     expect(appJs).toContain('from "./modules/decision.js"');
     expect(appJs).toContain('from "./modules/position.js"');
     expect(appJs).toContain('from "./modules/opportunities.js"');
     expect(appJs).toContain('from "./modules/dashboard.js"');
     expect(appJs).toContain('from "./modules/news.js"');
     expect(appJs).toContain('from "./modules/holdings.js"');
+    expect(appJs).toContain('from "./modules/chat.js"');
+    expect(chatJs).toContain("export function initChat");
+    expect(chatJs).toContain("Copy all");
+    expect(chatJs).toContain("portfolio-advisor-session-v1");
+    expect(chatJs).not.toContain("innerHTML");
     expect(holdingsJs).toContain("export function renderHoldingsView");
     expect(holdingsJs).not.toContain("innerHTML");
     expect(dashboardJs).toContain("function renderAnalysis(report)");
