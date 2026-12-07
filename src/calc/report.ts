@@ -93,7 +93,7 @@ export function v2BracketAsLegacy(
     : riskReward1 !== null && riskReward1 < 1 ? "weak_reward_risk" : "ready";
   const pct = (value: number | null, baseValue: number): number | null =>
     value !== null && baseValue > 0 ? ((value / baseValue) - 1) * 100 : null;
-  const targetMethod = v2.targetMethod ?? "risk_multiple";
+  const targetMethod = v2.targetMethod ?? (v2.status === "no_clean_target" ? "no_clean_target" : "risk_multiple");
   return {
     ...base,
     status,
