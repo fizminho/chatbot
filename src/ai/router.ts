@@ -47,7 +47,7 @@ export async function generateRoutedPortfolioAdvice(
     newsDecision: aiContext.newsDecision ?? undefined,
     positionScenarios: aiContext.positionScenarios,
     outputFormat: "structured" as const,
-    validationMode: "on" as const,
+    validationMode: "off" as const,
   };
   let ilmuFailure: Awaited<ReturnType<typeof generateIlmuPortfolioAdvice>> | null = null;
   if (env.ILMU_API_KEY) {
@@ -73,8 +73,7 @@ export async function generateRoutedPortfolioAdvice(
     }
   }
 
-  // A 200 response rejected by numeric evidence validation is not a provider outage.
-  // Stop here so the chat handler can show the deterministic report without model fan-out.
+  // Numeric evidence validation is disabled for portfolio advice; deterministic calculations remain authoritative.
   if (ilmuFailure?.reason === "invalid_response") return { ...ilmuFailure, provider: "ilmu" };
 
   if (env.GEMINI_API_KEY) {
