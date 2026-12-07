@@ -142,15 +142,6 @@ function renderAnalysis(report){
  }
  renderDataQuality(report);
 }
-function openAnalysisPosition(event){
- const button=event.target.closest("[data-analysis-ticker]");
- if(!button)return;
- void loadPosition(button.dataset.analysisTicker);
-}
-$("#risk-content").addEventListener("click",openAnalysisPosition);
-$("#concentration-content").addEventListener("click",openAnalysisPosition);
-$("#quality-list").addEventListener("click",openAnalysisPosition);
-
 function renderDataQuality(report){
  const positions=report.positions||[],root=$("#quality-list"),summary=$("#quality-summary-grid");
  root.replaceChildren();summary.replaceChildren();
