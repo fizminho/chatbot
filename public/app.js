@@ -1,17 +1,15 @@
 import { $, $$, chip, el } from "./modules/dom.js";
 import {number,money,signedMoney} from "./modules/format.js";
-import {renderMarkdown} from "./modules/markdown.js";
 import {renderDecisionPanel,decisionNeedsAttention} from "./modules/decision.js";
 import {renderPositionLevels,renderIndicators,renderEvidenceImprovement,renderPositionHistory} from "./modules/position.js";
 import {loserCurrency,renderSavedLoserResult,renderLoserMarkets,renderLoserBasketPlan,renderLoserEvaluation,showLoserFailure,renderOpportunityWallets,renderOpportunity} from "./modules/opportunities.js";
 import {renderDashboard} from "./modules/dashboard.js";
 import {renderNewsInto,renderHoldingAnalyses} from "./modules/news.js";
 import {renderHoldingsView} from "./modules/holdings.js";
-const form=$("#chat-form"),input=$("#message-input"),messages=$("#messages"),send=$("#send-button"),notice=$("#notice");
-const SESSION_KEY="portfolio-advisor-session-v1";
+import {initChat} from "./modules/chat.js";
+const notice=$("#notice");
 let dashboardData=null,refreshing=false;
 
-function sessionId(){let id=localStorage.getItem(SESSION_KEY);if(!id){id=crypto.randomUUID();localStorage.setItem(SESSION_KEY,id)}return id}
 function notify(message){notice.textContent=message;notice.classList.add("visible");window.clearTimeout(notify.timer);notify.timer=window.setTimeout(()=>notice.classList.remove("visible"),3600)}
 function showView(name,opts={}){$$(".view").forEach(view=>view.classList.toggle("active",view.id==="view-"+name));$$("[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view===name));const main=$("#main-content");if(main)window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});document.title="Sembang · "+(name.charAt(0).toUpperCase()+name.slice(1));if(opts.push!==false&&location.hash!=="#"+name)history.pushState(null,"","#"+name)}
 function enterView(name){if(name==="activity"){void loadActivity(false);void loadCashMovements()}else if(name==="performance")void loadPortfolioHistory();else if(name==="opportunities")void loadOpportunityCash()}
@@ -541,19 +539,9 @@ async function loadDashboard(showNotice=false){
  }finally{refreshing=false;$("#refresh-button").disabled=false}
 }
 
-async function copyReply(content,button){const original=button.textContent;try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(String(content))}else{const helper=el("textarea","");helper.value=String(content);helper.setAttribute("readonly","");helper.style.position="fixed";helper.style.opacity="0";document.body.append(helper);helper.select();const copied=document.execCommand("copy");helper.remove();if(!copied)throw new Error("Clipboard unavailable")}button.textContent="Copied";notify("Assistant reply copied.");window.setTimeout(()=>{button.textContent=original},1800)}catch{notify("Could not copy this reply. Please select the text and copy it manually.")}}
-function addMessage(role,content){const article=el("article","message "+role),avatar=el("div","message-avatar",role==="user"?"Y":"S"),body=el("div","message-body"),bubble=el("div","message-bubble");avatar.setAttribute("aria-hidden","true");bubble.append(renderMarkdown(content));body.append(bubble);if(role==="assistant"){const actions=el("div","message-actions"),copy=el("button","message-copy","Copy all");copy.type="button";copy.setAttribute("aria-label","Copy entire assistant reply");copy.addEventListener("click",()=>void copyReply(content,copy));actions.append(copy);body.append(actions)}article.append(avatar,body);messages.append(article);messages.scrollTop=messages.scrollHeight}
-function showTyping(){const article=el("article","message assistant typing-message"),avatar=el("div","message-avatar","S"),bubble=el("div","message-bubble typing-bubble");article.id="typing-indicator";bubble.setAttribute("role","status");bubble.setAttribute("aria-label","Preparing portfolio response");for(let i=0;i<3;i++)bubble.append(el("span",""));article.append(avatar,bubble);messages.append(article);messages.scrollTop=messages.scrollHeight}
-function hideTyping(){$("#typing-indicator")?.remove()}
-async function loadHistory(){try{const response=await fetch("/api/history?session_id="+encodeURIComponent(sessionId()),{cache:"no-store"});if(!response.ok)return;const data=await response.json();if(!Array.isArray(data.messages)||!data.messages.length)return;messages.replaceChildren();for(const message of data.messages)if(["user","assistant"].includes(message.role)&&typeof message.content==="string")addMessage(message.role,message.content)}catch{/* Session history is best effort. */}}
-async function sendMessage(message){if(!message||send.disabled)return;addMessage("user",message);input.value="";input.style.height="auto";send.disabled=true;send.querySelector("span").textContent="Sending";showTyping();try{const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({message,session_id:sessionId()})});const data=await response.json();hideTyping();if(!response.ok){notify(data.message||data.error||"Message could not be sent.");return}addMessage("assistant",data.reply)}catch{hideTyping();notify("Connection problem. Check your connection and try again.")}finally{send.disabled=false;send.querySelector("span").textContent="Send";input.focus()}}
-form.addEventListener("submit",event=>{event.preventDefault();void sendMessage(input.value.trim())});
-input.addEventListener("input",()=>{input.style.height="auto";input.style.height=Math.min(input.scrollHeight,130)+"px"});
-input.addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();form.requestSubmit()}});
-$$("[data-prompt]").forEach(button=>button.addEventListener("click",()=>{input.value=button.dataset.prompt;input.style.height="auto";input.style.height=Math.min(input.scrollHeight,130)+"px";input.focus();input.setSelectionRange(input.value.length,input.value.length);input.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"nearest"})}));
 loadHoldingPrefs();
 void loadDashboard();
-void loadHistory();
+const chatController=initChat(notify);void chatController.loadHistory();
 
 let pendingImportRows=[],importIdempotencyKey=null;
 $("#download-template").addEventListener("click",()=>{
