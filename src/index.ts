@@ -1,4 +1,5 @@
 import {dispatchApiRoute} from "./routes/api";
+import {historyEndpoint as history,newsEndpoint} from "./routes/assistant";
 import {cleanupExpiredChatRateLimits} from "./rate-limit";
 import {json,secureAsset} from "./http";
 import {requireAccess,rateLimit} from "./middleware";
@@ -797,26 +798,7 @@ async function dashboard(request:Request,env:Env):Promise<Response>{
  }
 }
 
-async function newsEndpoint(request:Request,env:Env):Promise<Response>{
- const user=await requireAccess(request,env);
- if(user instanceof Response)return user;
- if(!env.DB)return json({error:"database_not_configured"},503);
- const wanted=new URL(request.url).searchParams.get("ticker");
- if(wanted!==null&&!/^[A-Za-z0-9.^_-]{1,24}$/.test(wanted))return json({error:"invalid_ticker"},400);
- const result:{report:ComputedReport|null}={report:null};
- try{
-  await executeCommand(env.DB,{kind:"report"},env.CACHE,async report=>{result.report=report;return ""});
-  if(!result.report)return json({error:"news_unavailable"},500);
-  const base=result.report;
-  const scoped=wanted?{...base,positions:base.positions.filter(position=>position.portfolio.ticker.toUpperCase()===wanted.toUpperCase())}:base;
-  const forceRefresh=new URL(request.url).searchParams.get("refresh")==="1";
-  const keywordNews=await loadPortfolioNews(scoped,env.CACHE,fetch,new Date(),forceRefresh);const news=await classifyPortfolioNewsWithIlmu(keywordNews,scoped,env,env.DB!,fetch);
-  return json({generatedAt:new Date().toISOString(),news});
- }catch(error){
-  console.error("Portfolio news request failed",{reason:error instanceof Error?error.message:"unknown"});
-  return json({error:"news_unavailable",message:"Headlines could not be loaded right now. Your portfolio data is unaffected."},502);
- }
-}
+
 
 
 interface StoredHoldingAnalysis {
@@ -1793,5 +1775,4 @@ async function historicalUniverseResearch(request:Request,env:Env):Promise<Respo
  return json({...result,samplingIntervalSessions:5,maxTickersPerRun:8});
 }
 
-async function history(request:Request,env:Env):Promise<Response>{const user=await requireAccess(request,env);if(user instanceof Response)return user;const id=new URL(request.url).searchParams.get("session_id");if(!id||!isValidSessionId(id))return json({error:"invalid_session_id"},400);return json({messages:await readChatContext(env.CACHE,user.subject,id)})}
 export default{async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="GET"&&u.pathname==="/health")return json({status:"ok",version:env.APP_VERSION??"unversioned",deployment:env.CF_VERSION_METADATA?{versionId:env.CF_VERSION_METADATA.id,versionTag:env.CF_VERSION_METADATA.tag,createdAt:env.CF_VERSION_METADATA.timestamp}:null});const routed=await dispatchApiRoute(request,env,{historicalSimulation,historicalUniverseResearch,releaseReadiness,decisionOutcomesReadiness,decisionOutcomesEvaluation,runDecisionOutcomesBackfillNow,chat,history,dashboard,newsEndpoint,holdingAnalyses,createHoldingAnalysis,opportunityLosers,planLosersBasketEndpoint,loserBaselineQueueStatus,runLoserBaselineResearchNow,losersEvaluation,opportunityAnalysis,estimateTradeFees,exportBackup,restorePreview,restoreConfirm,previewImport,confirmImport,activity,cashMovements,createCashMovement,portfolioHistory,createPosition,tradePosition,updatePositionNav,deletePosition,updatePositionMetadata,positionChart},json);if(routed)return routed;if(u.pathname.startsWith("/api/"))return json({error:"not_found"},404);if(request.method==="GET"||request.method==="HEAD")return secureAsset(await env.ASSETS.fetch(request));return json({error:"method_not_allowed"},405)},scheduled(controller:ScheduledControllerLike,env:Env,ctx:ExecutionContextLike):void{ctx.waitUntil((async()=>{if(env.DB)await cleanupExpiredChatRateLimits(env.DB,controller.scheduledTime);if(controller.cron==="30 9 * * 1-5")await runLoserResearchBackfill(env,controller.scheduledTime);else await runDailyPortfolioSnapshot(env,controller.scheduledTime)})())}};
