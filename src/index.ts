@@ -13,6 +13,7 @@ import {loadDecisionNews} from "./news/decision-context";
 import {cleanupExpiredChatRateLimits} from "./rate-limit";
 import {json,secureAsset} from "./http";
 import {requireAccess} from "./middleware";
+import {isSameOriginRequest} from "./validation";
 import {calculateHistoricalSimulation} from "./calc/historical-simulation";
 import {calculateHistoricalTechnicalTimeline} from "./calc/historical-technical-replay";
 import {calculateHistoricalSignalResearch} from "./calc/historical-signal-research";
