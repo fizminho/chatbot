@@ -2,14 +2,14 @@ import { el } from "./dom.js";
 
 function appendInline(parent, text) {
   const tick = String.fromCharCode(96);
-  const pattern = new RegExp("(\\\\[[^\\\\]]+\\\\]\\\\(https:\\\\/\\\\/[^)\\\\s]+\\\\)|\\\\*\\\\*[^*]+\\\\*\\\\*|" + tick + "[^" + tick + "]+" + tick + "|\\\\*[^*]+\\\\*)", "g");
+  const pattern = new RegExp("(\\[[^\\]]+\\]\\(https:\\/\\/[^)\\s]+\\)|\\*\\*[^*]+\\*\\*|" + tick + "[^" + tick + "]+" + tick + "|\\*[^*]+\\*)", "g");
   let at = 0;
   for (const match of text.matchAll(pattern)) {
     if (match.index > at) parent.append(document.createTextNode(text.slice(at, match.index)));
     const raw = match[0];
     let node;
     if (raw.startsWith("[")) {
-      const parsed = raw.match(/^\\[([^\\]]+)\\]\\((https:\\/\\/[^)\\s]+)\\)$/);
+      const parsed = raw.match(/^\[([^\]]+)\]\((https:\/\/[^)\s]+)\)$/);
       if (parsed) {
         try {
           const url = new URL(parsed[2]);
@@ -44,7 +44,7 @@ function renderTable(lines) {
   const table = document.createElement("table");
   const head = document.createElement("thead");
   const body = document.createElement("tbody");
-  const cells = line => line.trim().replace(/^\\||\\|$/g, "").split("|").map(value => value.trim());
+  const cells = line => line.trim().replace(/^\||\|$/g, "").split("|").map(value => value.trim());
   const header = document.createElement("tr");
   for (const value of cells(lines[0])) header.append(el("th", "", value));
   head.append(header);
@@ -64,7 +64,7 @@ function renderTable(lines) {
 
 export function renderMarkdown(content) {
   const fragment = document.createDocumentFragment();
-  const lines = String(content).replace(/\\r/g, "").split("\\n");
+  const lines = String(content).replace(/\r/g, "").split("\n");
   for (let i = 0; i < lines.length;) {
     const line = lines[i], trim = line.trim();
     if (!trim) { i++; continue; }
@@ -75,37 +75,37 @@ export function renderMarkdown(content) {
       i++;
       while (i < lines.length && lines[i].trim() !== ":::") inner.push(lines[i++]);
       if (i < lines.length) i++;
-      body.append(renderMarkdown(inner.join("\\n")));
+      body.append(renderMarkdown(inner.join("\n")));
       details.append(summary, body);
       fragment.append(details);
       continue;
     }
-    if (line.includes("|") && i + 1 < lines.length && /^\\s*\\|?\\s*:?-{3,}/.test(lines[i + 1])) {
+    if (line.includes("|") && i + 1 < lines.length && /^\s*\|?\s*:?-{3,}/.test(lines[i + 1])) {
       const group = [line]; i += 2;
       while (i < lines.length && lines[i].includes("|")) group.push(lines[i++]);
       fragment.append(renderTable(group));
       continue;
     }
-    if (/^#{1,4}\\s/.test(trim)) {
+    if (/^#{1,4}\s/.test(trim)) {
       const level = Math.min(4, trim.match(/^#+/)[0].length);
       const heading = document.createElement("h" + level);
-      appendInline(heading, trim.replace(/^#{1,4}\\s*/, ""));
+      appendInline(heading, trim.replace(/^#{1,4}\s*/, ""));
       fragment.append(heading); i++; continue;
     }
-    if (/^[-*]\\s/.test(trim)) {
+    if (/^[-*]\s/.test(trim)) {
       const list = document.createElement("ul");
-      while (i < lines.length && /^\\s*[-*]\\s/.test(lines[i])) {
+      while (i < lines.length && /^\s*[-*]\s/.test(lines[i])) {
         const item = document.createElement("li");
-        appendInline(item, lines[i++].replace(/^\\s*[-*]\\s/, ""));
+        appendInline(item, lines[i++].replace(/^\s*[-*]\s/, ""));
         list.append(item);
       }
       fragment.append(list); continue;
     }
-    if (/^\\d+\\.\\s/.test(trim)) {
+    if (/^\d+\.\s/.test(trim)) {
       const list = document.createElement("ol");
-      while (i < lines.length && /^\\s*\\d+\\.\\s/.test(lines[i])) {
+      while (i < lines.length && /^\s*\d+\.\s/.test(lines[i])) {
         const item = document.createElement("li");
-        appendInline(item, lines[i++].replace(/^\\s*\\d+\\.\\s/, ""));
+        appendInline(item, lines[i++].replace(/^\s*\d+\.\s/, ""));
         list.append(item);
       }
       fragment.append(list); continue;
