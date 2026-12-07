@@ -1643,7 +1643,8 @@ const REQUIRED_SCHEMA:{table:string;columns:string[]}[]=[
 ];
 async function releaseReadiness(request:Request,env:Env):Promise<Response>{
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
- if(!env.DB)return json({status:"unavailable",error:"database_not_configured",workerVersion:env.APP_VERSION??"unversioned"},503);
+ const deployment=env.CF_VERSION_METADATA?{versionId:env.CF_VERSION_METADATA.id,versionTag:env.CF_VERSION_METADATA.tag,createdAt:env.CF_VERSION_METADATA.timestamp}:null;
+ if(!env.DB)return json({status:"unavailable",error:"database_not_configured",workerVersion:env.APP_VERSION??"unversioned",deployment},503);
  try{
   const tablesResult=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all<{name:string}>();
   const available=new Set((tablesResult.results??[]).map(row=>row.name));
@@ -1655,9 +1656,9 @@ async function releaseReadiness(request:Request,env:Env):Promise<Response>{
    return {table:expected.table,ready:missingColumns.length===0,missingTable:false,missingColumns};
   }));
   const ready=checks.every(check=>check.ready);
-  return json({status:ready?"ready":"incomplete",workerVersion:env.APP_VERSION??"unversioned",deployment:env.CF_VERSION_METADATA?{versionId:env.CF_VERSION_METADATA.id,versionTag:env.CF_VERSION_METADATA.tag,createdAt:env.CF_VERSION_METADATA.timestamp}:null,checkedAt:new Date().toISOString(),database:{ready,tables:checks}});
+  return json({status:ready?"ready":"incomplete",workerVersion:env.APP_VERSION??"unversioned",deployment,checkedAt:new Date().toISOString(),database:{ready,tables:checks}});
  }catch{
-  return json({status:"unavailable",error:"schema_check_failed",workerVersion:env.APP_VERSION??"unversioned"},503);
+  return json({status:"unavailable",error:"schema_check_failed",workerVersion:env.APP_VERSION??"unversioned",deployment},503);
  }
 }
 
