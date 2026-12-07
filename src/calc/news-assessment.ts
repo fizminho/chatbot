@@ -50,17 +50,17 @@ export interface NewsAwarePortfolioDecision {
   limitations: string[];
 }
 
-const NEGATIVE_MATERIAL = new Set(["capital_raise", "debt_or_liquidity", "regulatory_or_legal"]);
+export const NEGATIVE_MATERIAL = new Set(["capital_raise", "debt_or_liquidity", "regulatory_or_legal"]);
 const POSITIVE_MATERIAL = new Set(["contract_or_order", "guidance", "dividend_or_buyback"]);
 
-function isDirectionalNews(article: ClassifiedNewsArticle): boolean {
+export function isDirectionalNews(article: ClassifiedNewsArticle): boolean {
   return article.eventNature !== "general_commentary" &&
     article.eventNature !== "unclear" &&
     article.thesisRelevance !== "commentary_only" &&
     article.thesisRelevance !== "unassessed";
 }
 
-function signalFor(status: ClassifiedNewsArticle[] | undefined, newsStatus: string | undefined): NewsDecisionSignal {
+export function signalFor(status: ClassifiedNewsArticle[] | undefined, newsStatus: string | undefined): NewsDecisionSignal {
   if (newsStatus === "unavailable") return "unavailable";
   if (newsStatus === "no_recent_articles" || !status?.length) return "no_recent_articles";
   const usable = status.filter(article =>
