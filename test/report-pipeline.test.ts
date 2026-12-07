@@ -102,9 +102,9 @@ describe("report pipeline: one engine end to end", () => {
     expect(position.bracket.stopLoss!).toBeGreaterThanOrEqual(position.bracketV2!.stopLoss!);
     // The text never mentions shadow modes or competing level sets.
     expect(text.toLowerCase()).not.toContain("shadow");
-    expect(text).toContain("### Stops and targets");
-    expect(text).toContain("Level source: structural model");
-    expect(text).not.toContain("High-watermark trailing stop");
+    expect(text).toContain("### Brackets v2 (structural levels)");
+    expect(text).toContain("V2 structural stops, targets and the ratcheted high-watermark stop are authoritative");
+    expect(text).toContain("### Trailing stop v2");
   });
 
   it("keeps a previously stored higher stop (the ratchet never loosens) and shows it as the effective stop", async () => {
