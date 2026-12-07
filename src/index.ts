@@ -13,8 +13,6 @@ import {runDecisionOutcomeBackfill} from "./calc/decision/journal";
 import {executeCommand} from "./portfolio";
 import type {ComputedReport} from "./calc/report";
 import {formatDecisionV2AttentionSummary,formatDecisionV2Panel} from "./calc/decision/format";
-import {enrichPortfolioValueHistory} from "./calc/portfolio-history";
-import {calculateTimeWeightedReturnV2,calculateXirrFromSnapshotsV2} from "./calc/accounting-v2";
 import {getUsdMyrRate} from "./data/fx";
 import {calculateCombinedBuyingPower} from "./calc/fx";
 import {getYahooDailyData,yahooCandleDate} from "./data/yahoo";
