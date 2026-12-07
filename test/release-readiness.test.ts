@@ -35,11 +35,11 @@ function fakeD1(missingAuthority=false){
     async first<T=Record<string,unknown>>(){return null as T|null;},
     async run(){return {success:true};},
     async all<T=Record<string,unknown>>(){
-     if(sql.includes("sqlite_master"))return {results:Object.keys(schema).map(name=>({name})) as T[]};
+     if(sql.includes("sqlite_master"))return {results:Object.keys(schema).map(name=>({name})) as unknown as T[]};
      const table=sql.match(/PRAGMA table_info\(([^)]+)\)/)?.[1]??"";
      const columns=[...(schema[table]??[])];
-     if(missingAuthority&&table==="position_monitoring_history")return {results:columns.filter(name=>name!=="levels_authority").map(name=>({name})) as T[]};
-     return {results:columns.map(name=>({name})) as T[]};
+     if(missingAuthority&&table==="position_monitoring_history")return {results:columns.filter(name=>name!=="levels_authority").map(name=>({name})) as unknown as T[]};
+     return {results:columns.map(name=>({name})) as unknown as T[]};
     },
    };
    return statement;
