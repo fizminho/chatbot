@@ -1,6 +1,17 @@
 from __future__ import annotations
 import math
 
+def get_loser_stop_anchor_low(candles):
+    recent = candles[-5:]
+    if len(recent) != 5 or any(not isinstance(row.get("low"), (int, float)) or not math.isfinite(row["low"]) or row["low"] <= 0 for row in recent):
+        return None
+    return min(row["low"] for row in recent)
+
+def get_loser_gap_buffer(close, p95_abs_gap_pct):
+    if not isinstance(close, (int, float)) or not math.isfinite(close) or close <= 0 or not isinstance(p95_abs_gap_pct, (int, float)) or not math.isfinite(p95_abs_gap_pct) or p95_abs_gap_pct < 0:
+        return 0.0
+    return close * p95_abs_gap_pct / 200
+
 def build_losers_plan(data):
     def result(verdict,reason):
         return {"losers_verdict":verdict,"trigger":None,"stop_loss":None,"target":None,"risk_reward":None,"volatility_size_factor":1.0,"reasons":[reason]}

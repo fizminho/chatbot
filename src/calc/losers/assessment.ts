@@ -36,6 +36,22 @@ export interface LosersAssessment {
   plan: LosersPlanResult;
   notes: string[];
 }
+/** Lowest valid low across the latest five sessions, used as the stop anchor. */
+export function getLoserStopAnchorLow(candles: Candle[]): number | null {
+  const recent = candles.slice(-5);
+  if (recent.length !== 5 || recent.some(candle =>
+    typeof candle.low !== "number" || !Number.isFinite(candle.low) || candle.low <= 0
+  )) return null;
+  return Math.min(...recent.map(candle => candle.low));
+}
+
+/** Half the 95th-percentile overnight gap, converted from percent to price units. */
+export function getLoserGapBuffer(close: number, p95AbsGapPct: number | null): number {
+  if (!Number.isFinite(close) || close <= 0 || p95AbsGapPct === null ||
+      !Number.isFinite(p95AbsGapPct) || p95AbsGapPct < 0) return 0;
+  return close * p95AbsGapPct / 200;
+}
+
 const nullPlan: LosersPlanResult = {
   losersVerdict:"insufficient_data",legacyVerdict:"insufficient_data",trigger:null,triggerText:"Plan pending sufficient market data.",
   stopLoss:null,target:null,riskReward:null,volatilitySizeFactor:1,tickSize:null,
@@ -93,8 +109,8 @@ export function buildLosersAssessment(input: LosersAssessmentInput): LosersAsses
     sessionsSinceDrop:input.sessionsSinceDrop ?? 0,earningsEvent:input.earningsEvent ?? false,
     materialNegativeNews:input.materialNegativeNews,unexplainedGap:input.unexplainedGap ?? false,
     liquidityPassed:input.liquidityPassed,relativeStrengthOk,
-    capitulationLow:latest.low,
-    gapBuffer:drop.dropCause === "gap_event" ? Math.abs(drop.gapPct ?? 0) * latest.close : 0,
+    capitulationLow:getLoserStopAnchorLow(input.candles),
+    gapBuffer:getLoserGapBuffer(latest.close,indicatorsV2.p95AbsGapPct),
     resistanceCandidates:bracket.resistanceCandidates,
     regime:regimeAssessment.regime,highVol:highVol === true,
   });

@@ -47,7 +47,7 @@ The Losers endpoint refreshes at most 12 uncached Yahoo symbols per request acro
 The V2 assessment composes:
 - Benchmark-relative drop causes (`market_wide`, `gap_event`, `drift_selloff`, `capitulation`, `large_unexplained`, `unclassified`).
 - Trend context and four stabilisation checks (higher low, volume contraction after a recent spike, RSI turn-up, and reclaim).
-- Bracket v2 structural resistance, a prior-high/SMA5 trigger, a structural stop and a minimum 2R target check.
+- Bracket v2 structural resistance and a prior-high/SMA5 trigger. The research stop anchors below the lowest low of the latest five sessions, then subtracts 0.25 ATR and half the historical 95th-percentile overnight gap (when available); a minimum 2R structural target is required.
 - A bounded recent-news overlay for up to ten eligible gap/drift/capitulation names per market. One RSS provider call is allowed per ticker; Google is preferred and Bing is used after a short Google cooldown. Yahoo RSS fallback is disabled.
 - V2 verdicts such as `candidate_stabilising`, `watch_trigger_pending`, `watch_only`, `avoid_falling_knife` and `avoid_news_driven`.
 
