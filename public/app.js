@@ -701,12 +701,19 @@ function renderPositionLevels(data,portfolio){
   row.append(el("span","",label),detail);root.append(row);
  }
  const guidance=el("div","target-method-guidance");
- const tp1=data.levels?.takeProfit1Method==="technical_resistance"
-  ?"TP1 is capped by observed technical resistance at "+money(data.levels.takeProfit1Reference,data.currency,data.currency==="MYR"&&data.levels.takeProfit1Reference<1?3:2)+". This may place TP1 below the normal risk-multiple objective."
-  :"TP1 is calculated from the configured minimum reward-to-risk multiple. No nearer observed resistance capped this target.";
- const tp2=data.levels?.takeProfit2Method==="risk_multiple_capped_by_52_week_high"
-  ?"TP2 starts from the 2.5R risk-multiple objective and is capped by the available 52-week high at "+money(data.levels.takeProfit2Reference,data.currency,data.currency==="MYR"&&data.levels.takeProfit2Reference<1?3:2)+"."
-  :"TP2 is calculated at 2.5R from the latest close and current reference stop.";
+ const tp1Method=data.levels?.takeProfit1Method;
+ const tp2Method=data.levels?.takeProfit2Method;
+ const reference=value=>value===null||value===undefined?"the observed level":money(value,data.currency,data.currency==="MYR"&&value<1?3:2);
+ const describeTarget=(method,referenceValue,which)=>{
+  if(method==="structure")return which+" uses confirmed chart structure near "+reference(referenceValue)+", with an ATR cushion.";
+  if(method==="measured_move")return which+" uses a measured-move projection from a confirmed breakout.";
+  if(method==="volatility_projection")return which+" uses a lower-confidence ATR volatility projection because no clean structural target was available.";
+  if(method==="technical_resistance")return "TP1 is capped by observed technical resistance at "+reference(referenceValue)+".";
+  if(method==="risk_multiple_capped_by_52_week_high")return "TP2 uses the risk-multiple objective capped by the available 52-week high at "+reference(referenceValue)+".";
+  return which+" uses the legacy risk-multiple fallback because a mature structural level was unavailable.";
+ };
+ const tp1=describeTarget(tp1Method,data.levels?.takeProfit1Reference,"TP1");
+ const tp2=describeTarget(tp2Method,data.levels?.takeProfit2Reference,"TP2");
  guidance.append(el("strong","","How targets are calculated"),el("p","",tp1),el("p","",tp2));
  if(data.levels?.analysisMode!=="standard"){
   const bars=Math.max(0,Math.min(20,Number(data.levels?.barsAvailable)||0));
