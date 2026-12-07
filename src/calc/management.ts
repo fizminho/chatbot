@@ -99,8 +99,8 @@ export function advisePosition(input: ManagementInput): ManagementAdvice {
     );
   }
   if (input.atr14 === null || !Number.isFinite(input.atr14) || input.atr14 <= 0 ||
-      input.stopLoss === null || input.takeProfit1 === null || input.takeProfit2 === null) {
-    return empty("insufficient_data", "Insufficient data", "No position-management view is available until a valid ATR and complete bracket are available.");
+      input.stopLoss === null || (input.bracketStatus !== "weak_reward_risk" && (input.takeProfit1 === null || input.takeProfit2 === null))) {
+    return empty("insufficient_data", "Insufficient data", "No position-management view is available until a valid ATR and protective stop are available.");
   }
 
   const flags: string[] = [];
@@ -140,6 +140,9 @@ export function advisePosition(input: ManagementInput): ManagementAdvice {
   const stopDistanceAtr = (input.last - input.stopLoss) / input.atr14;
   if (input.last <= input.stopLoss) {
     return empty("stop_breached", "Reference stop reached or breached", "The latest daily close is at or below the calculated stop. Review your pre-defined risk plan promptly; this is not an automatic sell instruction.", ["The stop level is a reference and cannot guarantee an execution price, especially after a gap."], flags, stopDistanceAtr);
+  }
+  if (input.takeProfit1 === null || input.takeProfit2 === null) {
+    return empty("review_risk", "No clean structural target", "The V2 structural analysis did not find a clean upside target at the minimum reward/risk distance. Keep the protective stop visible, but do not treat a legacy target as the active V2 objective or add risk on the basis of an unavailable target ladder.", ["Target levels are withheld rather than fabricated from a fixed risk multiple."], flags, stopDistanceAtr);
   }
   if (input.last >= input.takeProfit2) {
     return empty("tp2_reached", "TP2 reached", "The latest daily close has reached or exceeded TP2. Review whether to realise more gains or continue holding a smaller remainder, and reassess the stop against the updated chart.", ["Targets are reference levels, not guaranteed fills."], flags, stopDistanceAtr);
