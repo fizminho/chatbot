@@ -1,18 +1,11 @@
-const $=selector=>document.querySelector(selector);
-const $$=selector=>Array.from(document.querySelectorAll(selector));
+import {$,$,chip,el} from "./modules/dom.js";
+import {number,money,signedMoney} from "./modules/format.js";
 const form=$("#chat-form"),input=$("#message-input"),messages=$("#messages"),send=$("#send-button"),notice=$("#notice");
 const SESSION_KEY="portfolio-advisor-session-v1";
 let dashboardData=null,refreshing=false;
 
 function sessionId(){let id=localStorage.getItem(SESSION_KEY);if(!id){id=crypto.randomUUID();localStorage.setItem(SESSION_KEY,id)}return id}
 function notify(message){notice.textContent=message;notice.classList.add("visible");window.clearTimeout(notify.timer);notify.timer=window.setTimeout(()=>notice.classList.remove("visible"),3600)}
-function number(value,digits=2){if(value===null||value===undefined||!Number.isFinite(Number(value)))return "N/A";return Number(value).toLocaleString("en-US",{minimumFractionDigits:digits,maximumFractionDigits:digits})}
-function money(value,currency,digits=2){if(value===null||value===undefined||!Number.isFinite(Number(value)))return "N/A";return new Intl.NumberFormat("en-US",{style:"currency",currency,minimumFractionDigits:digits,maximumFractionDigits:digits}).format(value)}
-function signedMoney(value,currency){if(value===null||value===undefined||!Number.isFinite(Number(value)))return "N/A";return (value>0?"+":"")+money(value,currency)}
-function statusClass(status){if(["stop_breached","stale"].includes(status))return "danger";if(["tp1_reached","tp2_reached","protect_gains","fresh"].includes(status))return "positive";if(["monitor","cash_equivalent","not_applicable"].includes(status))return "neutral";return "warning"}
-function chip(status){const node=document.createElement("span");node.className="status-chip "+statusClass(status);const labels={limited_history:"Limited history",ipo_early_stage:"IPO early stage",review_risk:"Review risk",stop_watch:"Stop watch",stop_breached:"Stop breached",tp1_reached:"TP1 reached",tp2_reached:"TP2 reached",protect_gains:"Protect gains",cash_equivalent:"Cash equivalent"};node.textContent=labels[status]||String(status||"unknown").replaceAll("_"," ");return node}
-function el(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node}
-
 const ACTION_LABELS={ADD_CANDIDATE:"Add candidate (research)",HOLD:"Hold",HOLD_NO_ADD:"Hold, no adding",WATCH:"Watch",TRIM_REVIEW:"Trim review",REDUCE_RISK:"Reduce risk",EXIT_REVIEW:"Exit review",WAIT:"Wait",WAIT_DATA:"Waiting for data"};
 const ACTION_TONES={ADD_CANDIDATE:"positive",HOLD:"neutral",HOLD_NO_ADD:"neutral",WATCH:"warning",TRIM_REVIEW:"warning",REDUCE_RISK:"danger",EXIT_REVIEW:"danger",WAIT:"warning",WAIT_DATA:"warning"};
 const CODE_TEXT={
