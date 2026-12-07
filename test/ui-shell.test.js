@@ -153,7 +153,8 @@ describe("frontend ES module boundary", () => {
     expect(html).toContain('<script type="module" src="/app.js?v=20261207-phase10-chat-ui"></script>');
     expect(appJs).toContain('from "./modules/dom.js"');
     expect(appJs).toContain('from "./modules/format.js"');
-    expect(appJs).toContain('from "./modules/markdown.js"');
+    expect(chatJs).toContain('from "./markdown.js"');
+    expect(newsJs).toContain('from "./markdown.js"');
     expect(appJs).toContain('from "./modules/decision.js"');
     expect(appJs).toContain('from "./modules/position.js"');
     expect(appJs).toContain('from "./modules/opportunities.js"');
