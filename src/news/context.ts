@@ -27,7 +27,7 @@ export interface PositionNewsContext {
 }
 
 export interface PortfolioNewsContext {
-  provider: "Google News RSS + Bing News RSS (+ Yahoo Finance RSS fallback)";
+  provider: "Google News RSS + Bing News RSS (+ Yahoo Finance RSS fallback)" | "Shared news cache (no provider refresh)";
   retrievedAt: string;
   coverage: { requested: number; successful: number; unavailableTickers: string[]; partialTickers: string[] };
   positions: PositionNewsContext[];
