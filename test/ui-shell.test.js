@@ -8,6 +8,7 @@ const formatJs = readFileSync(new URL("../public/modules/format.js", import.meta
 const markdownJs = readFileSync(new URL("../public/modules/markdown.js", import.meta.url), "utf8");
 const decisionJs = readFileSync(new URL("../public/modules/decision.js", import.meta.url), "utf8");
 const positionJs = readFileSync(new URL("../public/modules/position.js", import.meta.url), "utf8");
+const opportunityJs = readFileSync(new URL("../public/modules/opportunities.js", import.meta.url), "utf8");
 
 describe("mobile navigation shell", () => {
   it("keeps all seven primary destinations in one bottom-navigation row", () => {
@@ -105,20 +106,20 @@ describe("daily losers shortlist",()=>{
   expect(appJs).toContain("/api/opportunities/losers");
   expect(appJs).toContain("candidate.yahooSymbol");
   expect(appJs).toContain("symbolResolutionError");
-  expect(appJs).toContain("function showLoserFailure(cell,label,message)");
+  expect(opportunityJs).toContain("function showLoserFailure(cell,label,message)");
  });
  it("exposes the shared basket, triggered list, live evaluation and source guidance",()=>{
   for(const id of ["losers-basket-budget","losers-basket-currency","losers-basket-max-names","losers-basket-plan","losers-basket-result","losers-triggered","losers-evaluation-load","losers-evaluation-result"])expect(html).toContain(`id="${id}"`);
   expect(html).toContain("How to read this:");
   expect(appJs).toContain("/api/opportunities/losers/plan");
   expect(appJs).toContain("/api/opportunities/losers/evaluation");
-  expect(appJs).toContain("Triggered since last visit");
-  expect(appJs).toContain("Candidate (research)");
+  expect(opportunityJs).toContain("Triggered since last visit");
+  expect(opportunityJs).toContain("Candidate (research)");
   expect(appJs).not.toContain("shadow");
   expect(appJs).toContain("saved.version!==2");
   expect(appJs).not.toContain("Potential Buy");
-  const basketUi=appJs.slice(appJs.indexOf("function renderLoserBasketPlan"),appJs.indexOf("async function submitLoserBasket"));
-  const evaluationUi=appJs.slice(appJs.indexOf("function renderLoserEvaluation"),appJs.indexOf("function showLoserFailure"));
+  const basketUi=opportunityJs.slice(opportunityJs.indexOf("function renderLoserBasketPlan"),opportunityJs.indexOf("function renderLoserEvaluation"));
+  const evaluationUi=opportunityJs.slice(opportunityJs.indexOf("function renderLoserEvaluation"),opportunityJs.indexOf("function showLoserFailure"));
   expect(basketUi).not.toContain("innerHTML");
   expect(evaluationUi).not.toContain("innerHTML");
  });
@@ -128,7 +129,7 @@ describe("daily losers shortlist",()=>{
   expect(refresh).not.toContain("/api/opportunities/losers");
   expect(refresh).toContain("persistLoserSnapshot();");
   expect(refresh).toContain("existing ");
-  expect(appJs).toContain('el("button","secondary-button","Refresh analysis")');
+  expect(opportunityJs).toContain('el("button","secondary-button","Refresh analysis")');
   expect(appJs).toContain("No new shortlist or AI selection was requested.");
   expect(appJs).toContain('const LOSER_SNAPSHOT_KEY="sembang-losers-snapshot-v2"');
   expect(appJs).toContain("restoreLoserSnapshot();");
@@ -142,12 +143,15 @@ describe("daily losers shortlist",()=>{
 
 describe("frontend ES module boundary", () => {
   it("loads the app as browser modules and keeps shared view helpers outside the entry point", () => {
-    expect(html).toContain('<script type="module" src="/app.js?v=20261207-phase10-position-ui"></script>');
+    expect(html).toContain('<script type="module" src="/app.js?v=20261207-phase10-opportunity-ui"></script>');
     expect(appJs).toContain('from "./modules/dom.js"');
     expect(appJs).toContain('from "./modules/format.js"');
     expect(appJs).toContain('from "./modules/markdown.js"');
     expect(appJs).toContain('from "./modules/decision.js"');
     expect(appJs).toContain('from "./modules/position.js"');
+    expect(appJs).toContain('from "./modules/opportunities.js"');
+    for (const name of ["renderLoserMarkets","renderLoserBasketPlan","renderLoserEvaluation","renderOpportunityWallets","renderOpportunity"]) expect(opportunityJs).toContain("export function "+name);
+    expect(opportunityJs).not.toContain("innerHTML");
     for (const name of ["renderPositionLevels","renderIndicators","renderEvidenceImprovement","renderPositionHistory"]) expect(positionJs).toContain("export function "+name);
     expect(positionJs).not.toContain("innerHTML");
     expect(decisionJs).toContain("export function renderDecisionPanel");
