@@ -35,10 +35,12 @@ export interface StructureResult {
  */
 export function analyseStructure(input: StructureInput): StructureResult {
   const indicatorsV2 = calculateIndicatorsV2(input.candles, input.benchmarkCandles);
-  const previousIndicatorsV2 = input.previousRegimeInput ? null : input.candles.length > 1
+  const hasSuppliedPreviousRegime = Object.prototype.hasOwnProperty.call(input, "previousRegimeInput");
+  const previousIndicatorsV2 = hasSuppliedPreviousRegime ? null : input.candles.length > 1
     ? calculateIndicatorsV2(input.candles.slice(0, -1), input.benchmarkCandles?.slice(0, -1) ?? null) : null;
-  const regimeEvidence = input.previousRegimeInput ?? (previousIndicatorsV2
-    ? regimeInputFromIndicators(previousIndicatorsV2) : null);
+  const regimeEvidence = hasSuppliedPreviousRegime
+    ? input.previousRegimeInput ?? null
+    : previousIndicatorsV2 ? regimeInputFromIndicators(previousIndicatorsV2) : null;
   const regime = classifyRegime(regimeInputFromIndicators(indicatorsV2), regimeEvidence);
   const market = classifyTickMarket(input.currency, input.exchangeName, input.fullExchangeName);
   const bracketV2 = calculateBracketV2({
