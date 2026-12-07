@@ -701,12 +701,20 @@ function renderPositionLevels(data,portfolio){
   row.append(el("span","",label),detail);root.append(row);
  }
  const guidance=el("div","target-method-guidance");
- const tp1=data.levels?.takeProfit1Method==="technical_resistance"
-  ?"TP1 is capped by observed technical resistance at "+money(data.levels.takeProfit1Reference,data.currency,data.currency==="MYR"&&data.levels.takeProfit1Reference<1?3:2)+". This may place TP1 below the normal risk-multiple objective."
-  :"TP1 is calculated from the configured minimum reward-to-risk multiple. No nearer observed resistance capped this target.";
- const tp2=data.levels?.takeProfit2Method==="risk_multiple_capped_by_52_week_high"
-  ?"TP2 starts from the 2.5R risk-multiple objective and is capped by the available 52-week high at "+money(data.levels.takeProfit2Reference,data.currency,data.currency==="MYR"&&data.levels.takeProfit2Reference<1?3:2)+"."
-  :"TP2 is calculated at 2.5R from the latest close and current reference stop.";
+ const tp1Method=data.levels?.takeProfit1Method;
+ const tp2Method=data.levels?.takeProfit2Method;
+ const reference=value=>value===null||value===undefined?"the observed level":money(value,data.currency,data.currency==="MYR"&&value<1?3:2);
+ const describeTarget=(method,referenceValue,which)=>{
+  if(method==="structure")return which+" uses confirmed chart structure near "+reference(referenceValue)+", with an ATR cushion.";
+  if(method==="measured_move")return which+" uses a measured-move projection from a confirmed breakout.";
+  if(method==="volatility_projection")return which+" uses a lower-confidence ATR volatility projection because no clean structural target was available.";
+  if(method==="no_clean_target")return "No clean structural "+which+" cleared the minimum reward/risk distance; the target is withheld.";
+  if(method==="technical_resistance")return "TP1 is capped by observed technical resistance at "+reference(referenceValue)+".";
+  if(method==="risk_multiple_capped_by_52_week_high")return "TP2 uses the risk-multiple objective capped by the available 52-week high at "+reference(referenceValue)+".";
+  return which+" uses the legacy risk-multiple fallback because a mature structural level was unavailable.";
+ };
+ const tp1=describeTarget(tp1Method,data.levels?.takeProfit1Reference,"TP1");
+ const tp2=describeTarget(tp2Method,data.levels?.takeProfit2Reference,"TP2");
  guidance.append(el("strong","","How targets are calculated"),el("p","",tp1),el("p","",tp2));
  if(data.levels?.analysisMode!=="standard"){
   const bars=Math.max(0,Math.min(20,Number(data.levels?.barsAvailable)||0));
@@ -1474,7 +1482,8 @@ function renderOpportunity(data){
  const cashText=data.cash.complete?fmt(data.cash.available):"Native wallet only; combined total unverified";
  for(const [label,value] of [["Combined buying power (USD + MYR)",cashText],["Estimated purchase value + fees",fmt(a.estimatedSpend)],["Estimated Moomoo MY buy fees",feeText],["Cash remaining after hypothetical buy",fmt(a.cashAfter)],["Estimated quantity",number(a.estimatedQuantity,4)],["Potential loss at stop",fmt(a.potentialLoss)],["Potential gain at TP1",fmt(a.potentialGainTp1)],["Potential gain at TP2",fmt(a.potentialGainTp2)],["Projected position weight",a.projectedWeightPct===null?"N/A":number(a.projectedWeightPct,2)+"%"],["Projected average cost",fmt(a.projectedAverageCost)],["Configured lot size",a.lotSize===null?"Not configured":number(a.lotSize,4)],["Lot-size validity",a.lotSizeValid===null?"Unknown":a.lotSizeValid?"Valid":"Invalid quantity"]]){const row=el("div","review-row");row.append(el("span","",label),el("strong","",value));impact.append(row)}
  if(data.feeEstimate?.completeness==="partial")impact.append(el("p","form-warning","Fee estimate is partial because the USD/MYR rate needed for US stamp duty is unavailable. Do not treat the omitted fee as zero."));
- const exitPlan=data.proposedExitPlan;if(exitPlan){for(const [label,value] of [["TP1 status / sell quantity",exitPlan.configured?(exitPlan.tp1AlreadyFilled?"Marked filled":"Sell "+number(exitPlan.tp1Quantity,4)+" ("+number((exitPlan.tp1Fraction||0)*100,1)+"%)"):"Not configured"],["Remaining after TP1",exitPlan.configured?number(exitPlan.tp1Remaining,4):"N/A"],["TP2 sell after TP1 fills",exitPlan.configured?number(exitPlan.tp2QuantityAfterTp1,4):"N/A"],["SL sell quantity",exitPlan.configured?number(exitPlan.slQuantity,4):"N/A"]]){const row=el("div","review-row");row.append(el("span","",label),el("strong","",value));impact.append(row)}}
+ const exitPlan=data.proposedExitPlan;if(exitPlan){for(const [label,value] of [["TP1 status / sell quantity",exitPlan.configured?(exitPlan.tp1AlreadyFilled?"Marked filled":"Sell "+number(exitPlan.tp1Quantity,4)+" ("+number((exitPlan.tp1Fraction||0)*100,1)+"%)"):"Not configured"],["Remaining after TP1",exitPlan.configured?number(exitPlan.tp1Remaining,4):"N/A"],["TP2 sell after TP1 fills",exitPlan.configured?number(exitPlan.tp2QuantityAfterTp1,4):"N/A"],["SL sell quantity",exitPlan.slQuantity===null?"N/A":number(exitPlan.slQuantity,4)]]){const row=el("div","review-row");row.append(el("span","",label),el("strong","",value));impact.append(row)}}
+ if(exitPlan.decision?.status==="sell_all_stop"){const stopRow=el("div","review-row");stopRow.append(el("span","","Protective stop review"),el("strong","","Stop reached on the latest fresh daily close"));impact.append(stopRow);const reason=el("p","",exitPlan.decision.reason);impact.append(reason)}
  if(data.existingManagement){const row=el("div","review-row");row.append(el("span","","Current holding advice"),el("strong","",data.existingManagement.title+" · "+data.existingManagement.action));impact.prepend(row)}
  const reasons=$("#opportunity-reasons");reasons.replaceChildren();for(const reason of a.reasons)reasons.append(el("li","",reason));if(data.freshness.status!=="fresh")reasons.append(el("li","","Market data is stale or undated. Do not treat this as a current entry reference."));if(!data.cash.valuationComplete)reasons.append(el("li","","Existing portfolio valuation is incomplete; concentration fit is not confirmed."));
  const accumulation=data.accumulation,panel=$("#accumulation-panel");panel.hidden=!accumulation;if(accumulation){$("#accumulation-title").textContent="Add more or protect?";$("#accumulation-verdict").textContent=accumulation.verdict.replaceAll("_"," ");$("#accumulation-verdict").className="status-chip "+(accumulation.verdict==="add_more"?"positive":accumulation.verdict==="reduce_risk"?"warning":"neutral");$("#accumulation-summary").textContent=accumulation.title+" This is a hypothetical decision aid, not an instruction to trade.";const metrics=$("#accumulation-metrics");metrics.replaceChildren();for(const [label,value] of [["Existing stop distance",accumulation.stopDistancePct===null?"N/A":number(accumulation.stopDistancePct,2)+"%"],["Projected total-position loss at unchanged stop",fmt(accumulation.projectedStopRisk)],["Current average cost",data.existingPosition?fmt(data.existingPosition.averageCost):"N/A"],["Average cost after hypothetical add",fmt(a.projectedAverageCost)]]){const row=el("div","review-row");row.append(el("span","",label),el("strong","",value));metrics.append(row)}const list=$("#accumulation-reasons");list.replaceChildren();for(const reason of accumulation.reasons)list.append(el("li","",reason));}

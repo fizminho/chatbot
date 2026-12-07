@@ -49,6 +49,7 @@ function legacyReportJson(report: ReturnType<typeof computeReport>): string {
     delete row.decisionV2;
     delete row.bracketV2;
     delete row.trailingV2;
+    delete row.levelsAuthority;
   }
   const root = legacy as unknown as Record<string, unknown>;
   delete root.portfolioRiskV2;
@@ -363,4 +364,56 @@ describe("computeReport deterministic orchestration", () => {
     const withMissingPrice = computeReport({ ...base, usdMyrRate: 4.5 });
     expect(withMissingPrice.combinedPortfolio.totalValueMyr).toBeNull();
   });
+
+  it("uses V2 structural targets and the V2 ratcheted stop for mature positions when explicitly authoritative", () => {
+    const v2Bracket = {
+      status: "ready" as const, stopLoss: 108, stopBasis: "structure" as const, lossCapBinding: false,
+      volatilityClass: "normal" as const, atrMultiplier: 2.5, tickSize: 0.01, tickSource: "test",
+      tickNote: null, takeProfit1: 120, takeProfit2: 130, riskReward1: 2, riskReward2: 3,
+      targetMethod: "structure" as const, target2Method: "measured_move" as const,
+      resistanceCandidates: [120, 130], recentHigherLow: 106,
+      breakevenWinRateGross: 1/3, breakevenWinRateNet: null, feeEstimateComplete: false,
+      feeNote: "withheld", note: "V2 structural reference",
+    };
+    const v2Trailing = {
+      highestHigh: 125, highWatermarkHighDate: "2026-11-30", watermarkMode: "high" as const,
+      watermarkValue: 125, candidateChandelier: 112.5, effectiveStop: 112.5, previousStop: 110,
+      atrMultiplier: 2.5, lotProtectiveStop: null, timeStopAdvisory: false,
+      intradayStopBreachPossible: false, resetReason: null,
+    };
+    const report = computeReport({
+      ...base,
+      positions: [{ ...base.positions[0], bracketV2: v2Bracket, trailingV2: v2Trailing, levelsAuthority: "v2" }],
+    });
+    const position = report.positions[0];
+    expect(position.levelsAuthority).toBe("v2");
+    expect(position.bracket.stopLoss).toBe(112.5);
+    expect(position.bracket.takeProfit1).toBe(120);
+    expect(position.bracket.takeProfit2).toBe(130);
+    expect(position.bracket.riskReward1).toBeCloseTo((120 - 115.8) / (115.8 - 112.5));
+    expect(position.trailing?.effectiveStop).toBe(112.5);
+    expect(position.exitPlan?.slEstimatedProceeds).toBeCloseTo(225);
+    expect(report.risk.find(row => row.currency === "USD")?.coveredPositions).toBe(1);
+  });
+
+  it("keeps a V2 protective stop authoritative when structural targets are unavailable", () => {
+    const noTarget = {
+      status: "no_clean_target" as const, stopLoss: 110, stopBasis: "structure" as const, lossCapBinding: false,
+      volatilityClass: "normal" as const, atrMultiplier: 2.5, tickSize: 0.01, tickSource: "test",
+      tickNote: null, takeProfit1: null, takeProfit2: null, riskReward1: null, riskReward2: null,
+      targetMethod: null, target2Method: null, resistanceCandidates: [116], recentHigherLow: 106,
+      breakevenWinRateGross: null, breakevenWinRateNet: null, feeEstimateComplete: false,
+      feeNote: "withheld", note: "No clean target",
+    };
+    const report = computeReport({
+      ...base,
+      positions: [{ ...base.positions[0], marketPrice: 109, bracketV2: noTarget, levelsAuthority: "v2" }],
+    });
+    expect(report.positions[0].bracket.stopLoss).toBe(110);
+    expect(report.positions[0].bracket.takeProfit1).toBeNull();
+    expect(report.positions[0].management.status).toBe("stop_breached");
+    expect(report.positions[0].exitPlan?.decision.status).toBe("sell_all_stop");
+    expect(report.positions[0].exitPlan?.slEstimatedProceeds).toBeCloseTo(220);
+  });
+
 });

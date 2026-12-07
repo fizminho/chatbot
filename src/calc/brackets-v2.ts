@@ -215,6 +215,6 @@ export function calculateBracketV2(input: BracketV2Input): BracketV2Result {
     note: (lossCapBinding ? "The 20% maximum-loss cap is binding. " : "") +
       (tick.note ? tick.note + " " : "") +
       (targetMethod === "volatility_projection" ? "TP1 uses a lower-confidence volatility projection because no resistance was found. " : targetMethod === "measured_move" ? "TP1 uses a measured-move projection from a confirmed 20-bar breakout. " : "Targets use observed structure where available. ") +
-      "v2 structural levels are reference values; the live stop, exit and sizing use the v1 bracket.",
+      "V2 structural levels are calculated independently; report orchestration activates them only for mature positions with valid history and exchange metadata. No order is placed.",
   };
 }

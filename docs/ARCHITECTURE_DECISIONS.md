@@ -34,7 +34,7 @@ Workers Builds: production branch `main`, root directory repository root, build 
 - [x] GitHub Actions typecheck, tests, dependency audit and Wrangler dry-run
 - [x] Wrangler migration-before-deploy command\n- [x] Phase 0 deterministic report regression goldens\n- [x] Phase 1 instrument configuration and idempotent v1 decision journal
 - [x] Phase 2 indicators v2 and market-regime detection (shadow/additive only)
-- [x] Phase 3 structural brackets v2 and high-watermark trailing v2 (shadow/additive only)
+- [x] Phase 3 structural brackets v2 and high-watermark trailing v2 (authoritative for mature positions; V1 retained as provisional fallback/comparison)
 - [x] Phase 4 Decision Engine v2 with hard gates, hysteresis, v2 journal and attention queue (initially implemented in shadow mode; later activated early for eligible action labels)
 
 ## Post-release work
@@ -51,10 +51,11 @@ Phase 4b Daily Losers V2 is activated by operator choice. The V2 verdict is auth
 Create D1 database `chatbot-db` and KV namespace `CACHE`; add IDs to Wrangler config; configure Access policy and Worker vars `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`; connect Workers Builds; verify first remote migration and deployment. No paid AI or infrastructure is enabled.
 
 
-## Phase 3 implementation notes (shadow only)
+## Phase 3 implementation notes (mature-position V2 authority)
 
-- `calculateBracketV2` and `updateTrailingStateV2` are additive research calculations. The existing v1 bracket and persisted trailing-stop path remain the only source for management, sizing, exit plans and action labels.
-- V2 trailing state stores `highest_high` and `high_watermark_high_date` in migration `0013_position_trailing_high.sql`. This uses migration 0013 before the later Daily Losers journal work; that future migration must therefore take the next unused prefix (0014), not reuse 0013.
+- `calculateBracketV2` and `updateTrailingStateV2` are authoritative for positions with standard-history mode, at least 60 valid daily bars and a valid V2 structural stop. The report promotes their stop/targets into management, exit planning, portfolio risk and sizing.
+- `levelsAuthority` is emitted as `v2` for eligible mature positions and `v1` for short-history, IPO-discovery, invalid-market or otherwise incomplete V2 level sets. V1 trailing columns continue to be maintained for comparison/rollback, but do not override mature V2 levels.
+- V2 trailing state stores `highest_high` and `high_watermark_high_date` in migration `0013_position_trailing_high.sql`. Migration `0020_position_monitoring_authority.sql` adds a source label to monitoring history so old V1 target snapshots cannot become the initial V2 target anchor.
 - Bursa ordinary-security ticks follow the Bursa Malaysia Participating Organisations' Trading Manual: RM0.005 below RM1, RM0.01 from RM1 to RM9.99, RM0.02 from RM10 to RM99.98, and RM0.10 from RM100. Equity-based and commodity-based ETF ticks share the price-banded schedule; bond-based ETFs use RM0.001 at any price. The ETF subtype is not currently captured in instrument configuration, so v2 deliberately withholds tick rounding for Bursa ETFs until it is known.
 - Yahoo exchangeName/fullExchangeName metadata now routes USD securities to Bursa, US NMS, US OTC or unknown-market handling. Bursa-listed USD securities use Bursa tick bands. US OTC and unknown USD listings withhold v2 bracket generation rather than inheriting NMS ticks. US NMS uses a conservative $0.01 display grid at or above $1 and $0.0001 below $1; this is advisory rounding, not order validation.
 - The stock cache schema is versioned separately from benchmark/FX cache keys so pre-exchange-metadata records cannot be mistaken for known US listings.
@@ -66,7 +67,7 @@ Create D1 database `chatbot-db` and KV namespace `CACHE`; add IDs to Wrangler co
 - V2 time-stop advisory remains untriggered until a deterministic decision score exists. Intraday stop flags are informational only and never override daily-close logic.
 
 
-## Phase 4 implementation notes (initial shadow implementation)
+## Phase 4 implementation notes (active V2 decision engine)
 
 - `DECISION_ENGINE_V2=shadow` and `on` enable calculation and journaling; `on` also maps V2 actions into eligible user-facing management labels. `off` disables V2 calculation and journal writes. Wrangler is now configured as `on` by early operator activation.
 - Decision-specific features are recomputed using the v2 structural stop and targets. The existing Phase 2 feature/report fields are not changed.

@@ -56,6 +56,8 @@ export interface ComputeReportPosition extends PositionInput {
   bracket: BracketResult;
   bracketV2?: BracketV2Result | null;
   trailingV2?: TrailingV2ReportData | null;
+  /** V2 structural levels are active only for mature, valid-history positions. */
+  levelsAuthority?: "v1" | "v2";
   indicators: IndicatorSnapshot | null;
   trailing?: TrailingReportData | null;
   tp1AlreadyFilled?: boolean;
@@ -65,6 +67,59 @@ export interface ComputeReportPosition extends PositionInput {
   benchmarkSymbol?: string | null;
   benchmarkAsOf?: string | null;
   featuresV2?: V2FeatureSet | null;
+}
+
+export function v2BracketAsLegacy(
+  base: BracketResult,
+  v2: BracketV2Result,
+  last: number | null,
+  trailing: TrailingV2ReportData | null,
+  averageCost: number,
+): BracketResult {
+  const structuralStop = v2.stopLoss;
+  const stopCandidates = [structuralStop, trailing?.effectiveStop ?? null]
+    .filter((value): value is number => value !== null && Number.isFinite(value) && value > 0);
+  const stopLoss = stopCandidates.length ? Math.max(...stopCandidates) : null;
+  const risk = last !== null && stopLoss !== null && Number.isFinite(last) && last > stopLoss
+    ? last - stopLoss : null;
+  const riskReward1 = risk !== null && v2.takeProfit1 !== null && v2.takeProfit1 > last!
+    ? (v2.takeProfit1 - last!) / risk : null;
+  const riskReward2 = risk !== null && v2.takeProfit2 !== null && v2.takeProfit2 > last!
+    ? (v2.takeProfit2 - last!) / risk : null;
+  const status: BracketResult["status"] = v2.status === "cash_equivalent" ? "cash_equivalent"
+    : v2.status === "insufficient_data" ? "insufficient_data"
+    : v2.status === "no_valid_bracket" ? "no_valid_bracket"
+    : v2.status === "no_clean_target" ? "weak_reward_risk"
+    : riskReward1 !== null && riskReward1 < 1 ? "weak_reward_risk" : "ready";
+  const pct = (value: number | null, baseValue: number): number | null =>
+    value !== null && baseValue > 0 ? ((value / baseValue) - 1) * 100 : null;
+  const targetMethod = v2.targetMethod ?? (v2.status === "no_clean_target" ? "no_clean_target" : "risk_multiple");
+  return {
+    ...base,
+    status,
+    stopLoss,
+    takeProfit1: v2.takeProfit1,
+    takeProfit2: v2.takeProfit2,
+    riskReward1,
+    riskReward2,
+    support: v2.recentHigherLow ?? base.support,
+    resistance: v2.resistanceCandidates[0] ?? null,
+    stopPctFromLast: last !== null ? pct(stopLoss, last) : null,
+    takeProfit1PctFromLast: last !== null ? pct(v2.takeProfit1, last) : null,
+    takeProfit2PctFromLast: last !== null ? pct(v2.takeProfit2, last) : null,
+    stopPctFromAverageCost: pct(stopLoss, averageCost),
+    profitLockLevel: null,
+    profitLockGainPerShare: null,
+    profitLockPctFromLast: null,
+    takeProfit1PctFromAverageCost: pct(v2.takeProfit1, averageCost),
+    takeProfit2PctFromAverageCost: pct(v2.takeProfit2, averageCost),
+    note: v2.note + " V2 structural levels and its ratcheted high-watermark stop are authoritative for this mature position.",
+    targetMethod,
+    takeProfit1Method: targetMethod,
+    takeProfit1Reference: v2.resistanceCandidates[0] ?? null,
+    takeProfit2Method: v2.target2Method ?? targetMethod,
+    takeProfit2Reference: v2.resistanceCandidates[1] ?? null,
+  };
 }
 
 export interface ComputeReportInput {
@@ -94,6 +149,7 @@ export interface ComputedReportPosition {
   bracket: BracketResult;
   bracketV2: BracketV2Result | null;
   trailingV2: TrailingV2ReportData | null;
+  levelsAuthority: "v1" | "v2";
   indicators: IndicatorSnapshot | null;
   trailing: TrailingReportData | null;
   stopProtection: StopProtectionReview;
@@ -196,8 +252,24 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       ticker: source.ticker, assetType: source.assetType, currency: source.currency,
     });
     const indicators = source.indicators;
-    const baseBracket = source.bracket;
-    const trailing = source.trailing ?? null;
+    const levelsAuthority = source.levelsAuthority === "v2" && source.bracketV2?.stopLoss !== null && source.bracketV2?.stopLoss !== undefined
+      ? "v2" as const : "v1" as const;
+    const activeTrailing: TrailingReportData | null = levelsAuthority === "v2" && source.trailingV2
+      ? {
+          highestClose: source.trailingV2.watermarkValue,
+          highWatermarkDate: source.trailingV2.highWatermarkHighDate,
+          chandelierCandidate: source.trailingV2.candidateChandelier,
+          effectiveStop: source.trailingV2.effectiveStop,
+          technicalStop: source.bracketV2?.stopLoss ?? null,
+          previousStop: source.trailingV2.previousStop,
+          atrMultiplier: source.trailingV2.atrMultiplier ?? 2.5,
+          resetReason: source.trailingV2.resetReason,
+        }
+      : source.trailing ?? null;
+    const baseBracket = levelsAuthority === "v2" && source.bracketV2
+      ? v2BracketAsLegacy(source.bracket, source.bracketV2, source.marketPrice, source.trailingV2 ?? null, source.avgCost)
+      : source.bracket;
+    const trailing = activeTrailing;
     const analysisMode = indicators?.adaptive.mode ?? baseBracket.analysisMode;
     const barsAvailable = indicators?.barsAvailable ?? baseBracket.barsAvailable;
     // Under five valid bars, IPO-discovery levels are not validated stops.
@@ -285,6 +357,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       bracket,
       bracketV2: source.bracketV2 ?? null,
       trailingV2: source.trailingV2 ?? null,
+      levelsAuthority,
       indicators,
       trailing: trailing ? { ...trailing, stopSource: describeTrailingStopSource({ effectiveStop: trailing.effectiveStop, technicalStop: trailing.technicalStop ?? null, chandelierCandidate: trailing.chandelierCandidate ?? null, previousStop: trailing.previousStop ?? null, analysisMode, barsAvailable: barsAvailable ?? null, confidence: indicators?.adaptive.confidence ?? baseBracket.confidence }) } : null,
       stopProtection: calculateStopProtectionReview({ currentPrice: source.marketPrice, gainLockFloor: bracket.profitLockLevel, effectiveStop: bracket.stopLoss, quantity: result.quantity }),
@@ -296,9 +369,11 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
         const allocationAtrPct = allocationAtr !== null && allocationPrice !== null && allocationPrice > 0
           ? (allocationAtr / allocationPrice) * 100 : null;
         // TP1 sizing uses measured ATR%, never the manually stored vol_class field.
-        const allocationVolatility = allocationAtrPct === null ? null
-          : allocationAtrPct < 2 ? "low" as const
-          : allocationAtrPct <= 5 ? "normal" as const : "high" as const;
+        const allocationVolatility = levelsAuthority === "v2" && source.bracketV2?.volatilityClass
+          ? source.bracketV2.volatilityClass
+          : allocationAtrPct === null ? null
+            : allocationAtrPct < 2 ? "low" as const
+            : allocationAtrPct <= 5 ? "normal" as const : "high" as const;
         const policy = allocationVolatility === null ? null : calculateAutomaticExitPolicy({
           ticker: source.ticker, assetType: source.assetType, currency: source.currency, quantity: result.quantity,
           volatilityClass: allocationVolatility,

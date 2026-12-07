@@ -4,7 +4,7 @@
 
 ## Scope and safety
 
-Decision Engine v2 is deterministic and is active for eligible user-facing management action labels through the V2-to-legacy mapping. Existing hard safety overrides remain in force. V1 is retained in the journal as a same-date comparison and rollback reference. This activation does not replace the legacy stop, target, trailing-stop, sizing or exit-quantity calculations. The V2 score is bounded research evidence, **not a probability of profit**. The application remains read-only: no order placement or broker execution is introduced.
+Decision Engine v2 is deterministic and is active for eligible user-facing management action labels through the V2-to-legacy mapping. Existing hard safety overrides remain in force. V1 is retained in the journal as a same-date comparison and rollback reference. Mature positions with standard-history mode, at least 60 valid daily bars and a valid V2 structural stop now use V2 structural stops/targets and the V2 high-watermark trailing stop for management, exit planning, portfolio risk and sizing. Short-history, IPO-discovery and incomplete-market cases retain the V1 provisional fallback. V1 trailing state remains maintained for comparison/rollback, not as the active mature-position authority. The V2 score is bounded research evidence, **not a probability of profit**. V2 level activation does not imply a proven predictive edge or improved returns. The application remains read-only: no order placement or broker execution is introduced.
 
 The remaining operational flags are:
 
