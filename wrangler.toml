@@ -34,3 +34,6 @@ crons = ["30 0 * * mon-fri", "30 9 * * mon-fri"]
 
 # Cloudflare Access application display name: sembang.
 # Never commit API tokens or other secrets.
+
+[version_metadata]
+binding = "CF_VERSION_METADATA"
