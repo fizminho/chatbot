@@ -47,4 +47,22 @@ describe("configured fractional exit sizing", () => {
     expect(plan.tp1Quantity).toBeGreaterThan(0);
     expect(Number((plan.tp1Quantity! / 0.0001).toFixed(6))).toBeCloseTo(Math.round(plan.tp1Quantity! / 0.0001), 6);
   });
+
+  it("keeps the protective stop active when the structural target ladder is unavailable", () => {
+    const plan = calculateExitPlan({
+      quantity: 12,
+      policy: null,
+      tp1Price: null,
+      tp2Price: null,
+      stopPrice: 10,
+      currentPrice: 9.8,
+      priceIsFresh: true,
+      sellable: true,
+    });
+    expect(plan.configured).toBe(false);
+    expect(plan.decision.status).toBe("sell_all_stop");
+    expect(plan.decision.quantity).toBe(12);
+    expect(plan.slEstimatedProceeds).toBe(120);
+  });
+
 });
