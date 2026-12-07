@@ -1,9 +1,8 @@
 import type { Candle } from "../indicators";
 import { calculateIndicators } from "../indicators";
-import { calculateIndicatorsV2 } from "../indicators-v2";
-import { classifyRegime, regimeInputFromIndicators, type MarketRegime, type RegimeInput } from "../regime";
-import { calculateBracketV2, type BracketV2Result } from "../brackets-v2";
-import { classifyTickMarket } from "../ticks";
+import { type MarketRegime, type RegimeInput, regimeInputFromIndicators } from "../regime";
+import { type BracketV2Result } from "../brackets-v2";
+import { analyseStructure } from "../structure";
 import { classifyDropCause, type DropCauseResult } from "./drop-cause";
 import { assessLoserTrendAndStabilisation, type LoserTrendAssessment } from "./stabilisation";
 import { buildLosersPlan, type LosersPlanResult } from "./plan";
@@ -75,10 +74,23 @@ export function buildLosersAssessment(input: LosersAssessmentInput): LosersAsses
       relativeStrength60:null,relativeStrengthOk:null,bracket:emptyBracket,plan:nullPlan,notes:["Insufficient daily history; no candidate status is possible."]};
   }
 
-  let legacy, indicatorsV2;
+  let legacy;
+  let structure: ReturnType<typeof analyseStructure>;
   try {
     legacy = calculateIndicators(input.candles);
-    indicatorsV2 = calculateIndicatorsV2(input.candles, input.benchmarkCandles);
+    structure = analyseStructure({
+      candles: input.candles,
+      indicators: legacy,
+      benchmarkCandles: input.benchmarkCandles,
+      currency,
+      assetType: "equity",
+      exchangeName: input.exchangeName,
+      fullExchangeName: input.fullExchangeName,
+      last: latest.close,
+      averageCost: latest.close,
+      targetPolicy: "entry",
+      previousRegimeInput: input.previousRegimeInput,
+    });
   } catch {
     const emptyBracket: BracketV2Result = {
       status:"insufficient_data",stopLoss:null,stopBasis:null,lossCapBinding:false,volatilityClass:null,atrMultiplier:null,
@@ -90,16 +102,8 @@ export function buildLosersAssessment(input: LosersAssessmentInput): LosersAsses
       relativeStrength60:null,relativeStrengthOk:null,bracket:emptyBracket,plan:nullPlan,notes:["Malformed daily candles; no candidate status is possible."]};
   }
 
+  const { indicatorsV2, regime: regimeAssessment, bracketV2: bracket } = structure;
   const regimeEvidence = regimeInputFromIndicators(indicatorsV2);
-  const regimeAssessment = classifyRegime(regimeEvidence,input.previousRegimeInput);
-  const tickMarket = classifyTickMarket(currency, input.exchangeName, input.fullExchangeName);
-  const bracket = calculateBracketV2({
-    assetType:"equity",currency,market:tickMarket,last:latest.close,averageCost:latest.close,
-    atr14:indicatorsV2.atr14,swingLow20:indicatorsV2.donchian20.low,candles:input.candles,
-    indicatorsV2,regime:regimeAssessment.regime,atrPctPercentile:indicatorsV2.atrPctPercentile,
-    p95AbsGapPct:indicatorsV2.p95AbsGapPct,high52Week:indicatorsV2.high52Week,
-    bollingerUpper20:legacy.bollinger20.upper,
-  });
   const relativeStrength60 = indicatorsV2.relativeStrength60;
   // Initial research threshold: no worse than -10 percentage points of 60-session excess return.
   const relativeStrengthOk = relativeStrength60 === null ? null : relativeStrength60 >= -0.10;
