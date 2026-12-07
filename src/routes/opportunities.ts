@@ -655,3 +655,43 @@ export async function opportunityLosersEndpoint(request:Request,env:Env):Promise
  const payload={fetchedAt:new Date().toISOString(),selectionBasis:"Deterministic highest traded value among eligible declining ordinary shares (close × volume).",markets:results};
  if(env.CACHE)for(const result of results)if(!result.error&&(!pipelineEnabled||!env.DB||("journal" in result&&result.journal.status==="saved"&&result.watchlist.status==="saved")))await env.CACHE.put("market:traded-value-shortlist:"+(pipelineEnabled?"v9":"v8")+":"+result.market,JSON.stringify(result),{expirationTtl:1800});return json(payload);
 }
+
+
+type BaselineBackfillRunner = (env: Env, now: number, options: { baselineQueueOnly: true; baselineQueueBatchSize: number }) => Promise<{ status: string }>;
+
+export function createRunLoserBaselineResearchHandler(runBackfill: BaselineBackfillRunner) {
+ return async function runLoserBaselineResearchNow(request: Request, env: Env): Promise<Response> {
+  
+   if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
+   const user=await requireAccess(request,env);if(user instanceof Response)return user;
+   if(!env.DB)return json({error:"database_not_configured"},503);
+   if(env.LOSERS_PIPELINE_V2!=="on")return json({error:"research_mode_disabled",message:"Daily Losers v2 research is disabled."},409);
+   try{
+    const table=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='loser_baseline_queue'").first<{name:string}>();
+    if(!table)return json({error:"baseline_queue_migration_required",migration:"0014_loser_baseline_queue.sql"},503);
+    const columns=await env.DB.prepare("PRAGMA table_info(loser_baseline_queue)").all<{name:string}>();
+    const present=new Set((columns.results??[]).map(column=>column.name));
+    const required=["id","market","ticker","yahoo_symbol","provider_session_date","provider_price","status","attempts"];
+    const missing=required.filter(column=>!present.has(column));
+    if(missing.length)return json({error:"baseline_queue_schema_incomplete",missingColumns:missing},503);
+   }catch(error){
+    console.error("Manual Daily Losers queue preflight failed",error instanceof Error?error.message:"unknown error");
+    return json({error:"baseline_queue_unavailable"},503);
+   }
+   let body:unknown={};try{const raw=await request.text();if(raw.length>1000)return json({error:"invalid_request"},400);if(raw.trim())body=JSON.parse(raw);}catch{return json({error:"invalid_json"},400)}
+   if(!body||typeof body!=="object"||Array.isArray(body))return json({error:"invalid_request"},400);
+   const requested=(body as Record<string,unknown>).maxCandidates;
+   const batchSize=normalizeLoserBaselineBatchSize(requested===undefined?10:Number(requested));
+   if(requested!==undefined&&(!Number.isInteger(Number(requested))||Number(requested)<1||Number(requested)>2))return json({error:"invalid_batch_size",message:"maxCandidates must be an integer from 1 to 2 while Worker CPU limits are enforced."},400);
+   try{
+    const result=await runBackfill(env,Date.now(),{baselineQueueOnly:true,baselineQueueBatchSize:batchSize});
+    if(result.status!=="complete")return json({status:result.status,error:"baseline_research_not_completed",mode:"on",policyVersion:"losers_v2.0",measurementOnly:true,result},503);
+    return json({...result,status:"complete",mode:"on",policyVersion:"losers_v2.0",measurementOnly:true,requestedBatchSize:batchSize,
+     note:"Manual baseline-only research run. Existing original-session checks, hard liquidity gates, Yahoo symbol budget and retry limit remain enforced. No holdings, cash or trades are changed."});
+   }catch(error){
+    console.error("Manual Daily Losers baseline research failed",error instanceof Error?error.message:"unknown error");
+    return json({status:"error",error:"baseline_research_failed",mode:"on",policyVersion:"losers_v2.0",measurementOnly:true},502);
+   }
+  
+ }
+}
