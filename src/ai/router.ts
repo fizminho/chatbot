@@ -47,7 +47,7 @@ export async function generateRoutedPortfolioAdvice(
     newsDecision: aiContext.newsDecision ?? undefined,
     positionScenarios: aiContext.positionScenarios,
     outputFormat: "structured" as const,
-    validationMode: "off" as const,
+    validationMode: "on" as const,
   };
   let ilmuFailure: Awaited<ReturnType<typeof generateIlmuPortfolioAdvice>> | null = null;
   if (env.ILMU_API_KEY) {
@@ -73,7 +73,6 @@ export async function generateRoutedPortfolioAdvice(
     }
   }
 
-  // Numeric evidence validation is disabled for portfolio advice; deterministic calculations remain authoritative.
   if (ilmuFailure?.reason === "invalid_response") return { ...ilmuFailure, provider: "ilmu" };
 
   if (env.GEMINI_API_KEY) {
