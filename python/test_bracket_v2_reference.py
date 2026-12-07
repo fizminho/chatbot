@@ -30,6 +30,17 @@ class BracketV2ReferenceTests(unittest.TestCase):
     def test_cash_and_insufficient(self):
         self.assertEqual(calculate_bracket_v2(dict(BASE,asset_type="mmf"))["status"],"cash_equivalent")
         self.assertEqual(calculate_bracket_v2(dict(BASE,candles=[]))["status"],"insufficient_data")
+    def test_open_position_reports_nearest_weak_resistance(self):
+        data=dict(BASE,last=115.8,atr14=2,swing_low20=115.2)
+        data["candles"]=candles()
+        data["candles"][65]["high"]=116
+        entry=calculate_bracket_v2(data)
+        holding=calculate_bracket_v2(dict(data,target_policy="holding"))
+        self.assertEqual(entry["status"],"no_clean_target")
+        self.assertEqual(holding["status"],"ready")
+        self.assertIsNotNone(holding["take_profit1"])
+        self.assertLess(holding["risk_reward1"],0.75)
+
     def test_latest_confirmed_higher_low_sets_structure_support(self):
         data=dict(BASE,last=110,average_cost=100,atr14=2,swing_low20=105)
         data["candles"]=[{"high":111,"low":105 if i==79 else 100 if i==30 else 108 if i==60 else 109,"close":110} for i in range(80)]

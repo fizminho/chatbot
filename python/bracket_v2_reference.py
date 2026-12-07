@@ -100,7 +100,9 @@ def calculate_bracket_v2(data):
             if key not in by_price or item["method"] == "structure":
                 by_price[key] = {"price": key, "method": item["method"]}
     candidates = sorted(by_price.values(), key=lambda item: item["price"])
-    eligible = [dict(item, target=item["price"] + 0.1 * atr) for item in candidates if item["price"] + 0.1 * atr >= last + 0.75 * risk]
+    holding_policy = data.get("target_policy") == "holding"
+    minimum_target = last if holding_policy else last + 0.75 * risk
+    eligible = [dict(item, target=item["price"] + 0.1 * atr) for item in candidates if item["price"] + 0.1 * atr >= minimum_target]
     eligible.sort(key=lambda item: item["target"])
     first = eligible[0] if eligible else None
     tp1_raw = first["target"] if first else None
@@ -117,15 +119,15 @@ def calculate_bracket_v2(data):
     second = later[0] if later else None
     tp2_raw = second["target"] if second else None
     tp2_method = second["method"] if second else None
-    if tp2_raw is None and method == "volatility_projection":
+    if tp2_raw is None and (method == "volatility_projection" or holding_policy):
         tp2_raw, tp2_method = last + 1.6 * atr * sqrt(20), "volatility_projection"
-    if tp2_raw is not None and high52 is not None:
+    if tp2_raw is not None and high52 is not None and not (holding_policy and tp2_method == "volatility_projection"):
         capped = min(tp2_raw, high52)
         tp2_raw = capped if capped > tp1 else None
     tp2 = _up(tp2_raw, tick) if tp2_raw is not None else None
     rr1 = (tp1 - last) / risk
     rr2 = (tp2 - last) / risk if tp2 is not None and tp2 > tp1 else None
-    return {"status": "ready" if rr1 >= 0.75 else "no_clean_target", "stop_loss": stop,
+    return {"status": "ready" if holding_policy or rr1 >= 0.75 else "no_clean_target", "stop_loss": stop,
             "take_profit1": tp1, "take_profit2": tp2, "risk_reward1": rr1, "risk_reward2": rr2,
             "stop_basis": basis, "loss_cap_binding": cap_binding, "volatility_class": vol,
             "atr_multiplier": multiplier, "target_method": method, "target2_method": tp2_method, "recent_higher_low": recent_higher_low,

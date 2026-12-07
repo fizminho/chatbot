@@ -17,6 +17,11 @@ class OpportunityReferenceTests(unittest.TestCase):
         r=analyse_opportunity(100,1,None,0,1000,0,0,0,1000,None,None,None)
         self.assertEqual(r["verdict"],"insufficient_data")
 
+    def test_structural_entry_requires_two_risk_units(self):
+        r=analyse_opportunity(100,1,None,0,1000,0,0,0,1000,90,115,125,level_source="structural")
+        self.assertEqual(r["setup_status"],"wait_for_better_entry")
+        self.assertIn("less than 2R",r["reasons"][0])
+
     def test_stale_market_data_withholds_setup(self):
         r=analyse_opportunity(100,1,None,0,1000,0,0,0,1000,90,115,125,freshness_status="stale")
         self.assertEqual(r["setup_status"],"insufficient_data")

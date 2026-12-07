@@ -2,15 +2,16 @@ from dataclasses import dataclass
 
 def analyse_opportunity(entry, quantity, spend, fee, cash, existing_quantity,
                         existing_average_cost, existing_market_value,
-                        currency_portfolio_value, stop, tp1, tp2, weak_reward_risk=False, freshness_status="fresh"):
+                        currency_portfolio_value, stop, tp1, tp2, weak_reward_risk=False, freshness_status="fresh", level_source="provisional"):
     reasons = []
     qty = quantity if quantity is not None else ((spend-fee)/entry if spend is not None and spend>fee else None)
     required = qty*entry+fee if qty is not None else None
     remaining = cash-required if required is not None else None
     sufficient = None if remaining is None else remaining >= -1e-8
-    setup = "insufficient_data" if freshness_status != "fresh" or None in (stop,tp1,tp2) else ("wait_for_better_entry" if weak_reward_risk or tp1-entry < entry-stop else "potential_setup")
+    minimum_rr = 2.0 if level_source == "structural" else 1.0
+    setup = "insufficient_data" if freshness_status != "fresh" or None in (stop,tp1,tp2) else ("wait_for_better_entry" if weak_reward_risk or (tp1-entry)/(entry-stop) < minimum_rr else "potential_setup")
     if setup == "insufficient_data": reasons.append("Technical history is insufficient to calculate a complete stop and target plan.")
-    if setup == "wait_for_better_entry": reasons.append("TP1 offers less than 1R of reward relative to the proposed stop.")
+    if setup == "wait_for_better_entry": reasons.append(f"TP1 offers less than {minimum_rr:g}R of reward relative to the proposed stop.")
     if sufficient is False: reasons.append("The proposed purchase exceeds available cash in this currency.")
     total_qty = existing_quantity+qty if qty is not None else None
     avg = ((existing_quantity*existing_average_cost+qty*entry+fee)/total_qty if total_qty else None)

@@ -33,6 +33,8 @@ export interface BracketInput {
 }
 
 export interface BracketResult {
+  /** Identifies whether the effective levels came from the structural model or provisional legacy model. */
+  levelSource?: "structural" | "provisional";
   status: BracketStatus;
   stopLoss: number | null;
   takeProfit1: number | null;
