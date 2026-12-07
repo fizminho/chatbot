@@ -31,6 +31,8 @@ jobs:
       - run: npm run build
       - run: node --check public/app.js
       - run: node --check public/historical-simulator.js
+      - name: Check browser ES modules
+        run: for file in public/modules/*.js; do node --check "$file"; done
       - run: npm test
       - run: python -m unittest discover -s python -p "test_*.py"
       - run: npx wrangler deploy --dry-run
