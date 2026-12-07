@@ -69,7 +69,7 @@ export interface ComputeReportPosition extends PositionInput {
   featuresV2?: V2FeatureSet | null;
 }
 
-function v2BracketAsLegacy(
+export function v2BracketAsLegacy(
   base: BracketResult,
   v2: BracketV2Result,
   last: number | null,
