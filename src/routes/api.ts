@@ -27,7 +27,7 @@ export async function dispatchApiRoute(
   if (method === "GET" && path === "/api/dashboard") return run("dashboard");
   if (method === "GET" && path === "/api/news") return run("newsEndpoint");
 
-  const holdingAnalysis = path.match(/^\\/api\\/positions\\/([^/]+)\\/(analyses|analyse)$/);
+  const holdingAnalysis = path.match(/^\/api\/positions\/([^/]+)\/(analyses|analyse)$/);
   if (holdingAnalysis) {
     let ticker: string;
     try { ticker = decodeURIComponent(holdingAnalysis[1]); }
@@ -55,27 +55,27 @@ export async function dispatchApiRoute(
   if (method === "GET" && path === "/api/portfolio-history") return run("portfolioHistory");
   if (method === "POST" && path === "/api/positions") return run("createPosition");
 
-  const trade = method === "POST" ? path.match(/^\\/api\\/positions\\/([^/]+)\\/trades$/) : null;
+  const trade = method === "POST" ? path.match(/^\/api\/positions\/([^/]+)\/trades$/) : null;
   if (trade) {
     try { return run("tradePosition", decodeURIComponent(trade[1])); }
     catch { return json({ error: "invalid_ticker" }, 400); }
   }
-  const nav = method === "PUT" ? path.match(/^\\/api\\/positions\\/([^/]+)\\/nav$/) : null;
+  const nav = method === "PUT" ? path.match(/^\/api\/positions\/([^/]+)\/nav$/) : null;
   if (nav) {
     try { return run("updatePositionNav", decodeURIComponent(nav[1])); }
     catch { return json({ error: "invalid_ticker" }, 400); }
   }
-  const remove = method === "DELETE" ? path.match(/^\\/api\\/positions\\/([^/]+)$/) : null;
+  const remove = method === "DELETE" ? path.match(/^\/api\/positions\/([^/]+)$/) : null;
   if (remove) {
     try { return run("deletePosition", decodeURIComponent(remove[1])); }
     catch { return json({ error: "invalid_ticker" }, 400); }
   }
-  const metadata = method === "PATCH" ? path.match(/^\\/api\\/positions\\/([^/]+)$/) : null;
+  const metadata = method === "PATCH" ? path.match(/^\/api\/positions\/([^/]+)$/) : null;
   if (metadata) {
     try { return run("updatePositionMetadata", decodeURIComponent(metadata[1])); }
     catch { return json({ error: "invalid_ticker" }, 400); }
   }
-  const chart = method === "GET" ? path.match(/^\\/api\\/positions\\/([^/]+)\\/chart$/) : null;
+  const chart = method === "GET" ? path.match(/^\/api\/positions\/([^/]+)\/chart$/) : null;
   if (chart) {
     try { return run("positionChart", decodeURIComponent(chart[1])); }
     catch { return json({ error: "invalid_ticker" }, 400); }
