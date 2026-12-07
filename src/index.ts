@@ -1436,12 +1436,12 @@ async function runLoserBaselineResearchNow(request:Request,env:Env):Promise<Resp
  if(requested!==undefined&&(!Number.isInteger(Number(requested))||Number(requested)<1||Number(requested)>2))return json({error:"invalid_batch_size",message:"maxCandidates must be an integer from 1 to 2 while Worker CPU limits are enforced."},400);
  try{
   const result=await runLoserResearchBackfill(env,Date.now(),{baselineQueueOnly:true,baselineQueueBatchSize:batchSize});
-  if(result.status!=="complete")return json({status:result.status,error:"baseline_research_not_completed",measurementOnly:true,result},503);
-  return json({...result,status:"complete",measurementOnly:true,requestedBatchSize:batchSize,
+  if(result.status!=="complete")return json({status:result.status,error:"baseline_research_not_completed",mode:"on",policyVersion:"losers_v2.0",measurementOnly:true,result},503);
+  return json({...result,status:"complete",mode:"on",policyVersion:"losers_v2.0",measurementOnly:true,requestedBatchSize:batchSize,
    note:"Manual baseline-only research run. Existing original-session checks, hard liquidity gates, Yahoo symbol budget and retry limit remain enforced. No holdings, cash or trades are changed."});
  }catch(error){
   console.error("Manual Daily Losers baseline research failed",error instanceof Error?error.message:"unknown error");
-  return json({status:"error",error:"baseline_research_failed",measurementOnly:true},502);
+  return json({status:"error",error:"baseline_research_failed",mode:"on",policyVersion:"losers_v2.0",measurementOnly:true},502);
  }
 }
 
@@ -1474,7 +1474,7 @@ async function loserBaselineQueueStatus(request:Request,env:Env):Promise<Respons
   const rejectionDiagnostics=summariseLoserBaselineRejections(rejectedRows.results??[]);
   if(!counts)throw new Error("Queue aggregate returned no result.");
   return json({status:"ready",workerVersion:env.APP_VERSION??"unversioned",checkedAt,
-   policyVersion:"losers_v2.0",measurementOnly:true,migration:"0015_loser_baseline_retry_cooldown.sql",
+   mode:"on",policyVersion:"losers_v2.0",measurementOnly:true,migration:"0015_loser_baseline_retry_cooldown.sql",
    queue:{tableExists:true,total:Number(counts.total)||0,pending:Number(counts.pending)||0,eligiblePending:Number(counts.eligible_pending)||0,processed:Number(counts.processed)||0,
     rejected:Number(counts.rejected)||0,exhaustedPending:Number(counts.exhausted_pending)||0,maxAttempts:Number(counts.max_attempts)||0,
     oldestPendingAt:counts.oldest_pending_at??null,nextRetryAt:counts.next_retry_at??null},
@@ -1675,7 +1675,7 @@ async function runDecisionOutcomesBackfillNow(request:Request,env:Env):Promise<R
   const summary=await runDecisionOutcomeBackfill(env.DB,env.CACHE,scheduledTime);
   console.info("Manual Decision Engine outcome backfill completed",summary);
   return json({status:summary.status==="error"?"error":"complete",workerVersion:env.APP_VERSION??"unversioned",
-   triggeredAt:new Date(scheduledTime).toISOString(),policyVersion:"decision_v2.0",measurementOnly:true,
+   triggeredAt:new Date(scheduledTime).toISOString(),mode:"on",policyVersion:"decision_v2.0",measurementOnly:true,
    reportRefreshed:true,backfill:summary,
    note:"This is a measurement-only refresh. The backfill uses cached Yahoo daily candles populated by the normal report refresh; horizons without complete future trading bars remain pending."},
    summary.status==="error"?502:200);
@@ -1690,7 +1690,7 @@ async function decisionOutcomesReadiness(request:Request,env:Env):Promise<Respon
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
  if(!env.DB||!env.CACHE)return json({status:"unavailable",error:"database_or_cache_not_configured",workerVersion:env.APP_VERSION??"unversioned"},503);
  const result=await getDecisionOutcomeReadiness(env.DB,env.CACHE,Date.now());
- return json({ ...result, workerVersion:env.APP_VERSION??"unversioned", policyVersion:"decision_v2.0", measurementOnly:true },result.status==="available"?200:503);
+ return json({ ...result, workerVersion:env.APP_VERSION??"unversioned", mode:"on", policyVersion:"decision_v2.0", measurementOnly:true },result.status==="available"?200:503);
 }
 
 async function decisionOutcomesEvaluation(request:Request,env:Env):Promise<Response>{
@@ -1699,7 +1699,7 @@ async function decisionOutcomesEvaluation(request:Request,env:Env):Promise<Respo
  try{
   const result=await getDecisionOutcomeEvaluation(env.DB);
   return json({status:"available",workerVersion:env.APP_VERSION??"unversioned",
-   checkedAt:new Date().toISOString(),policyVersion:"decision_v2.0",measurementOnly:true,...result,
+   checkedAt:new Date().toISOString(),mode:"on",policyVersion:"decision_v2.0",measurementOnly:true,...result,
    aggregateScope:"horizons is the legacy all-policy aggregate; use byPolicyVersion for comparisons.",
    note:"Descriptive journal observations only. Paired actions compare v1 labels with v2 legacy-mapped labels. Flip rates compare consecutive user-facing labels per ticker. These are observations, not predictive performance claims."});
  }catch(error){
