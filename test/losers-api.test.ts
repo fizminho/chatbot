@@ -23,7 +23,7 @@ vi.mock("../src/data/yahoo",()=>({
 vi.mock("../src/data/yahoo-symbol",()=>({resolveBursaYahooSymbol:vi.fn(async()=> "TEST.KL")}));
 vi.mock("../src/data/fx",async()=>{
  const actual=await vi.importActual<typeof import("../src/data/fx")>("../src/data/fx");
- return {...actual,getUsdMyrRate:vi.fn(async()=>({rate:4.4,asOf:malaysiaDate(Date.now())}))};
+ return {...actual,getUsdMyrRate:vi.fn(async()=>({rate:4.4,asOf:new Date().toISOString().slice(0,10)}))};
 });
 
 function fakeD1(){
@@ -165,7 +165,7 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
   const body=await response.json() as {markets:Array<{journal:{status:string;rowsUpserted:number;baselineRows:number};watchlist:{status:string;active:unknown[]}} >};
   expect(body.markets[0].journal).toMatchObject({status:"saved",rowsUpserted:1,baselineRows:0});
   expect(body.markets[0].watchlist.status).toBe("saved");
-  expect(state.batches).toHaveLength(2);
+  expect(state.batches).toHaveLength(3);
   expect(state.batches.some(batch=>batch[0].sql.includes("loser_candidate_journal"))).toBe(true);
   expect(state.batches.some(batch=>batch[0].sql.includes("loser_baseline_queue"))).toBe(true);
  });

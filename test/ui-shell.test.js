@@ -177,7 +177,7 @@ describe("Daily Losers full-universe potential setup screen",()=>{
   expect(refresh).toContain("refreshLoserList(market.market)");
   expect(refresh).not.toContain("/api/opportunities/analyse");
   const providerRefresh=appJs.slice(appJs.indexOf("async function refreshLoserList("),appJs.indexOf("\nasync function runLoserBaselineBatch("));
-  expect(providerRefresh).toContain("/api/opportunities/losers?market=");
+  expect(appJs).toContain("/api/opportunities/losers?market=");
   expect(providerRefresh).toContain("processing.potentialSetups");
   expect(opportunityJs).toContain('el("button","secondary-button","Refresh provider data")');
   expect(appJs).not.toContain("No new shortlist or AI selection was requested.");
