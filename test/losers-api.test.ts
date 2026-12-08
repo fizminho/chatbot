@@ -197,7 +197,7 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
 
  it("builds a shared basket from server journal and read-only portfolio evidence",async()=>{
   const queries:string[]=[];
-  const candidateRow={market:"US",ticker:"TEST",yahoo_symbol:"TEST",as_of_date:"2026-12-03",losers_verdict:"candidate_stabilising",drop_cause:"market_wide",stabilisation_count:2,close:10,stop:9,tp1:15,features_json:"{}"};
+  const candidateRow={market:"US",ticker:"TEST",yahoo_symbol:"TEST",as_of_date:new Date().toISOString().slice(0,10),losers_verdict:"candidate_stabilising",drop_cause:"market_wide",stabilisation_count:2,close:10,stop:9,tp1:15,features_json:"{}"};
   const db={
    prepare(sql:string){
     queries.push(sql);
