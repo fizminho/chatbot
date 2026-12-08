@@ -2,6 +2,8 @@ import {describe,it,expect,vi} from "vitest";
 import worker from "../src/index";
 import {getDailyLosers} from "../src/data/movers";
 import {getYahooDailyData} from "../src/data/yahoo";
+import {expectedCompletedSessionDate} from "../src/calc/losers/scheduled";
+import {malaysiaDate} from "../src/time";
 import type {Env} from "../src/types";
 
 vi.mock("../src/auth",()=>({isAccessConfigured:()=>true,authenticateAccess:vi.fn(async()=>({subject:"owner"}))}));
@@ -197,7 +199,7 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
 
  it("builds a shared basket from server journal and read-only portfolio evidence",async()=>{
   const queries:string[]=[];
-  const candidateRow={market:"US",ticker:"TEST",yahoo_symbol:"TEST",as_of_date:new Date().toISOString().slice(0,10),losers_verdict:"candidate_stabilising",drop_cause:"market_wide",stabilisation_count:2,close:10,stop:9,tp1:15,features_json:"{}"};
+  const candidateRow={market:"US",ticker:"TEST",yahoo_symbol:"TEST",as_of_date:expectedCompletedSessionDate("US",malaysiaDate(Date.now()))!,losers_verdict:"candidate_stabilising",drop_cause:"market_wide",stabilisation_count:2,close:10,stop:9,tp1:15,features_json:"{}"};
   const db={
    prepare(sql:string){
     queries.push(sql);
