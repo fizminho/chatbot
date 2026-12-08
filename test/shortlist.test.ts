@@ -7,13 +7,13 @@ const candidates:MarketLoser[]=Array.from({length:12},(_,i)=>({
  changePercent:-1-i,volume:100-i,tradedValue:(10+i)*100,market:"US"
 }));
 
-describe("deterministic traded-value shortlist",()=>{
+describe("deterministic full-universe decliner selection",()=>{
  it("sorts eligible decliners by traded value with stable ticker tie-breaking",async()=>{
   const pool=[...candidates,{...candidates[0],ticker:"TIE",tradedValue:candidates[0].tradedValue}];
   const result=await selectTradedValueShortlist(pool,"US");
   expect(result.tickers[0]).toBe("T11");
   expect(result.tickers.slice(-2)).toEqual(["T0","TIE"].sort());
-  expect(result.reason).toMatch(/Deterministic shortlist/);
+  expect(result.reason).toMatch(/Full eligible decliner universe/);
   expect(result.candidateCount).toBe(13);
   expect(result.eligibleCount).toBe(13);
  });
@@ -28,12 +28,12 @@ describe("deterministic traded-value shortlist",()=>{
   expect(result.candidateCount).toBe(13);
   expect(result.eligibleCount).toBe(12);
  });
- it("returns at most 20 candidates",async()=>{
+ it("returns every eligible candidate without a top-20 cap",async()=>{
   const pool:MarketLoser[]=Array.from({length:25},(_,i)=>({
    ...candidates[i%candidates.length],ticker:"L"+String(i).padStart(2,"0"),tradedValue:1000-i
   }));
   const result=await selectTradedValueShortlist(pool,"MY");
-  expect(result.tickers).toHaveLength(20);
+  expect(result.tickers).toHaveLength(25);
   expect(result.tickers[0]).toBe("L00");
  });
  it("excludes non-decliners and incomplete or invalid traded-value evidence",async()=>{
