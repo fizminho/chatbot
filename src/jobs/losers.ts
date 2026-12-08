@@ -121,7 +121,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
     try{const batch=await loadLoserNews([{ticker:queued.ticker,name:queued.name,market:queued.market,dropCause:drop.dropCause,residualZ:drop.residualZ}],env.CACHE);news=batch.assessments.find(item=>item.ticker===queued.ticker)??null;summary.newsChecked+=batch.checked;}catch{/* unknown news remains a fail-closed assessment input */}
    }
    const assessment=buildLosersAssessment({market:queued.market,candles,benchmarkCandles,
-    exchangeName:null,fullExchangeName:null,liquidityPassed:true,materialNegativeNews:drop.dropCause==="market_wide"?false:news?.materialNegative??null,
+    exchangeName:daily.exchangeName??null,fullExchangeName:daily.fullExchangeName??null,liquidityPassed:true,materialNegativeNews:drop.dropCause==="market_wide"?false:news?.materialNegative??null,
     earningsEvent:news?.earningsRelated??false,unexplainedGap:news?.unexplainedGap??false,
     sessionsSinceDrop:countWeekdaySessions(queued.provider_session_date,asOfDate),previousRegimeInput});
    queueJournalRows.push({market:queued.market,ticker:queued.ticker,yahooSymbol,asOfDate:queued.provider_session_date,
