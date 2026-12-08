@@ -179,6 +179,7 @@ export async function getDecisionPerformanceBreakdown(db: D1Database): Promise<D
     minimumSample:30,unresolvedByHorizon,buckets,defensiveActions,loserBaseline,
     notes:[
       "Horizons are completed trading bars, not calendar days.",
+      "Unresolved counts include both horizons that have not matured yet and outcomes still awaiting a successful cached-candle backfill.",
       "Negative MAE means the market moved below the decision close during the evaluation window; it describes adverse excursion, not a realised loss.",
       "Coverage buckets are used because the current decision journal does not store a separate canonical data-quality bucket.",
       "Benchmark excess return is not stored for held-position outcomes. Daily Losers are evaluated separately against their in-pool cohort using the existing loser journal.",
