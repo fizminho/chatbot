@@ -3,7 +3,7 @@ import {number,money,signedMoney,statusClass} from "./modules/format.js";
 import {renderDecisionPanel,decisionNeedsAttention} from "./modules/decision.js";
 import {loadDecisionPerformance} from "./modules/decision-performance.js";
 import {renderPositionLevels,renderIndicators,renderEvidenceImprovement,renderPositionHistory,renderResearchArtifact} from "./modules/position.js?v=20261208-shared-research";
-import {loserCurrency,renderSavedLoserResult,renderLoserMarkets,renderLoserBasketPlan,renderLoserEvaluation,showLoserFailure,renderOpportunityWallets,renderOpportunity} from "./modules/opportunities.js?v=20261208-shared-research";
+import {loserCurrency,renderSavedLoserResult,renderLoserMarkets,renderLoserBasketPlan,renderLoserEvaluation,showLoserFailure,renderOpportunityWallets,renderOpportunity} from "./modules/opportunities.js?v=20261208-full-universe";
 import {renderDashboard} from "./modules/dashboard.js?v=20261208-v3-triggers";
 import {renderNewsInto,renderHoldingAnalyses} from "./modules/news.js";
 import {renderHoldingsView} from "./modules/holdings.js";
