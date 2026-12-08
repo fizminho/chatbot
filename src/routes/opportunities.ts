@@ -31,6 +31,8 @@ import { comparePositionScenarios } from "../calc/position-scenarios";
 import { json } from "../http";
 import { summariseLoserBaselineRejections } from "../calc/losers/queue-diagnostics";
 import { buildLoserEvaluation } from "../calc/losers/evaluation";
+import { assessPositionEvidence } from "../calc/evidence";
+import { buildOpportunityResearchArtifact } from "../calc/research-artifact";
 import type { Env } from "../types";
 export async function dispatchOpportunityRoutes(context: RouteContext): Promise<Response | null> {
  const {request}=context, path=new URL(request.url).pathname, method=request.method;
@@ -244,7 +246,43 @@ export async function opportunityAnalysisEndpoint(request:Request,env:Env):Promi
   else if(existingManagement&&analysis.verdict==="potential_setup"){analysis.verdict="hold_manage_existing";analysis.reasons.push("This ticker is already held. Review the current position-management status before adding more exposure.");}
   const accumulation=existing&&existingBracket&&existingManagement?adviseAccumulation({freshness:freshness.status==="fresh"?"fresh":freshness.status==="stale"?"stale":"unknown",assetType:existing.asset_type as "equity"|"etf"|"mmf",currentPrice:latest.close,stopLoss:existingEffectiveStop,takeProfit1:existingBracket.takeProfit1,rewardRisk1:existingBracket.riskReward1,signal:indicators.signal.label,rsi14:indicators.adaptive.rsi??indicators.rsi14,managementStatus:existingManagement.status,cashAfter:analysis.cashAfter,projectedWeightPct:analysis.projectedWeightPct,projectedQuantity:analysis.projectedQuantity,projectedAverageCost:analysis.projectedAverageCost,fee}):null;
   const decisionScenarios=existing?comparePositionScenarios({currency,currentQuantity:existing.qty,averageCost:existing.avg_cost,currentPrice:latest.close,stopLoss:existingEffectiveStop,proposedAddQuantity:analysis.estimatedQuantity,purchaseFee:fee,cashAvailable:cash,cashAfterProposedAdd:analysis.cashAfter,currencyPortfolioValue:null,combinedPortfolioValueMyr:portfolioValueMyr,usdMyr:fx?.rate??null}):null;
-  return json({ticker,name:existing?.name??ticker,assetType,currency,yahooSymbol,volatilityClass,volatilityClassShadow,volatilityClassSource,volatilityClassMode:requestedVolatilityClass==="auto"?autoVolatilityMode:"manual",volatilityAtrPct,source:market.source,asOf,exchangeTimezone:market.exchangeTimezone,freshness,latestClose:latest.close,indicators,bracket,analysis,feeEstimate,proposedExitPlan,existingBracket,existingEffectiveStop,existingManagement,accumulation,decisionScenarios,cash:{currency,available:cash,portfolioValueMyr,combinedPortfolioValueMyr:portfolioValueMyr,valuationComplete,concentrationBasis:"combined_usd_myr_myr"},existingPosition:existing?{ticker:existing.ticker,name:existing.name,quantity:existing.qty,averageCost:existing.avg_cost,marketValue:existing.qty*latest.close}:null,candles:candles.slice(-120).map(c=>({date:yahooCandleDate(c.timestamp,market.exchangeTimezone),high:c.high,low:c.low,close:c.close})),generatedAt:new Date().toISOString()});
+  const opportunityEvidence=assessPositionEvidence({
+   barsAvailable:indicators.barsAvailable??0,atr:indicators.adaptive.atr??indicators.atr14,currentPrice:latest.close,
+   stopLoss:bracket.stopLoss,takeProfit1:bracket.takeProfit1,takeProfit2:bracket.takeProfit2,
+   signal:indicators.signal.label,trendSignal:indicators.adaptive.trend?.label??indicators.signal.label,
+   trendBasis:indicators.adaptive.trend?.status??(indicators.signal.label?"standard":"pending"),
+   rsi:indicators.adaptive.rsi??indicators.rsi14,freshness:freshness.status,bracketStatus:bracket.status,
+   bracketNote:bracket.note,assessedAt:new Date().toISOString(),source:market.source,asOf,assetType,
+  });
+  const opportunityLabels:Record<string,string>={
+   potential_setup:"Potential setup (research only)",wait_for_better_entry:"Wait for better entry",
+   hold_manage_existing:"Manage existing position",avoid_adding_risk:"Avoid adding risk",insufficient_data:"Insufficient data",
+  };
+  const opportunityResearchArtifact=buildOpportunityResearchArtifact({
+   ticker,currency,source:market.source,asOf,freshness:freshness.status,evidence:opportunityEvidence,
+   regime:"Not assessed by this endpoint",
+   thesisReason:"Standalone opportunity review using the current technical, cash and portfolio-fit checks. No instrument strategy tag or formal market-regime assessment is configured here.",
+   supportingEvidence:[
+    {key:"legacy_signal",text:"Legacy technical signal is "+indicators.signal.label+"; display-only."},
+    ...(indicators.rsi14!==null?[{key:"rsi14",text:"RSI(14) is "+indicators.rsi14.toFixed(2)+"."}]:[]),
+    ...(volatilityAtrPct!==null?[{key:"atr_pct",text:"ATR is "+volatilityAtrPct.toFixed(2)+"% of price."}]:[]),
+    ...(bracket.riskReward1!==null?[{key:"reward_risk",text:"TP1 reward/risk is "+bracket.riskReward1.toFixed(2)+"R using the current legacy bracket method."}]:[]),
+   ],
+   counterEvidence:[
+    ...analysis.reasons,
+    "Recent news was not assessed by this opportunity endpoint; event risk remains unassessed.",
+    ...(freshness.status!=="fresh"?["Market data is "+freshness.status+"; the entry reference is not current."]:[]),
+    ...(!cashComplete?["Combined USD/MYR buying power is unavailable; native-wallet fallback is not a portfolio-wide conclusion."]:[]),
+    ...(portfolioValueMyr===null?["Combined MYR portfolio valuation is incomplete; projected concentration is not confirmed."]:[]),
+    ...(existingManagement?.status==="stop_breached"?["The existing holding has a breached stop reference."]:[]),
+   ],
+   invalidationLevel:bracket.stopLoss,
+   invalidationBasis:bracket.note+" This is a calculated reference, not a broker order or guaranteed protection.",
+   action:analysis.verdict,label:opportunityLabels[analysis.verdict]??analysis.verdict.replaceAll("_"," "),
+   reviewAt:"next fresh daily close",
+   triggers:[{condition:analysis.verdict==="wait_for_better_entry"?"Reassess after a fresh close and improved entry-quality evidence.":"Reassess after updated daily market data and portfolio evidence.",level:null}],
+  });
+  return json({ticker,name:existing?.name??ticker,assetType,currency,yahooSymbol,volatilityClass,volatilityClassShadow,volatilityClassSource,volatilityClassMode:requestedVolatilityClass==="auto"?autoVolatilityMode:"manual",volatilityAtrPct,source:market.source,asOf,exchangeTimezone:market.exchangeTimezone,freshness,latestClose:latest.close,indicators,bracket,analysis,researchArtifact:opportunityResearchArtifact,feeEstimate,proposedExitPlan,existingBracket,existingEffectiveStop,existingManagement,accumulation,decisionScenarios,cash:{currency,available:cash,portfolioValueMyr,combinedPortfolioValueMyr:portfolioValueMyr,valuationComplete,concentrationBasis:"combined_usd_myr_myr"},existingPosition:existing?{ticker:existing.ticker,name:existing.name,quantity:existing.qty,averageCost:existing.avg_cost,marketValue:existing.qty*latest.close}:null,candles:candles.slice(-120).map(c=>({date:yahooCandleDate(c.timestamp,market.exchangeTimezone),high:c.high,low:c.low,close:c.close})),generatedAt:new Date().toISOString()});
  }catch(error){console.error("Opportunity analysis failed",{ticker,yahooSymbol,reason:error instanceof Error?error.message:"unknown"});return json({error:"opportunity_analysis_unavailable",message:error instanceof Error?error.message:"Market data or portfolio cash could not be loaded."},502);}
 }
 
