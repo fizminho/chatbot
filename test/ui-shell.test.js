@@ -28,7 +28,7 @@ describe("calm mobile-first visual layer", () => {
     expect(overhaulCss).toContain("@media (min-width: 521px) and (max-width: 759px)");
     expect(overhaulCss).toContain("@media (min-width: 760px)");
     expect(overhaulCss).toContain("env(safe-area-inset-bottom)");
-    expect(overhaulCss).toMatch(/\.bottom-nav\s*\{[^}]*grid-template-columns:\s*repeat\(7,\s*minmax\(0,\s*1fr\)\)/s);
+    expect(overhaulCss).toMatch(/\.bottom-nav\s*\{[^}]*grid-template-columns:\s*repeat\(5,\s*minmax\(0,\s*1fr\)\)/s);
     expect(overhaulCss).toMatch(/\.bottom-nav \.nav-item\s*\{[^}]*min-height:\s*52px/s);
   });
 
@@ -41,14 +41,14 @@ describe("calm mobile-first visual layer", () => {
 });
 
 describe("mobile navigation shell", () => {
-  it("keeps all seven primary destinations in one bottom-navigation row", () => {
+  it("keeps five primary destinations in one bottom-navigation row", () => {
     const nav = html.match(/<nav class="bottom-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
-    expect([...nav.matchAll(/class="nav-item(?: active)?"/g)]).toHaveLength(7);
-    expect(css).toMatch(/\.bottom-nav\{[^}]*grid-template-columns:repeat\(7,minmax\(0,1fr\)\)/);
+    expect([...nav.matchAll(/class="nav-item(?: active)?"/g)]).toHaveLength(5);
+    expect(css).toMatch(/\.bottom-nav\{[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
   });
 
-  it("keeps the primary navigation aligned with the six main views", () => {
-    const destinations = ["overview", "holdings", "analysis", "movers", "performance", "activity", "assistant"];
+  it("keeps every view reachable from the primary navigation or More hub", () => {
+    const destinations = ["overview", "holdings", "analysis", "activity", "more", "movers", "performance", "assistant", "opportunities"];
     for (const destination of destinations) {
       expect(html).toContain(`data-view="${destination}"`);
       expect(html).toContain(`id="view-${destination}"`);
@@ -59,12 +59,12 @@ describe("mobile navigation shell", () => {
 const appJs = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
 
 describe("v2 UX additions", () => {
-  it("exposes news panels, holdings sort/filter and keeps seven nav destinations", () => {
+  it("exposes news panels, holdings sort/filter and keeps five nav destinations", () => {
     for (const id of ["news-content", "news-refresh", "position-news", "holding-sort", "holding-status", "holding-reset", "holdings-count"]) {
       expect(html).toContain(`id="${id}"`);
     }
     const nav = html.match(/<nav class="bottom-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
-    expect([...nav.matchAll(/class="nav-item(?: active)?"/g)]).toHaveLength(7);
+    expect([...nav.matchAll(/class="nav-item(?: active)?"/g)]).toHaveLength(5);
   });
 
   it("only links https headlines with noopener and uses text nodes for feed content", () => {
@@ -187,7 +187,7 @@ describe("daily losers shortlist",()=>{
 
 describe("frontend ES module boundary", () => {
   it("loads the app as browser modules and keeps shared view helpers outside the entry point", () => {
-    expect(html).toContain('<script type="module" src="/app.js?v=20261208-shared-research"></script>');
+    expect(html).toContain('<script type="module" src="/app.js?v=20261208-ui12-nav"></script>');
     expect(appJs).toContain('from "./modules/dom.js"');
     expect(appJs).toContain('from "./modules/format.js"');
     expect(chatJs).toContain('from "./markdown.js"');
@@ -230,4 +230,125 @@ describe("frontend ES module boundary", () => {
     expect(formatJs).toContain("export function signedMoney(");
     expect(appJs).not.toContain("function signedMoney(");
   });
+});
+
+
+describe("UI-12 anti-slop navigation and hierarchy", () => {
+  it("keeps the primary navigation to five destinations and moves secondary tools into More", () => {
+    const nav = html.match(/<nav class="bottom-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
+    expect([...nav.matchAll(/class="nav-item(?: active)?"/g)]).toHaveLength(5);
+    for (const view of ["performance", "movers", "opportunities", "assistant"]) {
+      expect(html).toContain(`data-view="${view}"`);
+    }
+    expect(html).toContain('id="view-more"');
+    expect(appJs).toContain('["performance","movers","assistant","opportunities"].includes(name)?"more":name');
+  });
+
+  it("keeps native-currency summaries ahead of the smaller indicative FX view", () => {
+    expect(html.indexOf('id="currency-cards"')).toBeLessThan(html.indexOf('class="hero-card fx-summary"'));
+    expect(html).toContain('class="overview-actions"');
+    expect(overhaulCss).toContain(".hero-card.fx-summary");
+    expect(overhaulCss).toContain("grid-template-columns: repeat(5, minmax(0, 1fr))");
+  });
+});
+
+
+describe("UI-12B holdings scan", () => {
+  it("keeps search, currency, status and sort controls available with touch-sized targets", () => {
+    for (const id of ["holding-search", "currency-filter", "holding-status", "holding-sort", "holding-reset", "holdings-count", "holdings-list"]) {
+      expect(html).toContain(`id="${id}"`);
+    }
+    expect(overhaulCss).toContain("#view-holdings .toolbar-secondary");
+    expect(overhaulCss).toContain("min-height: 44px");
+    expect(overhaulCss).toContain("@media (max-width: 520px)");
+  });
+  it("preserves currency, price freshness, decision context and trade actions in each holding", () => {
+    expect(holdingsJs).toContain('v.currency+" · "+number(v.quantity,4)+" units"');
+    expect(holdingsJs).toContain('(p.source||"unavailable")+" · "+(p.asOf||"undated")');
+    expect(holdingsJs).toContain('["Stop",b.stopLoss],["TP1",b.takeProfit1],["TP2",b.takeProfit2]');
+    expect(holdingsJs).toContain('trade.dataset.action="trade"');
+  });
+});
+
+
+describe("UI-12C position decision-first hierarchy", () => {
+  it("places the deterministic decision and current risk levels before the price chart", () => {
+    const position = html.slice(html.indexOf('id="view-position"'), html.indexOf('id="view-activity"'));
+    expect(position.indexOf('id="decision-panel"')).toBeLessThan(position.indexOf('id="position-levels"'));
+    expect(position.indexOf('id="position-levels"')).toBeLessThan(position.indexOf('class="panel chart-panel"'));
+    expect(position).toContain('id="position-research-artifact"');
+    expect(position).toContain('id="evidence-improvement"');
+  });
+  it("keeps invalidation and chart timeframe controls readable and touch accessible", () => {
+    expect(decisionJs).toContain('section("Invalidation"');
+    expect(overhaulCss).toContain("#view-position .decision-cell");
+    expect(overhaulCss).toContain("#view-position .chart-ranges button");
+    expect(overhaulCss).toContain("min-height: 44px");
+  });
+  it("preserves price-source disclaimers and the distinction between levels and broker orders", () => {
+    expect(html).toContain("Stop and target overlays are calculated reference levels, not broker orders");
+    expect(positionJs).toContain("Touching a target does not record a sale or place an order");
+    expect(positionJs).toContain("Evidence quality, not probability of profit");
+  });
+});
+
+
+describe("UI-12D analysis and research separation",()=>{
+ it("separates portfolio risk, evidence quality and market discovery into named tasks",()=>{
+  const analysis=html.slice(html.indexOf('id="view-analysis"'),html.indexOf('id="view-opportunities"'));
+  expect(analysis).toContain('aria-label="Analysis sections"');
+  expect(analysis).toContain('id="risk-section-title"');
+  expect(analysis).toContain('id="quality-section-title"');
+  expect(analysis).toContain('id="discovery-section-title"');
+  expect(analysis.indexOf('id="risk-section-title"')).toBeLessThan(analysis.indexOf('id="quality-section-title"'));
+  expect(analysis.indexOf('id="quality-section-title"')).toBeLessThan(analysis.indexOf('id="discovery-section-title"'));
+ });
+ it("labels Daily Losers as discovery and Opportunities as a separate hypothetical assessment",()=>{
+  const analysis=html.slice(html.indexOf('id="view-analysis"'),html.indexOf('id="view-opportunities"'));
+  expect(analysis).toContain('data-view="movers"');
+  expect(analysis).toContain('data-view="opportunities"');
+  expect(analysis).toContain("not evidence of net selling or a buy signal");
+  expect(analysis).toContain("hypothetical and read-only");
+  expect(html).toContain("List rank is discovery only, not a buy verdict.");
+  expect(html).toContain("separate technical setup and portfolio-fit simulation");
+ });
+ it("styles the three analysis tasks responsively without changing calculations",()=>{
+  expect(overhaulCss).toContain("#view-analysis .analysis-task-intro");
+  expect(overhaulCss).toContain("#view-analysis .analysis-discovery-links");
+  expect(overhaulCss).toContain("@media(min-width:760px)");
+  expect(overhaulCss).toContain("min-height:120px");
+ });
+});
+
+
+describe("UI-12E activity, performance and assistant workflows",()=>{
+ it("puts the unified ledger first and keeps cash balances and backup tools as separate sections",()=>{
+  const activity=html.slice(html.indexOf('id="view-activity"'),html.indexOf('id="view-assistant"'));
+  expect(activity.indexOf('id="ledger-section-title"')).toBeLessThan(activity.indexOf('id="cash-section-title"'));
+  expect(activity.indexOf('id="cash-section-title"')).toBeLessThan(activity.indexOf('id="backup-section-title"'));
+  for(const id of ["activity-type-filter","activity-currency-filter","activity-search","activity-list","activity-load-more","cash-balance-cards","export-backup","confirm-restore"])expect(activity).toContain('id="'+id+'"');
+  expect(activity).toContain("Trades and cash movements remain separate source records");
+  expect(appJs).toContain("/api/activity?limit=50");
+  expect(appJs).toContain("/api/cash-movements?limit=50");
+ });
+ it("places per-currency and incomplete-snapshot guidance beside the performance controls",()=>{
+  const performance=html.slice(html.indexOf('id="view-performance"'),html.indexOf('id="view-position"'));
+  expect(performance.indexOf('class="performance-methodology"')).toBeLessThan(performance.indexOf('class="performance-controls"'));
+  expect(performance).toContain("USD and MYR histories are shown separately");
+  expect(performance).toContain("Snapshots can contain gaps");
+  expect(performance).toContain("TWR uses period-end external-flow timing");
+  expect(performance).toContain("XIRR uses dated external cash flows");
+  expect(appJs).toContain("Time-weighted return");
+  expect(appJs).toContain("Money-weighted return (XIRR)");
+ });
+ it("groups assistant prompts by task while keeping chat optional and read-only",()=>{
+  const assistant=html.slice(html.indexOf('id="view-assistant"'),html.indexOf('id="view-more"'));
+  for(const label of ["Portfolio review","Setup & position planning","Reports"])expect(assistant).toContain('aria-label="'+label+'"');
+  expect([...assistant.matchAll(/data-prompt=/g)]).toHaveLength(8);
+  expect(assistant).toContain("Chat is optional");
+  expect(assistant).toContain("Read-only analysis. No trades or orders are placed.");
+  expect(chatJs).toContain('$$("[data-prompt]")');
+  expect(overhaulCss).toContain("#view-assistant .quick-action-group");
+  expect(overhaulCss).toContain("#view-assistant .composer");
+ });
 });

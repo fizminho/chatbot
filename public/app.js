@@ -23,7 +23,7 @@ let dashboardData=null,refreshing=false;
 
 function notify(message){notice.textContent=message;notice.classList.add("visible");window.clearTimeout(notify.timer);notify.timer=window.setTimeout(()=>notice.classList.remove("visible"),3600)}
 function showView(name,opts={}){
- const navName=["position","opportunities"].includes(name)?"holdings":name;
+ const navName=name==="position"?"holdings":(["performance","movers","assistant","opportunities"].includes(name)?"more":name);
  document.querySelectorAll(".view").forEach(view=>view.classList.toggle("active",view.id==="view-"+name));
  document.querySelectorAll("[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view===navName));
  document.querySelectorAll(".nav-item[data-view]").forEach(button=>{
