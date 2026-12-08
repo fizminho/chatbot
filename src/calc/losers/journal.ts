@@ -192,10 +192,10 @@ export async function upsertLoserOutcomes(db: D1Database, records: LoserOutcomeR
 export function resolveLoserBatchCeiling(value:unknown):number{
  const parsed=typeof value==="string"?Number(value.trim()):typeof value==="number"?value:NaN;
  if(!Number.isFinite(parsed))return 2;
- return Math.max(1,Math.min(6,Math.trunc(parsed)));
+ return Math.max(1,Math.min(12,Math.trunc(parsed)));
 }
 export function normalizeLoserBaselineBatchSize(value:unknown,ceiling:number=2):number{
- const max=Math.max(1,Math.min(6,Math.trunc(ceiling)));
+ const max=Math.max(1,Math.min(12,Math.trunc(ceiling)));
  if(typeof value!=="number"||!Number.isFinite(value))return Math.min(2,max);
  return Math.max(1,Math.min(max,Math.trunc(value)));
 }
@@ -237,7 +237,7 @@ export async function listPendingLoserBaselineQueue(db:D1Database,limit=5,now=ne
  * that dies leaves rows that become eligible again once the lease expires.
  */
 export async function claimLoserBaselineQueue(db:D1Database,limit:number,now=new Date(),market?:"US"|"MY"|null,leaseSeconds=120):Promise<PendingLoserBaselineQueueRow[]>{
- const bounded=Math.max(1,Math.min(6,Math.trunc(limit)));
+ const bounded=Math.max(1,Math.min(12,Math.trunc(limit)));
  const at=now.toISOString(),leaseUntil=new Date(now.getTime()+leaseSeconds*1000).toISOString();
  const marketClause=market?" AND market=?":"";
  const values:unknown[]=[leaseUntil,at,at];if(market)values.push(market);values.push(bounded);
