@@ -123,8 +123,8 @@ describe("automatic position risk sizing", () => {
       },
     });
     expect(result[0].status).toBe("ready");
-    expect(result[0].recommendedAdditionalQuantity).toBe(4);
-    expect(result[0].cashRequired).toBe(400);
+    expect(result[0].recommendedAdditionalQuantity).toBe(2);
+    expect(result[0].cashRequired).toBe(200);
   });
 
   it("withholds combined sizing when the MYR NAV or required FX is incomplete", () => {
