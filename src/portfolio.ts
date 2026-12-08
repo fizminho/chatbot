@@ -538,6 +538,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    negativeMaterialNews:tickerNewsFinding?.status==="checked"?tickerNewsFinding.negativeMaterialNews:null,
    negativeNewsTone:tickerNewsFinding?.negativeTone??false,
    nextEventDate:position.instrumentConfig.nextEventDate,
+   newsAssessment:tickerNewsFinding?{status:tickerNewsFinding.status,signal:tickerNewsFinding.signal,checkedAt:tickerNewsFinding.checkedAt,note:tickerNewsFinding.note}:undefined,
    previous:previousResearchByTicker.get(position.portfolio.ticker)??null,
   });
  }
