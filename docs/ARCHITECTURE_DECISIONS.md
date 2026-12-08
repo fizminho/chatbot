@@ -154,3 +154,12 @@ The product owner explicitly approved an early V2 release without waiting for th
 - Only a fresh dated Yahoo/cache observation can resolve a condition that is no longer present. Stale, missing or undated observations mark the episode `unable_to_evaluate` and preserve the warning. Explicitly closed positions resolve their active episodes; absent positions become expired after the 30-day retention window.
 - The UI acknowledgement is separate from trigger state (`seen_at`), so viewing a warning does not resolve it. Trigger data is linked to the originating `decision_v2.0` journal row.
 - The cron reuses the already-computed report and does not add market-data requests. The feature is additive: scoring, action mapping, brackets, sizing and trade execution are unchanged.
+
+
+## V3 deterministic structured research artifact (2026-12-08)
+
+- A serialisable `research_v1` record is assembled from existing report, DecisionV2, evidence provenance, instrument configuration and the prior decision-journal snapshot. It is shared by holding and standalone opportunity detail views.
+- The record separates thesis, sourced supporting evidence, counter-evidence/risks, invalidation, next action/review trigger, deterministic changes and data quality. No LLM creates this artifact.
+- For holdings, the existing DecisionV2 action remains authoritative. For standalone opportunity analysis, the existing opportunity verdict is labelled as research-only; it is not represented as a DecisionV2 holding action.
+- The scoped AI context receives the holding artifact. AI may phrase/summarise it only; numeric values continue through the placeholder resolver, including explicit invalidation-level and evidence-score paths.
+- Missing FX, news, event-calendar, freshness or prior-journal context remains explicit. No separate provenance database or new market-data requests are introduced.
