@@ -38,7 +38,7 @@ Use plain, specific language. Avoid promotional claims, decorative AI language a
 
 ## Interaction
 
-- MOTION 1: no choreographed entrance, parallax, looping animation or animation-dependent interaction. Use brief state transitions only where they clarify feedback, and honour reduced-motion preferences.
+- MOTION 1: no animated transitions, entrances, parallax, looping animation or animation-dependent interaction. Hover, active and focus feedback changes immediately.
 - All controls must have visible hover, active, focus and disabled states.
 - All interactive targets must be at least 44px in their touch area, with enough separation for thumb use.
 - Use native controls where practical. Every input needs a visible associated label.
