@@ -1,5 +1,6 @@
 import { $, el, chip } from "./dom.js";
 import { money, number, signedMoney } from "./format.js";
+import { renderResearchArtifactInto } from "./research-artifact.js?v=20261208-shared-research";
 
 export function renderPositionLevels(data,portfolio){
  const root=$("#position-levels");root.replaceChildren();
@@ -250,4 +251,9 @@ export function renderPositionHistory(data){
  root.append(el("p","muted","Last five dated reviews · evidence score measures data quality, not probability of profit."));
  for(const item of history){const row=el("div","history-row"),top=el("div","history-row-top");top.append(el("strong","",item.as_of_date),chip(item.status));if(item.evidence_confidence){const confidence=el("span","evidence-history-confidence",String(item.evidence_score??"N/A")+"/100 · "+item.evidence_confidence.toUpperCase());confidence.setAttribute("aria-label","Evidence confidence "+item.evidence_confidence+", score "+(item.evidence_score??"not available")+" out of 100, not a probability of profit");top.append(confidence)}else top.append(el("span","muted","Evidence not recorded"));
   const details=el("span","", "Close "+(item.close_price===null?"N/A":money(item.close_price,data.currency))+" · Stop "+(item.stop_loss===null?"N/A":money(item.stop_loss,data.currency))+" · TP1 "+(item.take_profit1===null?"N/A":money(item.take_profit1,data.currency))+" · TP2 "+(item.take_profit2===null?"N/A":money(item.take_profit2,data.currency)));row.append(top,details);root.append(row)}
+}
+
+
+export function renderResearchArtifact(artifact){
+ renderResearchArtifactInto($('#position-research-content'),artifact);
 }
