@@ -11,6 +11,7 @@ def build_research_change(
     driver_keys: list[str],
     transition: str = "unchanged",
     current_drivers: list[dict[str, Any]] | None = None,
+    counter_evidence_keys: list[str] | None = None,
 ) -> dict[str, Any]:
     if previous is None:
         return {
@@ -23,6 +24,8 @@ def build_research_change(
             "addedDrivers": [],
             "removedDrivers": [],
             "changedDrivers": [],
+            "addedCounterEvidence": [],
+            "removedCounterEvidence": [],
             "summary": "No prior DecisionV2 journal snapshot is available; no change is inferred.",
         }
 
@@ -34,6 +37,11 @@ def build_research_change(
     added_drivers = [value for value in dict.fromkeys(driver_keys) if value not in previous_drivers] if drivers_available else []
     removed_drivers = [value for value in dict.fromkeys(previous_drivers) if value not in driver_keys] if drivers_available else []
     previous_values = {value["key"]: value.get("contribution") for value in previous.get("drivers", [])}
+    previous_counter_available = previous.get("counterEvidenceAvailable", bool(previous.get("counterEvidenceKeys")))
+    previous_counter = previous.get("counterEvidenceKeys", [])
+    current_counter = list(dict.fromkeys(counter_evidence_keys or []))
+    added_counter = [value for value in current_counter if value not in previous_counter] if previous_counter_available else []
+    removed_counter = [value for value in previous_counter if value not in current_counter] if previous_counter_available else []
     changed_drivers = [
         {"key": value["key"], "previousContribution": previous_values[value["key"]], "currentContribution": value.get("contribution")}
         for value in (current_drivers or [])
@@ -57,6 +65,13 @@ def build_research_change(
         " Top driver keys and their recorded strengths are unchanged." if drivers_available else
         " Previous journal snapshot does not contain driver-level evidence; no driver change is inferred."
     )
+    counter_text = (
+        " Counter-evidence changed: added " + (", ".join(added_counter) or "none")
+        + "; cleared " + (", ".join(removed_counter) or "none") + "."
+        if added_counter or removed_counter else
+        " Counter-evidence keys are unchanged." if previous_counter_available else
+        " Previous journal snapshot does not contain counter-evidence history; no change is inferred."
+    )
     return {
         "previousAsOfDate": previous["asOfDate"],
         "previousAction": previous_action,
@@ -67,5 +82,7 @@ def build_research_change(
         "addedDrivers": added_drivers,
         "removedDrivers": removed_drivers,
         "changedDrivers": changed_drivers,
-        "summary": action_text + gate_text + driver_text,
+        "addedCounterEvidence": added_counter,
+        "removedCounterEvidence": removed_counter,
+        "summary": action_text + gate_text + driver_text + counter_text,
     }
