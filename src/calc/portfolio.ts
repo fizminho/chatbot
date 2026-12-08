@@ -108,7 +108,7 @@ export function calculatePortfolio(
       throw new Error(`Invalid numeric value for ${p.ticker}`);
     }
   }
-  for (const c of cash) if (!validNonNegative(c.amount)) throw new Error("Cash must be a finite non-negative amount.");
+  // Cash is a signed ledger balance: buys may legitimately exceed recorded deposits until the missing funding is entered.\n  for (const c of cash) if (!Number.isFinite(c.amount)) throw new Error("Cash must be a finite amount.");
 
   const results: PositionResult[] = positions.map(p => {
     const costBasis = p.qty * p.avgCost;
