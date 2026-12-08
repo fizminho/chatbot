@@ -7,7 +7,7 @@
   <meta name="description" content="Private portfolio management and analysis workspace.">
   <title>Sembang · Portfolio</title>
   <link rel="stylesheet" href="/styles.css?v=20261207-pr148-decision-ui">
-  <link rel="stylesheet" href="/ui-overhaul.css?v=20261208-ui12c-position">
+  <link rel="stylesheet" href="/ui-overhaul.css?v=20261208-ui12d-analysis">
   <script type="module" src="/app.js?v=20261208-ui12-nav"></script>
 </head>
 <body>
@@ -82,18 +82,37 @@
         </section>
 
         <section id="view-analysis" class="view" aria-labelledby="analysis-title">
-          <div class="page-heading"><div><p class="eyebrow">RISK & EXPOSURE</p><h1 id="analysis-title">Analysis</h1><p class="muted">Native-currency risk and concentration review.</p></div><button class="secondary-button" type="button" data-view="opportunities">Analyse an idea</button></div>
-          <div id="risk-content" class="analysis-grid"></div>
-          <div class="panel"><div class="panel-heading"><div><p class="eyebrow">RISK & CORRELATION</p><h2>Portfolio risk</h2></div></div><div id="portfolio-risk-content"></div></div>
-          <p class="disclaimer">Coverage is measured against open equity and ETF positions only. Money-market funds are treated as cash equivalents. An incomplete result is not a zero-risk result. Open a flagged ticker to inspect its data and stop level.</p>
-          <div class="panel"><div class="panel-heading"><div><p class="eyebrow">CONCENTRATION</p><h2>Position concentration</h2></div></div><div id="concentration-content"></div></div>
-          <section class="panel quality-panel"><div class="panel-heading"><div><p class="eyebrow">SOURCE & COMPLETENESS</p><h2>Data quality centre</h2></div><span id="quality-summary" class="muted"></span></div><div id="quality-summary-grid" class="quality-summary-grid"></div><div id="quality-list" class="quality-list"></div><p class="disclaimer">Data quality flags describe the records and daily market observations currently available. An incomplete realised-P/L history does not change the recorded quantity or average cost.</p></section>
-          <p class="disclaimer">Stop-risk is a scenario assuming positions exit at current calculated stops. It excludes fees, slippage, gaps and liquidity. It is not a forecast.</p>
+          <div class="page-heading"><div><p class="eyebrow">PORTFOLIO REVIEW</p><h1 id="analysis-title">Analysis</h1><p class="muted">Three separate lenses: portfolio exposure, evidence quality and market discovery.</p></div></div>
+          <section class="analysis-task-intro" aria-label="Analysis sections">
+            <div class="analysis-task"><span class="analysis-task-index">01</span><div><h2>Portfolio risk</h2><p>What could hurt the positions already held?</p></div></div>
+            <div class="analysis-task"><span class="analysis-task-index">02</span><div><h2>Data quality</h2><p>How complete and current is the evidence behind the review?</p></div></div>
+            <div class="analysis-task"><span class="analysis-task-index">03</span><div><h2>Market research</h2><p>What is worth investigating next? Discovery is not a buy verdict.</p></div></div>
+          </section>
+          <section class="analysis-section" aria-labelledby="risk-section-title">
+            <div class="analysis-section-heading"><div><p class="eyebrow">EXISTING PORTFOLIO</p><h2 id="risk-section-title">Risk & exposure</h2><p class="muted">Native-currency risk, correlation and concentration across current positions.</p></div></div>
+            <div id="risk-content" class="analysis-grid"></div>
+            <div class="panel"><div class="panel-heading"><div><p class="eyebrow">RISK & CORRELATION</p><h2>Portfolio risk</h2></div></div><div id="portfolio-risk-content"></div></div>
+            <p class="disclaimer">Coverage is measured against open equity and ETF positions only. Money-market funds are treated as cash equivalents. An incomplete result is not a zero-risk result. Open a flagged ticker to inspect its data and stop level.</p>
+            <div class="panel"><div class="panel-heading"><div><p class="eyebrow">CONCENTRATION</p><h2>Position concentration</h2></div></div><div id="concentration-content"></div></div>
+            <p class="disclaimer">Stop-risk is a scenario assuming positions exit at current calculated stops. It excludes fees, slippage, gaps and liquidity. It is not a forecast.</p>
+          </section>
+          <section class="analysis-section" aria-labelledby="quality-section-title">
+            <div class="analysis-section-heading"><div><p class="eyebrow">EVIDENCE CHECK</p><h2 id="quality-section-title">Data quality</h2><p class="muted">Source, freshness and completeness checks. Quality flags describe evidence, not portfolio risk or expected return.</p></div></div>
+            <section class="panel quality-panel"><div class="panel-heading"><div><p class="eyebrow">SOURCE & COMPLETENESS</p><h2>Data quality centre</h2></div><span id="quality-summary" class="muted"></span></div><div id="quality-summary-grid" class="quality-summary-grid"></div><div id="quality-list" class="quality-list"></div><p class="disclaimer">Data quality flags describe the records and daily market observations currently available. An incomplete realised-P/L history does not change the recorded quantity or average cost.</p></section>
+          </section>
+          <section class="analysis-section" aria-labelledby="discovery-section-title">
+            <div class="analysis-section-heading"><div><p class="eyebrow">IDEA DISCOVERY</p><h2 id="discovery-section-title">Market research</h2><p class="muted">Use market lists to find names to investigate, then assess an individual hypothetical setup separately.</p></div></div>
+            <div class="analysis-discovery-links">
+              <button class="analysis-discovery-link" type="button" data-view="movers"><strong>Daily Losers</strong><span>Provider-ranked decliners for discovery. A large price drop is not evidence of net selling or a buy signal.</span><span class="analysis-link-action">Review market lists →</span></button>
+              <button class="analysis-discovery-link" type="button" data-view="opportunities"><strong>Opportunities</strong><span>Run a separate technical setup and portfolio-fit simulation. It remains hypothetical and read-only.</span><span class="analysis-link-action">Analyse a ticker →</span></button>
+            </div>
+            <p class="disclaimer">Loser-list rank, research labels and hypothetical setup verdicts answer different questions. None is an instruction to trade.</p>
+          </section>
         </section>
 
 
         <section id="view-opportunities" class="view" aria-labelledby="opportunities-title">
-          <div class="page-heading"><div><p class="eyebrow">POTENTIAL STOCKS</p><h1 id="opportunities-title">Opportunities</h1><p class="muted">Test a hypothetical buy against your current portfolio and cash.</p></div></div>
+          <div class="page-heading"><div><p class="eyebrow">POTENTIAL STOCKS</p><h1 id="opportunities-title">Opportunities</h1><p class="muted">Evaluate one hypothetical setup against market data, fees, native cash and portfolio fit.</p></div></div>
           <section class="panel opportunity-form-panel">
             <div class="panel-heading"><div><p class="eyebrow">NEW IDEA</p><h2>Analyse a stock</h2></div></div>
             <form id="opportunity-form">
@@ -122,7 +141,7 @@
         </section>
 
         <section id="view-movers" class="view" aria-labelledby="movers-title">
-          <div class="page-heading"><div><p class="eyebrow">DAILY MARKET SHORTLIST</p><h1 id="movers-title">Top 20 Losers</h1><p class="muted">Provider-ranked decliners, analysed with legacy v1 sizing and the separate v2 research panel.</p></div></div>
+          <div class="page-heading"><div><p class="eyebrow">DAILY MARKET SHORTLIST</p><h1 id="movers-title">Top 20 Losers</h1><p class="muted">Find decliners worth researching. List rank is discovery only, not a buy verdict.</p></div></div>
           <section class="panel losers-panel">
             <div class="panel-heading"><div><p class="eyebrow">DAILY MARKET SHORTLIST</p><h2>Top 20 daily losers</h2><p class="muted">Provider-ranked decliners, analysed with legacy v1 sizing and the separate v2 research panel.</p></div><button id="losers-us-refresh" class="secondary-button" data-market="US" type="button">Refresh US list</button><button id="losers-my-refresh" class="secondary-button" data-market="MY" type="button">Refresh Bursa list</button><button id="losers-run-baseline" class="primary-button" type="button">Run baseline batch (2)</button></div>
             <div class="losers-budgets"><label class="form-field">US budget (USD)<input id="losers-us-budget" type="number" min="1" step="0.01" inputmode="decimal" value="500"></label><label class="form-field">Bursa budget (MYR)<input id="losers-my-budget" type="number" min="1" step="0.01" inputmode="decimal" value="500"></label></div>
