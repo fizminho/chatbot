@@ -58,6 +58,9 @@ function valuesForPosition(position: AnyRecord): Record<string, string | null> {
   const decision = record(position.decisionV2);
   const regime = record(position.regime);
   const freshness = record(position.freshness);
+  const researchArtifact = record(position.researchArtifact);
+  const invalidation = record(researchArtifact.invalidation);
+  const dataQuality = record(researchArtifact.dataQuality);
   const currency = typeof portfolio.currency === "string" ? portfolio.currency : "NATIVE";
   const value = (raw: unknown, format: (n:number)=>string): string | null => number(raw) ? format(raw) : null;
   const text = (raw: unknown): string | null => typeof raw === "string" && raw.length ? raw : null;
@@ -89,6 +92,8 @@ function valuesForPosition(position: AnyRecord): Record<string, string | null> {
     sellable: typeof position.sellable === "boolean" ? (position.sellable ? "sellable" : "not sellable") : null,
     source: text(position.source),
     nextReview: text(decision.nextReview),
+    invalidationLevel: value(invalidation.level, n => price(n,currency)),
+    evidenceScore: value(dataQuality.evidenceScore, n => n.toFixed(0)),
   };
 }
 
