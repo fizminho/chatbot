@@ -1,5 +1,5 @@
 import { $, $$, chip, el } from "./modules/dom.js";
-import {number,money,signedMoney} from "./modules/format.js";
+import {number,money,signedMoney,statusClass} from "./modules/format.js";
 import {renderDecisionPanel,decisionNeedsAttention} from "./modules/decision.js";
 import {renderPositionLevels,renderIndicators,renderEvidenceImprovement,renderPositionHistory} from "./modules/position.js";
 import {loserCurrency,renderSavedLoserResult,renderLoserMarkets,renderLoserBasketPlan,renderLoserEvaluation,showLoserFailure,renderOpportunityWallets,renderOpportunity} from "./modules/opportunities.js";
