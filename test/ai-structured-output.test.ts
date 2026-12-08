@@ -31,6 +31,17 @@ describe("placeholder-based AI output", () => {
     expect(result.markdown).toContain("1.50R");
   });
 
+  it("resolves combined-portfolio weightPct from the scoped combined position", () => {
+    const scenario = goldenAiScenarios[4];
+    const result = parse(scenario, {
+      headline: "Position review",
+      points: [{ ticker: "NVDA", text: "Portfolio weight is {{NVDA.weightPct}}.", tone: "neutral" }],
+      watch: [], missing_data: [],
+    });
+    expect(result.ok).toBe(true);
+    expect(result.markdown).toContain("Portfolio weight is 22.22%.");
+  });
+
   it("resolves the research artifact invalidation and evidence-quality placeholders", () => {
     const scenario = goldenAiScenarios[4];
     const report = {
