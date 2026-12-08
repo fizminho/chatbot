@@ -31,7 +31,7 @@ describe("combined MYR portfolio", () => {
     );
     expect(result.investedValueMyr).toBe(5000);
     expect(result.cashValueMyr).toBeCloseTo(-1768.65);
-    expect(result.totalValueMyr).toBeCloseTo(3731.35);
+    expect(result.totalValueMyr).toBeCloseTo(3231.35);
     expect(result.valuationComplete).toBe(true);
   });
 
