@@ -92,7 +92,7 @@ describe("structured deterministic research artifact", () => {
       kind: "opportunity", ticker: "XYZ", currency: "MYR",
       nextAction: { action: "wait_for_better_entry", label: "Wait for better entry" },
       whatChanged: { actionChanged: null },
-      dataQuality: { provenance: [{ state: "partial", source: "Yahoo Finance" }] },
+      dataQuality: { provenance: [{ state: "partial", epistemic: "unknown", source: "Yahoo Finance" }] },
       isProbability: false,
     });
     expect(artifact.supportingEvidence[0].source).toBe("Yahoo Finance daily candles");
