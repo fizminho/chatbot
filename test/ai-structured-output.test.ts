@@ -53,6 +53,24 @@ describe("placeholder-based AI output", () => {
     expect(result.markdown).toContain("65");
   });
 
+  it("resolves a zero evidence score instead of treating it as missing", () => {
+    const scenario = goldenAiScenarios[4];
+    const report = {
+      ...scenario.report,
+      positions: (scenario.report.positions as Array<Record<string, unknown>>).map(position => ({
+        ...position,
+        researchArtifact: { invalidation: { level: null }, dataQuality: { evidenceScore: 0 } },
+      })),
+    };
+    const result = parseAndResolveStructuredAiOutput(JSON.stringify({
+      headline: "Evidence quality",
+      points: [{ ticker: "NVDA", text: "Evidence quality is {{NVDA.evidenceScore}}.", tone: "neutral" }],
+      watch: [], missing_data: [],
+    }), report, { report });
+    expect(result.ok).toBe(true);
+    expect(result.markdown).toContain("Evidence quality is 0.");
+  });
+
   it("rejects unknown and unavailable placeholder paths", () => {
     const unknown = parse(goldenAiScenarios[4], {
       headline: "Position review",
