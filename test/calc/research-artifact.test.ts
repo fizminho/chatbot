@@ -58,6 +58,7 @@ describe("structured deterministic research artifact", () => {
     expect(artifact.invalidation).toEqual({ level: 95, basis: "A close above the invalidation level." });
     expect(artifact.nextAction).toMatchObject({ action: "REDUCE_RISK", label: "Reduce Risk", reviewAt: "next daily close" });
     expect(artifact.newsAssessment).toMatchObject({ status: "checked", signal: "unavailable", checkedAt: "2026-12-08T00:00:00.000Z" });
+    expect(artifact.dataQuality.provenance[0]).toMatchObject({ state: "partial", source: "Yahoo Finance", observedAt: "2026-12-08" });
     expect(artifact.isProbability).toBe(false);
   });
 
@@ -90,6 +91,7 @@ describe("structured deterministic research artifact", () => {
       kind: "opportunity", ticker: "XYZ", currency: "MYR",
       nextAction: { action: "wait_for_better_entry", label: "Wait for better entry" },
       whatChanged: { actionChanged: null },
+      dataQuality: { provenance: [{ state: "partial", source: "Yahoo Finance" }] },
       isProbability: false,
     });
     expect(artifact.supportingEvidence[0].source).toBe("Yahoo Finance daily candles");
