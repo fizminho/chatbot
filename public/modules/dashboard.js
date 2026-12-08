@@ -125,6 +125,47 @@ function renderAttention(positions,concentration,queue,loadPosition){
 }
 
 
+function pctText(value,digits=2){return value===null||value===undefined||!Number.isFinite(Number(value))?"N/A":number(value,digits)+"%"}
+function renderPortfolioRiskV2(report){
+ const root=$("#portfolio-risk-content");root.replaceChildren();
+ const risk=report.portfolioRiskV2;
+ if(!risk){root.append(el("p","empty-note","Portfolio risk analytics appear once the portfolio report includes them."));return}
+ const head=el("div","risk-card-heading");
+ head.append(el("h3","","Portfolio risk (historical)"),chip(risk.status==="ready"?"calculated":"incomplete"));
+ root.append(head);
+ root.append(el("p","risk-meta","Historical daily-return measures on the current weights. These describe past behaviour; they are not forecasts. Method: "+risk.methodology+", "+risk.observations+" observations."));
+ if(risk.status!=="ready"){
+  root.append(el("p","risk-meta","Status: "+risk.status.replaceAll("_"," ")+". Figures are withheld until the required history, valuation or FX is complete."));
+  for(const note of risk.notes||[])root.append(el("p","risk-meta",note));
+  return;
+ }
+ const metrics=[
+  ["Volatility (annualised)",pctText(risk.portfolioVolatilityAnnualizedPct)],
+  ["Historical VaR 95% (1-day)",pctText(risk.historicalVaR95OneDayPct)],
+  ["Historical ES 95% (1-day)",pctText(risk.historicalES95OneDayPct)],
+  ["Historical VaR 95% (10-day, √t)",pctText(risk.historicalVaR95TenDayPct)],
+  ["Max drawdown",pctText(risk.maxDrawdownPct)],
+  ["Current drawdown",pctText(risk.currentDrawdownPct)],
+  ["Effective bets (value)",number(risk.effectiveBetsValueWeighted,2)],
+  ["Effective bets (risk)",number(risk.effectiveBetsRiskWeighted,2)],
+  ["USD share of NAV",pctText(risk.usdExposurePctNav)],
+  ["USD/MYR +5% impact",pctText(risk.usdFxUp5PctNavImpact)],
+  ["USD/MYR −5% impact",pctText(risk.usdFxDown5PctNavImpact)],
+  ["Market −10% stress (beta)",pctText(risk.marketDown10PctStressNavImpact)]
+ ];
+ const grid=el("div","metric-grid");
+ for(const [label,value] of metrics){const card=el("div","metric-card");card.append(el("div","metric-label",label),el("div","metric-value",value));grid.append(card)}
+ root.append(grid);
+ const clusters=(risk.clusters||[]).filter(c=>c.tickers&&c.tickers.length>1);
+ if(clusters.length){
+  root.append(el("p","risk-list-label","Correlated clusters (corr ≥ 0.7)"));
+  for(const c of clusters){const row=el("div","concentration-row");row.append(el("span","",c.tickers.join(" + ")),el("span","status-chip "+(c.overStopExposureCap?"danger":"neutral"),pctText(c.stopExposurePctNav)+" stop exposure"));root.append(row)}
+ }
+ const contributors=(risk.positions||[]).filter(p=>p.shareOfPortfolioRiskPct!==null&&p.shareOfPortfolioRiskPct>35);
+ if(contributors.length)root.append(el("p","risk-meta","Largest risk contributors above 35%: "+contributors.map(p=>p.ticker+" ("+pctText(p.shareOfPortfolioRiskPct,1)+")").join(", ")+"."));
+ for(const note of risk.notes||[])root.append(el("p","risk-meta",note));
+}
+
 function renderAnalysis(report){
  const root=$("#risk-content");root.replaceChildren();
  const positions=report.positions||[];
@@ -178,6 +219,7 @@ function renderAnalysis(report){
   button.type="button";button.dataset.analysisTicker=item.ticker;
   row.append(button,el("span","status-chip warning",number(item.weightPct,2)+"% of "+item.currency+" portfolio"));concentration.append(row);
  }
+ renderPortfolioRiskV2(report);
  renderDataQuality(report);
 }
 function renderDataQuality(report){

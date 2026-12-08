@@ -1,6 +1,7 @@
 import type { D1Database, KVNamespace } from "../../types";
 import { getCachedYahooDailyData, persistYahooDailyDataForEvaluation } from "../../data/yahoo";
 import { calculateDecisionOutcomes, type DecisionOutcome } from "./outcomes";
+import type { DecisionQualityRow } from "./quality";
 
 export interface PendingDecisionOutcomeTicker {
   ticker: string;
@@ -393,4 +394,39 @@ export async function getDecisionOutcomeReadiness(
   } catch {
     return { ...summary, status: "unavailable", note: "Readiness diagnostic query failed; no data was changed." };
   }
+}
+
+interface DecisionQualityDbRow {
+  action: string;
+  regime: string | null;
+  conviction: string | null;
+  close: number;
+  stop: number | null;
+  fwd_return_pct: number | null;
+  stop_hit: number | null;
+}
+
+/** Row-level resolved outcomes for the decision-quality report; read-only, one horizon, one policy. */
+export async function listDecisionQualityRows(
+  db: D1Database,
+  horizonDays: 5 | 20 | 60,
+  policyVersion: "decision_v1" | "decision_v2.0" = "decision_v2.0",
+): Promise<DecisionQualityRow[]> {
+  const result = await db
+    .prepare(
+      `SELECT j.action,j.regime,j.conviction,j.close,j.stop,o.fwd_return_pct,o.stop_hit
+      FROM decision_outcome o JOIN decision_journal j ON j.id=o.journal_id
+      WHERE o.horizon_days=? AND j.policy_version=?`,
+    )
+    .bind(horizonDays, policyVersion)
+    .all<DecisionQualityDbRow>();
+  return (result.results ?? []).map(row => ({
+    action: row.action,
+    regime: row.regime,
+    conviction: row.conviction,
+    close: Number(row.close),
+    stop: row.stop === null ? null : Number(row.stop),
+    fwdReturnPct: row.fwd_return_pct === null ? null : Number(row.fwd_return_pct),
+    stopHit: row.stop_hit === null ? null : row.stop_hit === 1,
+  }));
 }

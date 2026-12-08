@@ -3,8 +3,9 @@ import { requireAccess } from "../middleware";
 import { isSameOriginRequest } from "../validation";
 import { json } from "../http";
 import { executeCommand } from "../portfolio";
-import { runDecisionOutcomeBackfill, getDecisionOutcomeReadiness, getDecisionOutcomeEvaluation } from "../calc/decision/journal";
+import { runDecisionOutcomeBackfill, getDecisionOutcomeReadiness, getDecisionOutcomeEvaluation, listDecisionQualityRows } from "../calc/decision/journal";
 import { getDecisionPerformanceBreakdown } from "../calc/decision/performance";
+import { buildDecisionQualityReport } from "../calc/decision/quality";
 import { listDecisionMonitoringTriggers, markDecisionMonitoringTriggersSeen } from "../calc/decision/triggers";
 import type { ComputedReport } from "../calc/report";
 import type { Env } from "../types";
@@ -125,11 +126,13 @@ export async function decisionOutcomesEvaluationEndpoint(request:Request,env:Env
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
  if(!env.DB)return json({status:"unavailable",error:"database_not_configured"},503);
  try{
-  const [result,performance]=await Promise.all([
-   getDecisionOutcomeEvaluation(env.DB),getDecisionPerformanceBreakdown(env.DB),
+  const horizonParam=Number(new URL(request.url).searchParams.get("horizon")??"20");
+  const horizon=horizonParam===5||horizonParam===60?horizonParam:20;
+  const [result,performance,qualityRows]=await Promise.all([
+   getDecisionOutcomeEvaluation(env.DB),getDecisionPerformanceBreakdown(env.DB),listDecisionQualityRows(env.DB,horizon),
   ]);
   return json({status:"available",workerVersion:env.APP_VERSION??"unversioned",
-   checkedAt:new Date().toISOString(),mode:"on",policyVersion:"decision_v2.0",measurementOnly:true,...result,performance,
+   checkedAt:new Date().toISOString(),mode:"on",policyVersion:"decision_v2.0",measurementOnly:true,...result,performance,quality:buildDecisionQualityReport(qualityRows,horizon),
    aggregateScope:"horizons is the legacy all-policy aggregate; use byPolicyVersion for comparisons.",
    note:"Descriptive journal observations only. Paired actions compare v1 labels with v2 legacy-mapped labels. Flip rates compare consecutive user-facing labels per ticker. These are observations, not predictive performance claims."});
  }catch(error){
