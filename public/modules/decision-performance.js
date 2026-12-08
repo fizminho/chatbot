@@ -102,6 +102,26 @@ export function decisionPerformanceViewModel(data) {
     resolvedRows: Math.max(0, Number(row.resolvedRows) || 0),
     unresolvedRows: Math.max(0, Number(row.unresolvedRows) || 0),
   }));
+  const loserBaseline = (performance.loserBaseline || []).map(row => {
+    const sampleCount = Math.max(0, Number(row.n) || 0);
+    const baselineCount = Math.max(0, Number(row.baselineN) || 0);
+    const ready = row.status === "ready" && sampleCount >= MIN_DECISION_SAMPLE;
+    return {
+      market: row.market,
+      verdict: row.verdict,
+      dropCause: row.dropCause || "unknown",
+      horizonDays: Number(row.horizonDays),
+      sampleCount,
+      baselineCount,
+      ready,
+      meanExcessPct: ready ? row.meanExcessPct ?? null : null,
+      meanMaePct: ready ? row.meanMaePct ?? null : null,
+      stopHitRatePct: ready ? row.stopHitRatePct ?? null : null,
+      baselineMeanExcessPct: baselineCount >= MIN_DECISION_SAMPLE ? row.baselineMeanExcessPct ?? null : null,
+      excessVsBaselinePct: ready && baselineCount >= MIN_DECISION_SAMPLE
+        ? row.excessVsBaselinePct ?? null : null,
+    };
+  });
   return {
     horizons,
     paired: {
@@ -208,6 +228,28 @@ export function renderDecisionPerformance(data) {
       (row.stopRegret10RatePct === null ? "" : " · Stop-out regret: " + pct(row.stopRegret10RatePct))));
   }
   root.append(defensive);
+
+  const losers = el("section", "decision-performance-group");
+  losers.append(el("h3", "", "Daily Losers versus in-pool baseline"));
+  for (const row of details.loserBaseline) {
+    losers.append(el("strong", "", row.market + " · " + row.verdict + " · " +
+      row.dropCause + " · " + row.horizonDays + " trading bars · n=" + row.sampleCount));
+    if (!row.ready) {
+      losers.append(el("small", "", "Insufficient sample · verdict metrics withheld until " +
+        MIN_DECISION_SAMPLE + " resolved observations. In-pool baseline n=" + row.baselineCount + "."));
+      continue;
+    }
+    losers.append(el("small", "", "Mean excess return " + pct(row.meanExcessPct) +
+      " · MAE " + pct(row.meanMaePct) + " · Stop hit " + pct(row.stopHitRatePct)));
+    if (row.excessVsBaselinePct !== null) {
+      losers.append(el("small", "", "Difference versus in-pool baseline: " + pct(row.excessVsBaselinePct) +
+        " · baseline n=" + row.baselineCount));
+    } else {
+      losers.append(el("small", "", "Baseline comparison withheld until " +
+        MIN_DECISION_SAMPLE + " benchmark-complete in-pool observations."));
+    }
+  }
+  root.append(losers);
   for (const note of details.notes) root.append(el("small", "decision-performance-note", note));
 }
 
