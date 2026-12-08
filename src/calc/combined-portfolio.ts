@@ -28,7 +28,8 @@ export interface CombinedPortfolioSummary {
   positions: CombinedPortfolioPositionValue[];
 }
 
-// Cash movements are signed; negative wallet balances reduce combined MYR NAV.\nconst validAmount = (value: number) => Number.isFinite(value);
+// Cash movements are signed; negative wallet balances reduce combined MYR NAV.
+const validAmount = (value: number) => Number.isFinite(value);
 
 /** Converts an amount to the portfolio reporting currency without changing its native value. */
 export function amountInMyr(amount: number, currency: Currency, usdMyrRate: number | null): number | null {
