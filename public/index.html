@@ -7,8 +7,8 @@
   <meta name="description" content="Private portfolio management and analysis workspace.">
   <title>Sembang · Portfolio</title>
   <link rel="stylesheet" href="/styles.css?v=20261207-pr148-decision-ui">
-  <link rel="stylesheet" href="/ui-overhaul.css?v=20261208-research-artifact">
-  <script type="module" src="/app.js?v=20261208-shared-research"></script>
+  <link rel="stylesheet" href="/ui-overhaul.css?v=20261208-ui12-shell">
+  <script type="module" src="/app.js?v=20261208-ui12-nav"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to content</a>
@@ -26,13 +26,11 @@
 
     <div class="workspace">
       <nav class="side-nav" aria-label="Main navigation">
-        <button class="nav-item active" type="button" data-view="overview" aria-current="page"><span aria-hidden="true">▦</span>Overview</button>
-        <button class="nav-item" type="button" data-view="holdings"><span aria-hidden="true">◫</span>Holdings</button>
-        <button class="nav-item" type="button" data-view="analysis"><span aria-hidden="true">⌁</span>Analysis</button>
-        <button class="nav-item" type="button" data-view="movers"><span aria-hidden="true">↘</span>Losers</button>
-        <button class="nav-item" type="button" data-view="performance"><span aria-hidden="true">⌁</span>Performance</button>
-        <button class="nav-item" type="button" data-view="activity"><span aria-hidden="true">↗</span>Activity</button>
-        <button class="nav-item" type="button" data-view="assistant"><span aria-hidden="true">✳</span>Assistant</button>
+        <button class="nav-item active" type="button" data-view="overview" aria-current="page">Overview</button>
+        <button class="nav-item" type="button" data-view="holdings">Holdings</button>
+        <button class="nav-item" type="button" data-view="analysis">Analysis</button>
+        <button class="nav-item" type="button" data-view="activity">Activity</button>
+        <button class="nav-item" type="button" data-view="more">More</button>
       </nav>
 
       <main id="main-content" class="main-content" tabindex="-1">
@@ -44,22 +42,26 @@
           <div id="dashboard-loading" class="state-card loading-state"><span class="loader"></span><strong>Loading your portfolio</strong><p>Fetching the latest available daily market data.</p></div>
           <div id="dashboard-error" class="state-card error-state" hidden><strong>Could not load portfolio</strong><p id="dashboard-error-message">Please try again.</p><button id="retry-button" class="secondary-button" type="button">Try again</button></div>
           <div id="dashboard-content" hidden>
-            <section class="hero-card" aria-label="Portfolio summary">
-              <div class="hero-top"><span class="eyebrow">INDICATIVE COMBINED VALUE</span><span id="market-freshness" class="freshness-pill">Checking data</span></div>
-              <div id="combined-value" class="hero-value">Not available</div>
-              <div id="combined-note" class="hero-note">USD and MYR are reported separately. Combined MYR is display-only.</div>
-            </section>
             <div id="currency-cards" class="currency-grid" aria-label="Native currency summaries"></div>
+            <section class="hero-card fx-summary" aria-label="Indicative foreign exchange view">
+              <div class="hero-top"><span class="eyebrow">INDICATIVE FX VIEW</span><span id="market-freshness" class="freshness-pill">Checking data</span></div>
+              <div class="fx-summary-line"><span id="combined-value" class="hero-value">Not available</span><span id="combined-note" class="hero-note">USD and MYR remain separate. This is not an accounting total.</span></div>
+            </section>
+            <div class="overview-actions" aria-label="Common actions">
+              <button class="secondary-button" type="button" data-view="holdings">Review holdings</button>
+              <button class="secondary-button" type="button" data-view="activity">Record activity</button>
+              <button class="secondary-button" type="button" data-view="opportunities">Research a stock</button>
+            </div>
             <div class="section-heading"><div><p class="eyebrow">AT A GLANCE</p><h2>Portfolio health</h2></div><span id="position-count" class="muted"></span></div>
             <div id="health-grid" class="metric-grid"></div>
             <div class="content-grid">
               <section class="panel">
-                <div class="panel-heading"><div><p class="eyebrow">WHERE IT'S INVESTED</p><h2>Allocation</h2></div></div>
-                <div id="allocation-content"></div>
-              </section>
-              <section class="panel">
                 <div class="panel-heading"><div><p class="eyebrow">WHAT NEEDS ATTENTION</p><h2>Position watchlist</h2></div></div>
                 <div id="attention-content"></div>
+              </section>
+              <section class="panel">
+                <div class="panel-heading"><div><p class="eyebrow">WHERE IT'S INVESTED</p><h2>Allocation</h2></div></div>
+                <div id="allocation-content"></div>
               </section>
             </div>
             <section class="panel" aria-labelledby="decision-trigger-title"><div class="panel-heading"><div><p class="eyebrow">PERSISTENT MONITORING</p><h2 id="decision-trigger-title">Review triggers</h2></div></div><div id="decision-trigger-content" aria-live="polite"><p class="empty-note">Review triggers appear after the weekday monitoring run.</p></div><p class="disclaimer">Triggers are deterministic review conditions. Stale or missing data cannot silently clear an existing warning.</p></section>
@@ -225,18 +227,26 @@
             <p class="composer-note">Read-only analysis. No trades or orders are placed.</p>
           </section>
         </section>
+
+        <section id="view-more" class="view" aria-labelledby="more-title">
+          <div class="page-heading"><div><p class="eyebrow">WORKSPACE</p><h1 id="more-title">More</h1><p class="muted">Research, performance and assistant tools.</p></div></div>
+          <div class="more-grid">
+            <button class="more-link-card" type="button" data-view="performance"><span class="more-link-title">Performance</span><span class="more-link-copy">Portfolio history, cash-flow adjusted change and decision outcomes.</span><span class="more-link-arrow" aria-hidden="true">→</span></button>
+            <button class="more-link-card" type="button" data-view="movers"><span class="more-link-title">Daily losers</span><span class="more-link-copy">Review market decliners, drop context and stabilisation evidence.</span><span class="more-link-arrow" aria-hidden="true">→</span></button>
+            <button class="more-link-card" type="button" data-view="opportunities"><span class="more-link-title">Opportunities</span><span class="more-link-copy">Test a hypothetical idea against fees, cash and portfolio exposure.</span><span class="more-link-arrow" aria-hidden="true">→</span></button>
+            <button class="more-link-card" type="button" data-view="assistant"><span class="more-link-title">Assistant</span><span class="more-link-copy">Ask questions about your portfolio and saved research.</span><span class="more-link-arrow" aria-hidden="true">→</span></button>
+          </div>
+        </section>
       </main>
     </div>
     <footer class="app-footer"><p>Private portfolio management and analysis workspace.</p></footer>
 
     <nav class="bottom-nav" aria-label="Main navigation">
-      <button class="nav-item active" type="button" data-view="overview" aria-current="page"><span aria-hidden="true">▦</span><small>Overview</small></button>
-      <button class="nav-item" type="button" data-view="holdings"><span aria-hidden="true">◫</span><small>Holdings</small></button>
-      <button class="nav-item" type="button" data-view="analysis"><span aria-hidden="true">⌁</span><small>Analysis</small></button>
-      <button class="nav-item" type="button" data-view="performance"><span aria-hidden="true">⌁</span><small>Performance</small></button>
-      <button class="nav-item" type="button" data-view="activity"><span aria-hidden="true">↗</span><small>Activity</small></button>
-      <button class="nav-item" type="button" data-view="movers"><span aria-hidden="true">↘</span><small>Losers</small></button>
-      <button class="nav-item" type="button" data-view="assistant"><span aria-hidden="true">✳</span><small>Assistant</small></button>
+      <button class="nav-item active" type="button" data-view="overview" aria-current="page"><small>Overview</small></button>
+      <button class="nav-item" type="button" data-view="holdings"><small>Holdings</small></button>
+      <button class="nav-item" type="button" data-view="analysis"><small>Analysis</small></button>
+      <button class="nav-item" type="button" data-view="activity"><small>Activity</small></button>
+      <button class="nav-item" type="button" data-view="more"><small>More</small></button>
     </nav>
     <div id="action-modal" class="modal-backdrop" hidden>
       <section class="action-sheet" role="dialog" aria-modal="true" aria-labelledby="action-title">
