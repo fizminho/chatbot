@@ -8,6 +8,8 @@ export interface PreviousResearchSnapshot {
   driverKeys: string[];
   drivers?: Array<{ key: string; contribution: number | null }>;
   driverEvidenceAvailable?: boolean;
+  counterEvidenceKeys?: string[];
+  counterEvidenceAvailable?: boolean;
 }
 
 export interface ResearchEvidenceItem {
@@ -51,6 +53,8 @@ export interface ResearchArtifact {
     addedDrivers: string[];
     removedDrivers: string[];
     changedDrivers: Array<{ key: string; previousContribution: number | null; currentContribution: number | null }>;
+    addedCounterEvidence: string[];
+    removedCounterEvidence: string[];
     summary: string;
   };
   newsAssessment: { status: "checked" | "unavailable" | "not_assessed"; signal: string; checkedAt: string | null; note: string };
@@ -118,6 +122,11 @@ export function buildResearchArtifact(input: ResearchArtifactInput): ResearchArt
       ? [{ key: driver.key, previousContribution: prior.contribution, currentContribution: driver.contribution }]
       : [];
   }) : [];
+  const previousCounterAvailable = previous?.counterEvidenceAvailable ?? !!previous?.counterEvidenceKeys;
+  const currentCounterKeys = unique(decision.counterEvidence.map(item => item.key));
+  const previousCounterKeys = previous?.counterEvidenceKeys ?? [];
+  const addedCounterEvidence = previousCounterAvailable ? currentCounterKeys.filter(key => !previousCounterKeys.includes(key)) : [];
+  const removedCounterEvidence = previousCounterAvailable ? previousCounterKeys.filter(key => !currentCounterKeys.includes(key)) : [];
   const actionChanged = previous ? previous.action !== decision.action : null;
 
   let changeSummary = "No prior DecisionV2 journal snapshot is available; no change is inferred.";
@@ -133,7 +142,10 @@ export function buildResearchArtifact(input: ResearchArtifactInput): ResearchArt
     const driverText = addedDrivers.length || removedDrivers.length || changedDrivers.length
       ? " Evidence drivers changed: added " + (addedDrivers.join(", ") || "none") + "; removed " + (removedDrivers.join(", ") || "none") + "; strength changed for " + (changedDrivers.map(value => value.key).join(", ") || "none") + "."
       : previousDriversAvailable ? " Top driver keys and their recorded strengths are unchanged." : " Previous journal snapshot does not contain driver-level evidence; no driver change is inferred.";
-    changeSummary = actionText + gateText + driverText;
+    const counterText = addedCounterEvidence.length || removedCounterEvidence.length
+      ? " Counter-evidence changed: added " + (addedCounterEvidence.join(", ") || "none") + "; cleared " + (removedCounterEvidence.join(", ") || "none") + "."
+      : previousCounterAvailable ? " Counter-evidence keys are unchanged." : " Previous journal snapshot does not contain counter-evidence history; no change is inferred.";
+    changeSummary = actionText + gateText + driverText + counterText;
   }
 
   const supportingEvidence = decision.drivers.slice(0, 3).map(driver =>
@@ -209,6 +221,8 @@ export function buildResearchArtifact(input: ResearchArtifactInput): ResearchArt
       addedDrivers,
       removedDrivers,
       changedDrivers,
+      addedCounterEvidence,
+      removedCounterEvidence,
       summary: changeSummary,
     },
     newsAssessment: input.newsAssessment ?? { status: "unavailable", signal: "unavailable", checkedAt: null, note: "News context could not be loaded." },
@@ -285,6 +299,8 @@ export function buildOpportunityResearchArtifact(input: OpportunityResearchArtif
       addedDrivers: [],
       removedDrivers: [],
       changedDrivers: [],
+      addedCounterEvidence: [],
+      removedCounterEvidence: [],
       summary: "No prior opportunity journal snapshot is available; no change is inferred.",
     },
     newsAssessment: { status: "not_assessed", signal: "unavailable", checkedAt: null, note: "News was not assessed by the standalone opportunity endpoint." },
