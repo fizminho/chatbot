@@ -2,7 +2,7 @@ import { $, $$, chip, el } from "./modules/dom.js";
 import {number,money,signedMoney,statusClass} from "./modules/format.js";
 import {renderDecisionPanel,decisionNeedsAttention} from "./modules/decision.js";
 import {loadDecisionPerformance} from "./modules/decision-performance.js";
-import {renderPositionLevels,renderIndicators,renderEvidenceImprovement,renderPositionHistory} from "./modules/position.js";
+import {renderPositionLevels,renderIndicators,renderEvidenceImprovement,renderPositionHistory,renderResearchArtifact} from "./modules/position.js?v=20261208-research-artifact";
 import {loserCurrency,renderSavedLoserResult,renderLoserMarkets,renderLoserBasketPlan,renderLoserEvaluation,showLoserFailure,renderOpportunityWallets,renderOpportunity} from "./modules/opportunities.js";
 import {renderDashboard} from "./modules/dashboard.js";
 import {renderNewsInto,renderHoldingAnalyses} from "./modules/news.js";
@@ -394,7 +394,7 @@ async function loadPosition(ticker){
   const facts=[["Quantity",number(p.quantity,4)],["Average cost",format(p.averageCost)],["Cost basis",format(p.costBasis)],["Latest value",format(p.marketValue)],["Unrealised P/L",p.unrealizedPnl===null?"N/A":signedMoney(p.unrealizedPnl,currency)],["Return",p.unrealizedReturnPct===null?"N/A":(p.unrealizedReturnPct>0?"+":"")+number(p.unrealizedReturnPct,2)+"%"],["Portfolio weight",p.weightPct===null?"N/A":number(p.weightPct,2)+"%"],["Realised P/L",p.realizedHistoryComplete?signedMoney(p.realizedPnl??0,currency):"History incomplete"]];
   for(const [label,value] of facts){const cell=el("div","position-accounting-cell");cell.append(el("span","",label),el("strong","",value));accounting.append(cell)}
   $("#position-actions").hidden=false;$("#position-nav").hidden=!isMmf;$("#position-accumulate").hidden=isMmf;$("#position-buy").hidden=isMmf;$("#position-sell").hidden=false;$("#position-sell").textContent=isMmf?"Sell / Redeem":"Sell";
-  $("#mmf-detail-panel").hidden=!isMmf;$("#equity-analysis-content").hidden=isMmf;$("#holding-ai-panel").hidden=isMmf;$("#decision-panel").hidden=isMmf;if(!isMmf)renderDecisionPanel(summary);
+  $("#mmf-detail-panel").hidden=!isMmf;$("#equity-analysis-content").hidden=isMmf;$("#holding-ai-panel").hidden=isMmf;$("#decision-panel").hidden=isMmf;$("#position-research-artifact").hidden=isMmf;if(!isMmf){renderDecisionPanel(summary);renderResearchArtifact(summary.researchArtifact);}
   if(isMmf){
    $("#mmf-detail-note").textContent=summary.management.title+". "+summary.management.action+" Money-market fund valuation uses the recorded manual NAV. There is no Yahoo equity candle chart or technical TP/SL overlay. Update NAV to record a new valuation.";
    $("#position-advice-title").textContent=summary.management.title;$("#position-advice").textContent=summary.management.action;
