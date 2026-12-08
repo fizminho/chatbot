@@ -1,0 +1,53 @@
+"""Python reference for the research-artifact previous-snapshot diff."""
+from __future__ import annotations
+
+from typing import Any
+
+
+def build_research_change(
+    previous: dict[str, Any] | None,
+    action: str,
+    gates: list[str],
+    driver_keys: list[str],
+) -> dict[str, Any]:
+    if previous is None:
+        return {
+            "previousAsOfDate": None,
+            "previousAction": None,
+            "actionChanged": None,
+            "addedGates": [],
+            "removedGates": [],
+            "addedDrivers": [],
+            "removedDrivers": [],
+            "summary": "No prior DecisionV2 journal snapshot is available; no change is inferred.",
+        }
+
+    previous_gates = previous.get("gates", [])
+    previous_drivers = previous.get("driverKeys", [])
+    added_gates = [value for value in dict.fromkeys(gates) if value not in previous_gates]
+    removed_gates = [value for value in dict.fromkeys(previous_gates) if value not in gates]
+    added_drivers = [value for value in dict.fromkeys(driver_keys) if value not in previous_drivers]
+    removed_drivers = [value for value in dict.fromkeys(previous_drivers) if value not in driver_keys]
+    previous_action = previous["action"]
+    changed = previous_action != action
+    action_text = f"Action changed from {previous_action} to {action}." if changed else f"Action remains {action}."
+    gate_text = (
+        " Gate changes: added " + (", ".join(added_gates) or "none")
+        + "; cleared " + (", ".join(removed_gates) or "none") + "."
+        if added_gates or removed_gates else " No tracked gate changed."
+    )
+    driver_text = (
+        " Evidence drivers changed: added " + (", ".join(added_drivers) or "none")
+        + "; removed " + (", ".join(removed_drivers) or "none") + "."
+        if added_drivers or removed_drivers else " Top driver keys are unchanged."
+    )
+    return {
+        "previousAsOfDate": previous["asOfDate"],
+        "previousAction": previous_action,
+        "actionChanged": changed,
+        "addedGates": added_gates,
+        "removedGates": removed_gates,
+        "addedDrivers": added_drivers,
+        "removedDrivers": removed_drivers,
+        "summary": action_text + gate_text + driver_text,
+    }
