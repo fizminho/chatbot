@@ -323,10 +323,10 @@ describe("UI-12D analysis and research separation",()=>{
 
 describe("UI-12F markup integrity and structured research hierarchy",()=>{
  it("opens every view with a section tag so HTML attributes cannot leak into page text",()=>{
-  const viewOpenings=[...html.matchAll(/<section\\b[^>]*id="view-[^"]+"[^>]*>/g)];
+  const viewOpenings=[...html.matchAll(/<section\b[^>]*id="view-[^"]+"[^>]*>/g)];
   const viewIds=[...html.matchAll(/id="(view-[^"]+)"/g)].map(match=>match[1]);
   expect(viewOpenings).toHaveLength(viewIds.length);
-  expect(html).not.toMatch(/\\nid="view-[^"]+" class="view"/);
+  expect(html).not.toMatch(/\nid="view-[^"]+" class="view"/);
   expect(html).toContain('<section id="view-assistant" class="view" aria-labelledby="assistant-title">');
  });
  it("groups structured research into investment case, review framework and research integrity",()=>{
