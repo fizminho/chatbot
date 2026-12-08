@@ -18,6 +18,7 @@ import type { V2FeatureSet } from "./features";
 import type { DecisionV2, DecisionQueueItem } from "./decision/types";
 import type { PortfolioRiskV2Result } from "./portfolio-risk-v2";
 import type { ReturnMetricV2 } from "./accounting-v2";
+import type { ResearchArtifact } from "./research-artifact";
 
 export interface TrailingReportData {
   highestClose: number;
@@ -145,6 +146,8 @@ export interface ComputedReportPosition {
   benchmarkAsOf: string | null;
   featuresV2: V2FeatureSet | null;
   decisionV2: DecisionV2 | null;
+  /** Deterministic, serialisable evidence record shared by the detail UI and AI context. */
+  researchArtifact?: ResearchArtifact | null;
   source: ComputeReportPosition["source"];
   asOf: string | null;
   freshness: MarketFreshness;
