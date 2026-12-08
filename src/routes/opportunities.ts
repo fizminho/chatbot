@@ -689,7 +689,7 @@ export async function opportunityLosersEndpoint(request:Request,env:Env):Promise
    if(pipelineEnabled&&env.DB){
     try{const count=await env.DB.prepare("SELECT COUNT(*) AS count FROM loser_baseline_queue WHERE market=? AND status='pending' AND attempts<5").bind(market).first<{count:number}>();pendingQueueCount=Number(count?.count)||0;}catch{/* queue status remains unavailable */}
    }
-   return {...source,candidates:potentialSetups,losersV2Enabled:pipelineEnabled,losersV2Authoritative:pipelineEnabled,journal:{status:journalWriteStatus,rowsUpserted:journalRowsUpserted,baselineRows:baselineJournalRows},watchlist:{status:watchlistWriteStatus,active:activeWatchlist,upserted:watchlistRowsUpserted},
+   return {...source,candidates:enrichedCandidates,losersV2Enabled:pipelineEnabled,losersV2Authoritative:pipelineEnabled,journal:{status:journalWriteStatus,rowsUpserted:journalRowsUpserted,baselineRows:baselineJournalRows},watchlist:{status:watchlistWriteStatus,active:activeWatchlist,upserted:watchlistRowsUpserted},
     benchmark:pipelineEnabled?{symbol:benchmarkSymbol,status:benchmarkStatus,asOf:benchmarkAsOf}:null,
     newsBudget:newsBatch?{requested:newsBatch.requested,checked:newsBatch.checked,skippedMarketWide:newsBatch.skippedMarketWide,providerCallsPerTickerMax:newsBatch.providerCallsPerTickerMax}:null,
     historyBudget:{limit:yahooBudgetPerMarket,used:marketYahooSymbolsUsed,deferred:marketYahooSymbolsDeferred,scope:"per-request"},
