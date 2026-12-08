@@ -1508,3 +1508,71 @@ body { background: var(--bg); }
     font-size: 11px;
   }
 }
+
+
+/* UI-12C: position review starts with the decision and the levels that can
+   invalidate it. Chart controls and overlays remain legible on small screens. */
+#view-position .decision-panel {
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+#view-position .decision-panel .panel-heading {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+#view-position .decision-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+#view-position .decision-cell {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-soft);
+}
+#view-position .decision-cell strong {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+#view-position .decision-section { margin-top: 13px; }
+#view-position .decision-section h3 { margin-bottom: 6px; font-size: 12px; }
+#view-position .decision-list { padding-left: 18px; line-height: 1.5; }
+#view-position .position-levels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 14px;
+}
+#view-position .level-row { min-width: 0; gap: 8px; }
+#view-position .level-value-group { min-width: 0; text-align: right; }
+#view-position .level-value-group strong {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+#view-position .chart-panel { padding: 13px; }
+#view-position .chart-panel .panel-heading { align-items: flex-start; gap: 8px; }
+#view-position .chart-ranges {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+#view-position .chart-ranges button {
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 5px;
+}
+#view-position .chart-legend { display: flex; flex-wrap: wrap; gap: 8px 12px; }
+#view-position .selected-candle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+#view-position .target-method-guidance,
+#view-position .exit-plan { min-width: 0; }
+@media (max-width: 520px) {
+  #view-position .position-levels { grid-template-columns: minmax(0, 1fr); }
+  #view-position .chart-panel { padding: 11px; }
+  #view-position .chart-panel .panel-heading { flex-direction: column; }
+}
