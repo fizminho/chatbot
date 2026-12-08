@@ -185,7 +185,8 @@ describe("Daily Losers full-universe potential setup screen",()=>{
   expect(appJs).toContain("restoreLoserSnapshot();");
   expect(appJs).toContain('refreshLoserList("US")');
   expect(appJs).toContain('refreshLoserList("MY")');
-  expect(appJs).toContain('"/api/opportunities/losers?market="+market+"&refresh=1"');
+  expect(appJs).toContain('"/api/opportunities/losers?market="+market+"&refresh="+encodeURIComponent(refreshMode)');
+   expect(appJs).toContain('fetchLoserList(market,"assessments")');
  });
 });
 
