@@ -42,6 +42,7 @@ export interface ResearchArtifact {
     previousAsOfDate: string | null;
     previousAction: string | null;
     actionChanged: boolean | null;
+    transition: DecisionV2["transition"] | null;
     addedGates: string[];
     removedGates: string[];
     addedDrivers: string[];
@@ -108,8 +109,10 @@ export function buildResearchArtifact(input: ResearchArtifactInput): ResearchArt
   let changeSummary = "No prior DecisionV2 journal snapshot is available; no change is inferred.";
   if (previous) {
     const actionText = actionChanged
-      ? "Action changed from " + previous.action + " to " + decision.action + "."
-      : "Action remains " + decision.action + ".";
+      ? "Action changed from " + previous.action + " to " + decision.action + " (" + decision.transition + ")."
+      : decision.transition === "held_by_hysteresis"
+        ? "Action remains " + decision.action + " because the hysteresis rule held the previous action (" + decision.transition + ")."
+        : "Action remains " + decision.action + " (" + decision.transition + "); no new action transition was confirmed.";
     const gateText = addedGates.length || removedGates.length
       ? " Gate changes: added " + (addedGates.join(", ") || "none") + "; cleared " + (removedGates.join(", ") || "none") + "."
       : " No tracked gate changed.";
@@ -181,6 +184,7 @@ export function buildResearchArtifact(input: ResearchArtifactInput): ResearchArt
       previousAsOfDate: previous?.asOfDate ?? null,
       previousAction: previous?.action ?? null,
       actionChanged,
+      transition: previous ? decision.transition : null,
       addedGates,
       removedGates,
       addedDrivers,
