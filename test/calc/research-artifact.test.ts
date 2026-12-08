@@ -29,7 +29,7 @@ const evidence = {
 } as unknown as PositionEvidenceAssessment;
 
 const input = (overrides = {}) => ({
-  ticker: "NVDA", currency: "USD", strategy: "trend", regime: "TREND_DOWN",
+  ticker: "NVDA", currency: "USD" as const, strategy: "trend", regime: "TREND_DOWN",
   source: "yahoo" as const, asOf: "2026-12-08", freshness: "fresh",
   evidence, decision: decision(), combinedWeightPct: 27,
   negativeMaterialNews: true, negativeNewsTone: true,
