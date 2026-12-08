@@ -1,5 +1,21 @@
 export type EvidenceLevel = "strong" | "adequate" | "limited" | "missing" | "stale";
 export type EvidenceConfidence = "high" | "moderate" | "low";
+export type EvidenceProvenanceState =
+  | "available"
+  | "stale"
+  | "missing"
+  | "estimated"
+  | "partial"
+  | "fetch_failed"
+  | "fallback"
+  | "not_supported";
+
+export interface EvidenceProvenance {
+  state: EvidenceProvenanceState;
+  source: string;
+  observedAt: string | null;
+  detail: string;
+}
 
 export interface EvidenceDimension {
   key: "price_history" | "volatility" | "trend" | "exit_structure" | "risk_reward" | "data_freshness";
@@ -9,6 +25,7 @@ export interface EvidenceDimension {
   maxPoints: number;
   detail: string;
   status?: "assessed" | "provisional" | "pending" | "adverse";
+  provenance: EvidenceProvenance;
 }
 
 export interface PositionEvidenceAssessment {
@@ -36,6 +53,46 @@ export interface PositionEvidenceInput {
   bracketStatus: "ready" | "weak_reward_risk" | "no_valid_bracket" | "cash_equivalent" | "insufficient_data";
   bracketNote?: string;
   assessedAt?: string;
+  source?: "yahoo" | "cache" | "manual" | "unavailable";
+  asOf?: string | null;
+  assetType?: "equity" | "etf" | "mmf";
+  fetchStatus?: "succeeded" | "failed" | "not_attempted";
+  estimatedInputs?: boolean;
+}
+
+function provenanceFor(input: PositionEvidenceInput, dimension: Pick<EvidenceDimension, "level" | "status">): EvidenceProvenance {
+  const source = input.source === "yahoo" ? "Yahoo Finance"
+    : input.source === "cache" ? "Cached Yahoo Finance"
+    : input.source === "manual" ? "Manual price"
+    : input.source === "unavailable" ? "Unavailable"
+    : "Source not supplied";
+  const observedAt = input.asOf ?? null;
+  let state: EvidenceProvenanceState;
+
+  if (input.assetType === "mmf") state = "not_supported";
+  else if (input.fetchStatus === "failed") state = input.currentPrice !== null ? "fallback" : "fetch_failed";
+  else if (input.estimatedInputs) state = "estimated";
+  else if (input.freshness === "stale") state = "stale";
+  else if (input.source === "cache") state = "fallback";
+  else if (dimension.status === "provisional") state = "partial";
+  else if (dimension.level === "missing" || input.source === "unavailable") state = "missing";
+  else if (input.source === "manual" || input.freshness === "unknown" || !observedAt) state = "partial";
+  else state = "available";
+
+  const dateLabel = observedAt ? " Observation date: " + observedAt + "." : " Observation date is unavailable.";
+  const detail = state === "available" ? "Inputs are available from the dated market-data source." + dateLabel
+    : state === "stale" ? "The available market observation is outside the freshness threshold." + dateLabel
+    : state === "missing" ? "Required evidence is not available; this is a data gap, not negative market evidence."
+    : state === "estimated" ? "This assessment uses estimated inputs rather than a fully measured market observation." + dateLabel
+    : state === "partial" ? input.source === "manual"
+      ? "A manually entered price is available, but dated market candles are not available for a complete technical assessment."
+      : "Only part of the required evidence is available; the dimension remains incomplete." + dateLabel
+    : state === "fetch_failed" ? "Market-data retrieval failed and no usable price fallback is available."
+    : state === "fallback" ? input.fetchStatus === "failed"
+      ? "Live market-data retrieval failed; a manual or cached value is being used as fallback." + dateLabel
+      : "Cached market data is being used instead of a live Yahoo Finance response." + dateLabel
+    : "Technical evidence is not supported for this money-market fund.";
+  return { state, source, observedAt, detail };
 }
 
 /** Evidence score is a completeness/quality index, never a probability of profit. */
@@ -43,8 +100,9 @@ export function assessPositionEvidence(input: PositionEvidenceInput): PositionEv
   const dimensions: EvidenceDimension[] = [];
   const limitations: string[] = [];
   const nextEvidence: string[] = [];
-  const add = (dimension: EvidenceDimension) => {
-    dimensions.push(dimension);
+  const add = (dimension: Omit<EvidenceDimension, "provenance">) => {
+    const assessed: EvidenceDimension = { ...dimension, provenance: provenanceFor(input, dimension) };
+    dimensions.push(assessed);
     if (dimension.level === "limited" || dimension.level === "missing" || dimension.level === "stale") {
       limitations.push(dimension.detail);
     }
@@ -86,20 +144,16 @@ export function assessPositionEvidence(input: PositionEvidenceInput): PositionEv
       : trendSignal + " signal and RSI " + input.rsi!.toFixed(1) + " are available." });
   if (trendPending) nextEvidence.push("Accumulate valid daily candles until two independent provisional inputs or the full 60-session signal are available.");
 
-
   const price = input.currentPrice;
   const levelsValid = price !== null && Number.isFinite(price) && price > 0 &&
     input.stopLoss !== null && Number.isFinite(input.stopLoss) && input.stopLoss > 0 &&
     input.takeProfit1 !== null && Number.isFinite(input.takeProfit1) && input.takeProfit1 > 0 &&
     input.takeProfit2 !== null && Number.isFinite(input.takeProfit2) && input.takeProfit2 > input.takeProfit1 &&
     input.stopLoss < price;
-  // Calculate reward/risk before exit-structure diagnostics so both use the same effective stop.
   const risk = levelsValid && price !== null && input.stopLoss !== null ? price - input.stopLoss : null;
   const rr1 = risk !== null && risk > 0 && input.takeProfit1 !== null && input.takeProfit1 > price! ? (input.takeProfit1 - price!) / risk : null;
   const rr2 = risk !== null && risk > 0 && input.takeProfit2 !== null && input.takeProfit2 > price! ? (input.takeProfit2 - price!) / risk : null;
 
-  // Grade the exit structure using the same effective-stop R calculation shown below.
-  // The incoming bracket status can be stale when a persisted bracket predates the final stop.
   const exitLevel: EvidenceLevel = !levelsValid || input.bracketStatus === "no_valid_bracket" || input.bracketStatus === "insufficient_data" || rr1 === null
     ? "missing" : rr1 < 1 ? "limited" : "adequate";
   const exitPoints = exitLevel === "missing" ? 0 : exitLevel === "limited" ? 10 : 20;
