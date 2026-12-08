@@ -456,6 +456,7 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       lotSize: position => position.currency === "MYR" ? 100 : 1,
       combinedPortfolio: {
         totalValueMyr: combinedPortfolio.totalValueMyr,
+        cashValueMyr: combinedPortfolio.cashValueMyr,
         usdMyrRate: combinedPortfolio.usdMyrRate,
         valuationComplete: combinedPortfolio.valuationComplete,
       },

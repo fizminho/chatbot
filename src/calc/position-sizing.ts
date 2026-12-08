@@ -47,7 +47,7 @@ export interface PositionSizingPolicy {
   lotSize?: (position: PositionSizingInput) => number;
   minimumOrderValue?: (position: PositionSizingInput) => number;
   /** When supplied, all risk and allocation limits use one complete MYR NAV. */
-  combinedPortfolio?: { totalValueMyr: number | null; usdMyrRate: number | null; valuationComplete: boolean };
+  combinedPortfolio?: { totalValueMyr: number | null; cashValueMyr?: number | null; usdMyrRate: number | null; valuationComplete: boolean };
 }
 const roundDown = (value: number, lot: number) => Math.floor((value + 1e-10) / lot) * lot;
 const valid = (value: number) => Number.isFinite(value);
@@ -74,6 +74,8 @@ export function calculatePositionSizing(
   }
   const combined = policy.combinedPortfolio;
   const combinedMode = combined !== undefined;
+  // Net both signed native-currency wallets in MYR before sizing cross-currency purchases.
+  const combinedCash = combined?.cashValueMyr ?? null;
   const toMyr = (amount: number, currency: SizingCurrency): number | null => {
     if (!valid(amount) || amount < 0) return null;
     if (currency === "MYR") return amount;
@@ -101,6 +103,7 @@ export function calculatePositionSizing(
       ? (combined?.valuationComplete === true ? combined.totalValueMyr : null)
       : total?.totalValue ?? null;
     const cash = total?.availableCash ?? null;
+    const cashAvailable = combinedMode ? combinedCash : cash;
     const incomplete = members.filter(p => !p.marketDataFresh || p.currentPrice === null ||
       !valid(p.currentPrice) || p.currentPrice <= 0 || p.stopLoss === null ||
       !valid(p.stopLoss) || p.stopLoss <= 0 || p.stopLoss >= p.currentPrice ||
@@ -112,7 +115,7 @@ export function calculatePositionSizing(
         exposures.set(p.ticker, (p.currentPrice - p.stopLoss) * p.quantity);
       }
     }
-    const complete = nav !== null && valid(nav) && nav > 0 && cash !== null && valid(cash) && cash >= 0 &&
+    const complete = nav !== null && valid(nav) && nav > 0 && cashAvailable !== null && valid(cashAvailable) && cashAvailable >= 0 &&
       incomplete.length === 0 && members.every(p => exposures.has(p.ticker)) &&
       (!combinedMode || (combined?.valuationComplete === true && combinedInputsComplete && totalCombinedExposureMyr !== null));
     for (const p of members) {
@@ -135,7 +138,7 @@ export function calculatePositionSizing(
         : p.analysisMode === "ipo_early_stage" ? "Sizing withheld: fewer than five valid daily bars; no validated stop-risk distance."
         : perShareRisk === null ? "Sizing withheld: a valid stop below the current price is required."
         : null;
-      if (blockReason || nav === null || cash === null || price === null || perShareRisk === null) {
+      if (blockReason || nav === null || cashAvailable === null || price === null || perShareRisk === null) {
         results.push({ticker:p.ticker,currency,status:"blocked",reason:blockReason??"Sizing inputs are incomplete.",
           riskBudget:null,currentStopExposure,currentStopExposureMyr,perShareRisk,perShareRiskMyr,maximumQuantityByRisk:null,maximumQuantityByAllocation:null,
           maximumAllowedQuantity:null,maximumAdditionalQuantity:null,recommendedAdditionalQuantity:null,
@@ -165,7 +168,7 @@ export function calculatePositionSizing(
       const portfolioAddBudget = portfolioBudgetRemaining / allMembers.length;
       const maximumAdditionalByPortfolio = roundDown(portfolioAddBudget / perShareRiskBasis, lot);
       const maximumAdditionalQuantity = Math.min(maximumAdditionalByPosition, maximumAdditionalByPortfolio);
-      const cashLimitedAdditional = roundDown(cash / price, lot);
+      const cashLimitedAdditional = roundDown(cashAvailable / (combinedMode ? priceBasis : price), lot);
       let recommendedAdditionalQuantity = Math.min(maximumAdditionalQuantity, cashLimitedAdditional);
       const minimumOrderValue = policy.minimumOrderValue?.(p) ?? 0;
       if (!valid(minimumOrderValue) || minimumOrderValue < 0) throw new Error("Position-sizing minimum order value must be non-negative.");

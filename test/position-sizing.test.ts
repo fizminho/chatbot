@@ -102,7 +102,7 @@ describe("automatic position risk sizing", () => {
     const result = calculatePositionSizing([base, myr], [
       { currency: "USD", totalValue: 100000, availableCash: 5000 },
       { currency: "MYR", totalValue: 100000, availableCash: 1000 },
-    ], { combinedPortfolio: { totalValueMyr: 100000, usdMyrRate: 4.5, valuationComplete: true } });
+    ], { combinedPortfolio: { totalValueMyr: 100000, cashValueMyr: 6000, usdMyrRate: 4.5, valuationComplete: true } });
     const usd = result.find(row => row.ticker === "AAPL")!;
     expect(usd.riskCurrency).toBe("MYR");
     expect(usd.riskBudget).toBe(1000);
@@ -110,9 +110,26 @@ describe("automatic position risk sizing", () => {
     expect(usd.maximumQuantityByAllocation).toBe(55);
   });
 
+  it("uses net MYR cash across wallets when one native wallet is negative", () => {
+    const result = calculatePositionSizing([base], [
+      { currency: "USD", totalValue: 600.3, availableCash: -399.7 },
+      { currency: "MYR", totalValue: 3647.66, availableCash: 3647.66 },
+    ], {
+      combinedPortfolio: {
+        totalValueMyr: 100000,
+        cashValueMyr: 1849.01,
+        usdMyrRate: 4.5,
+        valuationComplete: true,
+      },
+    });
+    expect(result[0].status).toBe("ready");
+    expect(result[0].recommendedAdditionalQuantity).toBe(2);
+    expect(result[0].cashRequired).toBe(200);
+  });
+
   it("withholds combined sizing when the MYR NAV or required FX is incomplete", () => {
     const result = calculatePositionSizing([base], totals, {
-      combinedPortfolio: { totalValueMyr: null, usdMyrRate: null, valuationComplete: false },
+      combinedPortfolio: { totalValueMyr: null, cashValueMyr: null, usdMyrRate: null, valuationComplete: false },
     });
     expect(result[0].status).toBe("blocked");
     expect(result[0].riskBudget).toBeNull();

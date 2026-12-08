@@ -69,9 +69,23 @@ describe("native-currency portfolio calculations", () => {
     expect(result.currencies[0].positionsWithoutPrices).toBe(1);
   });
 
+  it("accepts finite negative cash balances and includes them in native-currency NAV", () => {
+    const result = calculatePortfolio(
+      [{ ticker: "NVDA", currency: "USD", qty: 10, avgCost: 80, marketPrice: 100 }],
+      [{ currency: "USD", amount: -399.7 }],
+    );
+    expect(result.currencies.find(x => x.currency === "USD")?.cash).toBe(-399.7);
+    expect(result.currencies.find(x => x.currency === "USD")?.totalValue).toBe(600.3);
+    expect(result.currencies.find(x => x.currency === "USD")?.cashWeightPct).toBeCloseTo(-66.5834, 3);
+  });
+
   it("rejects invalid numeric input", () => {
     expect(() => calculatePortfolio(
       [{ ticker: "BAD", currency: "USD", qty: -1, avgCost: 2, marketPrice: 3 }], [],
     )).toThrow("Invalid numeric value");
+    expect(() => calculatePortfolio([], [{ currency: "USD", amount: Number.NaN }]))
+      .toThrow("Cash must be a finite amount.");
+    expect(() => calculatePortfolio([], [{ currency: "USD", amount: Number.POSITIVE_INFINITY }]))
+      .toThrow("Cash must be a finite amount.");
   });
 });
