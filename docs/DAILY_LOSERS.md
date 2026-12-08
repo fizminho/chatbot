@@ -1,4 +1,4 @@
-# Daily Top Losers Shortlist
+# Daily Losers Full-Universe Assessment
 
 The dedicated Losers tab fetches provider-ranked daily decliners for the US and Bursa Malaysia. The provider list is a discovery universe only. The application applies deterministic eligibility checks and ranks eligible names by traded value (close × volume); AI providers do not select, rank or filter candidates.
 
@@ -15,14 +15,15 @@ Oanor offers a free plan with a monthly request quota. Create a free API key wit
 
 For local Wrangler development, add `OANOR_API_KEY=...` to the ignored `.dev.vars` file. The example file is `.dev.vars.example`.
 
-If the key is missing or the provider is unavailable, the Bursa section displays the reason and the US shortlist can still be analysed.
+If the key is missing or the provider is unavailable, the Bursa section displays the reason and the US provider universe can still be analysed.
 
-## Deterministic shortlist
+## Deterministic full-universe selection
 
-- Only negative performers with positive price, positive volume and a finite positive traded value are eligible.
-- Eligible candidates are sorted by traded value descending, with ticker as a stable tie-breaker.
-- At most 20 candidates per market are selected.
-- Gemini and ILMU are not called for shortlist selection. AI may be used only for a later explanation step, after deterministic verdicts have been calculated.
+- The provider retrieval methods and provider-returned universe are unchanged.
+- Only negative performers with positive price, positive volume and a finite positive traded value enter the deterministic eligible set.
+- Eligible candidates are ordered by traded value descending, with ticker as a stable tie-breaker. There is no top-20 truncation.
+- Gemini and ILMU are not called to select, rank or filter candidates.
+- The screen displays only `candidate_stabilising` results. Other verdicts remain internal to the assessment journal and are not presented as potential setups.
 
 ## Automatic volatility class
 
@@ -30,7 +31,7 @@ The Daily Losers analyser sends `volatilityClass: "auto"`. The Worker derives th
 
 ## Liquidity and analysis behaviour
 
-For every shortlisted ticker, the app requests up to one year of daily Yahoo candles (the provider may return fewer) and reports current provider volume (shares), current traded value (price × volume), and 20-session average daily traded value (daily close × volume, averaged across the full 20-session sample including zero-volume sessions). Bursa requires a complete 20-session sample; US additionally requires at least 60 daily bars.
+For every eligible provider ticker, the app requests up to one year of daily Yahoo candles (the provider may return fewer) and reports current provider volume (shares), current traded value (price × volume), and 20-session average daily traded value (daily close × volume, averaged across the full 20-session sample including zero-volume sessions). Bursa requires a complete 20-session sample; US additionally requires at least 60 daily bars.
 
 Bursa analysis runs only when all four hard rules pass: 20-session average daily traded value ≥ RM300,000; at least 15 active trading sessions out of 20; current provider traded value ≥ RM100,000; and the ordinary-equity tick-to-price ratio is ≤1.5%. Tick sizes use the Bursa Malaysia Participating Organisations’ Trading Manual v36.0, Chapter 2.9 (page 23): RM0.005 below RM1, RM0.01 from RM1 to below RM10, RM0.02 from RM10 to below RM100, and RM0.10 at RM100 and above. Counters that fail or lack enough history remain visible and are labelled Watchlist only. They are not sent to the analysis endpoint. The current gate is for ordinary equities only; warrants, structured products, ETFs, bonds and loan stocks remain excluded by the provider normalisation. Bursa trading status is also normalised when the provider supplies it: explicit `suspended` and `halted` flags block analysis, while explicit `active` is accepted. The published Oanor screener example does not expose a trading-status field, so when status is absent the app labels positive current-volume evidence as `active_by_recent_volume` (a proxy, not an exchange-confirmed status); if neither status nor positive volume evidence exists, the candidate remains Watchlist only. This limitation is visible in the UI as `volume proxy`. US analysis runs only when all four hard rules pass: latest price ≥ USD5; at least 60 daily bars are available; 20-session average daily traded value ≥ USD5,000,000; and at least 15 active sessions exist in the last 20. Failed counters remain visible as Watchlist only and are not sent to the analysis endpoint. Both markets also require the latest Yahoo daily candle date to exactly equal the provider session date. Any mismatch, including a weekend or holiday mismatch, blocks analysis as `data_skew`; missing timestamps also block. The weekday distance is retained only as diagnostic metadata, not as a tolerance.
 
@@ -53,15 +54,14 @@ The V2 assessment composes:
 
 Missing benchmark, invalid candles, unknown news for cause-specific declines, or missing structural levels cannot create a candidate. Gap events wait at least three sessions, extended to five for earnings-related or unexplained large gaps. High volatility, confirmed `TREND_DOWN` and capitulation apply a 0.5 sizing factor.
 
-The 60-session relative-strength gate uses an initial -10 percentage-point excess-return threshold. This and the other classification thresholds are research hypotheses, not calibrated signals. Regime confirmation requires the same raw regime evidence on two consecutive observed closes; the prior evidence is read from the D1 journal. The V2 panel is a research classification; no orders, holdings or cash are changed. When `LOSERS_PIPELINE_V2=on`, its deterministic verdict is the authoritative Daily Losers research label in the UI; the baseline comparison remains measurement-only. The pipeline persists shortlisted hard-filter passers plus other provider-ranked decliners with validated cached history. It also enqueues the provider-decliner cohort with its original provider timestamp and session metadata. The scheduled research run validates at most two queued names per invocation within the existing 12-symbol Yahoo budget. An authenticated same-origin `POST /api/opportunities/losers/run-research` endpoint also supports an immediate baseline-only batch of up to two queued names per request to stay within the Cloudflare Worker CPU budget. It reuses the same original-session candle prefix, market-specific hard filters, retry limit and Yahoo budget; the batch-only mode skips watchlist/outcome work. The Daily Losers screen exposes this as **Run baseline batch (2)**. Larger synchronous batches are intentionally rejected after the 10-candidate version hit Worker error 1102 during live processing. The research and baseline pipeline does not modify holdings, cash or trades. Only names passing the market hard filters on their original provider session enter in_pool; stale, missing-session, or filter-failing names never enter the baseline. Queue retries are bounded to five attempts. Baseline-only rows contribute to the in_pool market/horizon average but are excluded from verdict-specific buckets, so they cannot inflate watch_only. It also persists and displays the 10-weekday watchlist. A separate 09:30 UTC (17:30 Malaysia time) weekday cron re-evaluates up to six watchlist names and backfills 1/5/10/20-session outcomes, with a combined maximum of 12 Yahoo symbols per invocation (up to two benchmarks and ten ticker histories). Historical hold-out evaluation and threshold calibration remain pending.
+The 60-session relative-strength gate uses an initial -10 percentage-point excess-return threshold. This and the other classification thresholds are research hypotheses, not calibrated signals. Regime confirmation requires the same raw regime evidence on two consecutive observed closes; the prior evidence is read from the D1 journal. The V2 panel is a research classification; no orders, holdings or cash are changed. When `LOSERS_PIPELINE_V2=on`, its deterministic verdict is the authoritative Daily Losers research label in the UI; the baseline comparison remains measurement-only. The pipeline persists full deterministic assessments for hard-filter passers from the complete provider-decliner universe. Every provider decliner with valid provider session metadata is enqueued with its original timestamp and session date. The scheduled research run performs the same original-session validation and full V2 assessment for up to two queued names per invocation within the existing 12-symbol Yahoo budget. The authenticated same-origin `POST /api/opportunities/losers/run-research` endpoint can run an immediate batch of up to two queued names, reusing the same hard filters, benchmark alignment, news overlay, retry limit and Yahoo budget. Larger synchronous batches remain intentionally avoided after the 10-candidate version hit Worker error 1102 during live processing. The research and baseline pipeline does not modify holdings, cash or trades. Only names passing the market hard filters on their original provider session enter in_pool; stale, missing-session, or filter-failing names never enter the baseline. Queue retries are bounded to five attempts. Full-universe assessed rows contribute to the relevant verdict buckets; previously stored baseline-only rows remain identifiable and excluded from verdict-specific buckets. It also persists the 10-weekday watchlist for monitoring; waitlist entries are not shown in the Potential Setups screen. A separate 09:30 UTC (17:30 Malaysia time) weekday cron re-evaluates up to six watchlist names and backfills 1/5/10/20-session outcomes, with a combined maximum of 12 Yahoo symbols per invocation (up to two benchmarks and ten ticker histories). Historical hold-out evaluation and threshold calibration remain pending.
 
 ## Analysis behaviour
 
-- US and Bursa budgets are independent and editable in the Losers tab.
-- The entered market budget is currently applied separately to each ticker, not divided across the shortlist. A cumulative basket planner is a later phase.
+- Per-market scenario budgets are not part of the Daily Losers screen. The separate shared basket planner uses one budget across selected current-session candidates.
 - Results are illustrative and read-only. No order, holding, transaction, or cash movement is created.
-- The provider shortlist response is cached for up to 30 minutes. Refreshing again within that window reuses the same provider snapshot.
-- Existing analysis fields and verdicts remain unchanged by the deterministic shortlist change.
+- The provider-universe response is cached for up to 30 minutes. Refreshing again within that window reuses the same provider snapshot.
+- Existing provider sources, traded-value eligibility rules, liquidity thresholds, freshness checks and V2 verdict criteria remain unchanged. The top-20 cap is removed. Yahoo history is still processed within the existing per-request budget, with remaining eligible names retained in the durable queue. The visible list contains only confirmed `candidate_stabilising` setups.
 
 ## Source references
 

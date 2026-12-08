@@ -142,23 +142,28 @@ describe("transaction action modal", () => {
   });
 });
 
-describe("daily losers shortlist",()=>{
- it("provides separate market budgets and provider-ranked analysis output",()=>{
-  for(const id of ["losers-us-refresh","losers-my-refresh","losers-us-budget","losers-my-budget","losers-status","losers-results"])expect(html).toContain(`id="${id}"`);
+describe("Daily Losers full-universe potential setup screen",()=>{
+ it("keeps the existing US and Bursa providers and removes the top-20 presentation",()=>{
+  for(const id of ["losers-us-refresh","losers-my-refresh","losers-status","losers-results","losers-run-baseline"])expect(html).toContain(`id="${id}"`);
   expect(html).toContain("Refresh US list");
   expect(html).toContain("Refresh Bursa list");
+  expect(html).toContain("Potential Setups");
+  expect(html).toContain("Confirmed potential setups");
+  expect(html).toContain("Process next batch (2)");
+  expect(html).not.toContain("Top 20 Losers");
+  expect(html).not.toContain('id="losers-us-budget"');
   expect(appJs).toContain("/api/opportunities/losers");
-  expect(appJs).toContain("candidate.yahooSymbol");
-  expect(appJs).toContain("symbolResolutionError");
-  expect(opportunityJs).toContain("function showLoserFailure(cell,label,message)");
+  expect(opportunityJs).toContain("candidate_stabilising");
+  expect(opportunityJs).toContain("Trigger / SL / TP");
  });
- it("exposes the shared basket, triggered list, live evaluation and source guidance",()=>{
-  for(const id of ["losers-basket-budget","losers-basket-currency","losers-basket-max-names","losers-basket-plan","losers-basket-result","losers-triggered","losers-evaluation-load","losers-evaluation-result"])expect(html).toContain(`id="${id}"`);
+ it("keeps the shared basket and live evaluation while hiding non-setup watchlists",()=>{
+  for(const id of ["losers-basket-budget","losers-basket-currency","losers-basket-max-names","losers-basket-plan","losers-basket-result","losers-evaluation-load","losers-evaluation-result"])expect(html).toContain(`id="${id}"`);
+  expect(html).not.toContain('id="losers-triggered"');
   expect(html).toContain("How to read this:");
   expect(appJs).toContain("/api/opportunities/losers/plan");
   expect(appJs).toContain("/api/opportunities/losers/evaluation");
-  expect(opportunityJs).toContain("Triggered since last visit");
-  expect(opportunityJs).toContain("Candidate (research)");
+  expect(opportunityJs).not.toContain("Triggered since last visit");
+  expect(opportunityJs).toContain("candidate_stabilising");
   expect(appJs).not.toContain("shadow");
   expect(appJs).toContain("saved.version!==2");
   expect(appJs).not.toContain("Potential Buy");
@@ -167,19 +172,19 @@ describe("daily losers shortlist",()=>{
   expect(basketUi).not.toContain("innerHTML");
   expect(evaluationUi).not.toContain("innerHTML");
  });
- it("refreshes analysis for the displayed market tickers without fetching a new shortlist",()=>{
+ it("refreshes the provider universe instead of running legacy v1 analysis for every ticker",()=>{
   const refresh=appJs.slice(appJs.indexOf("async function analyseLoserMarket("),appJs.indexOf("\nasync function refreshLoserList(",appJs.indexOf("async function analyseLoserMarket(")));
-  expect(refresh).toContain("/api/opportunities/analyse");
-  expect(refresh).not.toContain("/api/opportunities/losers");
-  expect(refresh).toContain("persistLoserSnapshot();");
-  expect(refresh).toContain("existing ");
-  expect(opportunityJs).toContain('el("button","secondary-button","Refresh analysis")');
-  expect(appJs).toContain("No new shortlist or AI selection was requested.");
+  expect(refresh).toContain("refreshLoserList(market.market)");
+  expect(refresh).not.toContain("/api/opportunities/analyse");
+  const providerRefresh=appJs.slice(appJs.indexOf("async function refreshLoserList("),appJs.indexOf("\nasync function runLoserBaselineBatch("));
+  expect(providerRefresh).toContain("/api/opportunities/losers?market=");
+  expect(providerRefresh).toContain("processing.potentialSetups");
+  expect(opportunityJs).toContain('el("button","secondary-button","Refresh provider data")');
+  expect(appJs).not.toContain("No new shortlist or AI selection was requested.");
   expect(appJs).toContain('const LOSER_SNAPSHOT_KEY="sembang-losers-snapshot-v2"');
   expect(appJs).toContain("restoreLoserSnapshot();");
   expect(appJs).toContain('refreshLoserList("US")');
   expect(appJs).toContain('refreshLoserList("MY")');
-  expect(appJs).toContain("persistLoserSnapshot();");
   expect(appJs).toContain('"/api/opportunities/losers?market="+market+"&refresh=1"');
  });
 });
@@ -187,14 +192,14 @@ describe("daily losers shortlist",()=>{
 
 describe("frontend ES module boundary", () => {
   it("loads the app as browser modules and keeps shared view helpers outside the entry point", () => {
-    expect(html).toContain('<script type="module" src="/app.js?v=20261208-ui12-nav"></script>');
+    expect(html).toContain('<script type="module" src="/app.js?v=20261208-losers-full-universe"></script>');
     expect(appJs).toContain('from "./modules/dom.js"');
     expect(appJs).toContain('from "./modules/format.js"');
     expect(chatJs).toContain('from "./markdown.js"');
     expect(newsJs).toContain('from "./markdown.js"');
     expect(appJs).toContain('from "./modules/decision.js"');
     expect(appJs).toContain('from "./modules/position.js?v=20261208-shared-research"');
-    expect(appJs).toContain('from "./modules/opportunities.js?v=20261208-shared-research"');
+    expect(appJs).toContain('from "./modules/opportunities.js?v=20261208-full-universe"');
     expect(appJs).toContain('from "./modules/dashboard.js?v=20261208-v3-triggers"');
     expect(appJs).toContain('from "./modules/news.js"');
     expect(appJs).toContain('from "./modules/holdings.js"');
@@ -309,7 +314,7 @@ describe("UI-12D analysis and research separation",()=>{
   expect(analysis).toContain('data-view="opportunities"');
   expect(analysis).toContain("not evidence of net selling or a buy signal");
   expect(analysis).toContain("hypothetical and read-only");
-  expect(html).toContain("List rank is discovery only, not a buy verdict.");
+  expect(opportunityJs).toContain("Only confirmed V2 potential setups are displayed.");
   expect(html).toContain("separate technical setup and portfolio-fit simulation");
  });
  it("styles the three analysis tasks responsively without changing calculations",()=>{

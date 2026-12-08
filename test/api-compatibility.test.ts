@@ -25,6 +25,6 @@ describe("API and UI compatibility contracts", () => {
     const html = uiFiles["../public/index.html"];
     expect(html).toBeDefined();
     expect(html).not.toContain("v2 v2 research panel");
-    expect(html).toContain("the separate v2 research panel");
+    expect(html).toContain("Only counters that pass the complete V2 assessment appear here.");
   });
 });

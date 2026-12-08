@@ -54,13 +54,12 @@ export async function selectTradedValueShortlist(
       (b.tradedValue ?? 0) - (a.tradedValue ?? 0) ||
       a.ticker.localeCompare(b.ticker)
     )
-    .slice(0, 20)
     .map(item => item.ticker);
 
   return {
     tickers,
     reason: eligible.length
-      ? "Deterministic shortlist sorted eligible declining shares by traded value (close × volume)."
+      ? "Full eligible decliner universe ordered by traded value (close × volume); no top-N truncation."
       : "No candidates had complete positive traded-value evidence.",
     candidateCount: candidates.length,
     eligibleCount: eligible.length,

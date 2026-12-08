@@ -6,7 +6,6 @@ import { buildLosersAssessment } from "../calc/losers/assessment";
 import { calculateLoserOutcomes } from "../calc/losers/outcomes";
 import { countWeekdaySessions, expectedCompletedSessionDate } from "../calc/losers/scheduled";
 import { classifyDropCause } from "../calc/losers/drop-cause";
-import { assessLoserTrendAndStabilisation } from "../calc/losers/stabilisation";
 import { upsertLoserJournal, upsertLoserWatchlist, markLoserWatchlistTriggered, getPreviousLoserRegimeInput, listPendingLoserOutcomes, listActiveLoserWatchlistWithSymbols, upsertLoserOutcomes, listPendingLoserBaselineQueue, markLoserBaselineQueue, normalizeLoserBaselineBatchSize } from "../calc/losers/journal";
 import { loadLoserNews } from "../news/losers";
 import { getBursaEquityTickToPriceRatioPct } from "../calc/ticks";
@@ -72,6 +71,13 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
   const queueJournalRows:Parameters<typeof upsertLoserJournal>[1]=[];
   const processedQueueIds:string[]=[];
   for(const queued of baselineQueueRows.slice(0,baselineQueueOnly?baselineQueueBatchSize:2)){
+   const existingJournal=await env.DB.prepare("SELECT features_json FROM loser_candidate_journal WHERE market=? AND ticker=? AND as_of_date=? AND policy_version='losers_v2.0' LIMIT 1")
+    .bind(queued.market,queued.ticker,queued.provider_session_date).first<{features_json:string}>();
+   if(existingJournal){
+    let alreadyFullyAssessed=false;
+    try{const features=JSON.parse(existingJournal.features_json) as {fullUniverseAssessment?:unknown;shortlisted?:unknown};alreadyFullyAssessed=features.fullUniverseAssessment===true||features.shortlisted===true;}catch{/* malformed journal metadata is not trusted */}
+    if(alreadyFullyAssessed){await markLoserBaselineQueue(env.DB,queued.id,"processed",null);summary.baselineQueueProcessed++;continue;}
+   }
    const benchmark=benchmarks.get(queued.market)??null;
    if(!benchmark){await markLoserBaselineQueue(env.DB,queued.id,"defer","Benchmark history unavailable; retry after cooldown.");summary.baselineQueueDeferred++;continue;}
    let yahooSymbol=queued.yahoo_symbol;
@@ -100,23 +106,38 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
    if(benchmarkDate!==queued.provider_session_date){await markLoserBaselineQueue(env.DB,queued.id,"defer","Benchmark history is not aligned to the original provider session yet.");summary.baselineQueueDeferred++;continue;}
    const liquidity=calculateLiquidityMetrics(candles);
    const tickRatio=queued.market==="MY"?getBursaEquityTickToPriceRatioPct(queued.provider_price):null;
-   const hardPass=queued.market==="US"
+   const providerEligible=queued.provider_change_pct<0&&queued.provider_price>0&&queued.provider_volume!==null&&queued.provider_volume>0&&
+    queued.provider_traded_value!==null&&queued.provider_traded_value>0;
+   const hardPass=providerEligible&&(queued.market==="US"
     ?queued.provider_price>=US_LIQUIDITY_RULES.minimumPrice&&candles.length>=US_LIQUIDITY_RULES.minimumCandles&&
      liquidity.tradingSessions20d>=US_LIQUIDITY_RULES.lookbackSessions&&liquidity.activeTradingDays20d>=US_LIQUIDITY_RULES.minimumActiveDays&&
      liquidity.avgDailyTradedValue20d!==null&&liquidity.avgDailyTradedValue20d>=US_LIQUIDITY_RULES.averageDailyTradedValue20d
     :liquidity.liquidityStatus==="liquid"&&queued.provider_traded_value!==null&&queued.provider_traded_value>=BURSA_LIQUIDITY_RULES.todayTradedValue&&
      tickRatio!==null&&tickRatio<=BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct&&
-     queued.trading_status!=="suspended"&&queued.trading_status!=="halted"&&queued.trading_status!=="unknown";
+     queued.trading_status!=="suspended"&&queued.trading_status!=="halted"&&queued.trading_status!=="unknown");
    if(!hardPass){await markLoserBaselineQueue(env.DB,queued.id,"rejected","Original-session liquidity or trading-status filters did not pass.");summary.baselineQueueRejected++;continue;}
-   const drop=classifyDropCause(candles,benchmarkCandles),trend=assessLoserTrendAndStabilisation(candles,drop.dropCause);
+   const drop=classifyDropCause(candles,benchmarkCandles);
+   const previousRegimeInput=await getPreviousLoserRegimeInput(env.DB,queued.market,queued.ticker,queued.provider_session_date).catch(()=>null);
+   let news:Awaited<ReturnType<typeof loadLoserNews>>["assessments"][number]|null=null;
+   if(["gap_event","capitulation","drift_selloff"].includes(drop.dropCause)){
+    try{const batch=await loadLoserNews([{ticker:queued.ticker,name:queued.name,market:queued.market,dropCause:drop.dropCause,residualZ:drop.residualZ}],env.CACHE);news=batch.assessments.find(item=>item.ticker===queued.ticker)??null;summary.newsChecked+=batch.checked;}catch{/* unknown news remains a fail-closed assessment input */}
+   }
+   const assessment=buildLosersAssessment({market:queued.market,candles,benchmarkCandles,
+    exchangeName:daily.exchangeName??null,fullExchangeName:daily.fullExchangeName??null,liquidityPassed:true,materialNegativeNews:drop.dropCause==="market_wide"?false:news?.materialNegative??null,
+    earningsEvent:news?.earningsRelated??false,unexplainedGap:news?.unexplainedGap??false,
+    sessionsSinceDrop:countWeekdaySessions(queued.provider_session_date,asOfDate),previousRegimeInput});
    queueJournalRows.push({market:queued.market,ticker:queued.ticker,yahooSymbol,asOfDate:queued.provider_session_date,
-    losersVerdict:"watch_only",dropCause:drop.dropCause,retDay:drop.retDay,gapPct:drop.gapPct,relVolume:drop.relVolume,
-    residualZ:drop.residualZ,stabilisationCount:trend.stabilisationCount,trendContext:trend.trendContext,
-    close:latest.close,stop:null,tp1:null,atr:trend.atr14,
-    features:{shortlisted:false,baselineOnly:true,hardFiltersPassed:true,source:"provider_ranked_decliner_queue",
+    losersVerdict:assessment.plan.losersVerdict,dropCause:drop.dropCause,retDay:drop.retDay,gapPct:drop.gapPct,relVolume:drop.relVolume,
+    residualZ:drop.residualZ,stabilisationCount:assessment.trend.stabilisationCount,trendContext:assessment.trend.trendContext,
+    close:latest.close,stop:assessment.plan.stopLoss,tp1:assessment.plan.target,atr:assessment.trend.atr14,
+    features:{shortlisted:false,fullUniverseAssessment:true,hardFiltersPassed:true,source:"provider_ranked_decliner_queue",
      providerAsOf:queued.provider_as_of,providerPrice:queued.provider_price,providerTradedValue:queued.provider_traded_value,
      avgDailyTradedValue20d:liquidity.avgDailyTradedValue20d,tradingSessions20d:liquidity.tradingSessions20d,
-     activeTradingDays20d:liquidity.activeTradingDays20d,dataFreshnessStatus:"pass",benchmarkAvailable:drop.benchmarkAvailable}});
+     activeTradingDays20d:liquidity.activeTradingDays20d,dataFreshnessStatus:"pass",benchmarkAvailable:drop.benchmarkAvailable,
+     regime:assessment.regime,regimeCandidate:assessment.regimeCandidate,regimeEvidence:assessment.regimeEvidence,
+     regimeConfirmed:assessment.regimeConfirmed,highVol:assessment.highVol,relativeStrength60:assessment.relativeStrength60,
+     volatilitySizeFactor:assessment.plan.volatilitySizeFactor,materialNegativeNews:news?.materialNegative??(drop.dropCause==="market_wide"?false:null),
+     newsStatus:news?.status??(drop.dropCause==="market_wide"?"not_required":"not_checked"),planReasons:assessment.plan.reasons}});
    processedQueueIds.push(queued.id);
   }
   if(queueJournalRows.length)await upsertLoserJournal(env.DB,queueJournalRows);
