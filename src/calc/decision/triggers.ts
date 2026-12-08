@@ -143,7 +143,8 @@ export async function persistDecisionMonitoringTriggers(
     const existing = activeByTicker.get(ticker) ?? [];
     const closed = !!position && position.portfolio.quantity <= 0;
     const canEvaluate = !!position && (closed ||
-      (position.freshness.status === "fresh" && position.asOf !== null &&
+      (position.decisionV2 !== null && position.decisionV2 !== undefined &&
+       position.freshness.status === "fresh" && position.asOf !== null &&
        (position.source === "yahoo" || position.source === "cache")));
     const candidates = canEvaluate && !closed ? candidatesByTicker.get(ticker) ?? [] : [];
     const reconciliation = reconcileDecisionTriggers({
