@@ -278,7 +278,7 @@ export async function opportunityAnalysisEndpoint(request:Request,env:Env):Promi
    ],
    invalidationLevel:bracket.stopLoss,
    invalidationBasis:bracket.note+" This is a calculated reference, not a broker order or guaranteed protection.",
-   action:analysis.verdict,label:opportunityLabels[analysis.verdict]??analysis.verdict.replaceAll("_"," "),
+   action:analysis.verdict,actionLabel:opportunityLabels[analysis.verdict]??analysis.verdict.replaceAll("_"," "),
    reviewAt:"next fresh daily close",
    triggers:[{condition:analysis.verdict==="wait_for_better_entry"?"Reassess after a fresh close and improved entry-quality evidence.":"Reassess after updated daily market data and portfolio evidence.",level:null}],
   });
