@@ -83,7 +83,26 @@ export async function persistYahooDailyDataForEvaluation(
   const symbol = data.symbol.trim().toUpperCase();
   if (!cache || !validSymbol(symbol) || data.symbol !== symbol ||
       !Array.isArray(data.candles) || !data.candles.length) return;
-  await cache.put(evaluationCacheKey(symbol), JSON.stringify({ ...data, source: "cache" }), {
+  // This retained copy is for daily evaluation history, not intraday quote metadata.
+  // Avoid a KV write when the market series is unchanged (for example, repeated FX refreshes).
+  const key = evaluationCacheKey(symbol);
+  const retained = await cache.get(key);
+  if (retained) {
+    try {
+      const previous = JSON.parse(retained) as Partial<YahooDailyData>;
+      const unchanged = previous.symbol === symbol &&
+        previous.currency === data.currency &&
+        previous.exchangeTimezone === data.exchangeTimezone &&
+        previous.exchangeName === data.exchangeName &&
+        previous.fullExchangeName === data.fullExchangeName &&
+        JSON.stringify(previous.candles) === JSON.stringify(data.candles) &&
+        JSON.stringify(previous.splits ?? []) === JSON.stringify(data.splits ?? []);
+      if (unchanged) return;
+    } catch {
+      // Replace malformed retained data with the validated series.
+    }
+  }
+  await cache.put(key, JSON.stringify({ ...data, source: "cache" }), {
     expirationTtl: EVALUATION_CACHE_TTL_SECONDS,
   });
 }
