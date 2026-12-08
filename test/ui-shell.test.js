@@ -103,6 +103,7 @@ describe("Decision V2 position interface", () => {
     expect(positionJs).toContain("export function renderResearchArtifact");
     expect(positionJs).not.toContain("innerHTML");
     expect(researchArtifactJs).not.toContain("innerHTML");
+    expect(researchArtifactJs).toContain('epistemicLabels={observed:"Observed",derived:"Derived",inferred:"Inferred",unknown:"Unknown"}');
     expect(html).toContain('id="opportunity-research-content"');
     expect(opportunityJs).toContain("renderResearchArtifactInto");
     expect(appJs).toContain("renderResearchArtifact(summary.researchArtifact)");
