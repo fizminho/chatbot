@@ -738,7 +738,7 @@ async function fetchLoserList(market,refreshMode="1"){
  persistLoserSnapshot();renderLoserMarkets(loserMarkets,analyseLoserMarket);
  return updated;
 }
-const LOSER_DRAIN_LANES=3,LOSER_DRAIN_MAX_MS=120000;
+const LOSER_DRAIN_LANES=1,LOSER_DRAIN_MAX_MS=120000;
 async function loserBatchCeiling(){
  try{const response=await fetch("/api/opportunities/losers/queue-status",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
   const n=Number(data?.processing?.manualBatchMax);if(response.ok&&Number.isInteger(n)&&n>=1)return n;}catch{/* fall back to the safe default */}
