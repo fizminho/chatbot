@@ -223,7 +223,8 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
    method:"POST",headers:{"Origin":"https://sembang.example","Content-Type":"application/json"},
    body:JSON.stringify({totalBudget:1000,budgetCurrency:"MYR",tickers:[{market:"US",ticker:"TEST"}]}),
   }),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud",DB:db as unknown as NonNullable<Env["DB"]>} as Env);
-  expect(response.status).toBe(200);
+  const responseBody=await response.clone().json();
+  expect(response.status,JSON.stringify(responseBody)).toBe(200);
   const body=await response.json() as {plan:{status:string;allocations:Array<{ticker:string;quantity:number}>}};
   expect(body.plan.status).toBe("ready");
   expect(body.plan.allocations[0]).toMatchObject({ticker:"TEST",quantity:5});
