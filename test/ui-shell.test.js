@@ -28,7 +28,7 @@ describe("calm mobile-first visual layer", () => {
     expect(overhaulCss).toContain("@media (min-width: 521px) and (max-width: 759px)");
     expect(overhaulCss).toContain("@media (min-width: 760px)");
     expect(overhaulCss).toContain("env(safe-area-inset-bottom)");
-    expect(overhaulCss).toMatch(/\.bottom-nav\s*\{[^}]*grid-template-columns:\s*repeat\(7,\s*minmax\(0,\s*1fr\)\)/s);
+    expect(overhaulCss).toMatch(/\.bottom-nav\s*\{[^}]*grid-template-columns:\s*repeat\(5,\s*minmax\(0,\s*1fr\)\)/s);
     expect(overhaulCss).toMatch(/\.bottom-nav \.nav-item\s*\{[^}]*min-height:\s*52px/s);
   });
 
@@ -41,14 +41,14 @@ describe("calm mobile-first visual layer", () => {
 });
 
 describe("mobile navigation shell", () => {
-  it("keeps all seven primary destinations in one bottom-navigation row", () => {
+  it("keeps five primary destinations in one bottom-navigation row", () => {
     const nav = html.match(/<nav class="bottom-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
-    expect([...nav.matchAll(/class="nav-item(?: active)?"/g)]).toHaveLength(7);
-    expect(css).toMatch(/\.bottom-nav\{[^}]*grid-template-columns:repeat\(7,minmax\(0,1fr\)\)/);
+    expect([...nav.matchAll(/class="nav-item(?: active)?"/g)]).toHaveLength(5);
+    expect(css).toMatch(/\.bottom-nav\{[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
   });
 
   it("keeps the primary navigation aligned with the six main views", () => {
-    const destinations = ["overview", "holdings", "analysis", "movers", "performance", "activity", "assistant"];
+    const destinations = ["overview", "holdings", "analysis", "activity", "more", "movers", "performance", "assistant", "opportunities"];
     for (const destination of destinations) {
       expect(html).toContain(`data-view="${destination}"`);
       expect(html).toContain(`id="view-${destination}"`);
@@ -59,12 +59,12 @@ describe("mobile navigation shell", () => {
 const appJs = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
 
 describe("v2 UX additions", () => {
-  it("exposes news panels, holdings sort/filter and keeps seven nav destinations", () => {
+  it("exposes news panels, holdings sort/filter and keeps five nav destinations", () => {
     for (const id of ["news-content", "news-refresh", "position-news", "holding-sort", "holding-status", "holding-reset", "holdings-count"]) {
       expect(html).toContain(`id="${id}"`);
     }
     const nav = html.match(/<nav class="bottom-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
-    expect([...nav.matchAll(/class="nav-item(?: active)?"/g)]).toHaveLength(7);
+    expect([...nav.matchAll(/class="nav-item(?: active)?"/g)]).toHaveLength(5);
   });
 
   it("only links https headlines with noopener and uses text nodes for feed content", () => {
@@ -229,5 +229,25 @@ describe("frontend ES module boundary", () => {
     expect(formatJs).toContain("export function money(");
     expect(formatJs).toContain("export function signedMoney(");
     expect(appJs).not.toContain("function signedMoney(");
+  });
+});
+
+
+describe("UI-12 anti-slop navigation and hierarchy", () => {
+  it("keeps the primary navigation to five destinations and moves secondary tools into More", () => {
+    const nav = html.match(/<nav class="bottom-nav"[^>]*>([\\s\\S]*?)<\\/nav>/)?.[1] ?? "";
+    expect([...nav.matchAll(/class="nav-item(?: active)?"/g)]).toHaveLength(5);
+    for (const view of ["performance", "movers", "opportunities", "assistant"]) {
+      expect(html).toContain(`data-view="${view}"`);
+    }
+    expect(html).toContain('id="view-more"');
+    expect(appJs).toContain('["performance","movers","assistant","opportunities"].includes(name)?"more":name');
+  });
+
+  it("keeps native-currency summaries ahead of the smaller indicative FX view", () => {
+    expect(html.indexOf('id="currency-cards"')).toBeLessThan(html.indexOf('class="hero-card fx-summary"'));
+    expect(html).toContain('class="overview-actions"');
+    expect(css).toContain(".hero-card.fx-summary");
+    expect(css).toContain("grid-template-columns: repeat(5, minmax(0, 1fr))");
   });
 });
