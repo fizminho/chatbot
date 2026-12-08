@@ -43,6 +43,8 @@ export function renderResearchArtifactInto(root,artifact){
   ["Evidence drivers removed",artifact.whatChanged?.removedDrivers||[]],
  ];
  for(const [label,values] of changeLists)if(values.length)changed.append(el("p","muted",label+": "+values.join(", ")));
+ const changedDrivers=artifact.whatChanged?.changedDrivers||[];
+ if(changedDrivers.length)changed.append(el("p","muted","Evidence-driver strength changed: "+changedDrivers.map(value=>value.key).join(", ")));
  const quality=section("Data quality and provenance");
  quality.append(el("p","",artifact.dataQuality?.source||"Source unavailable"));
  quality.append(el("p","muted","News assessment: "+(artifact.newsAssessment?.status||"unknown")+" · "+(artifact.newsAssessment?.signal||"unavailable")+(artifact.newsAssessment?.checkedAt?" · "+artifact.newsAssessment.checkedAt:"")));
