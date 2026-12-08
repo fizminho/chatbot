@@ -114,7 +114,7 @@ export async function getDecisionPerformanceBreakdown(db: D1Database): Promise<D
       SUM(CASE WHEN o.stop_regret_10 IS NOT NULL THEN 1 ELSE 0 END) AS stop_regret_10_sample_count
       FROM decision_outcome o JOIN decision_journal j ON j.id=o.journal_id
       WHERE o.horizon_days IN (5,20,60) AND (
-        j.action IN ('TRIM_REVIEW','REDUCE_RISK','EXIT_REVIEW','HOLD_NO_ADD')
+        j.action IN ('TRIM_REVIEW','REDUCE_RISK','EXIT_REVIEW','HOLD_NO_ADD','Reduce Risk','Exit Review')
         OR j.legacy_action IN ('Reduce Risk','Exit Review')
       )
       GROUP BY j.policy_version,j.action,o.horizon_days
