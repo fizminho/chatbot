@@ -1,6 +1,6 @@
 # UI-12 — Anti-slop workspace redesign
 
-**Status:** UI-12A through UI-12D implemented on branch `ui12-anti-slop-workspace`. Automated validation and manual device QA are pending.
+**Status:** UI-12A through UI-12E implemented on branch `ui12-anti-slop-workspace`. Automated validation and manual device QA are pending.
 
 ## Product intent
 
@@ -90,6 +90,20 @@ The UI is not a marketing page and should not imitate a generic AI dashboard.
 - Added regression checks for section order, task labels, discovery-versus-verdict wording and responsive presentation.
 - Fresh GitHub Actions and manual iPhone Safari QA remain pending.
 
+## UI-12E — Activity, performance and assistant
+
+### Delivered in source
+- Put the unified activity ledger first, followed by the native-currency cash ledger and then backup/import/restore tools.
+- Added section-level explanations while preserving trade and cash source records, type/currency/search filters, pagination, and existing safety text around import and full restore.
+- Placed per-currency performance and incomplete-snapshot guidance beside the chart controls; retained separate USD/MYR histories and existing TWR/XIRR calculations and minimum-observation rules.
+- Grouped existing assistant quick prompts into Portfolio review, Setup & position planning, and Reports. Prompt content and chat API/session behaviour remain unchanged.
+- Kept Assistant explicitly optional and read-only, with a more usable mobile composer and touch-sized controls.
+- No accounting, performance calculation, API, persistence, or trade behaviour changed.
+
+### Validation
+- Added regression checks for Activity section order and retained ledger controls, performance methodology placement, and grouped Assistant prompts.
+- Fresh GitHub Actions and manual iPhone Safari QA remain pending.
+
 ## Remaining redesign phases
 
 ### UI-12B — Overview and holdings
@@ -108,9 +122,7 @@ The UI is not a marketing page and should not imitate a generic AI dashboard.
 - Keep shared basket planning, FX limitations and sample-size warnings visible at the point of use.
 
 ### UI-12E — Activity, performance and assistant
-- Make ledger review easier to scan without obscuring record types or currency.
-- Keep performance methodology and history gaps close to the chart.
-- Treat Assistant as a supporting tool, not the app's primary landing experience.
+- Delivered: ledger-first review, nearby performance methodology and grouped optional Assistant prompts.
 
 ### UI-12F — Final QA
 - Run all automated checks in GitHub Actions.
