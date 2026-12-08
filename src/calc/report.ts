@@ -50,6 +50,7 @@ export interface ComputeReportPosition extends PositionInput {
   name?: string;
   assetType: "equity" | "etf" | "mmf";
   source: "yahoo" | "cache" | "manual" | "unavailable";
+  fetchStatus?: "succeeded" | "failed" | "not_attempted";
   volatilityClass?: "low" | "normal" | "high";
   asOf: string | null;
   exchangeTimezone: string | null;
@@ -316,6 +317,10 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
       bracketStatus: bracket.status,
       bracketNote: bracket.note,
       assessedAt: generatedAt,
+      source: source.source,
+      asOf: source.asOf,
+      assetType: source.assetType,
+      fetchStatus: source.fetchStatus,
     });
     const management = advisePosition({
       assetType: source.assetType,

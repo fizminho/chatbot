@@ -139,4 +139,42 @@ describe("deterministic position evidence assessment", () => {
     expect(result.confidence).toBe("moderate");
     expect(result.dimensions.find(item => item.key === "trend")?.provenance.state).toBe("available");
   });
+
+  it("distinguishes a Worker-budget skip from a failed Yahoo request", () => {
+    const skippedWithoutPrice = assessPositionEvidence({
+      ...base, currentPrice: null, source: "unavailable", asOf: null,
+      freshness: "unknown", fetchStatus: "not_attempted",
+    });
+    const missing = skippedWithoutPrice.dimensions[0].provenance;
+    expect(missing.state).toBe("missing");
+    expect(missing.detail).toContain("skipped to stay within the free Worker request budget");
+    expect(missing.detail).not.toContain("retrieval failed");
+
+    const skippedWithManualPrice = assessPositionEvidence({
+      ...base, source: "manual", asOf: null, freshness: "unknown", fetchStatus: "not_attempted",
+    });
+    const partial = skippedWithManualPrice.dimensions[0].provenance;
+    expect(partial.state).toBe("partial");
+    expect(partial.source).toBe("Manual price");
+    expect(partial.detail).toContain("refresh was skipped");
+  });
+
+  it("uses a manual price as fallback only when an attempted market-data request failed", () => {
+    const result = assessPositionEvidence({
+      ...base, source: "manual", asOf: null, freshness: "unknown", fetchStatus: "failed",
+    });
+    const provenance = result.dimensions[0].provenance;
+    expect(provenance.state).toBe("fallback");
+    expect(provenance.detail).toContain("retrieval failed");
+    expect(provenance.detail).toContain("manually entered price");
+  });
+
+  it("does not label a successful response without usable candles as a fetch failure", () => {
+    const result = assessPositionEvidence({
+      ...base, currentPrice: null, source: "unavailable", asOf: null,
+      freshness: "unknown", fetchStatus: "succeeded",
+    });
+    expect(result.dimensions.every(item => item.provenance.state === "missing")).toBe(true);
+    expect(result.dimensions.every(item => !item.provenance.detail.includes("retrieval failed"))).toBe(true);
+  });
 });

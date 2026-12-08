@@ -58,6 +58,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const barsHeldByTicker=new Map<string,number|null>();
  const managementByTicker=new Map<string,ManagementAdvice>();
  const priceByTicker=new Map<string,number|null>();
+ const fetchStatusByTicker=new Map<string,"succeeded"|"failed"|"not_attempted">();
  const failures:string[]=[];
  const reportFx=await getUsdMyrRate(cache).catch(()=>null);
  const yahooEligible=rows.filter(h=>h.asset_type!=="mmf");
@@ -76,6 +77,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const refreshSymbols=new Set(yahooEligible.slice(0,refreshSlots).map(h=>h.ticker));
  await Promise.all(rows.map(async h=>{
   let price=h.manual_price;
+  fetchStatusByTicker.set(h.ticker,"not_attempted");
   if(h.asset_type!=="mmf"&&!refreshSymbols.has(h.ticker)){
    failures.push(h.ticker+": skipped to stay within the free Worker request budget");
   }
@@ -88,6 +90,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     }else if(!yahooSymbol)yahooSymbol=h.ticker;
     if(!yahooSymbol)throw new Error("Yahoo Finance symbol could not be resolved for this Bursa holding.");
     const data=await getYahooDailyData(yahooSymbol,cache);
+    fetchStatusByTicker.set(h.ticker,data.source==="cache"?"not_attempted":"succeeded");
     const latest=data.candles[data.candles.length-1];
     if(latest){
      price=latest.close;
@@ -103,6 +106,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
      marketData.set(h.ticker,{source:data.source,date:yahooCandleDate(latest.timestamp,data.exchangeTimezone),exchangeTimezone:data.exchangeTimezone,exchangeName:data.exchangeName??null,fullExchangeName:data.fullExchangeName??null,splits:data.splits??[],candles:data.candles,regularMarketPrice:data.regularMarketPrice,regularMarketTime:data.regularMarketTime,indicators,indicatorsV2,regime,benchmarkSymbol:benchmark?.symbol??null,benchmarkAsOf:benchmark?.asOf??null,bracket,bracketV2});
     }
    }catch(error){
+    fetchStatusByTicker.set(h.ticker,"failed");
     failures.push(h.ticker+": "+(error instanceof Error?error.message:"market data unavailable"));
    }
   }
@@ -337,6 +341,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
     marketPrice:priceByTicker.get(h.ticker)??null,
     assetType:h.asset_type as "equity"|"etf"|"mmf",
     source:market?(market.source==="cache"?"cache":"yahoo"):priceByTicker.get(h.ticker)!==null?"manual":"unavailable",
+    fetchStatus:fetchStatusByTicker.get(h.ticker)??"not_attempted",
     asOf:market?.date??null,
     exchangeTimezone:market?.exchangeTimezone??null,
     bracket:finalBracket,

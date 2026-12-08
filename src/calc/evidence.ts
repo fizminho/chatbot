@@ -82,14 +82,22 @@ function provenanceFor(input: PositionEvidenceInput, dimension: Pick<EvidenceDim
   const dateLabel = observedAt ? " Observation date: " + observedAt + "." : " Observation date is unavailable.";
   const detail = state === "available" ? "Inputs are available from the dated market-data source." + dateLabel
     : state === "stale" ? "The available market observation is outside the freshness threshold." + dateLabel
-    : state === "missing" ? "Required evidence is not available; this is a data gap, not negative market evidence."
+    : state === "missing" ? input.fetchStatus === "not_attempted"
+      ? "The Yahoo refresh was skipped to stay within the free Worker request budget. No dated market data is available; this is a data gap, not negative market evidence."
+      : "Required evidence is not available; this is a data gap, not negative market evidence."
     : state === "estimated" ? "This assessment uses estimated inputs rather than a fully measured market observation." + dateLabel
-    : state === "partial" ? input.source === "manual"
-      ? "A manually entered price is available, but dated market candles are not available for a complete technical assessment."
-      : "Only part of the required evidence is available; the dimension remains incomplete." + dateLabel
+    : state === "partial" ? input.fetchStatus === "not_attempted"
+      ? "The Yahoo refresh was skipped to stay within the free Worker request budget. The manually entered price is retained, but dated market candles are unavailable."
+      : input.source === "manual"
+        ? input.fetchStatus === "failed"
+          ? "Yahoo Finance retrieval failed. The manually entered price is retained as a fallback, but dated market candles are unavailable."
+          : "A manually entered price is available, but dated market candles are not available for a complete technical assessment."
+        : "Only part of the required evidence is available; the dimension remains incomplete." + dateLabel
     : state === "fetch_failed" ? "Market-data retrieval failed and no usable price fallback is available."
     : state === "fallback" ? input.fetchStatus === "failed"
-      ? "Live market-data retrieval failed; a manual or cached value is being used as fallback." + dateLabel
+      ? input.source === "manual"
+        ? "Live Yahoo Finance retrieval failed; the manually entered price is being used as fallback." + dateLabel
+        : "Live market-data retrieval failed; cached data is being used as fallback." + dateLabel
       : "Cached market data is being used instead of a live Yahoo Finance response." + dateLabel
     : "Technical evidence is not supported for this money-market fund.";
   return { state, source, observedAt, detail };
