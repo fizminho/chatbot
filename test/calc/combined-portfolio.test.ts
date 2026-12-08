@@ -20,6 +20,21 @@ describe("combined MYR portfolio", () => {
     expect(result.valuationComplete).toBe(true);
   });
 
+  it("subtracts negative USD cash from combined MYR NAV", () => {
+    const result = calculateCombinedPortfolio(
+      [
+        { ticker: "US1", currency: "USD", marketValue: 1000 },
+        { ticker: "MY1", currency: "MYR", marketValue: 500 },
+      ],
+      [{ currency: "USD", amount: -399.7 }, { currency: "MYR", amount: 30 }],
+      4.5,
+    );
+    expect(result.investedValueMyr).toBe(5000);
+    expect(result.cashValueMyr).toBeCloseTo(-1768.65);
+    expect(result.totalValueMyr).toBeCloseTo(3731.35);
+    expect(result.valuationComplete).toBe(true);
+  });
+
   it("withholds all combined weights when a holding price is missing", () => {
     const result = calculateCombinedPortfolio(
       [{ ticker: "US1", currency: "USD", marketValue: 100 }, { ticker: "MY1", currency: "MYR", marketValue: null }],
