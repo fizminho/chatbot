@@ -63,6 +63,19 @@ The UI is not a marketing page and should not imitate a generic AI dashboard.
 - UI-12B automated validation is pending a fresh GitHub Actions run.
 - iPhone Safari visual QA remains pending.
 
+## UI-12C — Position detail
+
+### Delivered in source
+- Reordered the position screen so the deterministic decision, invalidation context and current risk/target levels appear before the daily price chart.
+- Kept the chart, range controls, selected-candle details and overlay legend together as one coherent evidence section.
+- Clarified decision facts and risk levels with restrained panel separation and tabular number alignment.
+- Preserved the structured research record, evidence improvement plan, AI review, news, exit-plan calculations and broker-order disclaimers.
+- No decision logic, price calculations, accounting, trade actions or API contracts changed.
+
+### Validation
+- Added regression checks for decision → levels → chart order and the retained safety caveats.
+- Automated validation and iPhone Safari visual QA are still pending.
+
 ## Remaining redesign phases
 
 ### UI-12B — Overview and holdings
