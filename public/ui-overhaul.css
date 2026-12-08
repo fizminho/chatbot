@@ -1335,3 +1335,15 @@ html {
 .typing-bubble span {
   animation: none !important;
 }
+
+.research-artifact-content{display:grid;gap:1rem}
+.research-artifact-section{border-top:1px solid var(--line);padding-top:.85rem}
+.research-artifact-section h3{font-size:.92rem;margin:0 0 .55rem}
+.research-artifact-section p{margin:.35rem 0;line-height:1.5}
+.research-artifact-evidence{display:grid;gap:.55rem}
+.research-artifact-item{border:1px solid var(--line);border-radius:12px;padding:.75rem}
+.research-artifact-item-top{display:flex;justify-content:space-between;gap:.75rem;align-items:center}
+.research-artifact-item small{display:block;margin-top:.35rem}
+.research-artifact-action{font-weight:700}
+.research-artifact-trigger{padding:.45rem .6rem;border-left:2px solid var(--accent);background:var(--surface-soft);border-radius:0 8px 8px 0}
+.research-artifact-flag,.research-artifact-limitation{color:var(--muted);font-size:.88rem}

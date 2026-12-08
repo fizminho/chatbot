@@ -1,5 +1,6 @@
 import { $, el } from "./dom.js";
 import { money, number } from "./format.js";
+import { renderResearchArtifactInto } from "./research-artifact.js?v=20261208-shared-research";
 
 export function loserCurrency(market){return market.market==="US"?"USD":"MYR"}
 
@@ -177,6 +178,7 @@ export function renderOpportunityWallets(cash){
 
 export function renderOpportunity(data){
  const root=$("#opportunity-result"),a=data.analysis,b=data.bracket,currency=data.currency,fmt=v=>v===null||v===undefined?"N/A":money(v,currency,currency==="MYR"&&v<1?3:2);
+ renderResearchArtifactInto($("#opportunity-research-content"),data.researchArtifact);
  root.hidden=false;$("#opportunity-name").textContent=(data.name||data.ticker)+" · "+data.ticker;
  $("#opportunity-meta").textContent=data.yahooSymbol+" · "+data.assetType.toUpperCase()+" · "+data.currency+" · "+data.asOf+" · "+data.freshness.status+" market data · "+data.exchangeTimezone;
  $("#opportunity-verdict").textContent=a.verdict.replaceAll("_"," ");$("#opportunity-verdict").className="status-chip "+(a.verdict==="potential_setup"?"positive":a.verdict==="insufficient_data"||a.verdict==="hold_manage_existing"?"neutral":"warning");
