@@ -81,4 +81,21 @@ describe("scheduled cron routing contract", () => {
     await task;
     expect(calls).toEqual(["cleanup:789", "losers:789"]);
   });
+  it("routes the every-minute cron only to the queue drain", async () => {
+    const calls: string[] = [];
+    let task: Promise<unknown> | undefined;
+    dispatchScheduled(
+      { cron: "* * * * *", scheduledTime: 42 },
+      { DB: {} as D1Database } as Env,
+      { waitUntil(promise) { task = promise; } },
+      {
+        cleanupExpiredChatRateLimits: async () => { calls.push("cleanup"); },
+        runLoserResearchBackfill: async () => { calls.push("losers"); },
+        runDailyPortfolioSnapshot: async () => { calls.push("snapshot"); },
+        drainLoserQueue: async (_env, now) => { calls.push("drain:" + now); },
+      },
+    );
+    await task;
+    expect(calls).toEqual(["drain:42"]);
+  });
 });

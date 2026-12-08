@@ -189,9 +189,15 @@ export async function upsertLoserOutcomes(db: D1Database, records: LoserOutcomeR
   return statements.length;
 }
 
-export function normalizeLoserBaselineBatchSize(value:unknown):number{
- if(typeof value!=="number"||!Number.isFinite(value))return 2;
- return Math.max(1,Math.min(2,Math.trunc(value)));
+export function resolveLoserBatchCeiling(value:unknown):number{
+ const parsed=typeof value==="string"?Number(value.trim()):typeof value==="number"?value:NaN;
+ if(!Number.isFinite(parsed))return 2;
+ return Math.max(1,Math.min(6,Math.trunc(parsed)));
+}
+export function normalizeLoserBaselineBatchSize(value:unknown,ceiling:number=2):number{
+ const max=Math.max(1,Math.min(6,Math.trunc(ceiling)));
+ if(typeof value!=="number"||!Number.isFinite(value))return Math.min(2,max);
+ return Math.max(1,Math.min(max,Math.trunc(value)));
 }
 
 export interface LoserBaselineQueueInput {
@@ -223,6 +229,23 @@ export async function listPendingLoserBaselineQueue(db:D1Database,limit=5,now=ne
  const bounded=Math.max(1,Math.min(20,Math.trunc(limit)));
  const result=await db.prepare(`SELECT id,market,ticker,yahoo_symbol,name,provider_as_of,provider_session_date,provider_price,provider_change_pct,provider_volume,provider_traded_value,trading_status,attempts,next_attempt_at
  FROM loser_baseline_queue WHERE status='pending' AND attempts<5 AND (next_attempt_at IS NULL OR next_attempt_at<=?) ORDER BY created_at ASC,market,ticker LIMIT ?`).bind(now.toISOString(),bounded).all<PendingLoserBaselineQueueRow>();
+ return result.results??[];
+}
+/**
+ * Atomically leases pending rows so several manual lanes can drain the queue in parallel
+ * without processing the same candidate twice. The lease reuses next_attempt_at, so a lane
+ * that dies leaves rows that become eligible again once the lease expires.
+ */
+export async function claimLoserBaselineQueue(db:D1Database,limit:number,now=new Date(),market?:"US"|"MY"|null,leaseSeconds=120):Promise<PendingLoserBaselineQueueRow[]>{
+ const bounded=Math.max(1,Math.min(6,Math.trunc(limit)));
+ const at=now.toISOString(),leaseUntil=new Date(now.getTime()+leaseSeconds*1000).toISOString();
+ const marketClause=market?" AND market=?":"";
+ const values:unknown[]=[leaseUntil,at,at];if(market)values.push(market);values.push(bounded);
+ const result=await db.prepare(`UPDATE loser_baseline_queue SET next_attempt_at=?,updated_at=? WHERE status='pending' AND id IN (
+  SELECT id FROM loser_baseline_queue WHERE status='pending' AND attempts<5 AND (next_attempt_at IS NULL OR next_attempt_at<=?)${marketClause}
+  ORDER BY provider_session_date DESC,provider_traded_value DESC,market,ticker LIMIT ?)
+  RETURNING id,market,ticker,yahoo_symbol,name,provider_as_of,provider_session_date,provider_price,provider_change_pct,provider_volume,provider_traded_value,trading_status,attempts,next_attempt_at`)
+  .bind(...values).all<PendingLoserBaselineQueueRow>();
  return result.results??[];
 }
 export async function markLoserBaselineQueue(db:D1Database,id:string,action:"processed"|"rejected"|"retry"|"defer",reason:string|null,now=new Date()):Promise<void>{

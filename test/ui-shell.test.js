@@ -149,7 +149,7 @@ describe("Daily Losers full-universe potential setup screen",()=>{
   expect(html).toContain("Refresh Bursa list");
   expect(html).toContain("Potential Setups");
   expect(html).toContain("Confirmed potential setups");
-  expect(html).toContain("Process next batch (2)");
+  expect(html).toContain("Process remaining queue");
   expect(html).not.toContain("Top 20 Losers");
   expect(html).not.toContain('id="losers-us-budget"');
   expect(appJs).toContain("/api/opportunities/losers");
