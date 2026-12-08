@@ -7,14 +7,15 @@ class ResearchArtifactReferenceTests(unittest.TestCase):
     def test_action_gate_and_driver_diff(self):
         result = build_research_change(
             {"action": "HOLD", "asOfDate": "2026-12-05", "gates": ["concentration_over_25"], "driverKeys": ["trend_ma"]},
-            "REDUCE_RISK", ["stop_breached", "concentration_over_25"], ["trend_slope"],
+            "REDUCE_RISK", ["stop_breached", "concentration_over_25"], ["trend_slope"], "escalated",
         )
         self.assertEqual(result["actionChanged"], True)
         self.assertEqual(result["addedGates"], ["stop_breached"])
         self.assertEqual(result["removedGates"], [])
         self.assertEqual(result["addedDrivers"], ["trend_slope"])
         self.assertEqual(result["removedDrivers"], ["trend_ma"])
-        self.assertIn("Action changed from HOLD to REDUCE_RISK.", result["summary"])
+        self.assertEqual(result["transition"], "escalated")
+        self.assertIn("Action changed from HOLD to REDUCE_RISK (escalated).", result["summary"])
 
     def test_unchanged_action_and_gates_are_reported_as_unchanged(self):
         result = build_research_change(
