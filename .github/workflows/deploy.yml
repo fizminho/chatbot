@@ -44,7 +44,7 @@ jobs:
         run: npx wrangler --config ./wrangler.toml deploy --dry-run
 
   deploy-production:
-    name: Deploy Sემბang to Cloudflare
+    name: Deploy Sembang to Cloudflare
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: validate
     runs-on: ubuntu-latest
