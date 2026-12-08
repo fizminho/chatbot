@@ -45,6 +45,8 @@ export function renderResearchArtifactInto(root,artifact){
  for(const [label,values] of changeLists)if(values.length)changed.append(el("p","muted",label+": "+values.join(", ")));
  const quality=section("Data quality and provenance");
  quality.append(el("p","",artifact.dataQuality?.source||"Source unavailable"));
+ quality.append(el("p","muted","News assessment: "+(artifact.newsAssessment?.status||"unknown")+" · "+(artifact.newsAssessment?.signal||"unavailable")+(artifact.newsAssessment?.checkedAt?" · "+artifact.newsAssessment.checkedAt:"")));
+ if(artifact.newsAssessment?.note)quality.append(el("p","research-artifact-limitation",artifact.newsAssessment.note));
  quality.append(el("p","muted","As of "+(artifact.dataQuality?.asOf||"unknown")+" · freshness "+(artifact.dataQuality?.freshness||"unknown")));
  quality.append(el("p","muted","Evidence quality "+number(artifact.dataQuality?.evidenceScore,0)+"/100 · "+(artifact.dataQuality?.evidenceConfidence||"unknown")+" confidence. This is not a probability of profit."));
  for(const flag of artifact.dataQuality?.flags||[])quality.append(el("p","research-artifact-flag","Flag: "+flag));
