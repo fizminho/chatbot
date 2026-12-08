@@ -22,7 +22,17 @@ describe("decision forward outcomes", () => {
     expect(result[0].fwdReturnPct).toBeCloseTo(4, 10);
     expect(result[0].maePct).toBeCloseTo(-4, 10);
     expect(result[0].mfePct).toBeCloseTo(7, 10);
-    expect(result[0]).toMatchObject({ stopHit:false, tp1Hit:true, tp2Hit:false });
+    expect(result[0]).toMatchObject({ stopHit:false, tp1Hit:true, tp2Hit:false, stopRegret10:null });
+    expect(result[1].stopRegret10).toBe(false);
+  });
+
+  it("flags a stop hit followed by a later close above entry within ten sessions", () => {
+    const result = calculateDecisionOutcomes({
+      asOfDate:"2026-01-01", decisionClose:100, stop:98, tp1:null, tp2:null,
+      candles:candles(20),
+    });
+    expect(result[0].stopRegret10).toBeNull();
+    expect(result[1].stopRegret10).toBe(true);
   });
 
   it("uses only bars strictly after the decision date and their highs/lows", () => {
