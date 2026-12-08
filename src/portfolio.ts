@@ -18,6 +18,7 @@ import {calculateAnchoredTargets} from "./calc/exit-plan";
 import type {ComputedReport} from "./calc/report";
 import {decidePosition,buildDecisionActionQueue,type DecisionHistory,type ActionV2} from "./calc/decision";
 import {applyDecisionAuthority} from "./calc/decision/authority";
+import {buildResearchArtifact,type PreviousResearchSnapshot} from "./calc/research-artifact";
 import {formatDecisionV2AttentionSummary,formatDecisionV2Panel} from "./calc/decision/format";
 import {loadCachedPortfolioNews, type PortfolioNewsContext} from "./news/context";
 import {summarizeNewsFindings} from "./news/findings";
@@ -434,7 +435,8 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const asOf=position.asOf!;
   const result=await db.prepare("SELECT action,score,as_of_date,features_json,gates_json FROM decision_journal WHERE ticker=? AND policy_version='decision_v2.0' AND as_of_date<? ORDER BY as_of_date DESC LIMIT 2")
    .bind(position.portfolio.ticker,asOf).all<{action:string;score:number|null;as_of_date:string;features_json:string|null;gates_json:string|null}>();
-  const history:DecisionHistory[]=(result.results??[]).flatMap(row=>{
+  const rows=result.results??[];
+  const history:DecisionHistory[]=rows.flatMap(row=>{
    const allowed:ActionV2[]=["ADD_CANDIDATE","HOLD","HOLD_NO_ADD","WATCH","TRIM_REVIEW","REDUCE_RISK","EXIT_REVIEW","WAIT","WAIT_DATA"];
    if(!allowed.includes(row.action as ActionV2))return [];
    let entryQualityMet=false;
@@ -443,9 +445,26 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    try{const gates=JSON.parse(row.gates_json??"[]");hasActiveGate=Array.isArray(gates)&&gates.length>0;}catch{/* malformed gate history is treated as active */hasActiveGate=true;}
    return [{action:row.action as ActionV2,score:row.score,asOfDate:row.as_of_date,entryQualityMet,hasActiveGate}];
   });
-  return [position.portfolio.ticker,history] as const;
+  let previousResearch:PreviousResearchSnapshot|null=null;
+  const latest=rows[0];
+  if(latest&&history.length){
+   try{
+    const features=JSON.parse(latest.features_json??"{}");
+    const gates=JSON.parse(latest.gates_json??"[]");
+    if(Array.isArray(gates)){
+     previousResearch={
+      action:latest.action,asOfDate:latest.as_of_date,
+      gates:gates.filter((value):value is string=>typeof value==="string"),
+      driverKeys:Array.isArray(features.drivers)?features.drivers.flatMap((driver:unknown)=>
+       driver&&typeof driver==="object"&&"key" in driver&&typeof driver.key==="string"?[driver.key]:[]):[],
+     };
+    }
+   }catch{/* malformed historical research context is not trusted */}
+  }
+  return [position.portfolio.ticker,{history,research:previousResearch}] as const;
  }));
- const previousDecisionByTicker=new Map(previousDecisionResults);
+ const previousDecisionByTicker=new Map(previousDecisionResults.map(([ticker,value])=>[ticker,value.history] as const));
+ const previousResearchByTicker=new Map(previousDecisionResults.map(([ticker,value])=>[ticker,value.research] as const));
  const combinedWeightByTicker=new Map(computedReport.combinedPortfolio.positions.map(item=>[item.ticker,item.weightPct]));
  const navMyr=computedReport.combinedPortfolio.totalValueMyr;
  const combinedNavComplete=computedReport.combinedPortfolio.valuationComplete&&navMyr!==null;
@@ -468,6 +487,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  for(const position of computedReport.positions){
   if(position.assetType==="mmf"||!position.asOf||(position.source!=="yahoo"&&position.source!=="cache")||position.portfolio.quantity<=0){
    position.decisionV2=null;
+   position.researchArtifact=null;
    continue;
   }
   const currentWeight=combinedWeightByTicker.get(position.portfolio.ticker)??null;
@@ -485,6 +505,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    ?((aggregateStopExposureMyr+additionalStopLossMyr)/navMyr)*100:null;
   const decisionFeatures=position.indicatorsV2?calculateV2Features({indicators:position.indicatorsV2,regime:position.regime?.regime??"UNKNOWN",stopLoss:position.bracket.stopLoss,riskReward1:position.bracket.riskReward1}):null;
   decisionFeaturesByTicker.set(position.portfolio.ticker,decisionFeatures);
+  const tickerNewsFinding=newsFindingsByTicker.get(position.portfolio.ticker.toUpperCase());
   position.decisionV2=decidePosition({
    ticker:position.portfolio.ticker,asOfDate:position.asOf,quantity:position.portfolio.quantity,
    close:position.portfolio.marketPrice,stopLoss:position.bracket.stopLoss,
@@ -502,13 +523,21 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    projectedStopExposurePct,
    riskContributionRank:riskRankByTicker.get(position.portfolio.ticker)??null,
    nextEventDate:position.instrumentConfig.nextEventDate,
-   negativeMaterialNews:(newsFindingsByTicker.get(position.portfolio.ticker.toUpperCase())?.status==="checked"
-    ?newsFindingsByTicker.get(position.portfolio.ticker.toUpperCase())!.negativeMaterialNews:null),
-   negativeNewsTone:newsFindingsByTicker.get(position.portfolio.ticker.toUpperCase())?.negativeTone??false,
+   negativeMaterialNews:tickerNewsFinding?.status==="checked"?tickerNewsFinding.negativeMaterialNews:null,
+   negativeNewsTone:tickerNewsFinding?.negativeTone??false,
    barsHeld:barsHeldByTicker.get(position.portfolio.ticker)??null,
    positionReturnAtr:position.portfolio.marketPrice!==null&&position.indicatorsV2?.atr14!==null&&position.indicatorsV2?.atr14!==undefined&&position.indicatorsV2.atr14>0
     ?(position.portfolio.marketPrice-position.portfolio.averageCost)/position.indicatorsV2.atr14:null,
    previousDecisions:previousDecisionByTicker.get(position.portfolio.ticker)??[],
+  });
+  position.researchArtifact=buildResearchArtifact({
+   ticker:position.portfolio.ticker,strategy:position.instrumentConfig.strategy,
+   regime:position.regime?.regime??"UNKNOWN",source:position.source,asOf:position.asOf,
+   freshness:position.freshness.status,evidence:position.evidence,decision:position.decisionV2!,
+   combinedWeightPct:currentWeight,
+   negativeMaterialNews:tickerNewsFinding?.status==="checked"?tickerNewsFinding.negativeMaterialNews:null,
+   negativeNewsTone:tickerNewsFinding?.negativeTone??false,
+   previous:previousResearchByTicker.get(position.portfolio.ticker)??null,
   });
  }
  computedReport.actionQueue=buildDecisionActionQueue(computedReport.positions.flatMap(position=>{
