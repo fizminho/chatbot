@@ -1428,3 +1428,83 @@ body { background: var(--bg); }
   .overview-actions button { width: 100%; }
   .more-link-card { min-height: 86px; }
 }
+
+
+/* UI-12B: make the holdings scan calm, compact and predictable on touch. */
+#view-holdings .toolbar:first-of-type {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+}
+#view-holdings .search-box {
+  min-width: 0;
+  min-height: 44px;
+  border-radius: 9px;
+}
+#view-holdings .toolbar select {
+  min-height: 44px;
+  border-radius: 9px;
+  background-color: var(--surface-soft);
+  color: var(--text);
+}
+#view-holdings .toolbar-secondary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+}
+#view-holdings .toolbar-reset {
+  min-height: 44px;
+  padding-inline: 13px;
+  border-radius: 9px;
+}
+#view-holdings .holding-card {
+  border-radius: 11px;
+  background: var(--surface);
+}
+#view-holdings .holding-title {
+  min-width: 0;
+}
+#view-holdings .holding-title strong {
+  letter-spacing: -.015em;
+}
+#view-holdings .holding-title small {
+  line-height: 1.45;
+}
+#view-holdings .holding-value,
+#view-holdings .holding-pnl,
+#view-holdings .level-cell strong {
+  font-variant-numeric: tabular-nums;
+}
+#view-holdings .holding-meta {
+  align-items: center;
+  line-height: 1.4;
+}
+#view-holdings .holding-levels {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#view-holdings .level-cell {
+  min-width: 0;
+}
+#view-holdings .level-cell strong {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 520px) {
+  #view-holdings .toolbar:first-of-type {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #view-holdings .toolbar-secondary {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  #view-holdings .toolbar-reset {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  #view-holdings .holding-card {
+    padding: 13px;
+  }
+  #view-holdings .holding-levels {
+    gap: 6px;
+  }
+  #view-holdings .level-cell strong {
+    font-size: 11px;
+  }
+}
