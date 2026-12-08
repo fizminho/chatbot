@@ -676,7 +676,6 @@ $("#confirm-import").addEventListener("click",async()=>{
 
 
 let loserMarkets=[];
-function loserBudget(market){return Number($(market.market==="US"?"#losers-us-budget":"#losers-my-budget").value)}
 const LOSER_SNAPSHOT_KEY="sembang-losers-snapshot-v2";
 function persistLoserSnapshot(){
  try{
@@ -689,10 +688,9 @@ function restoreLoserSnapshot(){
   const raw=localStorage.getItem(LOSER_SNAPSHOT_KEY);if(!raw)return false;
   const saved=JSON.parse(raw);if(saved.version!==2||!Array.isArray(saved.markets)||!saved.markets.length)return false;
   loserMarkets=saved.markets;
-  for(const market of loserMarkets){if(Number.isFinite(Number(market.analysisBudget))&&Number(market.analysisBudget)>0)$(market.market==="US"?"#losers-us-budget":"#losers-my-budget").value=String(market.analysisBudget)}
   renderLoserMarkets(loserMarkets,analyseLoserMarket);
   const savedAt=saved.savedAt?new Date(saved.savedAt).toLocaleString("en-MY"):"previous session";
-  $("#losers-status").textContent="Showing saved US and Bursa lists and analysis from "+savedAt+". Nothing was fetched or recalculated. Use a market's Refresh analysis or Fetch latest lists when you want an update.";
+  $("#losers-status").textContent="Showing saved US and Bursa potential setups from "+savedAt+". Nothing was fetched or recalculated. Use a market's Refresh provider data action when you want an update.";
   return true;
  }catch(error){console.warn("Could not restore daily losers snapshot",error);return false}
 }
