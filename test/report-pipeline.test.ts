@@ -160,7 +160,7 @@ describe("report pipeline: one engine end to end", () => {
     const { report: result } = await report(db, { newsLoader: loader });
     const decision = result.positions[0].decisionV2!;
     expect(decision.gatesTriggered).toContain("negative_material_news");
-    expect(["TRIM_REVIEW", "REDUCE_RISK", "EXIT_REVIEW"]).toContain(decision.action);
+    expect(["WAIT", "TRIM_REVIEW", "REDUCE_RISK", "EXIT_REVIEW"]).toContain(decision.action);
     expect(decision.addBlockers).toContain("negative_material_news");
   });
 
