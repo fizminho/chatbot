@@ -139,3 +139,8 @@ The report includes structural bracket v2 and high-watermark trailing v2 as refe
 Phase 9 AI foundations are implemented: versioned and deduplicated prompt sections, placeholder-based structured output, shared numeric-evidence rejection for ILMU and Gemini, scoped AI context, golden report scenarios, and an optional schema-validated ILMU news classifier with deterministic keyword fallback. The news classifier remains disabled by default and is not authoritative when unavailable or invalid.
 
 Phase 9 AI reliability and the Phase 10 hardening programme are implemented. The D1 chat limiter uses an atomic upsert with RETURNING; API handlers and scheduled jobs are separated by domain; and browser feature modules are syntax-checked and import-tested. These are behaviour-preserving changes that do not alter route contracts, decision policy or portfolio calculations. Production deployment remains a separate step.
+
+
+## Structured research context
+
+Holding and standalone opportunity detail views share the deterministic `research_v1` artifact: thesis, sourced supporting evidence, counter-evidence, invalidation, next review, journal-based changes and data-quality provenance. The holding artifact is included in the scoped AI explanation context; the model may phrase it but cannot invent evidence or actions. Numeric claims continue through the placeholder resolver. See `docs/V3_RESEARCH_ARTIFACT.md`.
