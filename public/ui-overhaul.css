@@ -1345,5 +1345,5 @@ html {
 .research-artifact-item-top{display:flex;justify-content:space-between;gap:.75rem;align-items:center}
 .research-artifact-item small{display:block;margin-top:.35rem}
 .research-artifact-action{font-weight:700}
-.research-artifact-trigger{padding:.45rem .6rem;border-left:2px solid var(--accent);background:var(--surface-2);border-radius:0 8px 8px 0}
+.research-artifact-trigger{padding:.45rem .6rem;border-left:2px solid var(--accent);background:var(--surface-soft);border-radius:0 8px 8px 0}
 .research-artifact-flag,.research-artifact-limitation{color:var(--muted);font-size:.88rem}
