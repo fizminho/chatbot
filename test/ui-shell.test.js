@@ -336,7 +336,8 @@ describe("UI-12E activity, performance and assistant workflows",()=>{
   expect(performance.indexOf('class="performance-methodology"')).toBeLessThan(performance.indexOf('class="performance-controls"'));
   expect(performance).toContain("USD and MYR histories are shown separately");
   expect(performance).toContain("Snapshots can contain gaps");
-  expect(performance).toContain("time-weighted return and XIRR");
+  expect(performance).toContain("TWR uses period-end external-flow timing");
+  expect(performance).toContain("XIRR uses dated external cash flows");
   expect(appJs).toContain("Time-weighted return");
   expect(appJs).toContain("Money-weighted return (XIRR)");
  });
