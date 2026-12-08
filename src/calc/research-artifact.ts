@@ -18,6 +18,7 @@ export interface ResearchEvidenceItem {
 
 export interface ResearchArtifact {
   schemaVersion: "research_v1";
+  kind: "holding" | "opportunity";
   ticker: string;
   currency: "USD" | "MYR";
   asOfDate: string | null;
@@ -33,8 +34,8 @@ export interface ResearchArtifact {
     basis: string;
   };
   nextAction: {
-    action: DecisionV2["action"];
-    label: DecisionV2["legacyActionLabel"];
+    action: string;
+    label: string;
     reviewAt: string;
     triggers: Array<{ condition: string; level: number | null }>;
   };
@@ -167,6 +168,7 @@ export function buildResearchArtifact(input: ResearchArtifactInput): ResearchArt
 
   return {
     schemaVersion: "research_v1",
+    kind: "holding",
     ticker: input.ticker,
     currency: input.currency,
     asOfDate: decision.asOfDate || input.asOf,
@@ -190,6 +192,80 @@ export function buildResearchArtifact(input: ResearchArtifactInput): ResearchArt
       addedDrivers,
       removedDrivers,
       summary: changeSummary,
+    },
+    dataQuality: {
+      source,
+      asOf: input.asOf,
+      freshness: input.freshness,
+      evidenceScore: input.evidence.score,
+      evidenceConfidence: input.evidence.confidence,
+      flags,
+      limitations,
+    },
+    isProbability: false,
+  };
+}
+
+
+export interface OpportunityResearchArtifactInput {
+  ticker: string;
+  currency: "USD" | "MYR";
+  source: "yahoo" | "cache" | "manual" | "unavailable";
+  asOf: string | null;
+  freshness: string;
+  evidence: PositionEvidenceAssessment;
+  regime: string;
+  thesisReason: string;
+  supportingEvidence: Array<{ key: string; text: string; contribution?: number | null }>;
+  counterEvidence: string[];
+  invalidationLevel: number | null;
+  invalidationBasis: string;
+  action: string;
+  actionLabel: string;
+  reviewAt: string;
+  triggers: Array<{ condition: string; level: number | null }>;
+}
+
+/** Uses the same serialisable artifact contract for a standalone opportunity review. */
+export function buildOpportunityResearchArtifact(input: OpportunityResearchArtifactInput): ResearchArtifact {
+  const source = sourceLabel(input.source);
+  const flags = unique([
+    ...input.evidence.dimensions.filter(dimension => dimension.provenance.state !== "available").map(dimension => dimension.key + ":" + dimension.provenance.state),
+    ...(input.freshness !== "fresh" ? ["market_data_" + input.freshness] : []),
+  ]);
+  const limitations = unique([
+    ...input.evidence.limitations,
+    ...input.evidence.dimensions.filter(dimension => dimension.provenance.state !== "available")
+      .map(dimension => dimension.label + ": " + dimension.provenance.detail),
+  ]);
+  return {
+    schemaVersion: "research_v1",
+    kind: "opportunity",
+    ticker: input.ticker,
+    currency: input.currency,
+    asOfDate: input.asOf,
+    thesis: { strategy: "opportunity_review", regime: input.regime, reason: input.thesisReason },
+    supportingEvidence: input.supportingEvidence.slice(0, 4).map(value =>
+      item(value.key, value.text, value.contribution ?? null, source, input.asOf)),
+    counterEvidence: input.counterEvidence.slice(0, 8).map((text, index) =>
+      item("opportunity_risk_" + (index + 1), text, null, "Deterministic opportunity assessment", input.asOf)),
+    invalidation: { level: input.invalidationLevel, basis: input.invalidationBasis },
+    nextAction: {
+      action: input.action,
+      label: input.actionLabel,
+      reviewAt: input.reviewAt,
+      triggers: input.triggers,
+    },
+    whatChanged: {
+      previousAsOfDate: null,
+      previousAction: null,
+      actionChanged: null,
+      transition: null,
+      addedGates: [],
+      removedGates: [],
+      addedDrivers: [],
+      removedDrivers: [],
+      summary: "No prior opportunity journal snapshot is available; no change is inferred.",
     },
     dataQuality: {
       source,
