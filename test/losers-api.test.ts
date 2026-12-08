@@ -146,7 +146,7 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
   expect(body.markets[0].journal.rowsUpserted).toBe(13);
   expect(body.markets[0].historyBudget).toMatchObject({used:12,deferred:8});
   expect(vi.mocked(getYahooDailyData)).toHaveBeenCalledTimes(14); // benchmark, twelve network symbols and one cached provider candidate
-  expect(state.batches.find(batch=>batch[0]?.sql.includes("loser_candidate_journal"))).toHaveLength(13);
+  expect(state.batches.find(batch=>batch[0]?.sql.includes("INSERT INTO loser_candidate_journal"))).toHaveLength(13);
   expect(state.batches.find(batch=>batch[0]?.sql.includes("loser_baseline_queue"))).toHaveLength(21);
  });
 
