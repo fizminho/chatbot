@@ -139,3 +139,8 @@ The report includes structural bracket v2 and high-watermark trailing v2 as refe
 Phase 9 AI foundations are implemented: versioned and deduplicated prompt sections, placeholder-based structured output, shared numeric-evidence rejection for ILMU and Gemini, scoped AI context, golden report scenarios, and an optional schema-validated ILMU news classifier with deterministic keyword fallback. The news classifier remains disabled by default and is not authoritative when unavailable or invalid.
 
 Phase 9 AI reliability and the Phase 10 hardening programme are implemented. The D1 chat limiter uses an atomic upsert with RETURNING; API handlers and scheduled jobs are separated by domain; and browser feature modules are syntax-checked and import-tested. These are behaviour-preserving changes that do not alter route contracts, decision policy or portfolio calculations. Production deployment remains a separate step.
+
+
+## V3 persistent decision monitoring
+
+The weekday portfolio snapshot now reconciles deterministic DecisionV2 review triggers into D1 state. Trigger episodes retain first-seen and last-evaluated timestamps, their current state, an optional level and the originating decision-journal identifier. The Overview shows unseen triggers as “Triggered since you last looked”, retains active warnings and keeps recent resolved/expired history available. Stale, missing or undated market data changes an active trigger to `unable_to_evaluate` rather than clearing it. This uses the already-computed report and adds no Yahoo requests, intraday polling or paid notification service. Apply `0021_decision_monitoring_triggers.sql` before deploying the UI. See `docs/V3_PERSISTENT_MONITORING.md`.
