@@ -20,7 +20,7 @@ const schema:Record<string,string[]>={
  portfolio_value_history:["currency","snapshot_date","recorded_at","total_value","net_external_flow","completeness"],
  holding_ai_analyses:["id","ticker","created_at","model","prompt_version","news_snapshot_json","analysis_text","created_by"],
  decision_journal:["id","ticker","as_of_date","policy_version","action","news_decision","close","features_json","created_at"],
- decision_outcome:["journal_id","horizon_days","resolved_at"],
+ decision_outcome:["journal_id","horizon_days","stop_regret_10","resolved_at"],
  instrument_config:["ticker","asset_type","sellable","lot_size","fractional","strategy","updated_at"],
  loser_candidate_journal:["id","market","ticker","yahoo_symbol","as_of_date","policy_version","losers_verdict","drop_cause","close","features_json","in_pool","created_at"],
  loser_watchlist:["market","ticker","added_date","expires_date","trigger_level","trigger_text","last_verdict","updated_at"],
