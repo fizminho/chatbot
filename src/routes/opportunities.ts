@@ -449,7 +449,6 @@ export async function opportunityLosersEndpoint(request:Request,env:Env):Promise
      const values=new Map(parts.map(part=>[part.type,part.value]));
      return values.get("year")+"-"+values.get("month")+"-"+values.get("day");
     };
-    const selectedSet=new Set(selection.tickers.map(ticker=>ticker.toUpperCase()));
     const queueRows=source.candidates.flatMap(candidate=>{
      const providerAsOf=candidate.providerAsOf??source.asOf??null,sessionDate=providerSessionDate(providerAsOf);
      if(!providerAsOf||!sessionDate)return [];
