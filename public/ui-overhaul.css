@@ -1431,7 +1431,7 @@ body { background: var(--bg); }
 
 
 /* UI-12B: make the holdings scan calm, compact and predictable on touch. */
-#view-holdings .toolbar:first-of-type {
+#view-holdings > .toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: stretch;
@@ -1488,7 +1488,7 @@ body { background: var(--bg); }
   overflow-wrap: anywhere;
 }
 @media (max-width: 520px) {
-  #view-holdings .toolbar:first-of-type {
+  #view-holdings > .toolbar {
     grid-template-columns: minmax(0, 1fr);
   }
   #view-holdings .toolbar-secondary {
