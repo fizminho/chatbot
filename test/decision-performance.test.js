@@ -52,6 +52,30 @@ describe("decision performance sample guard", () => {
     expect(model.performance.unresolvedByHorizon[0].unresolvedRows).toBe(35);
   });
 
+
+  it("compares Daily Losers verdict buckets with the in-pool baseline only when both samples qualify", () => {
+    const model = decisionPerformanceViewModel({
+      performance: {
+        loserBaseline: [
+          { market: "US", verdict: "candidate_stabilising", dropCause: "capitulation", horizonDays: 10,
+            n: 30, status: "ready", meanExcessPct: 2.1, meanMaePct: -3.4, stopHitRatePct: 20,
+            baselineN: 29, baselineMeanExcessPct: 0.5, excessVsBaselinePct: 1.6 },
+          { market: "MY", verdict: "watch_only", dropCause: "market_wide", horizonDays: 20,
+            n: 29, status: "insufficient_sample", meanExcessPct: 4, baselineN: 35,
+            baselineMeanExcessPct: 0.8, excessVsBaselinePct: 3.2 },
+          { market: "US", verdict: "candidate_stabilising", dropCause: "market_wide", horizonDays: 20,
+            n: 30, status: "ready", meanExcessPct: 2, meanMaePct: -2, stopHitRatePct: 10,
+            baselineN: 40, baselineMeanExcessPct: 0.5, excessVsBaselinePct: 1.5 },
+        ],
+      },
+    });
+    expect(model.performance.loserBaseline[0].ready).toBe(true);
+    expect(model.performance.loserBaseline[0].excessVsBaselinePct).toBeNull();
+    expect(model.performance.loserBaseline[1].ready).toBe(false);
+    expect(model.performance.loserBaseline[1].meanExcessPct).toBeNull();
+    expect(model.performance.loserBaseline[2].excessVsBaselinePct).toBe(1.5);
+  });
+
   it("withholds paired-change and action-flip percentages below their own sample thresholds", () => {
     const model = decisionPerformanceViewModel({
       pairedDecisions: { pairedCount: 29, sameActionCount: 20, changedActionCount: 9, changedActionPct: 31.03 },
