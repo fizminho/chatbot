@@ -1,0 +1,732 @@
+diff -ruN -x node_modules a/chatbot-main/migrations/0023_loser_assessment_cache.sql b/chatbot-main/migrations/0023_loser_assessment_cache.sql
+--- a/chatbot-main/migrations/0023_loser_assessment_cache.sql	1970-01-01 00:00:00.000000000 +0000
++++ b/chatbot-main/migrations/0023_loser_assessment_cache.sql	2026-12-08 22:54:27.631633510 +0000
+@@ -0,0 +1,12 @@
++-- Durable per-candidate Daily Losers assessments, so a refresh can render results without
++-- re-fetching Yahoo history or recomputing indicators (Workers Free has a 10 ms CPU budget).
++CREATE TABLE IF NOT EXISTS loser_assessment_cache (
++  market TEXT NOT NULL CHECK (market IN ('US','MY')),
++  ticker TEXT NOT NULL,
++  session_date TEXT NOT NULL,
++  payload_json TEXT NOT NULL,
++  saved_at TEXT NOT NULL,
++  PRIMARY KEY (market, ticker, session_date)
++);
++CREATE INDEX IF NOT EXISTS idx_loser_assessment_cache_saved
++  ON loser_assessment_cache(saved_at);
+diff -ruN -x node_modules a/chatbot-main/public/app.js b/chatbot-main/public/app.js
+--- a/chatbot-main/public/app.js	2026-12-08 14:16:16.000000000 +0000
++++ b/chatbot-main/public/app.js	2026-12-08 22:49:21.701863476 +0000
+@@ -729,36 +729,82 @@
+ async function analyseLoserMarket(market){
+  return refreshLoserList(market.market);
+ }
++async function fetchLoserList(market){
++ const response=await fetch("/api/opportunities/losers?market="+market+"&refresh=1",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
++ if(!response.ok)throw new Error(data.message||data.error||"List refresh failed.");
++ const updated=(data.markets||[]).find(item=>item.market===market);
++ if(!updated)throw new Error("No "+market+" result returned.");
++ loserMarkets=[...loserMarkets.filter(item=>item.market!==market),updated].sort((x,y)=>x.market==="US"?-1:1);
++ persistLoserSnapshot();renderLoserMarkets(loserMarkets,analyseLoserMarket);
++ return updated;
++}
++const LOSER_DRAIN_LANES=3,LOSER_DRAIN_MAX_MS=120000;
++async function loserBatchCeiling(){
++ try{const response=await fetch("/api/opportunities/losers/queue-status",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
++  const n=Number(data?.processing?.manualBatchMax);if(response.ok&&Number.isInteger(n)&&n>=1)return n;}catch{/* fall back to the safe default */}
++ return 2;
++}
++/* Drains the baseline queue with several parallel lanes. The server leases rows atomically, so lanes never overlap. */
++async function drainLoserQueue(market,onProgress){
++ const batch=await loserBatchCeiling(),started=Date.now(),totals={processed:0,rejected:0,deferred:0,claimed:0,remaining:null,errors:0,stoppedEarly:false};
++ const lane=async()=>{
++  for(;;){
++   if(Date.now()-started>LOSER_DRAIN_MAX_MS){totals.stoppedEarly=true;return}
++   let data;
++   try{
++    const response=await fetch("/api/opportunities/losers/run-research",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(market?{maxCandidates:batch,market}:{maxCandidates:batch}),cache:"no-store"});
++    data=await response.json();
++    if(!response.ok)throw new Error(data.message||data.error||"Research batch failed.");
++   }catch(error){totals.errors++;if(totals.errors>=3){totals.lastError=error instanceof Error?error.message:"Research batch failed.";return}continue}
++   totals.processed+=data.baselineQueueProcessed||0;totals.rejected+=data.baselineQueueRejected||0;totals.deferred+=data.baselineQueueDeferred||0;totals.claimed+=data.baselineQueueClaimed||0;
++   if(typeof data.queueRemaining==="number")totals.remaining=data.queueRemaining;
++   if(onProgress)onProgress(totals);
++   if(!data.baselineQueueClaimed)return;
++  }
++ };
++ await Promise.all(Array.from({length:LOSER_DRAIN_LANES},lane));
++ return totals;
++}
++const loserBackground={US:false,MY:false};
+ async function refreshLoserList(market){
+- const button=$(market==="US"?"#losers-us-refresh":"#losers-my-refresh"),status=$("#losers-status");
+- button.disabled=true;button.textContent=market==="US"?"Refreshing US…":"Refreshing Bursa…";
+- status.textContent="Fetching the latest "+(market==="US"?"US":"Bursa")+" provider universe and processing eligible decliners…";
++ const button=$(market==="US"?"#losers-us-refresh":"#losers-my-refresh"),status=$("#losers-status"),label=market==="US"?"US":"Bursa";
++ if(loserBackground[market]){status.textContent=label+" is still being assessed in the background. It will update when finished.";return}
++ button.disabled=true;button.textContent="Refreshing "+label+"…";
++ status.textContent="Fetching the latest "+label+" provider universe and processing eligible decliners…";
++ let continueInBackground=false;
+  try{
+-  const response=await fetch("/api/opportunities/losers?market="+market+"&refresh=1",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
+-  if(!response.ok)throw new Error(data.message||data.error||"List refresh failed.");
+-  const updated=(data.markets||[]).find(item=>item.market===market);
+-  if(!updated)throw new Error("No "+market+" result returned.");
+-  loserMarkets=[...loserMarkets.filter(item=>item.market!==market),updated].sort((x,y)=>x.market==="US"?-1:1);
+-  persistLoserSnapshot();renderLoserMarkets(loserMarkets,analyseLoserMarket);
++  const updated=await fetchLoserList(market);
+   if(updated.error){status.textContent=updated.error;return}
+-  const processing=updated.processing||{};
+-  status.textContent=market+" processed "+(processing.assessedCandidates??0)+" of "+(processing.eligibleCandidates??0)+" eligible decliners. "+(processing.potentialSetups??0)+" potential setups qualify; "+(processing.pendingCandidates??0)+" remain queued. The other market list was not changed.";
++  const processing=updated.processing||{},summary=p=>label+" processed "+(p.assessedCandidates??0)+" of "+(p.eligibleCandidates??0)+" eligible decliners. "+(p.potentialSetups??0)+" potential setups qualify; "+(p.pendingCandidates??0)+" remain queued.";
++  if((processing.pendingCandidates??0)>0){
++   continueInBackground=true;loserBackground[market]=true;
++   status.textContent=summary(processing)+" Assessing the rest in the background — you can keep using the app.";
++   void (async()=>{
++    try{
++     const totals=await drainLoserQueue(market,t=>{status.textContent=label+": assessed "+(t.processed+t.rejected)+" more decliners in the background"+(t.remaining!=null?" · "+t.remaining+" left":"")+"…"});
++     const done=await fetchLoserList(market),p=done.processing||{};
++     status.textContent=summary(p)+(totals.stoppedEarly||totals.lastError?" Background run paused"+(totals.lastError?" ("+totals.lastError+")":" (time limit)")+"; the server keeps working through the queue every minute, so refresh again shortly.":" Updated automatically.");
++    }catch(error){status.textContent=label+" background update failed: "+(error.message||"unknown error")+". Your previous list is unchanged."}
++    finally{loserBackground[market]=false}
++   })();
++   return;
++  }
++  status.textContent=summary(processing)+" The other market list was not changed.";
+  }catch(error){status.textContent=error.message||"List refresh failed."}
+  finally{button.disabled=false;button.textContent=market==="US"?"Refresh US list":"Refresh Bursa list"}
+ }
+ async function runLoserBaselineBatch(){
+  const button=$("#losers-run-baseline"),status=$("#losers-status");
+  button.disabled=true;button.textContent="Processing…";
+- status.textContent="Running full V2 assessment for the next two queued decliners using their original provider sessions and unchanged eligibility thresholds…";
++ status.textContent="Running full V2 assessment on the queued decliners using their original provider sessions and unchanged eligibility thresholds…";
+  try{
+-  const response=await fetch("/api/opportunities/losers/run-research",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({maxCandidates:2}),cache:"no-store"});
+-  const data=await response.json();
+-  if(!response.ok)throw new Error(data.message||data.error||"The next research batch could not run.");
++  const totals=await drainLoserQueue(null,t=>{status.textContent="Assessed "+(t.processed+t.rejected)+" queued decliners"+(t.remaining!=null?" · "+t.remaining+" left":"")+"…"});
+   let queueText="";
+   try{const queueResponse=await fetch("/api/opportunities/losers/queue-status",{headers:{Accept:"application/json"},cache:"no-store"});const queue=await queueResponse.json();if(queueResponse.ok&&queue.status==="ready")queueText=" Queue now: "+queue.queue.pending+" pending, "+queue.queue.processed+" processed, "+queue.queue.rejected+" rejected.";}catch{/* the run summary remains useful without a queue refresh */}
+-  status.textContent="Research batch complete. "+data.baselineQueueProcessed+" fully assessed · "+data.baselineQueueRejected+" rejected by unchanged hard filters · "+data.baselineQueueDeferred+" deferred. Yahoo symbols used: "+data.yahooSymbolsUsed+"/12."+queueText+" No portfolio data was changed.";
++  for(const item of [...loserMarkets])try{await fetchLoserList(item.market)}catch{/* keep the previous list for this market */}
++  status.textContent="Research complete. "+totals.processed+" fully assessed · "+totals.rejected+" rejected by unchanged hard filters · "+totals.deferred+" deferred."+queueText+(totals.lastError?" Stopped early: "+totals.lastError:"")+" No portfolio data was changed.";
+  }catch(error){status.textContent=error instanceof Error?error.message:"Manual baseline research failed."}
+- finally{button.disabled=false;button.textContent="Process next batch (2)"}
++ finally{button.disabled=false;button.textContent="Process remaining queue"}
+ }
+ function toggleOpportunitySizing(){const budget=$("#opportunity-sizing").value==="spend";$("#opportunity-quantity-field").hidden=budget;$("#opportunity-spend-field").hidden=!budget;$("#opportunity-form [name=quantity]").required=!budget;$("#opportunity-form [name=spend]").required=budget}
+ async function loadOpportunityCash(){
+diff -ruN -x node_modules a/chatbot-main/public/index.html b/chatbot-main/public/index.html
+--- a/chatbot-main/public/index.html	2026-12-08 14:16:16.000000000 +0000
++++ b/chatbot-main/public/index.html	2026-12-08 22:43:57.653333015 +0000
+@@ -143,7 +143,7 @@
+         <section id="view-movers" class="view" aria-labelledby="movers-title">
+           <div class="page-heading"><div><p class="eyebrow">FULL-UNIVERSE RESEARCH</p><h1 id="movers-title">Potential Setups</h1><p class="muted">Assess the complete eligible provider universe, then show only confirmed research setups.</p></div></div>
+           <section class="panel losers-panel">
+-            <div class="panel-heading"><div><p class="eyebrow">FULL-UNIVERSE ASSESSMENT</p><h2>Confirmed potential setups</h2><p class="muted">Existing provider sources and thresholds are unchanged. Only counters that pass the complete V2 assessment appear here.</p></div><button id="losers-us-refresh" class="secondary-button" data-market="US" type="button">Refresh US list</button><button id="losers-my-refresh" class="secondary-button" data-market="MY" type="button">Refresh Bursa list</button><button id="losers-run-baseline" class="primary-button" type="button">Process next batch (2)</button></div>
++            <div class="panel-heading"><div><p class="eyebrow">FULL-UNIVERSE ASSESSMENT</p><h2>Confirmed potential setups</h2><p class="muted">Existing provider sources and thresholds are unchanged. Only counters that pass the complete V2 assessment appear here.</p></div><button id="losers-us-refresh" class="secondary-button" data-market="US" type="button">Refresh US list</button><button id="losers-my-refresh" class="secondary-button" data-market="MY" type="button">Refresh Bursa list</button><button id="losers-run-baseline" class="primary-button" type="button">Process remaining queue</button></div>
+             <section class="loser-basket panel" aria-labelledby="loser-basket-title">
+               <div class="panel-heading"><div><p class="eyebrow">SHARED BASKET PLANNER</p><h3 id="loser-basket-title">Plan a research basket</h3><p class="muted">One shared budget across both markets, subject to native cash, fresh FX, portfolio weight, sector and stop-risk limits.</p></div></div>
+               <div class="losers-budgets"><label class="form-field">Total budget<input id="losers-basket-budget" type="number" min="1" step="0.01" inputmode="decimal" value="1000"></label><label class="form-field">Budget currency<select id="losers-basket-currency"><option value="MYR">MYR</option><option value="USD">USD</option></select></label><label class="form-field">Maximum names<input id="losers-basket-max-names" type="number" min="1" max="10" step="1" value="3"></label><button id="losers-basket-plan" class="primary-button" type="button">Plan basket</button></div>
+Binary files a/chatbot-main/python/__pycache__/accounting_v2_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/accounting_v2_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/accumulation_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/accumulation_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/basket_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/basket_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/bracket_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/bracket_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/bracket_v2_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/bracket_v2_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/bursa_ticks_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/bursa_ticks_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/data_freshness_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/data_freshness_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/decision_outcomes_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/decision_outcomes_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/decision_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/decision_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/decision_triggers_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/decision_triggers_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/drop_cause_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/drop_cause_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/features_v2_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/features_v2_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/freshness_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/freshness_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/fx_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/fx_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/historical_signal_research_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/historical_signal_research_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/historical_simulation_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/historical_simulation_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/historical_technical_replay_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/historical_technical_replay_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/indicator_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/indicator_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/indicator_v2_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/indicator_v2_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/losers_basket_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/losers_basket_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/losers_outcomes_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/losers_outcomes_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/losers_plan_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/losers_plan_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/management_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/management_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/monitoring_history_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/monitoring_history_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/opportunity_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/opportunity_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/portfolio_history_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/portfolio_history_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/portfolio_risk_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/portfolio_risk_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/portfolio_risk_v2_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/portfolio_risk_v2_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/report_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/report_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/research_artifact_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/research_artifact_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/stabilisation_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/stabilisation_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_accounting_v2_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_accounting_v2_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_accumulation_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_accumulation_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_basket_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_basket_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_bracket_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_bracket_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_bracket_v2_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_bracket_v2_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_bursa_ticks_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_bursa_ticks_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_data_freshness_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_data_freshness_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_decision_outcomes_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_decision_outcomes_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_decision_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_decision_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_decision_triggers_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_decision_triggers_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_drop_cause_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_drop_cause_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_features_v2_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_features_v2_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_freshness_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_freshness_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_fx_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_fx_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_historical_signal_research_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_historical_signal_research_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_historical_simulation_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_historical_simulation_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_historical_technical_replay_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_historical_technical_replay_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_indicator_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_indicator_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_indicator_v2_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_indicator_v2_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_losers_basket_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_losers_basket_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_losers_outcomes_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_losers_outcomes_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_losers_plan_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_losers_plan_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_management_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_management_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_monitoring_history_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_monitoring_history_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_opportunity_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_opportunity_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_portfolio_history_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_portfolio_history_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_portfolio_risk_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_portfolio_risk_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_portfolio_risk_v2_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_portfolio_risk_v2_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_report_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_report_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_research_artifact_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_research_artifact_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_stabilisation_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_stabilisation_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_trailing_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_trailing_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_trailing_v2_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_trailing_v2_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/test_volatility_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/test_volatility_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/trailing_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/trailing_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/trailing_v2_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/trailing_v2_reference.cpython-312.pyc differ
+Binary files a/chatbot-main/python/__pycache__/volatility_reference.cpython-312.pyc and b/chatbot-main/python/__pycache__/volatility_reference.cpython-312.pyc differ
+diff -ruN -x node_modules a/chatbot-main/src/calc/losers/assessment-store.ts b/chatbot-main/src/calc/losers/assessment-store.ts
+--- a/chatbot-main/src/calc/losers/assessment-store.ts	1970-01-01 00:00:00.000000000 +0000
++++ b/chatbot-main/src/calc/losers/assessment-store.ts	2026-12-08 22:54:27.632552339 +0000
+@@ -0,0 +1,67 @@
++import type { D1Database, Env } from "../../types";
++
++export interface StoredLoserAssessment { payload: Record<string, unknown>; savedAt: string }
++export interface LoserAssessmentToSave { market: "US" | "MY"; ticker: string; sessionDate: string; payload: Record<string, unknown> }
++
++/** How long a saved assessment may be reused. Default 24h; clamp 15 minutes to 48 hours. */
++export function resolveLoserResultTtlMs(env: Pick<Env, "LOSERS_RESULT_TTL_MINUTES">): number {
++  const parsed = Number(String(env.LOSERS_RESULT_TTL_MINUTES ?? "").trim());
++  const minutes = Number.isFinite(parsed) && parsed > 0 ? Math.trunc(parsed) : 1440;
++  return Math.max(15, Math.min(2880, minutes)) * 60 * 1000;
++}
++
++/** Exchange-local calendar date for a provider timestamp (ISO date or instant). */
++export function providerSessionDate(market: "US" | "MY", value: string | null | undefined): string | null {
++  if (!value) return null;
++  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
++  const parsed = new Date(value);
++  if (!Number.isFinite(parsed.getTime())) return null;
++  const parts = new Intl.DateTimeFormat("en-CA", {
++    timeZone: market === "US" ? "America/New_York" : "Asia/Kuala_Lumpur", year: "numeric", month: "2-digit", day: "2-digit",
++  }).formatToParts(parsed);
++  const values = new Map(parts.map(part => [part.type, part.value]));
++  return values.get("year") + "-" + values.get("month") + "-" + values.get("day");
++}
++
++export async function saveLoserAssessments(db: D1Database, rows: LoserAssessmentToSave[], now = new Date()): Promise<number> {
++  if (!rows.length) return 0;
++  const savedAt = now.toISOString();
++  const statements = rows.slice(0, 200).map(row => db.prepare(
++    `INSERT INTO loser_assessment_cache (market,ticker,session_date,payload_json,saved_at) VALUES (?,?,?,?,?)
++     ON CONFLICT(market,ticker,session_date) DO UPDATE SET payload_json=excluded.payload_json,saved_at=excluded.saved_at`)
++    .bind(row.market, row.ticker.toUpperCase(), row.sessionDate, JSON.stringify(row.payload), savedAt));
++  // Opportunistic pruning keeps the table small without a dedicated cron.
++  statements.push(db.prepare("DELETE FROM loser_assessment_cache WHERE saved_at<?")
++    .bind(new Date(now.getTime() - 4 * 24 * 60 * 60 * 1000).toISOString()));
++  await db.batch(statements);
++  return rows.length;
++}
++
++export async function loadLoserAssessments(
++  db: D1Database, market: "US" | "MY", wanted: Map<string, string>, maxAgeMs: number, now = new Date(),
++): Promise<Map<string, StoredLoserAssessment>> {
++  const found = new Map<string, StoredLoserAssessment>();
++  const dates = [...new Set(wanted.values())];
++  if (!dates.length) return found;
++  const oldest = new Date(now.getTime() - maxAgeMs).toISOString();
++  const placeholders = dates.map(() => "?").join(",");
++  const result = await db.prepare(
++    `SELECT ticker,session_date,payload_json,saved_at FROM loser_assessment_cache
++     WHERE market=? AND saved_at>=? AND session_date IN (${placeholders})`)
++    .bind(market, oldest, ...dates).all<{ ticker: string; session_date: string; payload_json: string; saved_at: string }>();
++  for (const row of result.results ?? []) {
++    if (wanted.get(row.ticker) !== row.session_date) continue;
++    try {
++      const payload = JSON.parse(row.payload_json) as Record<string, unknown>;
++      if (payload && typeof payload === "object" && !Array.isArray(payload)) found.set(row.ticker, { payload, savedAt: row.saved_at });
++    } catch { /* malformed saved payloads are recomputed */ }
++  }
++  return found;
++}
++
++export async function hasLoserAssessment(db: D1Database, market: "US" | "MY", ticker: string, sessionDate: string, maxAgeMs: number, now = new Date()): Promise<boolean> {
++  const oldest = new Date(now.getTime() - maxAgeMs).toISOString();
++  const row = await db.prepare("SELECT 1 AS present FROM loser_assessment_cache WHERE market=? AND ticker=? AND session_date=? AND saved_at>=? LIMIT 1")
++    .bind(market, ticker.toUpperCase(), sessionDate, oldest).first<{ present: number }>();
++  return !!row;
++}
+diff -ruN -x node_modules a/chatbot-main/src/calc/losers/journal.ts b/chatbot-main/src/calc/losers/journal.ts
+--- a/chatbot-main/src/calc/losers/journal.ts	2026-12-08 14:16:16.000000000 +0000
++++ b/chatbot-main/src/calc/losers/journal.ts	2026-12-08 22:43:36.176653362 +0000
+@@ -189,9 +189,15 @@
+   return statements.length;
+ }
+ 
+-export function normalizeLoserBaselineBatchSize(value:unknown):number{
+- if(typeof value!=="number"||!Number.isFinite(value))return 2;
+- return Math.max(1,Math.min(2,Math.trunc(value)));
++export function resolveLoserBatchCeiling(value:unknown):number{
++ const parsed=typeof value==="string"?Number(value.trim()):typeof value==="number"?value:NaN;
++ if(!Number.isFinite(parsed))return 2;
++ return Math.max(1,Math.min(6,Math.trunc(parsed)));
++}
++export function normalizeLoserBaselineBatchSize(value:unknown,ceiling:number=2):number{
++ const max=Math.max(1,Math.min(6,Math.trunc(ceiling)));
++ if(typeof value!=="number"||!Number.isFinite(value))return Math.min(2,max);
++ return Math.max(1,Math.min(max,Math.trunc(value)));
+ }
+ 
+ export interface LoserBaselineQueueInput {
+@@ -225,6 +231,23 @@
+  FROM loser_baseline_queue WHERE status='pending' AND attempts<5 AND (next_attempt_at IS NULL OR next_attempt_at<=?) ORDER BY created_at ASC,market,ticker LIMIT ?`).bind(now.toISOString(),bounded).all<PendingLoserBaselineQueueRow>();
+  return result.results??[];
+ }
++/**
++ * Atomically leases pending rows so several manual lanes can drain the queue in parallel
++ * without processing the same candidate twice. The lease reuses next_attempt_at, so a lane
++ * that dies leaves rows that become eligible again once the lease expires.
++ */
++export async function claimLoserBaselineQueue(db:D1Database,limit:number,now=new Date(),market?:"US"|"MY"|null,leaseSeconds=120):Promise<PendingLoserBaselineQueueRow[]>{
++ const bounded=Math.max(1,Math.min(6,Math.trunc(limit)));
++ const at=now.toISOString(),leaseUntil=new Date(now.getTime()+leaseSeconds*1000).toISOString();
++ const marketClause=market?" AND market=?":"";
++ const values:unknown[]=[leaseUntil,at,at];if(market)values.push(market);values.push(bounded);
++ const result=await db.prepare(`UPDATE loser_baseline_queue SET next_attempt_at=?,updated_at=? WHERE status='pending' AND id IN (
++  SELECT id FROM loser_baseline_queue WHERE status='pending' AND attempts<5 AND (next_attempt_at IS NULL OR next_attempt_at<=?)${marketClause}
++  ORDER BY provider_session_date DESC,provider_traded_value DESC,market,ticker LIMIT ?)
++  RETURNING id,market,ticker,yahoo_symbol,name,provider_as_of,provider_session_date,provider_price,provider_change_pct,provider_volume,provider_traded_value,trading_status,attempts,next_attempt_at`)
++  .bind(...values).all<PendingLoserBaselineQueueRow>();
++ return result.results??[];
++}
+ export async function markLoserBaselineQueue(db:D1Database,id:string,action:"processed"|"rejected"|"retry"|"defer",reason:string|null,now=new Date()):Promise<void>{
+  const updatedAt=now.toISOString();
+  const cooldownHours=action==="defer"?24:action==="retry"?6:0;
+diff -ruN -x node_modules a/chatbot-main/src/index.ts b/chatbot-main/src/index.ts
+--- a/chatbot-main/src/index.ts	2026-12-08 14:16:16.000000000 +0000
++++ b/chatbot-main/src/index.ts	2026-12-08 22:49:21.700701356 +0000
+@@ -97,6 +97,7 @@
+   cleanupExpiredChatRateLimits,
+   runLoserResearchBackfill,
+   runDailyPortfolioSnapshot,
++  drainLoserQueue: (env: Env, now: number) => runLoserResearchBackfill(env, now, { baselineQueueOnly: true, baselineQueueBatchSize: 2 }),
+ };
+ 
+ export default {
+diff -ruN -x node_modules a/chatbot-main/src/jobs/losers.ts b/chatbot-main/src/jobs/losers.ts
+--- a/chatbot-main/src/jobs/losers.ts	2026-12-08 14:16:16.000000000 +0000
++++ b/chatbot-main/src/jobs/losers.ts	2026-12-08 22:54:27.665659852 +0000
+@@ -6,27 +6,28 @@
+ import { calculateLoserOutcomes } from "../calc/losers/outcomes";
+ import { countWeekdaySessions, expectedCompletedSessionDate } from "../calc/losers/scheduled";
+ import { classifyDropCause } from "../calc/losers/drop-cause";
+-import { upsertLoserJournal, upsertLoserWatchlist, markLoserWatchlistTriggered, getPreviousLoserRegimeInput, listPendingLoserOutcomes, listActiveLoserWatchlistWithSymbols, upsertLoserOutcomes, listPendingLoserBaselineQueue, markLoserBaselineQueue, normalizeLoserBaselineBatchSize } from "../calc/losers/journal";
++import { upsertLoserJournal, upsertLoserWatchlist, markLoserWatchlistTriggered, getPreviousLoserRegimeInput, listPendingLoserOutcomes, listActiveLoserWatchlistWithSymbols, upsertLoserOutcomes, listPendingLoserBaselineQueue, claimLoserBaselineQueue, markLoserBaselineQueue, normalizeLoserBaselineBatchSize, resolveLoserBatchCeiling } from "../calc/losers/journal";
+ import { loadLoserNews } from "../news/losers";
++import { saveLoserAssessments, hasLoserAssessment, resolveLoserResultTtlMs, type LoserAssessmentToSave } from "../calc/losers/assessment-store";
+ import { getBursaEquityTickToPriceRatioPct } from "../calc/ticks";
+ import type { Env } from "../types";
+ 
+-export async function runLoserResearchBackfill(env:Env,scheduledTime:number,options:{baselineQueueOnly?:boolean;baselineQueueBatchSize?:number}={}):Promise<{
++export async function runLoserResearchBackfill(env:Env,scheduledTime:number,options:{baselineQueueOnly?:boolean;baselineQueueBatchSize?:number;baselineQueueMarket?:"US"|"MY"|null}={}):Promise<{
+  status:"complete"|"skipped"|"error";asOfDate:string;yahooSymbolsUsed:number;tickerGroupsProcessed:number;
+  watchlistReevaluated:number;watchlistTriggered:number;watchlistDeferred:number;
+  outcomeRowsUpserted:number;outcomeTickersDeferred:number;newsChecked:number;
+- baselineQueueProcessed:number;baselineQueueRejected:number;baselineQueueDeferred:number;
++ baselineQueueProcessed:number;baselineQueueRejected:number;baselineQueueDeferred:number;baselineQueueClaimed:number;
+ }>{
+  const asOfDate=malaysiaDate(scheduledTime);
+  const baselineQueueOnly=options.baselineQueueOnly===true;
+- const baselineQueueBatchSize=normalizeLoserBaselineBatchSize(options.baselineQueueBatchSize);
+- const summary={status:"complete" as const,asOfDate,yahooSymbolsUsed:0,tickerGroupsProcessed:0,watchlistReevaluated:0,watchlistTriggered:0,watchlistDeferred:0,outcomeRowsUpserted:0,outcomeTickersDeferred:0,newsChecked:0,baselineQueueProcessed:0,baselineQueueRejected:0,baselineQueueDeferred:0};
++ const baselineQueueBatchSize=normalizeLoserBaselineBatchSize(options.baselineQueueBatchSize,resolveLoserBatchCeiling(env.LOSERS_QUEUE_BATCH_MAX));
++ const summary={status:"complete" as const,asOfDate,yahooSymbolsUsed:0,tickerGroupsProcessed:0,watchlistReevaluated:0,watchlistTriggered:0,watchlistDeferred:0,outcomeRowsUpserted:0,outcomeTickersDeferred:0,newsChecked:0,baselineQueueProcessed:0,baselineQueueRejected:0,baselineQueueDeferred:0,baselineQueueClaimed:0};
+  if(!env.DB||env.LOSERS_PIPELINE_V2!=="on")return {...summary,status:"skipped"};
+  try{
+   const [watchlistRows,pendingRows,baselineQueueRows]=await Promise.all([
+    baselineQueueOnly?Promise.resolve([]):listActiveLoserWatchlistWithSymbols(env.DB,asOfDate,200),
+    baselineQueueOnly?Promise.resolve([]):listPendingLoserOutcomes(env.DB,asOfDate,500),
+-   listPendingLoserBaselineQueue(env.DB,baselineQueueOnly?baselineQueueBatchSize:5,new Date(scheduledTime)).catch(error=>{console.warn("Daily Losers baseline queue unavailable; existing research backfill will continue",error instanceof Error?error.message:"unknown error");return []; }),
++   (baselineQueueOnly?claimLoserBaselineQueue(env.DB,baselineQueueBatchSize,new Date(scheduledTime),options.baselineQueueMarket??null):listPendingLoserBaselineQueue(env.DB,5,new Date(scheduledTime))).catch(error=>{console.warn("Daily Losers baseline queue unavailable; existing research backfill will continue",error instanceof Error?error.message:"unknown error");return []; }),
+   ]);
+   type WatchRow=typeof watchlistRows[number];
+   type OutcomeRow=typeof pendingRows[number];
+@@ -68,6 +69,25 @@
+    try{benchmarks.set(market,await getYahooDailyData(symbol,env.CACHE));}
+    catch{benchmarks.set(market,null);console.warn("Daily Losers benchmark unavailable",market,symbol);}
+   }
++  summary.baselineQueueClaimed=baselineQueueRows.length;
++  type DailyResult={ok:true;daily:Awaited<ReturnType<typeof getYahooDailyData>>}|{ok:false;error:unknown};
++  const prefetchedDaily=new Map<string,Promise<DailyResult>>();
++  if(baselineQueueOnly){
++   // Overlap Yahoo latency for the whole claimed batch instead of fetching one symbol at a time.
++   for(const queued of baselineQueueRows){
++    const symbol=queued.yahoo_symbol;
++    if(!(queued.market==="US"||/^\d{4,6}\.KL$/.test(symbol))||prefetchedDaily.has(symbol))continue;
++    let cached=false;
++    if(env.CACHE){
++     const text=await env.CACHE.get("market:yahoo:daily:v5:"+symbol);
++     if(text){try{const parsed=JSON.parse(text) as {symbol?:string;candles?:unknown};cached=parsed.symbol===symbol&&Array.isArray(parsed.candles)&&parsed.candles.length>0;}catch{/* refetch malformed history */}}
++    }
++    if(!cached){if(summary.yahooSymbolsUsed>=12)continue;summary.yahooSymbolsUsed++;}
++    prefetchedDaily.set(symbol,getYahooDailyData(symbol,env.CACHE).then(daily=>({ok:true as const,daily}),error=>({ok:false as const,error})));
++   }
++  }
++  const resultTtlMs=resolveLoserResultTtlMs(env);
++  const assessmentRowsToSave:LoserAssessmentToSave[]=[];
+   const queueJournalRows:Parameters<typeof upsertLoserJournal>[1]=[];
+   const processedQueueIds:string[]=[];
+   for(const queued of baselineQueueRows.slice(0,baselineQueueOnly?baselineQueueBatchSize:2)){
+@@ -76,7 +96,8 @@
+    if(existingJournal){
+     let alreadyFullyAssessed=false;
+     try{const features=JSON.parse(existingJournal.features_json) as {fullUniverseAssessment?:unknown;shortlisted?:unknown};alreadyFullyAssessed=features.fullUniverseAssessment===true||features.shortlisted===true;}catch{/* malformed journal metadata is not trusted */}
+-    if(alreadyFullyAssessed){await markLoserBaselineQueue(env.DB,queued.id,"processed",null);summary.baselineQueueProcessed++;continue;}
++    // Only skip when the displayable assessment is also saved; otherwise recompute so the list can render it.
++    if(alreadyFullyAssessed&&await hasLoserAssessment(env.DB,queued.market,queued.ticker,queued.provider_session_date,resultTtlMs).catch(()=>false)){await markLoserBaselineQueue(env.DB,queued.id,"processed",null);summary.baselineQueueProcessed++;continue;}
+    }
+    const benchmark=benchmarks.get(queued.market)??null;
+    if(!benchmark){await markLoserBaselineQueue(env.DB,queued.id,"defer","Benchmark history unavailable; retry after cooldown.");summary.baselineQueueDeferred++;continue;}
+@@ -91,11 +112,18 @@
+     const cachedText=await env.CACHE.get("market:yahoo:daily:v5:"+yahooSymbol);
+     if(cachedText){try{const parsed=JSON.parse(cachedText) as {symbol?:string;candles?:unknown};hasDailyCache=parsed.symbol===yahooSymbol&&Array.isArray(parsed.candles)&&parsed.candles.length>0;}catch{/* refresh malformed history */}}
+    }
+-   if(!hasDailyCache&&summary.yahooSymbolsUsed>=12){await markLoserBaselineQueue(env.DB,queued.id,"defer","Yahoo history deferred by the request budget; retry after cooldown.");summary.baselineQueueDeferred++;continue;}
+-   summary.yahooSymbolsUsed++;
++   const prefetched=prefetchedDaily.get(yahooSymbol);
+    let daily:Awaited<ReturnType<typeof getYahooDailyData>>;
+-   try{daily=await getYahooDailyData(yahooSymbol,env.CACHE);}
+-   catch(error){await markLoserBaselineQueue(env.DB,queued.id,"retry",error instanceof Error?error.message:"Yahoo history unavailable.");summary.baselineQueueDeferred++;continue;}
++   if(prefetched){
++    const result=await prefetched;
++    if(!result.ok){await markLoserBaselineQueue(env.DB,queued.id,"retry",result.error instanceof Error?result.error.message:"Yahoo history unavailable.");summary.baselineQueueDeferred++;continue;}
++    daily=result.daily;
++   }else{
++    if(!hasDailyCache&&summary.yahooSymbolsUsed>=12){await markLoserBaselineQueue(env.DB,queued.id,"defer","Yahoo history deferred by the request budget; retry after cooldown.");summary.baselineQueueDeferred++;continue;}
++    summary.yahooSymbolsUsed++;
++    try{daily=await getYahooDailyData(yahooSymbol,env.CACHE);}
++    catch(error){await markLoserBaselineQueue(env.DB,queued.id,"retry",error instanceof Error?error.message:"Yahoo history unavailable.");summary.baselineQueueDeferred++;continue;}
++   }
+    const candles=daily.candles.filter(candle=>yahooCandleDate(candle.timestamp,daily.exchangeTimezone)<=queued.provider_session_date);
+    const latest=candles[candles.length-1],latestDate=latest?yahooCandleDate(latest.timestamp,daily.exchangeTimezone):null;
+    if(!latest||latestDate!==queued.provider_session_date){
+@@ -138,8 +166,19 @@
+      regimeConfirmed:assessment.regimeConfirmed,highVol:assessment.highVol,relativeStrength60:assessment.relativeStrength60,
+      volatilitySizeFactor:assessment.plan.volatilitySizeFactor,materialNegativeNews:news?.materialNegative??(drop.dropCause==="market_wide"?false:null),
+      newsStatus:news?.status??(drop.dropCause==="market_wide"?"not_required":"not_checked"),planReasons:assessment.plan.reasons}});
++   assessmentRowsToSave.push({market:queued.market,ticker:queued.ticker,sessionDate:queued.provider_session_date,payload:{
++    ticker:queued.ticker,yahooSymbol,name:queued.name,price:queued.provider_price,changePercent:queued.provider_change_pct,volume:queued.provider_volume,
++    tradedValue:queued.provider_traded_value,market:queued.market,providerAsOf:queued.provider_as_of,tradingStatus:queued.trading_status??undefined,
++    suspensionStatus:queued.market==="MY"?(queued.trading_status??"unknown"):"not_applicable",...liquidity,liquidityStatus:"liquid",
++    tickToPriceRatioPct:tickRatio,tickRatioStatus:queued.market==="MY"?"pass":"not_applicable",liquidityReasons:[],historyStatus:"loaded",
++    dataFreshnessStatus:"pass",dataSkewSessions:0,dataProviderSessionDate:queued.provider_session_date,dataYahooSessionDate:latestDate,liquidityDataAsOf:latestDate,
++    losersV2:{...assessment,news:news?{status:news.status,materialNegative:news.materialNegative,earningsRelated:news.earningsRelated,unexplainedGap:news.unexplainedGap,
++     requiredWaitSessions:news.requiredWaitSessions,articles:news.articles.slice(0,3).map(article=>({title:article.title,source:article.source,freshness:article.freshness}))}
++     :{status:drop.dropCause==="market_wide"?"not_required":"not_checked",materialNegative:null,earningsRelated:false,unexplainedGap:false,requiredWaitSessions:0,articles:[]}},
++   }});
+    processedQueueIds.push(queued.id);
+   }
++  if(assessmentRowsToSave.length)try{await saveLoserAssessments(env.DB,assessmentRowsToSave);}catch(error){console.warn("Daily Losers assessment save failed",error instanceof Error?error.message:"unknown error");}
+   if(queueJournalRows.length)await upsertLoserJournal(env.DB,queueJournalRows);
+   for(const id of processedQueueIds){await markLoserBaselineQueue(env.DB,id,"processed",null);summary.baselineQueueProcessed++;}
+   const outcomeRecords:Parameters<typeof upsertLoserOutcomes>[1]=[];
+diff -ruN -x node_modules a/chatbot-main/src/routes/opportunities.ts b/chatbot-main/src/routes/opportunities.ts
+--- a/chatbot-main/src/routes/opportunities.ts	2026-12-08 14:16:16.000000000 +0000
++++ b/chatbot-main/src/routes/opportunities.ts	2026-12-08 22:54:44.981131013 +0000
+@@ -3,10 +3,11 @@
+ import { getDailyLosers, calculateLiquidityMetrics, BURSA_LIQUIDITY_RULES, US_LIQUIDITY_RULES } from "../data/movers";
+ import { resolveBursaYahooSymbol } from "../data/yahoo-symbol";
+ import { selectTradedValueShortlist } from "../ai/shortlist";
++import { loadLoserAssessments, saveLoserAssessments, resolveLoserResultTtlMs, providerSessionDate as loserProviderSessionDate, type StoredLoserAssessment } from "../calc/losers/assessment-store";
+ import { buildLosersAssessment } from "../calc/losers/assessment";
+ import { classifyDropCause } from "../calc/losers/drop-cause";
+ import { assessLoserTrendAndStabilisation } from "../calc/losers/stabilisation";
+-import { upsertLoserJournal, upsertLoserWatchlist, markLoserWatchlistTriggered, listActiveLoserWatchlist, getPreviousLoserRegimeInput, listPendingLoserOutcomes, listActiveLoserWatchlistWithSymbols, upsertLoserOutcomes, enqueueLoserBaselineCandidates, listPendingLoserBaselineQueue, markLoserBaselineQueue, normalizeLoserBaselineBatchSize } from "../calc/losers/journal";
++import { upsertLoserJournal, upsertLoserWatchlist, markLoserWatchlistTriggered, listActiveLoserWatchlist, getPreviousLoserRegimeInput, listPendingLoserOutcomes, listActiveLoserWatchlistWithSymbols, upsertLoserOutcomes, enqueueLoserBaselineCandidates, listPendingLoserBaselineQueue, markLoserBaselineQueue, normalizeLoserBaselineBatchSize, resolveLoserBatchCeiling } from "../calc/losers/journal";
+ import { loadLoserNews } from "../news/losers";
+ import { getBursaEquityTickToPriceRatioPct } from "../calc/ticks";
+ import { evaluateDataFreshness } from "../calc/data-freshness";
+@@ -106,7 +107,7 @@
+     rejected:Number(counts.rejected)||0,exhaustedPending:Number(counts.exhausted_pending)||0,maxAttempts:Number(counts.max_attempts)||0,
+     oldestPendingAt:counts.oldest_pending_at??null,nextRetryAt:counts.next_retry_at??null},
+    rejectionDiagnostics,
+-   processing:{maxCandidatesPerScheduledRun:2,cron:"30 9 * * 1-5",retryLimit:5,missingCandleCooldownHours:24,providerRetryCooldownHours:6},
++   processing:{maxCandidatesPerScheduledRun:2,manualBatchMax:resolveLoserBatchCeiling(env.LOSERS_QUEUE_BATCH_MAX),cron:"30 9 * * 1-5",retryLimit:5,missingCandleCooldownHours:24,providerRetryCooldownHours:6},
+    note:"Counts only. No ticker-level queue data or provider payloads are exposed."});
+  }catch(error){
+   console.error("Daily Losers baseline queue status unavailable",{reason:error instanceof Error?error.message:"unknown"});
+@@ -428,7 +429,7 @@
+ 
+ export async function opportunityLosersEndpoint(request:Request,env:Env):Promise<Response>{
+  const user=await requireAccess(request,env);if(user instanceof Response)return user;
+- const params=new URL(request.url).searchParams,requestedMarket=params.get("market"),forceRefresh=params.get("refresh")==="1";
++ const params=new URL(request.url).searchParams,requestedMarket=params.get("market"),forceRefresh=params.get("refresh")==="1"||params.get("refresh")==="full",fullRecompute=params.get("refresh")==="full";
+  if(requestedMarket!==null&&requestedMarket!=="US"&&requestedMarket!=="MY")return json({error:"invalid_market"},400);
+  const markets=requestedMarket?([requestedMarket] as const):(["US","MY"] as const);
+  const yahooBudgetPerMarket=markets.length===2?6:12;
+@@ -480,7 +481,17 @@
+    const benchmarkCandles=benchmarkDaily?.candles??null;
+    const assessmentInputs=new Map<string,Parameters<typeof buildLosersAssessment>[0]>();
+    const selected=selection.tickers.map(ticker=>source.candidates.find(candidate=>candidate.ticker===ticker)).filter((candidate):candidate is NonNullable<typeof candidate>=>!!candidate);
++   // Saved assessments (D1) let a refresh render the whole universe without Yahoo calls or recomputation.
++   const wantedSessions=new Map<string,string>();
++   for(const candidate of selected){const sessionDate=loserProviderSessionDate(market,candidate.providerAsOf??source.asOf??null);if(sessionDate)wantedSessions.set(candidate.ticker,sessionDate);}
++   let savedAssessments=new Map<string,StoredLoserAssessment>();
++   if(pipelineEnabled&&env.DB&&!fullRecompute){
++    try{savedAssessments=await loadLoserAssessments(env.DB,market,wantedSessions,resolveLoserResultTtlMs(env));}
++    catch(error){console.warn("Daily Losers saved assessments unavailable",error instanceof Error?error.message:"unknown error");}
++   }
+    const candidates=await Promise.all(selected.map(async candidate=>{
++    const saved=savedAssessments.get(candidate.ticker);
++    if(saved)return {...saved.payload,assessmentSource:"saved" as const,assessmentSavedAt:saved.savedAt} as any;
+     let yahooSymbol=candidate.yahooSymbol;
+     let needsSymbolResolution=false;
+     if(market==="MY"){
+@@ -567,7 +578,7 @@
+    }));
+    let newsBatch:Awaited<ReturnType<typeof loadLoserNews>>|null=null;
+    if(pipelineEnabled){
+-    const newsCandidates=candidates.filter(candidate=>candidate.liquidityStatus==="liquid"&&candidate.losersV2&&["gap_event","capitulation","drift_selloff"].includes(candidate.losersV2.drop.dropCause));
++    const newsCandidates=candidates.filter(candidate=>(candidate as {assessmentSource?:string}).assessmentSource!=="saved"&&candidate.liquidityStatus==="liquid"&&candidate.losersV2&&["gap_event","capitulation","drift_selloff"].includes(candidate.losersV2.drop.dropCause));
+     try{
+      newsBatch=await loadLoserNews(newsCandidates.map(candidate=>({
+       ticker:candidate.ticker,name:candidate.name??candidate.ticker,market,
+@@ -597,6 +608,14 @@
+      }:{status:cause==="market_wide"?"not_required":"not_checked",materialNegative:null,earningsRelated:false,unexplainedGap:false,requiredWaitSessions:0,articles:[]},
+     }};
+    });
++   if(pipelineEnabled&&env.DB){
++    const toSave=enrichedCandidates.flatMap(candidate=>{
++     const sessionDate=wantedSessions.get(candidate.ticker);
++     if(!sessionDate||!assessmentInputs.has(candidate.ticker)||candidate.historyStatus!=="loaded"||candidate.liquidityStatus!=="liquid"||!candidate.losersV2)return [];
++     return [{market,ticker:candidate.ticker,sessionDate,payload:candidate as unknown as Record<string,unknown>}];
++    });
++    try{await saveLoserAssessments(env.DB,toSave);}catch(error){console.warn("Daily Losers assessment save failed",error instanceof Error?error.message:"unknown error");}
++   }
+    let journalRowsUpserted=0,baselineJournalRows=0,journalWriteStatus=pipelineEnabled?"database_not_configured":"disabled";
+    let watchlistRowsUpserted=0,watchlistWriteStatus=pipelineEnabled?"database_not_configured":"disabled";
+    let activeWatchlist:Awaited<ReturnType<typeof listActiveLoserWatchlist>>=[];
+@@ -702,7 +721,7 @@
+ }
+ 
+ 
+-type BaselineBackfillRunner = (env: Env, now: number, options: { baselineQueueOnly: true; baselineQueueBatchSize: number }) => Promise<{ status: string }>;
++type BaselineBackfillRunner = (env: Env, now: number, options: { baselineQueueOnly: true; baselineQueueBatchSize: number; baselineQueueMarket?: "US" | "MY" | null }) => Promise<{ status: string }>;
+ 
+ export function createRunLoserBaselineResearchHandler(runBackfill: BaselineBackfillRunner) {
+  return async function runLoserBaselineResearchNow(request: Request, env: Env): Promise<Response> {
+@@ -726,12 +745,22 @@
+    let body:unknown={};try{const raw=await request.text();if(raw.length>1000)return json({error:"invalid_request"},400);if(raw.trim())body=JSON.parse(raw);}catch{return json({error:"invalid_json"},400)}
+    if(!body||typeof body!=="object"||Array.isArray(body))return json({error:"invalid_request"},400);
+    const requested=(body as Record<string,unknown>).maxCandidates;
+-   const batchSize=normalizeLoserBaselineBatchSize(requested===undefined?10:Number(requested));
+-   if(requested!==undefined&&(!Number.isInteger(Number(requested))||Number(requested)<1||Number(requested)>2))return json({error:"invalid_batch_size",message:"maxCandidates must be an integer from 1 to 2 while Worker CPU limits are enforced."},400);
++   const requestedMarket=(body as Record<string,unknown>).market;
++   const ceiling=resolveLoserBatchCeiling(env.LOSERS_QUEUE_BATCH_MAX);
++   if(requestedMarket!==undefined&&requestedMarket!==null&&requestedMarket!=="US"&&requestedMarket!=="MY")return json({error:"invalid_market"},400);
++   const batchSize=normalizeLoserBaselineBatchSize(requested===undefined?ceiling:Number(requested),ceiling);
++   if(requested!==undefined&&(!Number.isInteger(Number(requested))||Number(requested)<1||Number(requested)>ceiling))return json({error:"invalid_batch_size",message:"maxCandidates must be an integer from 1 to "+ceiling+" while Worker CPU limits are enforced."},400);
++   const market=requestedMarket==="US"||requestedMarket==="MY"?requestedMarket:null;
+    try{
+-    const result=await runBackfill(env,Date.now(),{baselineQueueOnly:true,baselineQueueBatchSize:batchSize});
++    const result=await runBackfill(env,Date.now(),{baselineQueueOnly:true,baselineQueueBatchSize:batchSize,baselineQueueMarket:market});
+     if(result.status!=="complete")return json({status:result.status,error:"baseline_research_not_completed",mode:"on",policyVersion:"losers_v2.0",measurementOnly:true,result},503);
+-    return json({...result,status:"complete",mode:"on",policyVersion:"losers_v2.0",measurementOnly:true,requestedBatchSize:batchSize,
++    let queueRemaining:number|null=null;
++    try{
++     const nowIso=new Date().toISOString();
++     const count=await env.DB.prepare("SELECT COUNT(*) AS count FROM loser_baseline_queue WHERE status='pending' AND attempts<5 AND (next_attempt_at IS NULL OR next_attempt_at<=?)"+(market?" AND market=?":"")).bind(...(market?[nowIso,market]:[nowIso])).first<{count:number}>();
++     queueRemaining=Number(count?.count)||0;
++    }catch{/* the run summary remains useful without a remaining count */}
++    return json({...result,status:"complete",mode:"on",policyVersion:"losers_v2.0",measurementOnly:true,requestedBatchSize:batchSize,batchCeiling:ceiling,queueRemaining,
+      note:"Manual full-universe assessment batch. Existing original-session checks, hard liquidity gates, benchmark alignment, news checks, Yahoo symbol budget and retry limit remain enforced. No holdings, cash or trades are changed."});
+    }catch(error){
+     console.error("Manual Daily Losers baseline research failed",error instanceof Error?error.message:"unknown error");
+diff -ruN -x node_modules a/chatbot-main/src/scheduled.ts b/chatbot-main/src/scheduled.ts
+--- a/chatbot-main/src/scheduled.ts	2026-12-08 14:16:16.000000000 +0000
++++ b/chatbot-main/src/scheduled.ts	2026-12-08 22:49:21.700556482 +0000
+@@ -7,11 +7,20 @@
+   cleanupExpiredChatRateLimits(db: D1Database, now: number): Promise<unknown>;
+   runLoserResearchBackfill(env: Env, now: number): Promise<unknown>;
+   runDailyPortfolioSnapshot(env: Env, now: number): Promise<unknown>;
++  /** Optional: leases and assesses a small batch of queued decliners; a no-op when the queue is empty. */
++  drainLoserQueue?(env: Env, now: number): Promise<unknown>;
+ }
+ 
++export const LOSER_QUEUE_DRAIN_CRON = "* * * * *";
++
+ /** Keep cron dispatch explicit and testable. The exact numeric cron is a Worker config contract. */
+ export function dispatchScheduled(controller: ScheduledControllerLike, env: Env, ctx: ExecutionContextLike, dependencies: ScheduledDependencies): void {
+   ctx.waitUntil((async () => {
++    if (controller.cron === LOSER_QUEUE_DRAIN_CRON) {
++      // Per-minute background drain: skip cleanup and snapshots so an empty queue costs one D1 statement.
++      if (env.DB && dependencies.drainLoserQueue) await dependencies.drainLoserQueue(env, controller.scheduledTime);
++      return;
++    }
+     if (env.DB) await dependencies.cleanupExpiredChatRateLimits(env.DB, controller.scheduledTime);
+     if (controller.cron === "30 9 * * 1-5") {
+       await dependencies.runLoserResearchBackfill(env, controller.scheduledTime);
+diff -ruN -x node_modules a/chatbot-main/src/types.ts b/chatbot-main/src/types.ts
+--- a/chatbot-main/src/types.ts	2026-12-08 14:16:16.000000000 +0000
++++ b/chatbot-main/src/types.ts	2026-12-08 22:54:27.664242532 +0000
+@@ -3,4 +3,4 @@
+ export interface D1Database{prepare(query:string):D1PreparedStatement;batch<T=unknown>(statements:D1PreparedStatement[]):Promise<D1Result<T>[]>}
+ export interface KVNamespace{get(key:string):Promise<string|null>;put(key:string,value:string,options?:{expirationTtl?:number}):Promise<void>}
+ export interface AssetFetcher{fetch(request:Request):Promise<Response>}
+-export interface Env{ASSETS:AssetFetcher;DB?:D1Database;CACHE?:KVNamespace;ACCESS_TEAM_DOMAIN?:string;ACCESS_AUD?:string;APP_ENV?:string;APP_VERSION?:string;CF_VERSION_METADATA?:{id:string;tag:string;timestamp:string};GEMINI_API_KEY?:string;AI_NEWS_CLASSIFIER?:string;GEMINI_MODEL?:string;GEMINI_MODEL_FALLBACKS?:string;ILMU_API_KEY?:string;ILMU_BUDGET_RM?:string;ILMU_MAX_REQUEST_COST_RM?:string;LOSERS_AUTO_VOLATILITY?:string;LOSERS_PIPELINE_V2?:string;OANOR_API_KEY?:string}
++export interface Env{ASSETS:AssetFetcher;DB?:D1Database;CACHE?:KVNamespace;ACCESS_TEAM_DOMAIN?:string;ACCESS_AUD?:string;APP_ENV?:string;APP_VERSION?:string;CF_VERSION_METADATA?:{id:string;tag:string;timestamp:string};GEMINI_API_KEY?:string;AI_NEWS_CLASSIFIER?:string;GEMINI_MODEL?:string;GEMINI_MODEL_FALLBACKS?:string;ILMU_API_KEY?:string;ILMU_BUDGET_RM?:string;ILMU_MAX_REQUEST_COST_RM?:string;LOSERS_AUTO_VOLATILITY?:string;LOSERS_PIPELINE_V2?:string;LOSERS_QUEUE_BATCH_MAX?:string;LOSERS_RESULT_TTL_MINUTES?:string;OANOR_API_KEY?:string}
+diff -ruN -x node_modules a/chatbot-main/test/assessment-store.test.ts b/chatbot-main/test/assessment-store.test.ts
+--- a/chatbot-main/test/assessment-store.test.ts	1970-01-01 00:00:00.000000000 +0000
++++ b/chatbot-main/test/assessment-store.test.ts	2026-12-08 22:54:44.981224308 +0000
+@@ -0,0 +1,42 @@
++import {describe,it,expect} from "vitest";
++import type {D1Database} from "../src/types";
++import {loadLoserAssessments,saveLoserAssessments,providerSessionDate,resolveLoserResultTtlMs} from "../src/calc/losers/assessment-store";
++
++function fakeD1(rows:Array<{ticker:string;session_date:string;payload_json:string;saved_at:string}>=[]){
++ const prepared:Array<{sql:string;values:unknown[]}>=[];const batches:number[]=[];
++ const db={
++  prepare(sql:string){const row={sql,values:[] as unknown[]};prepared.push(row);
++   const st={bind(...v:unknown[]){row.values=v;return st;},async all<T>(){return {results:rows as unknown as T[]};}};return st;},
++  async batch(s:unknown[]){batches.push(s.length);return s.map(()=>({success:true}));},
++ };
++ return {db:db as unknown as D1Database,prepared,batches};
++}
++describe("Daily Losers saved assessments",()=>{
++ it("defaults to 24h and clamps the configured TTL",()=>{
++  expect(resolveLoserResultTtlMs({})).toBe(24*60*60*1000);
++  expect(resolveLoserResultTtlMs({LOSERS_RESULT_TTL_MINUTES:"5"})).toBe(15*60*1000);
++  expect(resolveLoserResultTtlMs({LOSERS_RESULT_TTL_MINUTES:"99999"})).toBe(48*60*60*1000);
++ });
++ it("derives the exchange-local session date",()=>{
++  expect(providerSessionDate("US","2026-12-04")).toBe("2026-12-04");
++  expect(providerSessionDate("MY","2026-12-04T17:00:00Z")).toBe("2026-12-05");
++  expect(providerSessionDate("US","not a date")).toBeNull();
++ });
++ it("upserts in one batch and prunes old rows",async()=>{
++  const state=fakeD1();
++  await saveLoserAssessments(state.db,[{market:"US",ticker:"abc",sessionDate:"2026-12-04",payload:{a:1}}],new Date("2026-12-05T00:00:00Z"));
++  expect(state.batches).toEqual([2]);
++  expect(state.prepared[0].sql).toContain("ON CONFLICT(market,ticker,session_date) DO UPDATE");
++  expect(state.prepared[0].values.slice(0,3)).toEqual(["US","ABC","2026-12-04"]);
++  expect(state.prepared[1].sql).toContain("DELETE FROM loser_assessment_cache");
++ });
++ it("returns only rows matching the wanted session and skips malformed payloads",async()=>{
++  const state=fakeD1([
++   {ticker:"AAA",session_date:"2026-12-04",payload_json:'{"x":1}',saved_at:"2026-12-04T10:00:00Z"},
++   {ticker:"BBB",session_date:"2026-12-03",payload_json:'{"x":2}',saved_at:"2026-12-04T10:00:00Z"},
++   {ticker:"CCC",session_date:"2026-12-04",payload_json:"{bad",saved_at:"2026-12-04T10:00:00Z"},
++  ]);
++  const found=await loadLoserAssessments(state.db,"US",new Map([["AAA","2026-12-04"],["BBB","2026-12-04"],["CCC","2026-12-04"]]),3600000,new Date("2026-12-04T11:00:00Z"));
++  expect([...found.keys()]).toEqual(["AAA"]);
++ });
++});
+diff -ruN -x node_modules a/chatbot-main/test/loser-baseline-queue.test.ts b/chatbot-main/test/loser-baseline-queue.test.ts
+--- a/chatbot-main/test/loser-baseline-queue.test.ts	2026-12-08 14:16:16.000000000 +0000
++++ b/chatbot-main/test/loser-baseline-queue.test.ts	2026-12-08 22:44:04.739190184 +0000
+@@ -1,6 +1,6 @@
+ import {describe,it,expect} from "vitest";
+ import type {Env} from "../src/types";
+-import {enqueueLoserBaselineCandidates,listPendingLoserBaselineQueue,markLoserBaselineQueue,normalizeLoserBaselineBatchSize} from "../src/calc/losers/journal";
++import {enqueueLoserBaselineCandidates,listPendingLoserBaselineQueue,markLoserBaselineQueue,normalizeLoserBaselineBatchSize,resolveLoserBatchCeiling,claimLoserBaselineQueue} from "../src/calc/losers/journal";
+ 
+ function fakeD1(){
+  const batches:Array<Array<{sql:string;values:unknown[]}>>=[];
+@@ -36,6 +36,24 @@
+   expect(normalizeLoserBaselineBatchSize(0)).toBe(1);
+   expect(normalizeLoserBaselineBatchSize(4.8)).toBe(2);
+  });
++ it("raises the manual batch size only when the ceiling is configured",()=>{
++  expect(resolveLoserBatchCeiling(undefined)).toBe(2);
++  expect(resolveLoserBatchCeiling("4")).toBe(4);
++  expect(resolveLoserBatchCeiling("99")).toBe(6);
++  expect(resolveLoserBatchCeiling("abc")).toBe(2);
++  expect(normalizeLoserBaselineBatchSize(5,4)).toBe(4);
++  expect(normalizeLoserBaselineBatchSize(undefined,4)).toBe(2);
++ });
++ it("leases queue rows atomically so parallel lanes never overlap",async()=>{
++  const state=fakeD1();
++  await claimLoserBaselineQueue(state.db,3,new Date("2026-12-05T00:00:00.000Z"),"US");
++  const sql=state.prepared[0].sql;
++  expect(sql).toContain("UPDATE loser_baseline_queue SET next_attempt_at=?");
++  expect(sql).toContain("RETURNING id,market,ticker");
++  expect(sql).toContain("attempts<5");
++  expect(sql).toContain("AND market=?");
++  expect(state.prepared[0].values).toEqual(["2026-12-05T00:02:00.000Z","2026-12-05T00:00:00.000Z","2026-12-05T00:00:00.000Z","US",3]);
++ });
+  it("persists provider session metadata idempotently",async()=>{
+   const state=fakeD1();
+   const count=await enqueueLoserBaselineCandidates(state.db,[row],new Date("2026-12-05T00:00:00Z"));
+diff -ruN -x node_modules a/chatbot-main/test/scheduled.test.ts b/chatbot-main/test/scheduled.test.ts
+--- a/chatbot-main/test/scheduled.test.ts	2026-12-08 14:16:16.000000000 +0000
++++ b/chatbot-main/test/scheduled.test.ts	2026-12-08 22:49:21.700952534 +0000
+@@ -81,4 +81,21 @@
+     await task;
+     expect(calls).toEqual(["cleanup:789", "losers:789"]);
+   });
++  it("routes the every-minute cron only to the queue drain", async () => {
++    const calls: string[] = [];
++    let task: Promise<unknown> | undefined;
++    dispatchScheduled(
++      { cron: "* * * * *", scheduledTime: 42 },
++      { DB: {} as D1Database } as Env,
++      { waitUntil(promise) { task = promise; } },
++      {
++        cleanupExpiredChatRateLimits: async () => { calls.push("cleanup"); },
++        runLoserResearchBackfill: async () => { calls.push("losers"); },
++        runDailyPortfolioSnapshot: async () => { calls.push("snapshot"); },
++        drainLoserQueue: async (_env, now) => { calls.push("drain:" + now); },
++      },
++    );
++    await task;
++    expect(calls).toEqual(["drain:42"]);
++  });
+ });
+diff -ruN -x node_modules a/chatbot-main/test/ui-shell.test.js b/chatbot-main/test/ui-shell.test.js
+--- a/chatbot-main/test/ui-shell.test.js	2026-12-08 14:16:16.000000000 +0000
++++ b/chatbot-main/test/ui-shell.test.js	2026-12-08 22:43:57.653709156 +0000
+@@ -149,7 +149,7 @@
+   expect(html).toContain("Refresh Bursa list");
+   expect(html).toContain("Potential Setups");
+   expect(html).toContain("Confirmed potential setups");
+-  expect(html).toContain("Process next batch (2)");
++  expect(html).toContain("Process remaining queue");
+   expect(html).not.toContain("Top 20 Losers");
+   expect(html).not.toContain('id="losers-us-budget"');
+   expect(appJs).toContain("/api/opportunities/losers");
+diff -ruN -x node_modules a/chatbot-main/wrangler.toml b/chatbot-main/wrangler.toml
+--- a/chatbot-main/wrangler.toml	2026-12-08 14:16:16.000000000 +0000
++++ b/chatbot-main/wrangler.toml	2026-12-08 22:54:44.981588311 +0000
+@@ -14,6 +14,10 @@
+ AI_NEWS_CLASSIFIER = "off"
+ LOSERS_AUTO_VOLATILITY = "on"
+ LOSERS_PIPELINE_V2 = "on"
++# Candidates per manual queue request (1-6). Keep 2 on Workers Free; raise to 4-6 on Workers Paid for faster drains.
++# LOSERS_QUEUE_BATCH_MAX = "2"
++# How long a saved per-candidate assessment is reused by list refreshes (minutes, 15-2880, default 1440).
++# LOSERS_RESULT_TTL_MINUTES = "1440"
+ ACCESS_AUD = "8b9ae507cbbdae43062660317740277f0e3156688adce7eab8a07ef747fcf54d"
+ ACCESS_TEAM_DOMAIN = "sewalahnet.cloudflareaccess.com"
+ 
+@@ -31,7 +35,8 @@
+ # Use numeric weekdays because the scheduled handler dispatches on the exact "1-5" cron expression.
+ # Keep the 08:30 Malaysia portfolio snapshot and run Daily Losers research after the Bursa close at 17:30 Malaysia time.
+ # The later run uses the latest Bursa session and the previous completed US weekday; stale/holiday data fails closed.
+-crons = ["30 0 * * 1-5", "30 9 * * 1-5"]
++# The every-minute trigger drains the Daily Losers queue in the background (2 names per run, Workers Free safe).
++crons = ["30 0 * * 1-5", "30 9 * * 1-5", "* * * * *"]
+ 
+ # Cloudflare Access application display name: sembang.
+ # Never commit API tokens or other secrets.
