@@ -531,7 +531,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    previousDecisions:previousDecisionByTicker.get(position.portfolio.ticker)??[],
   });
   position.researchArtifact=buildResearchArtifact({
-   ticker:position.portfolio.ticker,strategy:position.instrumentConfig.strategy,
+   ticker:position.portfolio.ticker,currency:position.portfolio.currency,strategy:position.instrumentConfig.strategy,
    regime:position.regime?.regime??"UNKNOWN",source:position.source,asOf:position.asOf,
    freshness:position.freshness.status,evidence:position.evidence,decision:position.decisionV2!,
    combinedWeightPct:currentWeight,
