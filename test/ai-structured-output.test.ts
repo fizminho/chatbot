@@ -31,6 +31,28 @@ describe("placeholder-based AI output", () => {
     expect(result.markdown).toContain("1.50R");
   });
 
+  it("resolves the research artifact invalidation and evidence-quality placeholders", () => {
+    const scenario = goldenAiScenarios[4];
+    const report = {
+      ...scenario.report,
+      positions: (scenario.report.positions as Array<Record<string, unknown>>).map(position => ({
+        ...position,
+        researchArtifact: {
+          invalidation: { level: 100 },
+          dataQuality: { evidenceScore: 65 },
+        },
+      })),
+    };
+    const result = parseAndResolveStructuredAiOutput(JSON.stringify({
+      headline: "Research record",
+      points: [{ ticker: "NVDA", text: "Invalidation {{NVDA.invalidationLevel}}; evidence quality {{NVDA.evidenceScore}}.", tone: "neutral" }],
+      watch: [], missing_data: [],
+    }), report, { report });
+    expect(result.ok).toBe(true);
+    expect(result.markdown).toContain("USD 100.00");
+    expect(result.markdown).toContain("65");
+  });
+
   it("rejects unknown and unavailable placeholder paths", () => {
     const unknown = parse(goldenAiScenarios[4], {
       headline: "Position review",
