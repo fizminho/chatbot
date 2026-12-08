@@ -44,6 +44,7 @@ def calculate_decision_outcomes(as_of_date: str, decision_close: float, stop: fl
             "stopHit": None if stop is None else any(item["low"] <= stop for item in window),
             "tp1Hit": None if tp1 is None else any(item["high"] >= tp1 for item in window),
             "tp2Hit": None if tp2 is None else any(item["high"] >= tp2 for item in window),
+            "stopRegret10": None if stop is None or len(window) < 10 else (lambda first_ten: False if next((index for index, item in enumerate(first_ten) if item["low"] <= stop), None) is None else any(item["close"] > decision_close for item in first_ten[next(index for index, item in enumerate(first_ten) if item["low"] <= stop) + 1:]))(window[:10]),
             "resolvedAt": resolved_at,
         })
     return results
