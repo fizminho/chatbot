@@ -4,6 +4,7 @@ import * as format from "../public/modules/format.js";
 import * as markdown from "../public/modules/markdown.js";
 import * as chat from "../public/modules/chat.js";
 import * as decision from "../public/modules/decision.js";
+import * as decisionPerformance from "../public/modules/decision-performance.js";
 import * as dashboard from "../public/modules/dashboard.js";
 import * as holdings from "../public/modules/holdings.js";
 import * as news from "../public/modules/news.js";
@@ -18,6 +19,8 @@ describe("browser module graph", () => {
     expect(typeof markdown.renderMarkdown).toBe("function");
     expect(typeof chat.initChat).toBe("function");
     expect(typeof decision.renderDecisionPanel).toBe("function");
+    expect(typeof decisionPerformance.renderDecisionPerformance).toBe("function");
+    expect(typeof decisionPerformance.loadDecisionPerformance).toBe("function");
     expect(typeof dashboard.renderDashboard).toBe("function");
     expect(typeof holdings.renderHoldingsView).toBe("function");
     expect(typeof news.renderNewsInto).toBe("function");
