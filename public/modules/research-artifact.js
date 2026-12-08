@@ -41,6 +41,8 @@ export function renderResearchArtifactInto(root,artifact){
   ["Gates cleared",artifact.whatChanged?.removedGates||[]],
   ["Evidence drivers added",artifact.whatChanged?.addedDrivers||[]],
   ["Evidence drivers removed",artifact.whatChanged?.removedDrivers||[]],
+  ["Counter-evidence added",artifact.whatChanged?.addedCounterEvidence||[]],
+  ["Counter-evidence cleared",artifact.whatChanged?.removedCounterEvidence||[]],
  ];
  for(const [label,values] of changeLists)if(values.length)changed.append(el("p","muted",label+": "+values.join(", ")));
  const changedDrivers=artifact.whatChanged?.changedDrivers||[];
