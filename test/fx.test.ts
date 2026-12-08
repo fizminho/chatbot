@@ -43,9 +43,14 @@ describe("display-only USD/MYR conversion", () => {
     vi.setSystemTime(new Date("2026-12-01T12:00:00.000Z"));
     const values = new Map<string, string>();
     const ttls = new Map<string, number>();
+    const putCounts = new Map<string, number>();
     const cache: KVNamespace = {
       async get(key) { return values.get(key) ?? null; },
-      async put(key, value, options) { values.set(key, value); ttls.set(key, options?.expirationTtl ?? 0); },
+      async put(key, value, options) {
+        values.set(key, value);
+        ttls.set(key, options?.expirationTtl ?? 0);
+        putCounts.set(key, (putCounts.get(key) ?? 0) + 1);
+      },
     };
     const fetcher = vi.fn(async () => new Response(JSON.stringify({
       chart: { result: [{
@@ -55,18 +60,23 @@ describe("display-only USD/MYR conversion", () => {
       }] },
     }), { status: 200 }));
     const first = await getUsdMyrRate(cache, fetcher as typeof fetch);
+    // Simulate the one-hour quote cache expiring while the daily candle remains unchanged.
+    values.delete("market:yahoo:daily:v4:MYR=X:ttl3600");
     const second = await getUsdMyrRate(cache, fetcher as typeof fetch);
+    const third = await getUsdMyrRate(cache, fetcher as typeof fetch);
     expect(first.rate).toBe(4.2);
     expect(first.asOf).toMatch(/^2026-/);
     expect(first.source).toBe("yahoo");
-    expect(second.source).toBe("cache");
+    expect(second.source).toBe("yahoo");
+    expect(third.source).toBe("cache");
+    expect(putCounts.get("market:yahoo:evaluation:v1:MYR=X")).toBe(1);
     expect(ttls.get("market:yahoo:daily:v4:MYR=X:ttl3600")).toBe(3600);
     expect(ttls.get("market:yahoo:evaluation:v1:MYR=X")).toBe(31536000);
     expect([...values.keys()].sort()).toEqual(["market:yahoo:daily:v4:MYR=X:ttl3600","market:yahoo:evaluation:v1:MYR=X"].sort());
     const history = await getCachedYahooDailyData("MYR=X", cache);
     expect(history?.candles).toHaveLength(1);
     expect(history?.source).toBe("cache");
-    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledTimes(2);
     vi.useRealTimers();
   });
 
