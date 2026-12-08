@@ -35,4 +35,10 @@ jobs:
         run: for file in public/modules/*.js; do node --check "$file"; done
       - run: npm test
       - run: python -m unittest discover -s python -p "test_*.py"
+      - name: Validate ICM system map links
+        run: python -I map/_tools/links.py
+      - name: Verify generated ICM object indexes
+        run: |
+          python -I map/_tools/index.py
+          git diff --exit-code -- map/objects/*/_index.md
       - run: npx wrangler deploy --dry-run
