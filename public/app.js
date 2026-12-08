@@ -728,47 +728,8 @@ async function loadLoserEvaluation(){
  }catch(error){if(root)root.textContent=error instanceof Error?error.message:"Live evaluation unavailable."}
  finally{button.disabled=false;button.textContent="Load evaluation"}
 }
-async function analyseLoserMarket(market,button=null){
- const status=$("#losers-status"),marketStatus=$("#losers-results .loser-market[data-market='"+market.market+"'] .loser-market-status");
- const candidates=market.candidates||[],budget=loserBudget(market),ccy=loserCurrency(market);
- if(!Number.isFinite(budget)||budget<=0){status.textContent="Enter a positive "+ccy+" budget before refreshing this market.";return}
- market.analysisBudget=budget;
- if(button){button.disabled=true;button.textContent="Analysing…"}
- if(marketStatus)marketStatus.textContent="Refreshing legacy v1 results for the existing "+candidates.length+" tickers…";
- let done=0,failed=0;
- for(let offset=0;offset<candidates.length;offset+=2){
-  await Promise.all(candidates.slice(offset,offset+2).map(async candidate=>{
-   const cell=candidate._row?.querySelector(".loser-analysis");if(!cell)return;
-   if(candidate.liquidityStatus!=="liquid"){
-    const insufficient=candidate.liquidityStatus==="insufficient_data";
-    const reason=Array.isArray(candidate.liquidityReasons)&&candidate.liquidityReasons.length?(market.market==="MY"?"Bursa hard filters not met: ":"US hard filters not met: ")+candidate.liquidityReasons.join("; ")+".":candidate.symbolResolutionError|| (insufficient?"Required Yahoo historical data is unavailable.":"Liquidity hard filters not met. Review the market data before proceeding.");
-    candidate.analysisResult={status:"blocked",label:"Watchlist only",message:reason};renderSavedLoserResult(cell,candidate.analysisResult,market);done++;persistLoserSnapshot();return;
-   }
-   if(candidate.symbolResolutionError||!candidate.yahooSymbol){
-    candidate.analysisResult={status:"failure",label:"Symbol unavailable",message:candidate.symbolResolutionError||"No verified Yahoo Finance symbol was resolved."};
-    renderSavedLoserResult(cell,candidate.analysisResult,market);failed++;done++;persistLoserSnapshot();return;
-   }
-   cell.textContent="Analysing…";
-   const payload={ticker:candidate.ticker,yahooSymbol:candidate.yahooSymbol,assetType:"equity",currency:ccy,volatilityClass:"auto",quantity:null,spend:budget};
-   try{
-    const response=await fetch("/api/opportunities/analyse",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(payload),cache:"no-store"});
-    const analysis=await response.json();if(!response.ok)throw new Error(analysis.message||analysis.error||"Analysis unavailable");
-    const a=analysis.analysis,b=analysis.bracket;
-    candidate.analysisResult={status:"success",verdict:a.verdict,quantity:a.estimatedQuantity,stopLoss:b.stopLoss,takeProfit1:b.takeProfit1,fee:analysis.feeEstimate?analysis.feeEstimate.totalKnownFees:null,reasons:a.reasons||[],analysedAt:new Date().toISOString()};
-    renderSavedLoserResult(cell,candidate.analysisResult,market);persistLoserSnapshot();
-   }catch(error){candidate.analysisResult={status:"failure",label:"Unavailable",message:error.message||"Analysis failed",analysedAt:new Date().toISOString()};renderSavedLoserResult(cell,candidate.analysisResult,market);failed++;persistLoserSnapshot()}
-   done++;
-  }));
-  if(marketStatus)marketStatus.textContent="Legacy v1 analysis "+done+"/"+candidates.length+" completed · "+failed+" unavailable.";
- }
- market.analysisAt=new Date().toISOString();persistLoserSnapshot();
- const counts={potential:0,wait:0,avoid:0,other:0,watchlist:0};
- for(const candidate of candidates){const result=candidate.analysisResult;if(result?.status==="blocked"){counts.watchlist++;continue}if(result?.status!=="success")continue;if(result.verdict==="potential_setup")counts.potential++;else if(result.verdict==="wait_for_better_entry")counts.wait++;else if(result.verdict==="avoid_adding_risk")counts.avoid++;else counts.other++}
- const breakdown="Legacy v1: "+counts.potential+" potential setup · "+counts.wait+" wait for entry · "+counts.avoid+" avoid adding risk · "+counts.other+" other/incomplete · "+counts.watchlist+" watchlist-only (liquidity) · "+failed+" unavailable.";
- if(marketStatus)marketStatus.textContent="Completed "+done+"/"+candidates.length+" analyses. "+breakdown+" Saved on this device until you refresh.";
- if(marketStatus)marketStatus.title=breakdown;
- status.textContent=market.market+" analysis refreshed for "+candidates.length+" tickers. "+breakdown+" No new shortlist or AI selection was requested.";
- if(button){button.disabled=false;button.textContent="Refresh analysis"}
+async function analyseLoserMarket(market){
+ return refreshLoserList(market.market);
 }
 async function refreshLoserList(market){
  const button=$(market==="US"?"#losers-us-refresh":"#losers-my-refresh"),status=$("#losers-status");
@@ -783,7 +744,7 @@ async function refreshLoserList(market){
   if(!updated)throw new Error("No "+market+" result returned.");
   loserMarkets=[...loserMarkets.filter(item=>item.market!==market),updated].sort((x,y)=>x.market==="US"?-1:1);
   persistLoserSnapshot();renderLoserMarkets(loserMarkets,analyseLoserMarket);
-  if(updated.error||!updated.candidates?.length){status.textContent=updated.error||"No eligible "+market+" decliners returned.";return}
+  if(updated.error){status.textContent=updated.error;return}
   status.textContent=market+" list loaded. Running legacy v1 analysis…";
   await analyseLoserMarket(updated);
   status.textContent=market+" list refreshed. The other market list was not changed.";
@@ -792,17 +753,17 @@ async function refreshLoserList(market){
 }
 async function runLoserBaselineBatch(){
  const button=$("#losers-run-baseline"),status=$("#losers-status");
- button.disabled=true;button.textContent="Running batch…";
- status.textContent="Validating up to 2 queued decliners against their original provider sessions. Existing liquidity and data-budget gates remain active…";
+ button.disabled=true;button.textContent="Processing…";
+ status.textContent="Running full V2 assessment for the next two queued decliners using their original provider sessions and unchanged eligibility thresholds…";
  try{
   const response=await fetch("/api/opportunities/losers/run-research",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({maxCandidates:2}),cache:"no-store"});
   const data=await response.json();
-  if(!response.ok)throw new Error(data.message||data.error||"Manual baseline research could not run.");
+  if(!response.ok)throw new Error(data.message||data.error||"The next research batch could not run.");
   let queueText="";
   try{const queueResponse=await fetch("/api/opportunities/losers/queue-status",{headers:{Accept:"application/json"},cache:"no-store"});const queue=await queueResponse.json();if(queueResponse.ok&&queue.status==="ready")queueText=" Queue now: "+queue.queue.pending+" pending, "+queue.queue.processed+" processed, "+queue.queue.rejected+" rejected.";}catch{/* the run summary remains useful without a queue refresh */}
-  status.textContent="Baseline batch complete. "+data.baselineQueueProcessed+" validated into the in-pool baseline · "+data.baselineQueueRejected+" rejected by hard filters · "+data.baselineQueueDeferred+" deferred. Yahoo symbols used: "+data.yahooSymbolsUsed+"/12."+queueText+" No portfolio data was changed.";
+  status.textContent="Research batch complete. "+data.baselineQueueProcessed+" fully assessed · "+data.baselineQueueRejected+" rejected by unchanged hard filters · "+data.baselineQueueDeferred+" deferred. Yahoo symbols used: "+data.yahooSymbolsUsed+"/12."+queueText+" No portfolio data was changed.";
  }catch(error){status.textContent=error instanceof Error?error.message:"Manual baseline research failed."}
- finally{button.disabled=false;button.textContent="Run baseline batch (2)"}
+ finally{button.disabled=false;button.textContent="Process next batch (2)"}
 }
 function toggleOpportunitySizing(){const budget=$("#opportunity-sizing").value==="spend";$("#opportunity-quantity-field").hidden=budget;$("#opportunity-spend-field").hidden=!budget;$("#opportunity-form [name=quantity]").required=!budget;$("#opportunity-form [name=spend]").required=budget}
 async function loadOpportunityCash(){
