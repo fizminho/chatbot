@@ -214,7 +214,7 @@ export async function enqueueLoserBaselineCandidates(db:D1Database,rows:LoserBas
   return db.prepare(`INSERT INTO loser_baseline_queue
    (id,market,ticker,yahoo_symbol,name,provider_as_of,provider_session_date,provider_price,provider_change_pct,provider_volume,provider_traded_value,trading_status,status,attempts,created_at,updated_at,next_attempt_at)
    VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'pending',0,?,?,?)
-   ON CONFLICT(market,ticker,provider_session_date) DO NOTHING`)
+   ON CONFLICT(market,ticker,provider_session_date) DO UPDATE SET\n    yahoo_symbol=excluded.yahoo_symbol,name=excluded.name,provider_as_of=excluded.provider_as_of,provider_price=excluded.provider_price,\n    provider_change_pct=excluded.provider_change_pct,provider_volume=excluded.provider_volume,provider_traded_value=excluded.provider_traded_value,\n    trading_status=excluded.trading_status,\n    status=CASE WHEN loser_baseline_queue.status='processed' THEN 'pending' ELSE loser_baseline_queue.status END,\n    attempts=CASE WHEN loser_baseline_queue.status='processed' THEN 0 ELSE loser_baseline_queue.attempts END,\n    next_attempt_at=CASE WHEN loser_baseline_queue.status='processed' THEN excluded.next_attempt_at ELSE loser_baseline_queue.next_attempt_at END,\n    updated_at=excluded.updated_at`)
    .bind(crypto.randomUUID(),row.market,ticker,symbol,row.name.trim(),row.providerAsOf,row.providerSessionDate,row.providerPrice,row.providerChangePct,row.providerVolume,row.providerTradedValue,row.tradingStatus,at,at,at);
  });
  await db.batch(statements);return statements.length;
