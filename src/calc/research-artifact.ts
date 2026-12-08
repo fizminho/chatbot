@@ -75,6 +75,7 @@ export interface ResearchArtifactInput {
   combinedWeightPct: number | null;
   negativeMaterialNews: boolean | null;
   negativeNewsTone: boolean;
+  nextEventDate?: string | null;
   previous: PreviousResearchSnapshot | null;
 }
 
@@ -141,6 +142,9 @@ export function buildResearchArtifact(input: ResearchArtifactInput): ResearchArt
   if (input.combinedWeightPct !== null && input.combinedWeightPct > 25) {
     counterEvidence.push(item("concentration_over_25", "Combined portfolio concentration exceeds the review threshold.", null, "Validated combined MYR portfolio valuation", input.asOf));
   }
+  if (input.nextEventDate) {
+    counterEvidence.push(item("configured_event_date", "Configured next event date: " + input.nextEventDate + ".", null, "Instrument configuration", input.asOf));
+  }
   if (input.negativeMaterialNews === true) {
     counterEvidence.push(item("material_negative_news", "The current news assessment found material negative information.", null, "News assessment", input.asOf));
   } else if (input.negativeNewsTone) {
@@ -153,6 +157,7 @@ export function buildResearchArtifact(input: ResearchArtifactInput): ResearchArt
       .filter(dimension => dimension.provenance.state !== "available")
       .map(dimension => dimension.label + ": " + dimension.provenance.detail),
     ...(input.negativeMaterialNews === null ? ["Reliable material-news assessment is unavailable; absence of a finding is not evidence of no event risk."] : []),
+    ...(input.nextEventDate ? [] : ["No next event date is configured; upcoming event risk is not assessed from the instrument calendar."]),
     ...(input.combinedWeightPct === null ? ["Combined portfolio weight is unavailable; no portfolio-wide concentration conclusion is inferred."] : []),
   ]);
   const flags = unique([
