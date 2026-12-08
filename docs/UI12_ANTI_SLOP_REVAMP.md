@@ -107,19 +107,13 @@ The UI is not a marketing page and should not imitate a generic AI dashboard.
 ## Remaining redesign phases
 
 ### UI-12B — Overview and holdings
-- Rework summary, attention queue, currency cards and allocation into a single visual language.
-- Improve holdings scanning, search/filter hierarchy and the mobile position-card density.
-- Keep exact values and source/freshness context visible without opening every card.
+- Delivered: native-currency-first overview, clearer attention hierarchy, mobile-first holdings search/filter and compact position cards.
 
 ### UI-12C — Position detail
-- Make the decision, current levels and invalidation context the first screen.
-- Keep the chart readable and the level legend understandable on a phone.
-- Consolidate duplicate explanatory text without hiding evidence or caveats.
+- Delivered: decision and current levels before the chart, with invalidation, research evidence and broker-order caveats retained.
 
 ### UI-12D — Analysis and research
-- Separate portfolio risk, data quality and market research into clearly named tasks.
-- Make the Daily Losers and Opportunities distinction explicit: discovery is not a verdict.
-- Keep shared basket planning, FX limitations and sample-size warnings visible at the point of use.
+- Delivered: distinct portfolio-risk, data-quality and market-discovery sections; discovery remains separate from hypothetical setup assessment.
 
 ### UI-12E — Activity, performance and assistant
 - Delivered: ledger-first review, nearby performance methodology and grouped optional Assistant prompts.
