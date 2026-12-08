@@ -96,6 +96,13 @@ describe("Decision V2 position interface", () => {
     expect(decisionJs).toContain("function renderDecisionPanel(summary)");
     expect(decisionJs).toContain("function decisionChip(d)");
   });
+  it("renders the deterministic structured research artifact without HTML injection", () => {
+    expect(html).toContain('id="position-research-artifact"');
+    expect(html).toContain('id="position-research-content"');
+    expect(positionJs).toContain("export function renderResearchArtifact");
+    expect(positionJs).not.toContain("innerHTML");
+    expect(appJs).toContain("renderResearchArtifact(summary.researchArtifact)");
+  });
   it("uses the decision action queue for attention and keeps dynamic content in text nodes", () => {
     expect(dashboardJs).toContain("report.actionQueue||[]");
     expect(dashboardJs).toContain("decisionNeedsAttention(p)");
