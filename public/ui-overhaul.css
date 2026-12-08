@@ -1576,3 +1576,22 @@ body { background: var(--bg); }
   #view-position .chart-panel { padding: 11px; }
   #view-position .chart-panel .panel-heading { flex-direction: column; }
 }
+
+
+/* UI-12D: distinguish portfolio exposure, evidence quality and idea discovery. */
+#view-analysis .analysis-task-intro{display:grid;grid-template-columns:1fr;gap:8px;margin:0 0 20px}
+#view-analysis .analysis-task{display:flex;align-items:flex-start;gap:12px;padding:13px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft)}
+#view-analysis .analysis-task-index{flex:0 0 auto;color:var(--muted-quiet);font-size:11px;font-weight:750;font-variant-numeric:tabular-nums}
+#view-analysis .analysis-task h2{margin:0;font-size:13px;font-weight:700}
+#view-analysis .analysis-task p{margin:4px 0 0;color:var(--muted);font-size:11px;line-height:1.45}
+#view-analysis .analysis-section{margin:0 0 24px}
+#view-analysis .analysis-section-heading{margin:0 0 12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+#view-analysis .analysis-section-heading h2{margin:0;font-size:18px;letter-spacing:-.02em}
+#view-analysis .analysis-section-heading .muted{margin-top:5px}
+#view-analysis .analysis-discovery-links{display:grid;grid-template-columns:1fr;gap:9px}
+#view-analysis .analysis-discovery-link{display:grid;gap:7px;width:100%;min-height:120px;padding:15px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);text-align:left}
+#view-analysis .analysis-discovery-link:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#view-analysis .analysis-discovery-link strong{font-size:14px}
+#view-analysis .analysis-discovery-link span{color:var(--muted);font-size:12px;line-height:1.5}
+#view-analysis .analysis-discovery-link .analysis-link-action{color:var(--accent);font-weight:700}
+@media(min-width:760px){#view-analysis .analysis-task-intro{grid-template-columns:repeat(3,minmax(0,1fr))}#view-analysis .analysis-discovery-links{grid-template-columns:repeat(2,minmax(0,1fr))}}
