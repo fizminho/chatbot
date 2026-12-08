@@ -16,7 +16,7 @@ A repeated condition updates the active episode rather than creating duplicate a
 
 ## Evaluation and budget
 
-The trigger evaluator consumes the already-computed report in the existing weekday portfolio cron. It makes no Yahoo requests and does not increase the 12-symbol refresh budget. It uses the existing DecisionV2 review triggers and links them to the corresponding `decision_v2.0` journal identifier.
+The trigger evaluator consumes the already-computed report in the existing weekday portfolio cron. The pure trigger identity and state-reconciliation rules have matching TypeScript/Vitest and Python/unittest references. It makes no Yahoo requests and does not increase the 12-symbol refresh budget. It uses the existing DecisionV2 review triggers and links them to the corresponding `decision_v2.0` journal identifier.
 
 The `GET /api/decision-triggers` endpoint returns active and recent resolved/expired records. `POST /api/decision-triggers/ack` marks active records as seen. The UI can use unseen active records for its “Triggered since you last looked” section.
 
