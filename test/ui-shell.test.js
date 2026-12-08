@@ -319,3 +319,35 @@ describe("UI-12D analysis and research separation",()=>{
   expect(overhaulCss).toContain("min-height:120px");
  });
 });
+
+
+describe("UI-12E activity, performance and assistant workflows",()=>{
+ it("puts the unified ledger first and keeps cash balances and backup tools as separate sections",()=>{
+  const activity=html.slice(html.indexOf('id="view-activity"'),html.indexOf('id="view-assistant"'));
+  expect(activity.indexOf('id="ledger-section-title"')).toBeLessThan(activity.indexOf('id="cash-section-title"'));
+  expect(activity.indexOf('id="cash-section-title"')).toBeLessThan(activity.indexOf('id="backup-section-title"'));
+  for(const id of ["activity-type-filter","activity-currency-filter","activity-search","activity-list","activity-load-more","cash-balance-cards","export-backup","confirm-restore"])expect(activity).toContain('id="'+id+'"');
+  expect(activity).toContain("Trades and cash movements remain separate source records");
+  expect(appJs).toContain("/api/activity?limit=50");
+  expect(appJs).toContain("/api/cash-movements?limit=50");
+ });
+ it("places per-currency and incomplete-snapshot guidance beside the performance controls",()=>{
+  const performance=html.slice(html.indexOf('id="view-performance"'),html.indexOf('id="view-position"'));
+  expect(performance.indexOf('class="performance-methodology"')).toBeLessThan(performance.indexOf('class="performance-controls"'));
+  expect(performance).toContain("USD and MYR histories are shown separately");
+  expect(performance).toContain("Snapshots can contain gaps");
+  expect(performance).toContain("time-weighted return and XIRR");
+  expect(appJs).toContain("Time-weighted return");
+  expect(appJs).toContain("Money-weighted return (XIRR)");
+ });
+ it("groups assistant prompts by task while keeping chat optional and read-only",()=>{
+  const assistant=html.slice(html.indexOf('id="view-assistant"'),html.indexOf('id="view-more"'));
+  for(const label of ["Portfolio review","Setup & position planning","Reports"])expect(assistant).toContain('aria-label="'+label+'"');
+  expect([...assistant.matchAll(/data-prompt=/g)]).toHaveLength(8);
+  expect(assistant).toContain("Chat is optional");
+  expect(assistant).toContain("Read-only analysis. No trades or orders are placed.");
+  expect(chatJs).toContain('$$("[data-prompt]")');
+  expect(overhaulCss).toContain("#view-assistant .quick-action-group");
+  expect(overhaulCss).toContain("#view-assistant .composer");
+ });
+});
