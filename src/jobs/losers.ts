@@ -6,7 +6,6 @@ import { buildLosersAssessment } from "../calc/losers/assessment";
 import { calculateLoserOutcomes } from "../calc/losers/outcomes";
 import { countWeekdaySessions, expectedCompletedSessionDate } from "../calc/losers/scheduled";
 import { classifyDropCause } from "../calc/losers/drop-cause";
-import { assessLoserTrendAndStabilisation } from "../calc/losers/stabilisation";
 import { upsertLoserJournal, upsertLoserWatchlist, markLoserWatchlistTriggered, getPreviousLoserRegimeInput, listPendingLoserOutcomes, listActiveLoserWatchlistWithSymbols, upsertLoserOutcomes, listPendingLoserBaselineQueue, markLoserBaselineQueue, normalizeLoserBaselineBatchSize } from "../calc/losers/journal";
 import { loadLoserNews } from "../news/losers";
 import { getBursaEquityTickToPriceRatioPct } from "../calc/ticks";
@@ -115,7 +114,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
      tickRatio!==null&&tickRatio<=BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct&&
      queued.trading_status!=="suspended"&&queued.trading_status!=="halted"&&queued.trading_status!=="unknown";
    if(!hardPass){await markLoserBaselineQueue(env.DB,queued.id,"rejected","Original-session liquidity or trading-status filters did not pass.");summary.baselineQueueRejected++;continue;}
-   const drop=classifyDropCause(candles,benchmarkCandles),trend=assessLoserTrendAndStabilisation(candles,drop.dropCause);
+   const drop=classifyDropCause(candles,benchmarkCandles);
    const previousRegimeInput=await getPreviousLoserRegimeInput(env.DB,queued.market,queued.ticker,queued.provider_session_date).catch(()=>null);
    let news:Awaited<ReturnType<typeof loadLoserNews>>["assessments"][number]|null=null;
    if(["gap_event","capitulation","drift_selloff"].includes(drop.dropCause)){
