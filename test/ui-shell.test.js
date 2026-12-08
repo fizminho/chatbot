@@ -9,6 +9,7 @@ const formatJs = readFileSync(new URL("../public/modules/format.js", import.meta
 const markdownJs = readFileSync(new URL("../public/modules/markdown.js", import.meta.url), "utf8");
 const decisionJs = readFileSync(new URL("../public/modules/decision.js", import.meta.url), "utf8");
 const positionJs = readFileSync(new URL("../public/modules/position.js", import.meta.url), "utf8");
+const researchArtifactJs = readFileSync(new URL("../public/modules/research-artifact.js", import.meta.url), "utf8");
 const opportunityJs = readFileSync(new URL("../public/modules/opportunities.js", import.meta.url), "utf8");
 const dashboardJs = readFileSync(new URL("../public/modules/dashboard.js", import.meta.url), "utf8");
 const newsJs = readFileSync(new URL("../public/modules/news.js", import.meta.url), "utf8");
@@ -101,6 +102,9 @@ describe("Decision V2 position interface", () => {
     expect(html).toContain('id="position-research-content"');
     expect(positionJs).toContain("export function renderResearchArtifact");
     expect(positionJs).not.toContain("innerHTML");
+    expect(researchArtifactJs).not.toContain("innerHTML");
+    expect(html).toContain('id="opportunity-research-content"');
+    expect(opportunityJs).toContain("renderResearchArtifactInto");
     expect(appJs).toContain("renderResearchArtifact(summary.researchArtifact)");
   });
   it("uses the decision action queue for attention and keeps dynamic content in text nodes", () => {
