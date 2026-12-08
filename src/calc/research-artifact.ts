@@ -19,6 +19,7 @@ export interface ResearchEvidenceItem {
 export interface ResearchArtifact {
   schemaVersion: "research_v1";
   ticker: string;
+  currency: "USD" | "MYR";
   asOfDate: string | null;
   thesis: {
     strategy: string;
@@ -61,6 +62,7 @@ export interface ResearchArtifact {
 
 export interface ResearchArtifactInput {
   ticker: string;
+  currency: "USD" | "MYR";
   strategy: string;
   regime: string;
   source: "yahoo" | "cache" | "manual" | "unavailable";
@@ -163,6 +165,7 @@ export function buildResearchArtifact(input: ResearchArtifactInput): ResearchArt
   return {
     schemaVersion: "research_v1",
     ticker: input.ticker,
+    currency: input.currency,
     asOfDate: decision.asOfDate || input.asOf,
     thesis: { strategy, regime: input.regime, reason },
     supportingEvidence,
