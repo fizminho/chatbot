@@ -76,7 +76,7 @@ describe("native-currency portfolio calculations", () => {
     );
     expect(result.currencies.find(x => x.currency === "USD")?.cash).toBe(-399.7);
     expect(result.currencies.find(x => x.currency === "USD")?.totalValue).toBe(600.3);
-    expect(result.currencies.find(x => x.currency === "USD")?.cashWeightPct).toBeCloseTo(-66.6167, 3);
+    expect(result.currencies.find(x => x.currency === "USD")?.cashWeightPct).toBeCloseTo(-66.5834, 3);
   });
 
   it("rejects invalid numeric input", () => {
