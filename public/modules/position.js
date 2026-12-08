@@ -99,6 +99,12 @@ export function renderIndicators(data){
  for(const [label,value] of items){const cell=el("div","indicator-cell");cell.append(el("span","",label),el("strong","",value===null||value===undefined?"N/A":typeof value==="number"?number(value,2):String(value)));root.append(cell)}
 }
 
+const epistemicLabels={
+ observed:"Observed",
+ derived:"Derived",
+ inferred:"Inferred",
+ unknown:"Unknown"
+};
 const provenanceLabels={
  available:["Available","positive"],
  stale:["Stale","warning"],
@@ -146,6 +152,8 @@ export function renderEvidenceImprovement(data){
   const provenance=displayedProvenance(data,item),[provenanceLabel,provenanceTone]=provenanceLabels[provenance.state]||provenanceLabels.missing;
   top.append(el("strong","",item.label),el("span","evidence-points",item.status==="pending"?"Pending data":item.points+"/"+item.maxPoints));
   top.append(el("span","status-chip "+provenanceTone,provenanceLabel));
+  const epistemic=epistemicLabels[item.epistemic]||"Unknown";
+  top.append(el("span","status-chip neutral",epistemic));
   if(item.status==="provisional")top.append(el("span","status-chip warning","Provisional"));
   else if(item.status==="adverse")top.append(el("span","status-chip danger","Adverse"));
   else if(item.status==="pending")top.append(el("span","status-chip neutral","Unassessed"));
