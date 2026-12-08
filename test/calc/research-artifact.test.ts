@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildResearchArtifact } from "../../src/calc/research-artifact";
+import { buildOpportunityResearchArtifact, buildResearchArtifact } from "../../src/calc/research-artifact";
 import type { DecisionV2 } from "../../src/calc/decision/types";
 import type { PositionEvidenceAssessment } from "../../src/calc/evidence";
 
@@ -64,6 +64,27 @@ describe("structured deterministic research artifact", () => {
     });
     expect(changes.transition).toBe("escalated");
     expect(changes.summary).toContain("Action changed from HOLD to REDUCE_RISK (escalated).");
+  });
+
+  it("uses the same serialisable contract for opportunity detail without inventing a holding decision", () => {
+    const artifact = buildOpportunityResearchArtifact({
+      ticker: "XYZ", currency: "MYR", source: "yahoo", asOf: "2026-12-08", freshness: "fresh",
+      evidence, regime: "UNASSESSED",
+      thesisReason: "Standalone opportunity review; no strategy tag is configured.",
+      supportingEvidence: [{ key: "technical_signal", text: "Legacy technical signal is Neutral; display-only." }],
+      counterEvidence: ["Recent news was not assessed by this endpoint."],
+      invalidationLevel: 0.42, invalidationBasis: "Legacy bracket stop reference only.",
+      action: "wait_for_better_entry", actionLabel: "Wait for better entry",
+      reviewAt: "next fresh daily close",
+      triggers: [{ condition: "Reassess after a fresh daily close.", level: null }],
+    });
+    expect(artifact).toMatchObject({
+      kind: "opportunity", ticker: "XYZ", currency: "MYR",
+      nextAction: { action: "wait_for_better_entry", label: "Wait for better entry" },
+      whatChanged: { actionChanged: null },
+      isProbability: false,
+    });
+    expect(artifact.supportingEvidence[0].source).toBe("Yahoo Finance daily candles");
   });
 
   it("keeps missing news and incomplete FX-derived weight explicit instead of reassuring", () => {
