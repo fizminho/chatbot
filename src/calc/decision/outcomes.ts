@@ -9,6 +9,8 @@ export interface DecisionOutcome {
   stopHit: boolean | null;
   tp1Hit: boolean | null;
   tp2Hit: boolean | null;
+  /** Stop was hit and a later close recovered above entry within the first ten future sessions. */
+  stopRegret10: boolean | null;
   resolvedAt: string;
 }
 export interface DecisionOutcomeInput {
@@ -62,6 +64,11 @@ export function calculateDecisionOutcomes(input: DecisionOutcomeInput): Decision
       stopHit: input.stop === null ? null : window.some(candle => candle.low <= input.stop!),
       tp1Hit: input.tp1 === null ? null : window.some(candle => candle.high >= input.tp1!),
       tp2Hit: input.tp2 === null ? null : window.some(candle => candle.high >= input.tp2!),
+      stopRegret10: input.stop === null || window.length < 10 ? null : (() => {
+        const firstTen = window.slice(0, 10);
+        const stopIndex = firstTen.findIndex(candle => candle.low <= input.stop!);
+        return stopIndex < 0 ? false : firstTen.slice(stopIndex + 1).some(candle => candle.close > input.decisionClose);
+      })(),
       resolvedAt,
     });
   }
