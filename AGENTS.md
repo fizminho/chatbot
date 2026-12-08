@@ -11,3 +11,5 @@ Read `antislop.md` first. Then load the matching skill from `.agents/skills/`:
 - For code-comment cleanup, also load `.agents/skills/antislop-code/SKILL.md`.
 
 Do not apply antislop to backend, data, infrastructure, or test-only tasks unless cleaning code comments. Follow the core skill's Two Usage Modes and mandatory Delivery Gate. The rules are a filter, not a design system; preserve Sembang's existing product direction and verify that every proposed change serves a real user need.
+
+For repository architecture, dependency tracing, and change-impact work, start with [map/AGENTS.md](map/AGENTS.md); source code remains authoritative.
