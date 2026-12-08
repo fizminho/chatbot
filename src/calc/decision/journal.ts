@@ -87,18 +87,20 @@ export async function upsertDecisionOutcomes(db: D1Database, records: DecisionOu
   const statements = records.map(({ journalId, outcome }) => {
     if (!journalId || ![5,20,60].includes(outcome.horizonDays) ||
         ![outcome.fwdReturnPct,outcome.maePct,outcome.mfePct].every(Number.isFinite) ||
-        [outcome.stopHit,outcome.tp1Hit,outcome.tp2Hit].some(value => value !== null && typeof value !== "boolean") ||
+        [outcome.stopHit,outcome.tp1Hit,outcome.tp2Hit,outcome.stopRegret10].some(value => value !== null && typeof value !== "boolean") ||
         !Number.isFinite(Date.parse(outcome.resolvedAt))) throw new Error("Invalid decision outcome record.");
     return db.prepare(`INSERT INTO decision_outcome
-      (journal_id,horizon_days,fwd_return_pct,mae_pct,mfe_pct,stop_hit,tp1_hit,tp2_hit,resolved_at)
-      VALUES (?,?,?,?,?,?,?,?,?)
+      (journal_id,horizon_days,fwd_return_pct,mae_pct,mfe_pct,stop_hit,tp1_hit,tp2_hit,stop_regret_10,resolved_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(journal_id,horizon_days) DO UPDATE SET
       fwd_return_pct=excluded.fwd_return_pct,mae_pct=excluded.mae_pct,mfe_pct=excluded.mfe_pct,
-      stop_hit=excluded.stop_hit,tp1_hit=excluded.tp1_hit,tp2_hit=excluded.tp2_hit,resolved_at=excluded.resolved_at`)
+      stop_hit=excluded.stop_hit,tp1_hit=excluded.tp1_hit,tp2_hit=excluded.tp2_hit,
+      stop_regret_10=excluded.stop_regret_10,resolved_at=excluded.resolved_at`)
       .bind(journalId,outcome.horizonDays,outcome.fwdReturnPct,outcome.maePct,outcome.mfePct,
         outcome.stopHit===null?null:outcome.stopHit?1:0,
         outcome.tp1Hit===null?null:outcome.tp1Hit?1:0,
-        outcome.tp2Hit===null?null:outcome.tp2Hit?1:0,outcome.resolvedAt);
+        outcome.tp2Hit===null?null:outcome.tp2Hit?1:0,
+        outcome.stopRegret10===null?null:outcome.stopRegret10?1:0,outcome.resolvedAt);
   });
   for (let offset=0; offset<statements.length; offset+=100) await db.batch(statements.slice(offset,offset+100));
   return statements.length;
