@@ -1,6 +1,6 @@
 import { $, el, chip } from "./dom.js";
 import { money, number, signedMoney } from "./format.js";
-import { renderResearchArtifactInto } from "./research-artifact.js?v=20261208-shared-research";
+import { renderResearchArtifactInto } from "./research-artifact.js?v=20261208-ui12f";
 
 export function renderPositionLevels(data,portfolio){
  const root=$("#position-levels");root.replaceChildren();

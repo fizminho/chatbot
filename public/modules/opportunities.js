@@ -1,6 +1,6 @@
 import { $, el } from "./dom.js";
 import { money, number } from "./format.js";
-import { renderResearchArtifactInto } from "./research-artifact.js?v=20261208-shared-research";
+import { renderResearchArtifactInto } from "./research-artifact.js?v=20261208-ui12f";
 
 export function loserCurrency(market){return market.market==="US"?"USD":"MYR"}
 
