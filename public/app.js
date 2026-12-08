@@ -21,7 +21,19 @@ const notice=$("#notice");
 let dashboardData=null,refreshing=false;
 
 function notify(message){notice.textContent=message;notice.classList.add("visible");window.clearTimeout(notify.timer);notify.timer=window.setTimeout(()=>notice.classList.remove("visible"),3600)}
-function showView(name,opts={}){$$(".view").forEach(view=>view.classList.toggle("active",view.id==="view-"+name));$$("[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view===name));const main=$("#main-content");if(main)window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});document.title="Sembang · "+(name.charAt(0).toUpperCase()+name.slice(1));if(opts.push!==false&&location.hash!=="#"+name)history.pushState(null,"","#"+name)}
+function showView(name,opts={}){
+ const navName=["position","opportunities"].includes(name)?"holdings":name;
+ $(".view").forEach(view=>view.classList.toggle("active",view.id==="view-"+name));
+ $("[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view===navName));
+ $(".nav-item[data-view]").forEach(button=>{
+  if(button.dataset.view===navName)button.setAttribute("aria-current","page");
+  else button.removeAttribute("aria-current");
+ });
+ const main=$("#main-content");
+ if(main)window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
+ document.title="Sembang · "+(name.charAt(0).toUpperCase()+name.slice(1));
+ if(opts.push!==false&&location.hash!=="#"+name)history.pushState(null,"","#"+name);
+}
 function enterView(name){if(name==="activity"){void loadActivity(false);void loadCashMovements()}else if(name==="performance")void loadPortfolioHistory();else if(name==="opportunities")void loadOpportunityCash()}
 $$("[data-view]").forEach(button=>button.addEventListener("click",()=>{showView(button.dataset.view);enterView(button.dataset.view)}));
 function routeFromLocation(){const name=location.hash.replace(/^#\/?/,"").split("/")[0];const valid=$$(".view").some(view=>view.id==="view-"+name);if(!valid){showView("overview",{push:false});return}if(name==="position"){if(activePositionTicker&&dashboardData)void loadPosition(activePositionTicker);else showView("holdings",{push:false});return}showView(name,{push:false});enterView(name)}
