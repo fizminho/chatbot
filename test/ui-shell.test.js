@@ -251,3 +251,21 @@ describe("UI-12 anti-slop navigation and hierarchy", () => {
     expect(overhaulCss).toContain("grid-template-columns: repeat(5, minmax(0, 1fr))");
   });
 });
+
+
+describe("UI-12B holdings scan", () => {
+  it("keeps search, currency, status and sort controls available with touch-sized targets", () => {
+    for (const id of ["holding-search", "currency-filter", "holding-status", "holding-sort", "holding-reset", "holdings-count", "holdings-list"]) {
+      expect(html).toContain(`id="${id}"`);
+    }
+    expect(overhaulCss).toContain("#view-holdings .toolbar-secondary");
+    expect(overhaulCss).toContain("min-height: 44px");
+    expect(overhaulCss).toContain("@media (max-width: 520px)");
+  });
+  it("preserves currency, price freshness, decision context and trade actions in each holding", () => {
+    expect(holdingsJs).toContain('v.currency+" · "+number(v.quantity,4)+" units"');
+    expect(holdingsJs).toContain('(p.source||"unavailable")+" · "+(p.asOf||"undated")');
+    expect(holdingsJs).toContain('["Stop",b.stopLoss],["TP1",b.takeProfit1],["TP2",b.takeProfit2]');
+    expect(holdingsJs).toContain('trade.dataset.action="trade"');
+  });
+});
