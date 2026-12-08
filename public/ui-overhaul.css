@@ -1304,3 +1304,17 @@ a[href]:hover {
 .skip-link[href]:focus {
   color: var(--accent-ink);
 }
+
+
+button:not(:disabled):not(.primary-button):not(.secondary-button):not(.danger-button):hover {
+  border-color: var(--line-strong);
+}
+
+.nav-item:not(.active):hover {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.nav-item.active:hover {
+  background: #1a4046;
+}
