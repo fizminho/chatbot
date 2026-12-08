@@ -106,13 +106,15 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
    if(benchmarkDate!==queued.provider_session_date){await markLoserBaselineQueue(env.DB,queued.id,"defer","Benchmark history is not aligned to the original provider session yet.");summary.baselineQueueDeferred++;continue;}
    const liquidity=calculateLiquidityMetrics(candles);
    const tickRatio=queued.market==="MY"?getBursaEquityTickToPriceRatioPct(queued.provider_price):null;
-   const hardPass=queued.market==="US"
+   const providerEligible=queued.provider_change_pct<0&&queued.provider_price>0&&queued.provider_volume!==null&&queued.provider_volume>0&&
+    queued.provider_traded_value!==null&&queued.provider_traded_value>0;
+   const hardPass=providerEligible&&(queued.market==="US"
     ?queued.provider_price>=US_LIQUIDITY_RULES.minimumPrice&&candles.length>=US_LIQUIDITY_RULES.minimumCandles&&
      liquidity.tradingSessions20d>=US_LIQUIDITY_RULES.lookbackSessions&&liquidity.activeTradingDays20d>=US_LIQUIDITY_RULES.minimumActiveDays&&
      liquidity.avgDailyTradedValue20d!==null&&liquidity.avgDailyTradedValue20d>=US_LIQUIDITY_RULES.averageDailyTradedValue20d
-    :liquidity.liquidityStatus==="liquid"&&queued.provider_traded_value!==null&&queued.provider_traded_value>=BURSA_LIQUIDITY_RULES.todayTradedValue&&
+    :liquidity.liquidityStatus==="liquid"&&queued.provider_traded_value>=BURSA_LIQUIDITY_RULES.todayTradedValue&&
      tickRatio!==null&&tickRatio<=BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct&&
-     queued.trading_status!=="suspended"&&queued.trading_status!=="halted"&&queued.trading_status!=="unknown";
+     queued.trading_status!=="suspended"&&queued.trading_status!=="halted"&&queued.trading_status!=="unknown");
    if(!hardPass){await markLoserBaselineQueue(env.DB,queued.id,"rejected","Original-session liquidity or trading-status filters did not pass.");summary.baselineQueueRejected++;continue;}
    const drop=classifyDropCause(candles,benchmarkCandles);
    const previousRegimeInput=await getPreviousLoserRegimeInput(env.DB,queued.market,queued.ticker,queued.provider_session_date).catch(()=>null);
