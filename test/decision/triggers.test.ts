@@ -113,6 +113,13 @@ describe("persistent decision monitoring triggers", () => {
     expect(state.batches[0]).toHaveLength(1);
   });
 
+  it("does not resolve active triggers when a fresh quote has no deterministic decision", async () => {
+    const state = fakeDb([activeRow()]);
+    const result = await persistDecisionMonitoringTriggers(state.db, report({ decisionV2: null }), Date.parse("2026-12-08T00:00:00.000Z"));
+    expect(result).toEqual({ inserted: 0, updated: 1 });
+    expect(state.batches[0]).toHaveLength(1);
+  });
+
   it("moves an existing active trigger to unable_to_evaluate when its position is stale", async () => {
     const state = fakeDb([activeRow()]);
     const result = await persistDecisionMonitoringTriggers(state.db, report({
