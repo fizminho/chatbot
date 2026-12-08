@@ -33,6 +33,7 @@ const input = (overrides = {}) => ({
   source: "yahoo" as const, asOf: "2026-12-08", freshness: "fresh",
   evidence, decision: decision(), combinedWeightPct: 27,
   negativeMaterialNews: true, negativeNewsTone: true,
+  newsAssessment: { status: "checked" as const, signal: "unavailable", checkedAt: "2026-12-08T00:00:00.000Z", note: "Headlines were checked." },
   previous: {
     action: "HOLD", asOfDate: "2026-12-05",
     gates: ["concentration_over_25", "old_gate"], driverKeys: ["trend_ma"],
@@ -52,6 +53,7 @@ describe("structured deterministic research artifact", () => {
     expect(artifact.counterEvidence.map(item => item.key)).toContain("material_negative_news");
     expect(artifact.invalidation).toEqual({ level: 95, basis: "A close above the invalidation level." });
     expect(artifact.nextAction).toMatchObject({ action: "REDUCE_RISK", label: "Reduce Risk", reviewAt: "next daily close" });
+    expect(artifact.newsAssessment).toMatchObject({ status: "checked", signal: "unavailable", checkedAt: "2026-12-08T00:00:00.000Z" });
     expect(artifact.isProbability).toBe(false);
   });
 
