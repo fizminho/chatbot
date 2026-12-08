@@ -14,7 +14,7 @@ APP_VERSION = "ui26-release-diagnostics-20261207"
 AI_NEWS_CLASSIFIER = "off"
 LOSERS_AUTO_VOLATILITY = "on"
 LOSERS_PIPELINE_V2 = "on"
-# Candidates per manual queue request and scheduled background drain (1-12).
+# Manual refresh batch ceiling (1-12); scheduled background drain is capped separately at 2.
 LOSERS_QUEUE_BATCH_MAX = "12"
 # How long a saved per-candidate assessment is reused by list refreshes (minutes, 15-2880, default 1440).
 # LOSERS_RESULT_TTL_MINUTES = "1440"
@@ -35,7 +35,7 @@ id = "e68b18a5dc9a40c6b88a193dc933f85c"
 # Use numeric weekdays because the scheduled handler dispatches on the exact "1-5" cron expression.
 # Keep the 08:30 Malaysia portfolio snapshot and run Daily Losers research after the Bursa close at 17:30 Malaysia time.
 # The later run uses the latest Bursa session and the previous completed US weekday; stale/holiday data fails closed.
-# The every-minute trigger drains the Daily Losers queue in the background (2 names per run, Workers Free safe).
+# The every-minute trigger drains the Daily Losers queue in the background (2 names per run to conserve Workers Free KV writes).
 crons = ["30 0 * * 1-5", "30 9 * * 1-5", "* * * * *"]
 
 # Cloudflare Access application display name: sembang.
