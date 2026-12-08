@@ -175,7 +175,7 @@ describe("daily losers shortlist",()=>{
 
 describe("frontend ES module boundary", () => {
   it("loads the app as browser modules and keeps shared view helpers outside the entry point", () => {
-    expect(html).toContain('<script type="module" src="/app.js?v=20261208-calm-journal"></script>');
+    expect(html).toContain('<script type="module" src="/app.js?v=20261208-v3-triggers"></script>');
     expect(appJs).toContain('from "./modules/dom.js"');
     expect(appJs).toContain('from "./modules/format.js"');
     expect(chatJs).toContain('from "./markdown.js"');
