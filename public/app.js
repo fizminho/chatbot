@@ -4,7 +4,7 @@ import {renderDecisionPanel,decisionNeedsAttention} from "./modules/decision.js"
 import {loadDecisionPerformance} from "./modules/decision-performance.js";
 import {renderPositionLevels,renderIndicators,renderEvidenceImprovement,renderPositionHistory} from "./modules/position.js";
 import {loserCurrency,renderSavedLoserResult,renderLoserMarkets,renderLoserBasketPlan,renderLoserEvaluation,showLoserFailure,renderOpportunityWallets,renderOpportunity} from "./modules/opportunities.js";
-import {renderDashboard} from "./modules/dashboard.js";
+import {renderDashboard} from "./modules/dashboard.js?v=20261208-v3-triggers";
 import {renderNewsInto,renderHoldingAnalyses} from "./modules/news.js";
 import {renderHoldingsView} from "./modules/holdings.js";
 function openAnalysisPosition(event){
