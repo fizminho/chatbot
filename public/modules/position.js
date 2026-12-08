@@ -110,28 +110,27 @@ const provenanceLabels={
  not_supported:["Not supported","neutral"]
 };
 function displayedProvenance(data,item){
- const source=data.source||"unavailable";
- const observedAt=data.asOf||null;
- let state=item.provenance?.state||"missing";
- if(data.assetType==="mmf")state="not_supported";
- else if(data.freshness?.status==="stale"||item.level==="stale")state="stale";
- else if(source==="cache")state="fallback";
- else if(source==="manual")state="partial";
- else if(source==="unavailable")state="missing";
- else if(item.status==="provisional")state="partial";
- else if(item.level==="missing")state="missing";
- else if(source==="yahoo"&&observedAt)state="available";
- else state="partial";
- const sourceLabel=source==="yahoo"?"Yahoo Finance":source==="cache"?"Cached Yahoo Finance":source==="manual"?"Manual price":"Unavailable";
- const dateLabel=observedAt?"Observation "+observedAt:"Observation date unavailable";
- const detail=state==="available"?"Inputs are based on the dated Yahoo Finance market series."
-  :state==="stale"?"The dated observation is outside the freshness threshold. Refresh before relying on this assessment."
-  :state==="fallback"?"Cached market data is being used instead of a live Yahoo Finance response."
-  :state==="partial"?"Only part of the required evidence is available. A manual price or provisional inputs do not replace dated candles."
-  :state==="missing"?"Required evidence is not available. This is a data gap, not negative market evidence."
-  :state==="not_supported"?"Technical evidence is not applicable to this money-market fund."
-  :state==="fetch_failed"?"Market-data retrieval failed and no usable fallback is available."
-  :"The assessment uses estimated inputs rather than a fully measured market observation.";
+ const provenance=item.provenance||{};
+ const sourceLabel=provenance.source||"Source unavailable";
+ const dateLabel=provenance.observedAt?"Observation "+provenance.observedAt:"Observation date unavailable";
+ const state=provenance.state||(
+  data.assetType==="mmf"?"not_supported":
+  data.freshness?.status==="stale"||item.level==="stale"?"stale":
+  data.source==="cache"?"fallback":
+  data.source==="manual"?"partial":
+  item.level==="missing"?"missing":
+  data.source==="yahoo"&&data.asOf?"available":"missing"
+ );
+ const detail=provenance.detail||(
+  state==="available"?"Inputs are based on the dated Yahoo Finance market series.":
+  state==="stale"?"The dated observation is outside the freshness threshold. Refresh before relying on this assessment.":
+  state==="fallback"?"Cached market data is being used instead of a live Yahoo Finance response.":
+  state==="partial"?"Only part of the required evidence is available. A manual price or provisional inputs do not replace dated candles.":
+  state==="missing"?"Required evidence is not available. This is a data gap, not negative market evidence.":
+  state==="not_supported"?"Technical evidence is not applicable to this money-market fund.":
+  state==="fetch_failed"?"Market-data retrieval failed and no usable fallback is available.":
+  "The assessment uses estimated inputs rather than a fully measured market observation."
+ );
  return {state,sourceLabel,dateLabel,detail};
 }
 
