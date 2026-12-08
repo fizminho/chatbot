@@ -83,5 +83,9 @@ describe("native-currency portfolio calculations", () => {
     expect(() => calculatePortfolio(
       [{ ticker: "BAD", currency: "USD", qty: -1, avgCost: 2, marketPrice: 3 }], [],
     )).toThrow("Invalid numeric value");
+    expect(() => calculatePortfolio([], [{ currency: "USD", amount: Number.NaN }]))
+      .toThrow("Cash must be a finite amount.");
+    expect(() => calculatePortfolio([], [{ currency: "USD", amount: Number.POSITIVE_INFINITY }]))
+      .toThrow("Cash must be a finite amount.");
   });
 });
