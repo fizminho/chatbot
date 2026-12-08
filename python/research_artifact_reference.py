@@ -9,12 +9,14 @@ def build_research_change(
     action: str,
     gates: list[str],
     driver_keys: list[str],
+    transition: str = "unchanged",
 ) -> dict[str, Any]:
     if previous is None:
         return {
             "previousAsOfDate": None,
             "previousAction": None,
             "actionChanged": None,
+            "transition": None,
             "addedGates": [],
             "removedGates": [],
             "addedDrivers": [],
@@ -30,7 +32,9 @@ def build_research_change(
     removed_drivers = [value for value in dict.fromkeys(previous_drivers) if value not in driver_keys]
     previous_action = previous["action"]
     changed = previous_action != action
-    action_text = f"Action changed from {previous_action} to {action}." if changed else f"Action remains {action}."
+    action_text = (f"Action changed from {previous_action} to {action} ({transition})." if changed else
+                   f"Action remains {action} because the hysteresis rule held the previous action ({transition})." if transition == "held_by_hysteresis" else
+                   f"Action remains {action} ({transition}); no new action transition was confirmed.")
     gate_text = (
         " Gate changes: added " + (", ".join(added_gates) or "none")
         + "; cleared " + (", ".join(removed_gates) or "none") + "."
@@ -45,6 +49,7 @@ def build_research_change(
         "previousAsOfDate": previous["asOfDate"],
         "previousAction": previous_action,
         "actionChanged": changed,
+        "transition": transition,
         "addedGates": added_gates,
         "removedGates": removed_gates,
         "addedDrivers": added_drivers,
