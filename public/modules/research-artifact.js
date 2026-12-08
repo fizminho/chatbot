@@ -53,7 +53,7 @@ export function renderResearchArtifactInto(root,artifact){
  if(artifact.newsAssessment?.note)quality.append(el("p","research-artifact-limitation",artifact.newsAssessment.note));
  quality.append(el("p","muted","As of "+(artifact.dataQuality?.asOf||"unknown")+" · freshness "+(artifact.dataQuality?.freshness||"unknown")));
  quality.append(el("p","muted","Evidence quality "+number(artifact.dataQuality?.evidenceScore,0)+"/100 · "+(artifact.dataQuality?.evidenceConfidence||"unknown")+" confidence. This is not a probability of profit."));
- for(const dimension of artifact.dataQuality?.provenance||[])quality.append(el("p","research-artifact-provenance",dimension.label+": "+dimension.state+" · "+dimension.source+(dimension.observedAt?" · "+dimension.observedAt:" · undated")+". "+dimension.detail));
+ for(const dimension of artifact.dataQuality?.provenance||[])quality.append(el("p","research-artifact-provenance",dimension.label+": "+(dimension.epistemic||"unknown").replaceAll("_"," ")+" · "+dimension.state+" · "+dimension.source+(dimension.observedAt?" · "+dimension.observedAt:" · undated")+". "+dimension.detail));
  for(const flag of artifact.dataQuality?.flags||[])quality.append(el("p","research-artifact-flag","Flag: "+flag));
  for(const limitation of artifact.dataQuality?.limitations||[])quality.append(el("p","research-artifact-limitation",limitation));
 }
