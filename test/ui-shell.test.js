@@ -192,8 +192,8 @@ describe("frontend ES module boundary", () => {
     expect(chatJs).toContain('from "./markdown.js"');
     expect(newsJs).toContain('from "./markdown.js"');
     expect(appJs).toContain('from "./modules/decision.js"');
-    expect(appJs).toContain('from "./modules/position.js?v=20261208-research-artifact"');
-    expect(appJs).toContain('from "./modules/opportunities.js"');
+    expect(appJs).toContain('from "./modules/position.js?v=20261208-shared-research"');
+    expect(appJs).toContain('from "./modules/opportunities.js?v=20261208-shared-research"');
     expect(appJs).toContain('from "./modules/dashboard.js"');
     expect(appJs).toContain('from "./modules/news.js"');
     expect(appJs).toContain('from "./modules/holdings.js"');
