@@ -157,8 +157,8 @@ export async function persistDecisionMonitoringTriggers(
       const candidate = change.candidate;
       const transitionAt = row.status === nextStatus ? row.last_transition_at : evaluatedAt;
       statements.push(db.prepare(
-        "UPDATE decision_monitoring_triggers SET status=?,condition=COALESCE(?,condition),level=COALESCE(?,level),last_evaluated_at=?,last_transition_at=?,decision_journal_id=COALESCE(?,decision_journal_id),updated_at=? WHERE id=?"
-      ).bind(nextStatus,candidate?.condition??null,candidate?.level??null,evaluatedAt,transitionAt,
+        "UPDATE decision_monitoring_triggers SET status=?,condition=COALESCE(?,condition),level=CASE WHEN ?=1 THEN ? ELSE level END,last_evaluated_at=?,last_transition_at=?,decision_journal_id=COALESCE(?,decision_journal_id),updated_at=? WHERE id=?"
+      ).bind(nextStatus,candidate?.condition??null,candidate?1:0,candidate?.level??null,evaluatedAt,transitionAt,
         candidate?.decisionJournalId??null,evaluatedAt,change.id));
       updated++;
     }
