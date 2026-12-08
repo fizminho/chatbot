@@ -16,7 +16,7 @@ const db = { prepare: vi.fn() } as unknown as D1Database;
 const env = { ILMU_API_KEY: "ilmu-key", GEMINI_API_KEY: "gemini-key" } as Env;
 
 describe("AI provider routing and evidence validation", () => {
-  it("enables numeric evidence validation for ILMU and keeps Gemini out after a validation failure", async () => {
+  it("falls back to Gemini after ILMU numeric evidence validation fails", async () => {
     mocks.generateIlmuPortfolioAdvice.mockResolvedValue({
       ok: false,
       text: null,
@@ -25,14 +25,16 @@ describe("AI provider routing and evidence validation", () => {
       providerMessage: "ILMU response contained unsupported numeric claims: 999.99",
       fallbackReason: "ILMU output failed numeric evidence validation; deterministic report fallback required.",
     });
+    mocks.generatePortfolioAdvice.mockResolvedValue({ ok: false, text: null, reason: "invalid_response", providerMessage: "Gemini output failed numeric evidence validation." });
     const result = await generateRoutedPortfolioAdvice("Review", report, env, db, fetch, { validationMode: "off" });
-    expect(result).toMatchObject({ ok: false, reason: "invalid_response", provider: "ilmu" });
+    expect(result).toMatchObject({ ok: false, reason: "invalid_response", provider: "gemini" });
     expect(mocks.generateIlmuPortfolioAdvice).toHaveBeenCalledTimes(1);
     expect(mocks.generateIlmuPortfolioAdvice.mock.calls[0][5]).toMatchObject({
       outputFormat: "structured",
       validationMode: "on",
     });
-    expect(mocks.generatePortfolioAdvice).not.toHaveBeenCalled();
+    expect(mocks.generatePortfolioAdvice).toHaveBeenCalledTimes(1);
+    expect(mocks.generatePortfolioAdvice.mock.calls[0][4]).toMatchObject({ outputFormat: "structured", validationMode: "on" });
   });
 
   it("also enables numeric evidence validation on the Gemini fallback path", async () => {
