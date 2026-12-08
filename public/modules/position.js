@@ -1,5 +1,6 @@
 import { $, el, chip } from "./dom.js";
 import { money, number, signedMoney } from "./format.js";
+import { renderResearchArtifactInto } from "./research-artifact.js?v=20261208-shared-research";
 
 export function renderPositionLevels(data,portfolio){
  const root=$("#position-levels");root.replaceChildren();
@@ -244,54 +245,7 @@ export function renderPositionHistory(data){
   const details=el("span","", "Close "+(item.close_price===null?"N/A":money(item.close_price,data.currency))+" · Stop "+(item.stop_loss===null?"N/A":money(item.stop_loss,data.currency))+" · TP1 "+(item.take_profit1===null?"N/A":money(item.take_profit1,data.currency))+" · TP2 "+(item.take_profit2===null?"N/A":money(item.take_profit2,data.currency)));row.append(top,details);root.append(row)}
 }
 
+
 export function renderResearchArtifact(artifact){
- const root=$("#position-research-content");
- if(!root)return;
- root.replaceChildren();
- if(!artifact){root.append(el("p","empty-note","A structured research record is unavailable because a deterministic decision snapshot could not be assembled."));return}
- const section=(title)=>{const node=el("section","research-artifact-section");node.append(el("h3","",title));root.append(node);return node};
- const thesis=section("Thesis");
- thesis.append(el("p","",artifact.thesis?.reason||"No thesis context is available."));
- const evidenceList=(title,items,emptyText)=>{
-  const node=section(title);
-  if(!Array.isArray(items)||!items.length){node.append(el("p","empty-note",emptyText));return}
-  const list=el("div","research-artifact-evidence");
-  for(const item of items){
-   const row=el("article","research-artifact-item"),top=el("div","research-artifact-item-top");
-   top.append(el("strong","",item.key||"Evidence"),el("span","muted",item.contribution===null||item.contribution===undefined?"":number(item.contribution,3)));
-   row.append(top,el("p","",item.text||""));
-   row.append(el("small","muted",(item.source||"Source unavailable")+(item.asOf?" · "+item.asOf:" · undated")));
-   list.append(row);
-  }
-  node.append(list);
- };
- evidenceList("Supporting evidence",artifact.supportingEvidence,"No supporting driver is currently available from the deterministic decision.");
- evidenceList("Counter-evidence and risks",artifact.counterEvidence,"No counter-evidence item was recorded. This does not prove the absence of risk.");
- const invalidation=section("Invalidation");
- const level=artifact.invalidation?.level;
- invalidation.append(el("p","",level===null||level===undefined
-  ? "No numeric invalidation level can be determined from the available evidence."
-  : "Invalidation reference: "+money(level,artifact.currency,artifact.currency==="MYR"&&level<1?3:2)));
- invalidation.append(el("p","muted",artifact.invalidation?.basis||"Invalidation basis unavailable."));
- const next=section("Next action and review trigger");
- next.append(el("div","research-artifact-action",artifact.nextAction?.label||artifact.nextAction?.action||"Unavailable"));
- next.append(el("p","", "Next review: "+(artifact.nextAction?.reviewAt||"not specified")));
- for(const trigger of artifact.nextAction?.triggers||[]){
-  next.append(el("p","research-artifact-trigger",trigger.condition+(trigger.level===null||trigger.level===undefined?"":" · "+money(trigger.level,artifact.currency,artifact.currency==="MYR"&&trigger.level<1?3:2))));
- }
- const changed=section("What changed");
- changed.append(el("p","",artifact.whatChanged?.summary||"No journal comparison is available."));
- const changeLists=[
-  ["Gates added",artifact.whatChanged?.addedGates||[]],
-  ["Gates cleared",artifact.whatChanged?.removedGates||[]],
-  ["Evidence drivers added",artifact.whatChanged?.addedDrivers||[]],
-  ["Evidence drivers removed",artifact.whatChanged?.removedDrivers||[]],
- ];
- for(const [label,values] of changeLists)if(values.length)changed.append(el("p","muted",label+": "+values.join(", ")));
- const quality=section("Data quality and provenance");
- quality.append(el("p","",artifact.dataQuality?.source||"Source unavailable"));
- quality.append(el("p","muted","As of "+(artifact.dataQuality?.asOf||"unknown")+" · freshness "+(artifact.dataQuality?.freshness||"unknown")));
- quality.append(el("p","muted","Evidence quality "+number(artifact.dataQuality?.evidenceScore,0)+"/100 · "+(artifact.dataQuality?.evidenceConfidence||"unknown")+" confidence. This is not a probability of profit."));
- for(const flag of artifact.dataQuality?.flags||[])quality.append(el("p","research-artifact-flag","Flag: "+flag));
- for(const limitation of artifact.dataQuality?.limitations||[])quality.append(el("p","research-artifact-limitation",limitation));
+ renderResearchArtifactInto($("#position-research-content"),artifact);
 }
