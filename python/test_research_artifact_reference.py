@@ -23,7 +23,7 @@ class ResearchArtifactReferenceTests(unittest.TestCase):
             "HOLD", ["stale_data"], ["trend_ma"],
         )
         self.assertFalse(result["actionChanged"])
-        self.assertIn("Action remains HOLD.", result["summary"])
+        self.assertIn("Action remains HOLD (unchanged); no new action transition was confirmed.", result["summary"])
         self.assertIn("No tracked gate changed.", result["summary"])
         self.assertIn("Top driver keys are unchanged.", result["summary"])
 
