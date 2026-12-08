@@ -429,7 +429,7 @@ export async function planLosersBasketEndpoint(request:Request,env:Env):Promise<
 
 export async function opportunityLosersEndpoint(request:Request,env:Env):Promise<Response>{
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
- const params=new URL(request.url).searchParams,requestedMarket=params.get("market"),forceRefresh=params.get("refresh")==="1"||params.get("refresh")==="full",fullRecompute=params.get("refresh")==="full";
+ const params=new URL(request.url).searchParams,requestedMarket=params.get("market"),refreshMode=params.get("refresh"),refreshAssessments=refreshMode==="assessments",forceRefresh=refreshMode==="1"||refreshMode==="full"||refreshAssessments,fullRecompute=refreshMode==="full";
  if(requestedMarket!==null&&requestedMarket!=="US"&&requestedMarket!=="MY")return json({error:"invalid_market"},400);
  const markets=requestedMarket?([requestedMarket] as const):(["US","MY"] as const);
  const yahooBudgetPerMarket=markets.length===2?6:12;
@@ -438,7 +438,19 @@ export async function opportunityLosersEndpoint(request:Request,env:Env):Promise
   const cacheKey="market:traded-value-shortlist:"+(pipelineEnabled?"v10":"v8")+":"+market;
   if(!forceRefresh&&env.CACHE){const cached=await env.CACHE.get(cacheKey);if(cached){try{const parsed=JSON.parse(cached) as {fetchedAt:string};if(Date.now()-Date.parse(parsed.fetchedAt)<30*60*1000)return JSON.parse(cached) as any;}catch{/* refresh malformed cache */}}}
   try{
-   const source=await getDailyLosers(market,env.OANOR_API_KEY);
+   let source:Awaited<ReturnType<typeof getDailyLosers>>;
+   if(refreshAssessments){
+    const savedSource=env.CACHE?await env.CACHE.get("market:provider-losers:v1:"+market):null;
+    if(!savedSource)throw new Error("Saved provider snapshot is unavailable. Refresh this market list to fetch a new provider session.");
+    const parsed=JSON.parse(savedSource) as Awaited<ReturnType<typeof getDailyLosers>>;
+    const age=Date.now()-Date.parse(parsed.fetchedAt);
+    if(parsed.market!==market||!Array.isArray(parsed.candidates)||!Number.isFinite(age)||age>24*60*60*1000)
+     throw new Error("Saved provider snapshot is invalid or older than 24 hours. Refresh this market list to fetch a new provider session.");
+    source=parsed;
+   }else{
+    source=await getDailyLosers(market,env.OANOR_API_KEY);
+    if(env.CACHE)await env.CACHE.put("market:provider-losers:v1:"+market,JSON.stringify(source),{expirationTtl:86400});
+   }
 
    const selection=await selectTradedValueShortlist(source.candidates,market,{geminiApiKey:env.GEMINI_API_KEY,geminiModel:env.GEMINI_MODEL,geminiFallbacks:env.GEMINI_MODEL_FALLBACKS,ilmuApiKey:env.ILMU_API_KEY});
    if(pipelineEnabled&&env.DB){
