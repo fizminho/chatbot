@@ -39,6 +39,7 @@ const input = (overrides = {}) => ({
     action: "HOLD", asOfDate: "2026-12-05",
     gates: ["concentration_over_25", "old_gate"], driverKeys: ["trend_ma", "trend_slope"], driverEvidenceAvailable: true,
     drivers: [{ key: "trend_slope", contribution: -0.1 }],
+    counterEvidenceAvailable: true, counterEvidenceKeys: ["old_risk"],
   },
   ...overrides,
 });
@@ -67,6 +68,7 @@ describe("structured deterministic research artifact", () => {
       addedGates: ["stop_breached"], removedGates: ["old_gate"],
       addedDrivers: ["momentum_rsi"], removedDrivers: ["trend_ma"],
       changedDrivers: [{ key: "trend_slope", previousContribution: -0.1, currentContribution: -0.3 }],
+      addedCounterEvidence: ["momentum_macd"], removedCounterEvidence: ["old_risk"],
     });
     expect(changes.transition).toBe("escalated");
     expect(changes.summary).toContain("Action changed from HOLD to REDUCE_RISK (escalated).");
