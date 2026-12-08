@@ -309,7 +309,7 @@ describe("UI-12D analysis and research separation",()=>{
   expect(analysis).toContain('data-view="opportunities"');
   expect(analysis).toContain("not evidence of net selling or a buy signal");
   expect(analysis).toContain("hypothetical and read-only");
-  expect(html).toContain("List rank is discovery only, not a buy verdict.");
+  expect(opportunityJs).toContain("Only confirmed V2 potential setups are displayed.");
   expect(html).toContain("separate technical setup and portfolio-fit simulation");
  });
  it("styles the three analysis tasks responsively without changing calculations",()=>{
