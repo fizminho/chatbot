@@ -29,13 +29,13 @@ const evidence = {
 } as unknown as PositionEvidenceAssessment;
 
 const input = (overrides = {}) => ({
-  ticker: "NVDA", strategy: "trend", regime: "TREND_DOWN",
+  ticker: "NVDA", currency: "USD", strategy: "trend", regime: "TREND_DOWN",
   source: "yahoo" as const, asOf: "2026-12-08", freshness: "fresh",
   evidence, decision: decision(), combinedWeightPct: 27,
   negativeMaterialNews: true, negativeNewsTone: true,
   previous: {
     action: "HOLD", asOfDate: "2026-12-05",
-    gates: ["concentration_over_25"], driverKeys: ["trend_ma"],
+    gates: ["concentration_over_25", "old_gate"], driverKeys: ["trend_ma"],
   },
   ...overrides,
 });
@@ -59,7 +59,7 @@ describe("structured deterministic research artifact", () => {
     const changes = buildResearchArtifact(input()).whatChanged;
     expect(changes).toMatchObject({
       previousAsOfDate: "2026-12-05", previousAction: "HOLD", actionChanged: true,
-      addedGates: ["stop_breached"], removedGates: ["concentration_over_25"],
+      addedGates: ["stop_breached"], removedGates: ["old_gate"],
       addedDrivers: ["trend_slope"], removedDrivers: ["trend_ma"],
     });
     expect(changes.summary).toContain("Action changed from HOLD to REDUCE_RISK.");
