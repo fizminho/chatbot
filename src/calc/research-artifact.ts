@@ -7,6 +7,7 @@ export interface PreviousResearchSnapshot {
   gates: string[];
   driverKeys: string[];
   drivers?: Array<{ key: string; contribution: number | null }>;
+  driverEvidenceAvailable?: boolean;
 }
 
 export interface ResearchEvidenceItem {
@@ -108,9 +109,10 @@ export function buildResearchArtifact(input: ResearchArtifactInput): ResearchArt
   const previousDrivers = previous?.driverKeys ?? [];
   const addedGates = currentGates.filter(gate => !previousGates.includes(gate));
   const removedGates = previousGates.filter(gate => !currentGates.includes(gate));
-  const addedDrivers = currentDrivers.filter(key => !previousDrivers.includes(key));
-  const removedDrivers = previousDrivers.filter(key => !currentDrivers.includes(key));
-  const changedDrivers = previous?.drivers ? decision.drivers.flatMap(driver => {
+  const previousDriversAvailable = previous?.driverEvidenceAvailable ?? !!previous?.drivers;
+  const addedDrivers = previousDriversAvailable ? currentDrivers.filter(key => !previousDrivers.includes(key)) : [];
+  const removedDrivers = previousDriversAvailable ? previousDrivers.filter(key => !currentDrivers.includes(key)) : [];
+  const changedDrivers = previousDriversAvailable && previous?.drivers ? decision.drivers.flatMap(driver => {
     const prior = previous.drivers!.find(value => value.key === driver.key);
     return prior && prior.contribution !== driver.contribution
       ? [{ key: driver.key, previousContribution: prior.contribution, currentContribution: driver.contribution }]
