@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check local Markdown links and repository-root source references in map cards."""
+"""Check local Markdown links, card relationships and source references in map cards."""
 from pathlib import Path
 import re
 import sys
@@ -8,6 +8,17 @@ ROOT = Path(__file__).resolve().parents[2]
 MAP = ROOT / "map"
 LINK = re.compile(r"!?(?:\[[^\]]*\])\(([^)]+)\)")
 SOURCE = re.compile(r"`((?:src|public|migrations|docs|\.github)/[^\`]+|wrangler\.toml)(?:#L\d+)?`")
+RELATION = re.compile(r"^\s+-\s+(\.\.?/[^\s]+\.md)\s*$", re.M)
+
+
+def exists_source(target: str) -> bool:
+    path_part = target.split("#", 1)[0]
+    candidate = ROOT / path_part
+    if candidate.exists():
+        return True
+    if "*" in path_part:
+        return (ROOT / path_part.split("*", 1)[0]).parent.exists()
+    return False
 
 
 def check() -> list[str]:
@@ -21,15 +32,14 @@ def check() -> list[str]:
             if not target or target.startswith(("https://", "http://", "mailto:", "#")):
                 continue
             path_part = target.split("#", 1)[0]
-            if not path_part:
-                continue
-            resolved = (file.parent / path_part).resolve()
-            if not resolved.exists():
+            if path_part and not (file.parent / path_part).resolve().exists():
                 errors.append(f"{file.relative_to(ROOT)}: broken link: {target}")
         for target in SOURCE.findall(text):
-            path_part = target.split("#", 1)[0]
-            if not (ROOT / path_part).exists():
+            if not exists_source(target):
                 errors.append(f"{file.relative_to(ROOT)}: missing source: {target}")
+        for target in RELATION.findall(text):
+            if not (file.parent / target).resolve().exists():
+                errors.append(f"{file.relative_to(ROOT)}: broken consumes/produces path: {target}")
     return errors
 
 
@@ -39,7 +49,7 @@ def main() -> int:
         print("\n".join(errors), file=sys.stderr)
         print(f"FAIL: {len(errors)} issue(s)")
         return 1
-    print("PASS: all map links and cited repository paths resolve")
+    print("PASS: all map links, card relationships and cited repository paths resolve")
     return 0
 
 
