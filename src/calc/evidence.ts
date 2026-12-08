@@ -95,7 +95,9 @@ function provenanceFor(input: PositionEvidenceInput, dimension: Pick<EvidenceDim
         : "Only part of the required evidence is available; the dimension remains incomplete." + dateLabel
     : state === "fetch_failed" ? "Market-data retrieval failed and no usable price fallback is available."
     : state === "fallback" ? input.fetchStatus === "failed"
-      ? "Live market-data retrieval failed; a manual or cached value is being used as fallback." + dateLabel
+      ? input.source === "manual"
+        ? "Live Yahoo Finance retrieval failed; the manually entered price is being used as fallback." + dateLabel
+        : "Live market-data retrieval failed; cached data is being used as fallback." + dateLabel
       : "Cached market data is being used instead of a live Yahoo Finance response." + dateLabel
     : "Technical evidence is not supported for this money-market fund.";
   return { state, source, observedAt, detail };
