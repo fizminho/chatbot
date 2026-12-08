@@ -2,6 +2,8 @@ import {describe,it,expect,vi} from "vitest";
 import worker from "../src/index";
 import {getDailyLosers} from "../src/data/movers";
 import {getYahooDailyData} from "../src/data/yahoo";
+import {expectedCompletedSessionDate} from "../src/calc/losers/scheduled";
+import {malaysiaDate} from "../src/time";
 import type {Env} from "../src/types";
 
 vi.mock("../src/auth",()=>({isAccessConfigured:()=>true,authenticateAccess:vi.fn(async()=>({subject:"owner"}))}));
@@ -21,7 +23,7 @@ vi.mock("../src/data/yahoo",()=>({
 vi.mock("../src/data/yahoo-symbol",()=>({resolveBursaYahooSymbol:vi.fn(async()=> "TEST.KL")}));
 vi.mock("../src/data/fx",async()=>{
  const actual=await vi.importActual<typeof import("../src/data/fx")>("../src/data/fx");
- return {...actual,getUsdMyrRate:vi.fn(async()=>({rate:4.4,asOf:"2026-12-04"}))};
+ return {...actual,getUsdMyrRate:vi.fn(async()=>({rate:4.4,asOf:malaysiaDate(Date.now())}))};
 });
 
 function fakeD1(){
@@ -197,7 +199,7 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
 
  it("builds a shared basket from server journal and read-only portfolio evidence",async()=>{
   const queries:string[]=[];
-  const candidateRow={market:"US",ticker:"TEST",yahoo_symbol:"TEST",as_of_date:"2026-12-03",losers_verdict:"candidate_stabilising",drop_cause:"market_wide",stabilisation_count:2,close:10,stop:9,tp1:15,features_json:"{}"};
+  const candidateRow={market:"US",ticker:"TEST",yahoo_symbol:"TEST",as_of_date:expectedCompletedSessionDate("US",malaysiaDate(Date.now()))!,losers_verdict:"candidate_stabilising",drop_cause:"market_wide",stabilisation_count:2,close:10,stop:9,tp1:15,features_json:"{}"};
   const db={
    prepare(sql:string){
     queries.push(sql);
@@ -221,7 +223,8 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
    method:"POST",headers:{"Origin":"https://sembang.example","Content-Type":"application/json"},
    body:JSON.stringify({totalBudget:1000,budgetCurrency:"MYR",tickers:[{market:"US",ticker:"TEST"}]}),
   }),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud",DB:db as unknown as NonNullable<Env["DB"]>} as Env);
-  expect(response.status).toBe(200);
+  const responseBody=await response.clone().json();
+  expect(response.status,JSON.stringify(responseBody)).toBe(200);
   const body=await response.json() as {plan:{status:string;allocations:Array<{ticker:string;quantity:number}>}};
   expect(body.plan.status).toBe("ready");
   expect(body.plan.allocations[0]).toMatchObject({ticker:"TEST",quantity:5});

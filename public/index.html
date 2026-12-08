@@ -3,13 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#0b1220">
+  <meta name="theme-color" content="#080f1b">
   <meta name="description" content="Private portfolio management and analysis workspace.">
   <title>Sembang · Portfolio</title>
   <link rel="stylesheet" href="/styles.css?v=20261207-pr148-decision-ui">
-  <script type="module" src="/app.js?v=20261207-phase10-chat-ui"></script>
+  <link rel="stylesheet" href="/ui-overhaul.css?v=20261208-calm-journal">
+  <script type="module" src="/app.js?v=20261208-calm-journal"></script>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
   <div class="app-shell">
     <header class="topbar">
       <a class="brand" href="#overview" aria-label="Sembang overview">
@@ -23,17 +25,17 @@
     </header>
 
     <div class="workspace">
-      <aside class="side-nav" aria-label="Main navigation">
-        <button class="nav-item active" type="button" data-view="overview"><span aria-hidden="true">▦</span>Overview</button>
+      <nav class="side-nav" aria-label="Main navigation">
+        <button class="nav-item active" type="button" data-view="overview" aria-current="page"><span aria-hidden="true">▦</span>Overview</button>
         <button class="nav-item" type="button" data-view="holdings"><span aria-hidden="true">◫</span>Holdings</button>
         <button class="nav-item" type="button" data-view="analysis"><span aria-hidden="true">⌁</span>Analysis</button>
         <button class="nav-item" type="button" data-view="movers"><span aria-hidden="true">↘</span>Losers</button>
         <button class="nav-item" type="button" data-view="performance"><span aria-hidden="true">⌁</span>Performance</button>
         <button class="nav-item" type="button" data-view="activity"><span aria-hidden="true">↗</span>Activity</button>
         <button class="nav-item" type="button" data-view="assistant"><span aria-hidden="true">✳</span>Assistant</button>
-      </aside>
+      </nav>
 
-      <main id="main-content" class="main-content">
+      <main id="main-content" class="main-content" tabindex="-1">
         <section id="view-overview" class="view active" aria-labelledby="page-title">
           <div class="page-heading">
             <div><p class="eyebrow">YOUR PORTFOLIO</p><h1 id="page-title">Overview</h1><p id="updated-at" class="muted">Loading portfolio data…</p></div>
@@ -215,9 +217,10 @@
         </section>
       </main>
     </div>
+    <footer class="app-footer"><p>Private portfolio management and analysis workspace.</p></footer>
 
     <nav class="bottom-nav" aria-label="Main navigation">
-      <button class="nav-item active" type="button" data-view="overview"><span aria-hidden="true">▦</span><small>Overview</small></button>
+      <button class="nav-item active" type="button" data-view="overview" aria-current="page"><span aria-hidden="true">▦</span><small>Overview</small></button>
       <button class="nav-item" type="button" data-view="holdings"><span aria-hidden="true">◫</span><small>Holdings</small></button>
       <button class="nav-item" type="button" data-view="analysis"><span aria-hidden="true">⌁</span><small>Analysis</small></button>
       <button class="nav-item" type="button" data-view="performance"><span aria-hidden="true">⌁</span><small>Performance</small></button>

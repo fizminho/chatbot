@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
 const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+const overhaulCss = readFileSync(new URL("../public/ui-overhaul.css", import.meta.url), "utf8");
 const domJs = readFileSync(new URL("../public/modules/dom.js", import.meta.url), "utf8");
 const formatJs = readFileSync(new URL("../public/modules/format.js", import.meta.url), "utf8");
 const markdownJs = readFileSync(new URL("../public/modules/markdown.js", import.meta.url), "utf8");
@@ -13,6 +14,30 @@ const dashboardJs = readFileSync(new URL("../public/modules/dashboard.js", impor
 const newsJs = readFileSync(new URL("../public/modules/news.js", import.meta.url), "utf8");
 const holdingsJs = readFileSync(new URL("../public/modules/holdings.js", import.meta.url), "utf8");
 const chatJs = readFileSync(new URL("../public/modules/chat.js", import.meta.url), "utf8");
+
+describe("calm mobile-first visual layer", () => {
+  it("loads the dedicated visual layer after the established stylesheet", () => {
+    expect(html.indexOf("/styles.css")).toBeLessThan(html.indexOf("/ui-overhaul.css"));
+    expect(html).toContain('id="main-content" class="main-content" tabindex="-1"');
+    expect(html).toContain('class="skip-link" href="#main-content"');
+  });
+
+  it("defines phone, compact-tablet and desktop layouts with safe-area spacing", () => {
+    expect(overhaulCss).toContain("@media (max-width: 520px)");
+    expect(overhaulCss).toContain("@media (min-width: 521px) and (max-width: 759px)");
+    expect(overhaulCss).toContain("@media (min-width: 760px)");
+    expect(overhaulCss).toContain("env(safe-area-inset-bottom)");
+    expect(overhaulCss).toMatch(/\.bottom-nav\s*\{[^}]*grid-template-columns:\s*repeat\(7,\s*minmax\(0,\s*1fr\)\)/s);
+    expect(overhaulCss).toMatch(/\.bottom-nav \.nav-item\s*\{[^}]*min-height:\s*52px/s);
+  });
+
+  it("keeps motion immediate and provides a visible keyboard focus treatment", () => {
+    expect(overhaulCss).toContain("transition: none !important");
+    expect(overhaulCss).toContain("@media (prefers-reduced-motion: reduce)");
+    expect(overhaulCss).toContain("button:focus-visible");
+    expect(overhaulCss).toContain(".skip-link:focus");
+  });
+});
 
 describe("mobile navigation shell", () => {
   it("keeps all seven primary destinations in one bottom-navigation row", () => {
@@ -150,7 +175,7 @@ describe("daily losers shortlist",()=>{
 
 describe("frontend ES module boundary", () => {
   it("loads the app as browser modules and keeps shared view helpers outside the entry point", () => {
-    expect(html).toContain('<script type="module" src="/app.js?v=20261207-phase10-chat-ui"></script>');
+    expect(html).toContain('<script type="module" src="/app.js?v=20261208-calm-journal"></script>');
     expect(appJs).toContain('from "./modules/dom.js"');
     expect(appJs).toContain('from "./modules/format.js"');
     expect(chatJs).toContain('from "./markdown.js"');
