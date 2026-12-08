@@ -291,3 +291,31 @@ describe("UI-12C position decision-first hierarchy", () => {
     expect(positionJs).toContain("Evidence quality, not probability of profit");
   });
 });
+
+
+describe("UI-12D analysis and research separation",()=>{
+ it("separates portfolio risk, evidence quality and market discovery into named tasks",()=>{
+  const analysis=html.slice(html.indexOf('id="view-analysis"'),html.indexOf('id="view-opportunities"'));
+  expect(analysis).toContain('aria-label="Analysis sections"');
+  expect(analysis).toContain('id="risk-section-title"');
+  expect(analysis).toContain('id="quality-section-title"');
+  expect(analysis).toContain('id="discovery-section-title"');
+  expect(analysis.indexOf('id="risk-section-title"')).toBeLessThan(analysis.indexOf('id="quality-section-title"'));
+  expect(analysis.indexOf('id="quality-section-title"')).toBeLessThan(analysis.indexOf('id="discovery-section-title"'));
+ });
+ it("labels Daily Losers as discovery and Opportunities as a separate hypothetical assessment",()=>{
+  const analysis=html.slice(html.indexOf('id="view-analysis"'),html.indexOf('id="view-opportunities"'));
+  expect(analysis).toContain('data-view="movers"');
+  expect(analysis).toContain('data-view="opportunities"');
+  expect(analysis).toContain("not evidence of net selling or a buy signal");
+  expect(analysis).toContain("hypothetical and read-only");
+  expect(html).toContain("List rank is discovery only, not a buy verdict.");
+  expect(html).toContain("separate technical setup and portfolio-fit simulation");
+ });
+ it("styles the three analysis tasks responsively without changing calculations",()=>{
+  expect(overhaulCss).toContain("#view-analysis .analysis-task-intro");
+  expect(overhaulCss).toContain("#view-analysis .analysis-discovery-links");
+  expect(overhaulCss).toContain("@media(min-width:760px)");
+  expect(overhaulCss).toContain("min-height:120px");
+ });
+});
