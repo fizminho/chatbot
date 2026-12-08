@@ -42,7 +42,7 @@ Workers Builds: production branch `main`, root directory repository root, build 
 1. Verify the Cloudflare Workers Builds deployment from `main` and confirm remote D1 migrations, including migration 0019, are applied. GitHub Actions CI/Validate are validation-only and do not prove production deployment.
 2. Verify live journal writes, outcome backfill, portfolio-risk cache coverage and the new atomic D1 chat rate limiter through the deployed Worker.
 3. Continue 5/20/60-session outcome collection, paired V1/V2 comparisons and action-flip monitoring after release. Treat this as operational quality monitoring and a rollback signal, not a release gate.
-4. Keep `AI_OUTPUT_VALIDATION=shadow` and `AI_OUTPUT_FORMAT_V2=shadow` separately controlled until their own production evidence and explicit rollout decision.
+4. Keep the structured AI output format and numeric-evidence validator enabled: the chat router explicitly selects `outputFormat: structured` and `validationMode: on`. The optional LLM news classifier remains separately controlled by `AI_NEWS_CLASSIFIER`.
 
 Phase 4b Daily Losers V2 is activated by operator choice. The V2 verdict is authoritative while its flag is on; the multi-week baseline evaluation in §16.11 remains incomplete. See `AGENT_IMPROVEMENT_BRIEFv2.md` and `docs/DAILY_LOSERS.md` for acceptance criteria and rollout constraints.
 
