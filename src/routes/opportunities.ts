@@ -732,7 +732,7 @@ export function createRunLoserBaselineResearchHandler(runBackfill: BaselineBackf
     const result=await runBackfill(env,Date.now(),{baselineQueueOnly:true,baselineQueueBatchSize:batchSize});
     if(result.status!=="complete")return json({status:result.status,error:"baseline_research_not_completed",mode:"on",policyVersion:"losers_v2.0",measurementOnly:true,result},503);
     return json({...result,status:"complete",mode:"on",policyVersion:"losers_v2.0",measurementOnly:true,requestedBatchSize:batchSize,
-     note:"Manual baseline-only research run. Existing original-session checks, hard liquidity gates, Yahoo symbol budget and retry limit remain enforced. No holdings, cash or trades are changed."});
+     note:"Manual full-universe assessment batch. Existing original-session checks, hard liquidity gates, benchmark alignment, news checks, Yahoo symbol budget and retry limit remain enforced. No holdings, cash or trades are changed."});
    }catch(error){
     console.error("Manual Daily Losers baseline research failed",error instanceof Error?error.message:"unknown error");
     return json({status:"error",error:"baseline_research_failed",mode:"on",policyVersion:"losers_v2.0",measurementOnly:true},502);
