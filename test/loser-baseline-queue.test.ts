@@ -29,30 +29,32 @@ const row={market:"MY" as const,ticker:"1155",yahooSymbol:"1155.KL",name:"Mayban
  providerSessionDate:"2026-12-04",providerPrice:10,providerChangePct:-2,providerVolume:100000,providerTradedValue:1000000,tradingStatus:"active"};
 
 describe("Daily Losers baseline validation queue",()=>{
- it("caps manual research batches at two and keeps scheduled default at two",()=>{
+ it("supports a 12-candidate batch while preserving the safe default when unset",()=>{
   expect(normalizeLoserBaselineBatchSize(undefined)).toBe(2);
   expect(normalizeLoserBaselineBatchSize(2)).toBe(2);
-  expect(normalizeLoserBaselineBatchSize(99)).toBe(2);
-  expect(normalizeLoserBaselineBatchSize(0)).toBe(1);
-  expect(normalizeLoserBaselineBatchSize(4.8)).toBe(2);
+  expect(normalizeLoserBaselineBatchSize(12,12)).toBe(12);
+  expect(normalizeLoserBaselineBatchSize(99,12)).toBe(12);
+  expect(normalizeLoserBaselineBatchSize(0,12)).toBe(1);
+  expect(normalizeLoserBaselineBatchSize(4.8,12)).toBe(4);
  });
- it("raises the manual batch size only when the ceiling is configured",()=>{
+ it("allows a configured ceiling up to 12",()=>{
   expect(resolveLoserBatchCeiling(undefined)).toBe(2);
   expect(resolveLoserBatchCeiling("4")).toBe(4);
-  expect(resolveLoserBatchCeiling("99")).toBe(6);
+  expect(resolveLoserBatchCeiling("12")).toBe(12);
+  expect(resolveLoserBatchCeiling("99")).toBe(12);
   expect(resolveLoserBatchCeiling("abc")).toBe(2);
-  expect(normalizeLoserBaselineBatchSize(5,4)).toBe(4);
-  expect(normalizeLoserBaselineBatchSize(undefined,4)).toBe(2);
+  expect(normalizeLoserBaselineBatchSize(12,12)).toBe(12);
+  expect(normalizeLoserBaselineBatchSize(undefined,12)).toBe(2);
  });
  it("leases queue rows atomically so parallel lanes never overlap",async()=>{
   const state=fakeD1();
-  await claimLoserBaselineQueue(state.db,3,new Date("2026-12-05T00:00:00.000Z"),"US");
+  await claimLoserBaselineQueue(state.db,12,new Date("2026-12-05T00:00:00.000Z"),"US");
   const sql=state.prepared[0].sql;
   expect(sql).toContain("UPDATE loser_baseline_queue SET next_attempt_at=?");
   expect(sql).toContain("RETURNING id,market,ticker");
   expect(sql).toContain("attempts<5");
   expect(sql).toContain("AND market=?");
-  expect(state.prepared[0].values).toEqual(["2026-12-05T00:02:00.000Z","2026-12-05T00:00:00.000Z","2026-12-05T00:00:00.000Z","US",3]);
+  expect(state.prepared[0].values).toEqual(["2026-12-05T00:02:00.000Z","2026-12-05T00:00:00.000Z","2026-12-05T00:00:00.000Z","US",12]);
  });
  it("persists provider session metadata idempotently",async()=>{
   const state=fakeD1();
