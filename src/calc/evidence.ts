@@ -10,6 +10,8 @@ export type EvidenceProvenanceState =
   | "fallback"
   | "not_supported";
 
+export type EvidenceEpistemicType = "observed" | "derived" | "inferred" | "unknown";
+
 export interface EvidenceProvenance {
   state: EvidenceProvenanceState;
   source: string;
@@ -26,6 +28,7 @@ export interface EvidenceDimension {
   detail: string;
   status?: "assessed" | "provisional" | "pending" | "adverse";
   provenance: EvidenceProvenance;
+  epistemic: EvidenceEpistemicType;
 }
 
 export interface PositionEvidenceAssessment {
@@ -108,8 +111,17 @@ export function assessPositionEvidence(input: PositionEvidenceInput): PositionEv
   const dimensions: EvidenceDimension[] = [];
   const limitations: string[] = [];
   const nextEvidence: string[] = [];
-  const add = (dimension: Omit<EvidenceDimension, "provenance">) => {
-    const assessed: EvidenceDimension = { ...dimension, provenance: provenanceFor(input, dimension) };
+  const add = (dimension: Omit<EvidenceDimension, "provenance" | "epistemic">) => {
+    const provenance = provenanceFor(input, dimension);
+    const unknownStates: EvidenceProvenanceState[] = ["missing", "stale", "fetch_failed", "not_supported"];
+    const epistemic: EvidenceEpistemicType = unknownStates.includes(provenance.state) ||
+      (provenance.state === "partial" && dimension.status === "pending")
+      ? "unknown"
+      : provenance.state === "estimated" ? "inferred"
+      : dimension.key === "price_history" || dimension.key === "data_freshness" ? "observed"
+      : dimension.key === "trend" && dimension.status === "provisional" ? "inferred"
+      : "derived";
+    const assessed: EvidenceDimension = { ...dimension, provenance, epistemic };
     dimensions.push(assessed);
     if (dimension.level === "limited" || dimension.level === "missing" || dimension.level === "stale") {
       limitations.push(dimension.detail);
