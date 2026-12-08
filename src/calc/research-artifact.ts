@@ -132,7 +132,7 @@ export function buildResearchArtifact(input: ResearchArtifactInput): ResearchArt
       : " No tracked gate changed.";
     const driverText = addedDrivers.length || removedDrivers.length || changedDrivers.length
       ? " Evidence drivers changed: added " + (addedDrivers.join(", ") || "none") + "; removed " + (removedDrivers.join(", ") || "none") + "; strength changed for " + (changedDrivers.map(value => value.key).join(", ") || "none") + "."
-      : " Top driver keys and their recorded strengths are unchanged.";
+      : previousDriversAvailable ? " Top driver keys and their recorded strengths are unchanged." : " Previous journal snapshot does not contain driver-level evidence; no driver change is inferred.";
     changeSummary = actionText + gateText + driverText;
   }
 
