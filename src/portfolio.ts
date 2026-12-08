@@ -455,6 +455,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
      previousResearch={
       action:latest.action,asOfDate:latest.as_of_date,
       gates:gates.filter((value):value is string=>typeof value==="string"),
+      driverEvidenceAvailable:Array.isArray(features.drivers),
       driverKeys:Array.isArray(features.drivers)?features.drivers.flatMap((driver:unknown)=>
        driver&&typeof driver==="object"&&"key" in driver&&typeof driver.key==="string"?[driver.key]:[]):[],
       drivers:Array.isArray(features.drivers)?features.drivers.flatMap((driver:unknown)=>
