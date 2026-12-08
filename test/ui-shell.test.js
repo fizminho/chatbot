@@ -269,3 +269,25 @@ describe("UI-12B holdings scan", () => {
     expect(holdingsJs).toContain('trade.dataset.action="trade"');
   });
 });
+
+
+describe("UI-12C position decision-first hierarchy", () => {
+  it("places the deterministic decision and current risk levels before the price chart", () => {
+    const position = html.slice(html.indexOf('id="view-position"'), html.indexOf('id="view-activity"'));
+    expect(position.indexOf('id="decision-panel"')).toBeLessThan(position.indexOf('id="position-levels"'));
+    expect(position.indexOf('id="position-levels"')).toBeLessThan(position.indexOf('class="panel chart-panel"'));
+    expect(position).toContain('id="position-research-artifact"');
+    expect(position).toContain('id="evidence-improvement"');
+  });
+  it("keeps invalidation and chart timeframe controls readable and touch accessible", () => {
+    expect(decisionJs).toContain('section("Invalidation"');
+    expect(overhaulCss).toContain("#view-position .decision-cell");
+    expect(overhaulCss).toContain("#view-position .chart-ranges button");
+    expect(overhaulCss).toContain("min-height: 44px");
+  });
+  it("preserves price-source disclaimers and the distinction between levels and broker orders", () => {
+    expect(html).toContain("Stop and target overlays are calculated reference levels, not broker orders");
+    expect(positionJs).toContain("Touching a target does not record a sale or place an order");
+    expect(positionJs).toContain("Evidence quality, not probability of profit");
+  });
+});
