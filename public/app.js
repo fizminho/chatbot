@@ -733,10 +733,8 @@ async function analyseLoserMarket(market){
 }
 async function refreshLoserList(market){
  const button=$(market==="US"?"#losers-us-refresh":"#losers-my-refresh"),status=$("#losers-status");
- const budget=Number($(market==="US"?"#losers-us-budget":"#losers-my-budget").value);
- if(!Number.isFinite(budget)||budget<=0){status.textContent="Enter a positive "+(market==="US"?"USD":"MYR")+" budget before refreshing.";return}
  button.disabled=true;button.textContent=market==="US"?"Refreshing US…":"Refreshing Bursa…";
- status.textContent="Fetching the latest "+(market==="US"?"US":"Bursa")+" list only…";
+ status.textContent="Fetching the latest "+(market==="US"?"US":"Bursa")+" provider universe and processing eligible decliners…";
  try{
   const response=await fetch("/api/opportunities/losers?market="+market+"&refresh=1",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
   if(!response.ok)throw new Error(data.message||data.error||"List refresh failed.");
@@ -745,9 +743,8 @@ async function refreshLoserList(market){
   loserMarkets=[...loserMarkets.filter(item=>item.market!==market),updated].sort((x,y)=>x.market==="US"?-1:1);
   persistLoserSnapshot();renderLoserMarkets(loserMarkets,analyseLoserMarket);
   if(updated.error){status.textContent=updated.error;return}
-  status.textContent=market+" list loaded. Running legacy v1 analysis…";
-  await analyseLoserMarket(updated);
-  status.textContent=market+" list refreshed. The other market list was not changed.";
+  const processing=updated.processing||{};
+  status.textContent=market+" processed "+(processing.assessedCandidates??0)+" of "+(processing.eligibleCandidates??0)+" eligible decliners. "+(processing.potentialSetups??0)+" potential setups qualify; "+(processing.pendingCandidates??0)+" remain queued. The other market list was not changed.";
  }catch(error){status.textContent=error.message||"List refresh failed."}
  finally{button.disabled=false;button.textContent=market==="US"?"Refresh US list":"Refresh Bursa list"}
 }
