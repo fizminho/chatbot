@@ -49,6 +49,20 @@ The UI is not a marketing page and should not imitate a generic AI dashboard.
 - 320–430px layout has no horizontal overflow; controls remain usable with iOS safe areas.
 - TypeScript, JavaScript syntax, Vitest, Python reference tests and Wrangler dry-run pass.
 
+## UI-12B — Overview and holdings
+
+### Delivered in source
+- Refined the holdings search and filter controls into a clear two-row control group.
+- Kept search, currency, status, sort and reset controls at touch-friendly heights, with a full-width mobile layout.
+- Tightened holding-card spacing while preserving ticker, name, native currency, quantity, market value, P/L, source/date, decision context, stop/TP levels and safe action buttons.
+- Kept filtering and sorting presentation-only; no portfolio values or server calculations changed.
+- Added regression coverage for the holdings controls and the financial context retained in each card.
+
+### Validation
+- UI-12A's first CI run exposed one stale asset-version assertion. The assertion has been updated to the current app asset URL.
+- UI-12B automated validation is pending a fresh GitHub Actions run.
+- iPhone Safari visual QA remains pending.
+
 ## Remaining redesign phases
 
 ### UI-12B — Overview and holdings
