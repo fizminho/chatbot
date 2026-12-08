@@ -1318,3 +1318,20 @@ button:not(:disabled):not(.primary-button):not(.secondary-button):not(.danger-bu
 .nav-item.active:hover {
   background: #1a4046;
 }
+
+
+/* MOTION 1: state feedback is immediate; loading indicators stay still. */
+html {
+  scroll-behavior: auto;
+}
+
+*,
+*::before,
+*::after {
+  transition: none !important;
+}
+
+.loader,
+.typing-bubble span {
+  animation: none !important;
+}
