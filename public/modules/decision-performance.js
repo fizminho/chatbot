@@ -137,6 +137,7 @@ export function decisionPerformanceViewModel(data) {
       buckets,
       defensiveActions,
       unresolvedByHorizon,
+      loserBaseline,
       notes: Array.isArray(performance.notes) ? performance.notes : [],
     },
   };
