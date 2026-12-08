@@ -270,7 +270,8 @@ export async function opportunityAnalysisEndpoint(request:Request,env:Env):Promi
    ],
    counterEvidence:[
     ...analysis.reasons,
-    "Recent news was not assessed by this opportunity endpoint; event risk remains unassessed.",
+    "Recent news was not assessed by this opportunity endpoint; news risk remains unassessed.",
+    "The instrument event calendar was not assessed by this endpoint; scheduled-event risk remains unassessed.",
     ...(freshness.status!=="fresh"?["Market data is "+freshness.status+"; the entry reference is not current."]:[]),
     ...(!cashComplete?["Combined USD/MYR buying power is unavailable; native-wallet fallback is not a portfolio-wide conclusion."]:[]),
     ...(portfolioValueMyr===null?["Combined MYR portfolio valuation is incomplete; projected concentration is not confirmed."]:[]),
