@@ -34,6 +34,7 @@ const input = (overrides = {}) => ({
   evidence, decision: decision(), combinedWeightPct: 27,
   negativeMaterialNews: true, negativeNewsTone: true,
   newsAssessment: { status: "checked" as const, signal: "unavailable", checkedAt: "2026-12-08T00:00:00.000Z", note: "Headlines were checked." },
+  nextEventDate: "2026-12-15",
   previous: {
     action: "HOLD", asOfDate: "2026-12-05",
     gates: ["concentration_over_25", "old_gate"], driverKeys: ["trend_ma", "trend_slope"], driverEvidenceAvailable: true,
@@ -52,6 +53,7 @@ describe("structured deterministic research artifact", () => {
     });
     expect(artifact.counterEvidence.map(item => item.key)).toContain("gate:stop_breached");
     expect(artifact.counterEvidence.map(item => item.key)).toContain("material_negative_news");
+    expect(artifact.counterEvidence.map(item => item.key)).toContain("configured_event_date");
     expect(artifact.invalidation).toEqual({ level: 95, basis: "A close above the invalidation level." });
     expect(artifact.nextAction).toMatchObject({ action: "REDUCE_RISK", label: "Reduce Risk", reviewAt: "next daily close" });
     expect(artifact.newsAssessment).toMatchObject({ status: "checked", signal: "unavailable", checkedAt: "2026-12-08T00:00:00.000Z" });
@@ -93,7 +95,7 @@ describe("structured deterministic research artifact", () => {
 
   it("keeps missing news and incomplete FX-derived weight explicit instead of reassuring", () => {
     const artifact = buildResearchArtifact(input({
-      strategy: "unknown", freshness: "unknown", combinedWeightPct: null,
+      strategy: "unknown", freshness: "unknown", combinedWeightPct: null, nextEventDate: null,
       negativeMaterialNews: null, negativeNewsTone: false,
       previous: null,
     }));
@@ -101,6 +103,7 @@ describe("structured deterministic research artifact", () => {
     expect(artifact.dataQuality.flags).toContain("market_data_unknown");
     expect(artifact.dataQuality.limitations).toContain("Reliable material-news assessment is unavailable; absence of a finding is not evidence of no event risk.");
     expect(artifact.dataQuality.limitations).toContain("Combined portfolio weight is unavailable; no portfolio-wide concentration conclusion is inferred.");
+    expect(artifact.dataQuality.limitations).toContain("No next event date is configured; upcoming event risk is not assessed from the instrument calendar.");
     expect(artifact.whatChanged.actionChanged).toBeNull();
     expect(artifact.whatChanged.summary).toContain("No prior DecisionV2 journal snapshot");
   });
