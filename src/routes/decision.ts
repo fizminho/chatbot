@@ -1,8 +1,10 @@
 import { routeCall, type RouteContext } from "./types";
 import { requireAccess } from "../middleware";
+import { isSameOriginRequest } from "../validation";
 import { json } from "../http";
 import { executeCommand } from "../portfolio";
 import { runDecisionOutcomeBackfill, getDecisionOutcomeReadiness, getDecisionOutcomeEvaluation } from "../calc/decision/journal";
+import { listDecisionMonitoringTriggers, markDecisionMonitoringTriggersSeen } from "../calc/decision/triggers";
 import type { ComputedReport } from "../calc/report";
 import type { Env } from "../types";
 export async function dispatchDecisionRoutes(context: RouteContext): Promise<Response | null> {
@@ -11,6 +13,8 @@ export async function dispatchDecisionRoutes(context: RouteContext): Promise<Res
  if(method==="GET"&&path==="/api/decision-outcomes/readiness")return routeCall(context,"decisionOutcomesReadiness");
  if(method==="GET"&&path==="/api/decision-outcomes/evaluation")return routeCall(context,"decisionOutcomesEvaluation");
  if(method==="POST"&&path==="/api/decision-outcomes/backfill")return routeCall(context,"runDecisionOutcomesBackfillNow");
+ if(method==="GET"&&path==="/api/decision-triggers")return routeCall(context,"decisionTriggers");
+ if(method==="POST"&&path==="/api/decision-triggers/ack")return routeCall(context,"acknowledgeDecisionTriggers");
  return null;
 }
 
@@ -33,6 +37,7 @@ const REQUIRED_SCHEMA:{table:string;columns:string[]}[]=[
  {table:"loser_candidate_journal",columns:["id","market","ticker","yahoo_symbol","as_of_date","policy_version","losers_verdict","drop_cause","close","features_json","in_pool","created_at"]},
  {table:"loser_watchlist",columns:["market","ticker","added_date","expires_date","trigger_level","trigger_text","last_verdict","updated_at"]},
  {table:"loser_outcome",columns:["journal_id","horizon_days","fwd_return_pct","fwd_excess_vs_benchmark_pct","mae_pct","mfe_pct","stop_hit","resolved_at"]},
+ {table:"decision_monitoring_triggers",columns:["id","ticker","trigger_key","condition","level","status","first_seen_at","last_evaluated_at","last_transition_at","decision_journal_id","seen_at","expires_at"]},
 ];
 
 export async function releaseReadinessEndpoint(request:Request,env:Env):Promise<Response>{
@@ -53,6 +58,35 @@ export async function releaseReadinessEndpoint(request:Request,env:Env):Promise<
   return json({status:ready?"ready":"incomplete",workerVersion:env.APP_VERSION??"unversioned",deployment,checkedAt:new Date().toISOString(),database:{ready,tables:checks}});
  }catch{
   return json({status:"unavailable",error:"schema_check_failed",workerVersion:env.APP_VERSION??"unversioned",deployment},503);
+ }
+}
+
+export async function decisionTriggersEndpoint(request:Request,env:Env):Promise<Response>{
+ const user=await requireAccess(request,env);if(user instanceof Response)return user;
+ if(!env.DB)return json({status:"unavailable",error:"database_not_configured"},503);
+ try{
+  const result=await listDecisionMonitoringTriggers(env.DB);
+  return json({
+   status:"available",checkedAt:new Date().toISOString(),
+   triggeredSinceLastLook:result.active.filter(row=>row.seen_at===null),
+   active:result.active,recent:result.recent,
+   note:"Triggers are deterministic review conditions, not trade orders. Stale or missing market data is marked unable_to_evaluate and does not resolve an existing trigger.",
+  });
+ }catch{
+  return json({status:"unavailable",error:"decision_triggers_unavailable"},503);
+ }
+}
+
+export async function acknowledgeDecisionTriggersEndpoint(request:Request,env:Env):Promise<Response>{
+ const user=await requireAccess(request,env);if(user instanceof Response)return user;
+ if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);
+ if(!env.DB)return json({status:"unavailable",error:"database_not_configured"},503);
+ try{
+  const seenAt=new Date().toISOString();
+  const acknowledged=await markDecisionMonitoringTriggersSeen(env.DB,seenAt);
+  return json({status:"available",acknowledged,seenAt});
+ }catch{
+  return json({status:"unavailable",error:"decision_triggers_acknowledgement_failed"},503);
  }
 }
 
@@ -88,7 +122,7 @@ export async function decisionOutcomesReadinessEndpoint(request:Request,env:Env)
 
 export async function decisionOutcomesEvaluationEndpoint(request:Request,env:Env):Promise<Response>{
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
- if(!env.DB)return json({status:"unavailable",error:"database_not_configured",workerVersion:env.APP_VERSION??"unversioned"},503);
+ if(!env.DB)return json({status:"unavailable",error:"database_not_configured"},503);
  try{
   const result=await getDecisionOutcomeEvaluation(env.DB);
   return json({status:"available",workerVersion:env.APP_VERSION??"unversioned",
