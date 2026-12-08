@@ -447,7 +447,8 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   });
   let previousResearch:PreviousResearchSnapshot|null=null;
   const latest=rows[0];
-  if(latest&&history.length){
+  const validJournalActions:ActionV2[]=["ADD_CANDIDATE","HOLD","HOLD_NO_ADD","WATCH","TRIM_REVIEW","REDUCE_RISK","EXIT_REVIEW","WAIT","WAIT_DATA"];
+  if(latest&&validJournalActions.includes(latest.action as ActionV2)){
    try{
     const features=JSON.parse(latest.features_json??"{}");
     const gates=JSON.parse(latest.gates_json??"[]");
