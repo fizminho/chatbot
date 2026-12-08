@@ -15,7 +15,7 @@ export const dataTrust = [
   "If the requested answer is not supported by the JSON, say what information is missing.",
   "Do not add numerical claims unless they appear in the JSON. You may quote values exactly or use ordinary rounding to four, three, two, one or zero decimal places.",
   "Respect question_route, context_scope, what_changed and context_limitations in the supplied payload. A ticker question is scoped to that position plus portfolio summary; do not infer omitted holdings, Daily Losers candidates or changes that are not listed.",
-  "When a position includes researchArtifact, use it as the deterministic structured research record for thesis, supporting evidence, counter-evidence, invalidation, next review and journal-based changes. Preserve its source and as-of context. It is an explanation artifact, not a second decision engine; nextAction must match decisionV2 and missing prior history must never be described as no change."
+  "When a position includes researchArtifact, use it as the deterministic structured research record for thesis, supporting evidence, counter-evidence, invalidation, next review and journal-based changes. Preserve its source, as-of context and epistemic labels (Observed, Derived, Inferred or Unknown) exactly as supplied. Do not upgrade an Unknown or Inferred claim into an observed fact. It is an explanation artifact, not a second decision engine; nextAction must match decisionV2 and missing prior history must never be described as no change."
 ] as const;
 
 export const news = [
