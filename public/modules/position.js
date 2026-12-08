@@ -99,6 +99,42 @@ export function renderIndicators(data){
  for(const [label,value] of items){const cell=el("div","indicator-cell");cell.append(el("span","",label),el("strong","",value===null||value===undefined?"N/A":typeof value==="number"?number(value,2):String(value)));root.append(cell)}
 }
 
+const provenanceLabels={
+ available:["Available","positive"],
+ stale:["Stale","warning"],
+ missing:["Missing","neutral"],
+ estimated:["Estimated","warning"],
+ partial:["Partial","warning"],
+ fetch_failed:["Fetch failed","danger"],
+ fallback:["Fallback","warning"],
+ not_supported:["Not supported","neutral"]
+};
+function displayedProvenance(data,item){
+ const source=data.source||"unavailable";
+ const observedAt=data.asOf||null;
+ let state=item.provenance?.state||"missing";
+ if(data.assetType==="mmf")state="not_supported";
+ else if(data.freshness?.status==="stale"||item.level==="stale")state="stale";
+ else if(source==="cache")state="fallback";
+ else if(source==="manual")state="partial";
+ else if(source==="unavailable")state="missing";
+ else if(item.status==="provisional")state="partial";
+ else if(item.level==="missing")state="missing";
+ else if(source==="yahoo"&&observedAt)state="available";
+ else state="partial";
+ const sourceLabel=source==="yahoo"?"Yahoo Finance":source==="cache"?"Cached Yahoo Finance":source==="manual"?"Manual price":"Unavailable";
+ const dateLabel=observedAt?"Observation "+observedAt:"Observation date unavailable";
+ const detail=state==="available"?"Inputs are based on the dated Yahoo Finance market series."
+  :state==="stale"?"The dated observation is outside the freshness threshold. Refresh before relying on this assessment."
+  :state==="fallback"?"Cached market data is being used instead of a live Yahoo Finance response."
+  :state==="partial"?"Only part of the required evidence is available. A manual price or provisional inputs do not replace dated candles."
+  :state==="missing"?"Required evidence is not available. This is a data gap, not negative market evidence."
+  :state==="not_supported"?"Technical evidence is not applicable to this money-market fund."
+  :state==="fetch_failed"?"Market-data retrieval failed and no usable fallback is available."
+  :"The assessment uses estimated inputs rather than a fully measured market observation.";
+ return {state,sourceLabel,dateLabel,detail};
+}
+
 export function renderEvidenceImprovement(data){
  const root=$("#evidence-improvement");if(!root)return;root.replaceChildren();
  const evidence=data.evidence;
@@ -108,14 +144,18 @@ export function renderEvidenceImprovement(data){
  const list=el("div","evidence-dimension-list");
  for(const item of evidence.dimensions){
   const row=el("article","evidence-dimension"),top=el("div","evidence-dimension-top");
+  const provenance=displayedProvenance(data,item),[provenanceLabel,provenanceTone]=provenanceLabels[provenance.state]||provenanceLabels.missing;
   top.append(el("strong","",item.label),el("span","evidence-points",item.status==="pending"?"Pending data":item.points+"/"+item.maxPoints));
+  top.append(el("span","status-chip "+provenanceTone,provenanceLabel));
   if(item.status==="provisional")top.append(el("span","status-chip warning","Provisional"));
   else if(item.status==="adverse")top.append(el("span","status-chip danger","Adverse"));
   else if(item.status==="pending")top.append(el("span","status-chip neutral","Unassessed"));
   const track=el("div","evidence-meter"),fill=el("span","evidence-meter-fill");
   fill.style.width=Math.max(0,Math.min(100,item.maxPoints>0?item.points/item.maxPoints*100:0))+"%";
   track.append(fill);
-  row.append(top,track,el("p","evidence-dimension-detail",item.detail));
+  const metadata=el("p","evidence-dimension-detail",provenance.sourceLabel+" · "+provenance.dateLabel);
+  const explanation=el("p","evidence-dimension-detail",provenance.detail);
+  row.append(top,track,el("p","evidence-dimension-detail",item.detail),metadata,explanation);
   list.append(row);
  }
  root.append(list);
