@@ -145,3 +145,12 @@ The operator explicitly activated Decision Engine V2, Daily Losers V2 and automa
 ## V2 early-release decision (2026-12-05)
 
 The product owner explicitly approved an early V2 release without waiting for the multi-week shadow evaluation period in the original agent brief. Decision Engine V2 and Accounting V2 are now unconditional; their former flags have been removed. `LOSERS_PIPELINE_V2=on` and `LOSERS_AUTO_VOLATILITY=on` remain configured in `wrangler.toml`. Journal outcome collection and evaluation continue as post-release monitoring, not as a release gate. This approval does not disable hard safety gates, FX freshness/validation, market-data freshness checks, numeric-claim validation, or the read-only constraint. Structured AI output and numeric-evidence validation are unconditional in the current router; the optional news classifier remains separately controlled by `AI_NEWS_CLASSIFIER`.
+
+
+## V3 deterministic structured research artifact (2026-12-08)
+
+- A serialisable `research_v1` record is assembled from existing report, DecisionV2, evidence provenance, instrument configuration and the prior decision-journal snapshot. It is shared by holding and standalone opportunity detail views.
+- The record separates thesis, sourced supporting evidence, counter-evidence/risks, invalidation, next action/review trigger, deterministic changes and data quality. No LLM creates this artifact.
+- For holdings, the existing DecisionV2 action remains authoritative. For standalone opportunity analysis, the existing opportunity verdict is labelled as research-only; it is not represented as a DecisionV2 holding action.
+- The scoped AI context receives the holding artifact. AI may phrase/summarise it only; numeric values continue through the placeholder resolver, including explicit invalidation-level and evidence-score paths.
+- Missing FX, news, event-calendar, freshness or prior-journal context remains explicit. No separate provenance database or new market-data requests are introduced.
