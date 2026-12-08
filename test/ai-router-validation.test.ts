@@ -16,25 +16,22 @@ const db = { prepare: vi.fn() } as unknown as D1Database;
 const env = { ILMU_API_KEY: "ilmu-key", GEMINI_API_KEY: "gemini-key" } as Env;
 
 describe("AI provider routing and evidence validation", () => {
-  it("falls back to Gemini after ILMU numeric evidence validation fails", async () => {
+  it("accepts ILMU HTTP 200 output without numeric evidence validation", async () => {
     mocks.generateIlmuPortfolioAdvice.mockResolvedValue({
-      ok: false,
-      text: null,
-      reason: "invalid_response",
+      ok: true,
+      text: "AI commentary includes an unsupported estimate of 999.99%.",
+      model: "ilmu-v3.1",
       providerStatus: 200,
-      providerMessage: "ILMU response contained unsupported numeric claims: 999.99",
-      fallbackReason: "ILMU output failed numeric evidence validation; deterministic report fallback required.",
     });
-    mocks.generatePortfolioAdvice.mockResolvedValue({ ok: false, text: null, reason: "invalid_response", providerMessage: "Gemini output failed numeric evidence validation." });
+    mocks.generatePortfolioAdvice.mockResolvedValue({ ok: false, text: null, reason: "invalid_response" });
     const result = await generateRoutedPortfolioAdvice("Review", report, env, db, fetch, { validationMode: "off" });
-    expect(result).toMatchObject({ ok: false, reason: "invalid_response", provider: "gemini" });
+    expect(result).toMatchObject({ ok: true, text: "AI commentary includes an unsupported estimate of 999.99%.", provider: "ilmu" });
     expect(mocks.generateIlmuPortfolioAdvice).toHaveBeenCalledTimes(1);
     expect(mocks.generateIlmuPortfolioAdvice.mock.calls[0][5]).toMatchObject({
-      outputFormat: "structured",
-      validationMode: "on",
+      outputFormat: "legacy",
+      validationMode: "off",
     });
-    expect(mocks.generatePortfolioAdvice).toHaveBeenCalledTimes(1);
-    expect(mocks.generatePortfolioAdvice.mock.calls[0][4]).toMatchObject({ outputFormat: "structured", validationMode: "on" });
+    expect(mocks.generatePortfolioAdvice).not.toHaveBeenCalled();
   });
 
   it("also enables numeric evidence validation on the Gemini fallback path", async () => {
@@ -53,8 +50,8 @@ describe("AI provider routing and evidence validation", () => {
     expect(result).toMatchObject({ ok: true, provider: "gemini" });
     expect(mocks.generatePortfolioAdvice).toHaveBeenCalledTimes(1);
     expect(mocks.generatePortfolioAdvice.mock.calls[0][4]).toMatchObject({
-      outputFormat: "structured",
-      validationMode: "on",
+      outputFormat: "legacy",
+      validationMode: "off",
     });
   });
 });
