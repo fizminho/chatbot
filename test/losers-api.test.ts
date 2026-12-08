@@ -123,7 +123,7 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
  });
 
 
- it("journals cached hard-filter passers outside the visible shortlist without extra Yahoo fetches",async()=>{
+ it("queues the full provider universe while analysing cached hard-filter passers",async()=>{
   const dailyCandles=Array.from({length:60},(_,i)=>({
    timestamp:Math.floor(Date.parse("2026-12-04T12:00:00Z")/1000)-(59-i)*86400,
    date:new Date(Date.UTC(2026,0,1+i)).toISOString().slice(0,10),
@@ -142,12 +142,12 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
   const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers?market=US"),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud",LOSERS_PIPELINE_V2:"on",DB:state.db,CACHE:cache} as unknown as Env);
   expect(response.status).toBe(200);
   const body=await response.json() as {markets:Array<{journal:{rowsUpserted:number;baselineRows:number};historyBudget:{used:number;deferred:number}} >};
-  expect(body.markets[0].journal.baselineRows).toBe(1);
+  expect(body.markets[0].journal.baselineRows).toBe(0);
   expect(body.markets[0].journal.rowsUpserted).toBe(13);
   expect(body.markets[0].historyBudget).toMatchObject({used:12,deferred:8});
-  expect(vi.mocked(getYahooDailyData)).toHaveBeenCalledTimes(13); // one cached benchmark read plus twelve network symbols
+  expect(vi.mocked(getYahooDailyData)).toHaveBeenCalledTimes(14); // benchmark, twelve network symbols and one cached provider candidate
   expect(state.batches.find(batch=>batch[0]?.sql.includes("loser_candidate_journal"))).toHaveLength(13);
-  expect(state.batches.find(batch=>batch[0]?.sql.includes("loser_baseline_queue"))).toHaveLength(1);
+  expect(state.batches.find(batch=>batch[0]?.sql.includes("loser_baseline_queue"))).toHaveLength(21);
  });
 
  it("writes hard-filter-passing candidates to the D1 journal",async()=>{
@@ -165,8 +165,9 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
   const body=await response.json() as {markets:Array<{journal:{status:string;rowsUpserted:number;baselineRows:number};watchlist:{status:string;active:unknown[]}} >};
   expect(body.markets[0].journal).toMatchObject({status:"saved",rowsUpserted:1,baselineRows:0});
   expect(body.markets[0].watchlist.status).toBe("saved");
-  expect(state.batches).toHaveLength(1);
-  expect(state.batches[0][0].sql).toContain("loser_candidate_journal");
+  expect(state.batches).toHaveLength(2);
+  expect(state.batches.some(batch=>batch[0].sql.includes("loser_candidate_journal"))).toBe(true);
+  expect(state.batches.some(batch=>batch[0].sql.includes("loser_baseline_queue"))).toBe(true);
  });
 
  it("includes the benchmark inside the 12-symbol budget",async()=>{
