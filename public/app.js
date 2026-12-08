@@ -1,6 +1,7 @@
 import { $, $$, chip, el } from "./modules/dom.js";
 import {number,money,signedMoney,statusClass} from "./modules/format.js";
 import {renderDecisionPanel,decisionNeedsAttention} from "./modules/decision.js";
+import {loadDecisionPerformance} from "./modules/decision-performance.js";
 import {renderPositionLevels,renderIndicators,renderEvidenceImprovement,renderPositionHistory} from "./modules/position.js";
 import {loserCurrency,renderSavedLoserResult,renderLoserMarkets,renderLoserBasketPlan,renderLoserEvaluation,showLoserFailure,renderOpportunityWallets,renderOpportunity} from "./modules/opportunities.js";
 import {renderDashboard} from "./modules/dashboard.js";
@@ -34,11 +35,12 @@ function showView(name,opts={}){
  document.title="Sembang · "+(name.charAt(0).toUpperCase()+name.slice(1));
  if(opts.push!==false&&location.hash!=="#"+name)history.pushState(null,"","#"+name);
 }
-function enterView(name){if(name==="activity"){void loadActivity(false);void loadCashMovements()}else if(name==="performance")void loadPortfolioHistory();else if(name==="opportunities")void loadOpportunityCash()}
+function enterView(name){if(name==="activity"){void loadActivity(false);void loadCashMovements()}else if(name==="performance"){void loadPortfolioHistory();void loadDecisionPerformance()}else if(name==="opportunities")void loadOpportunityCash()}
 $$("[data-view]").forEach(button=>button.addEventListener("click",()=>{showView(button.dataset.view);enterView(button.dataset.view)}));
 function routeFromLocation(){const name=location.hash.replace(/^#\/?/,"").split("/")[0];const valid=$$(".view").some(view=>view.id==="view-"+name);if(!valid){showView("overview",{push:false});return}if(name==="position"){if(activePositionTicker&&dashboardData)void loadPosition(activePositionTicker);else showView("holdings",{push:false});return}showView(name,{push:false});enterView(name)}
 window.addEventListener("popstate",routeFromLocation);
 $("#refresh-button").addEventListener("click",()=>void loadDashboard(true));
+$("#decision-performance-refresh").addEventListener("click",()=>void loadDecisionPerformance());
 $("#retry-button").addEventListener("click",()=>void loadDashboard(true));
 $("#holding-search").addEventListener("input",renderHoldings);
 $("#opportunity-sizing").addEventListener("change",toggleOpportunitySizing);
