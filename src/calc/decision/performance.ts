@@ -1,4 +1,5 @@
 import type { D1Database } from "../../types";
+import { buildLoserEvaluation, type LoserEvaluationBucket } from "../losers/evaluation";
 
 export interface DecisionPerformanceBucket {
   policyVersion: string;
@@ -38,6 +39,7 @@ export interface DecisionPerformanceBreakdown {
   unresolvedByHorizon: DecisionPerformanceUnresolved[];
   buckets: DecisionPerformanceBucket[];
   defensiveActions: DecisionPerformanceDefensive[];
+  loserBaseline: LoserEvaluationBucket[];
   notes: string[];
 }
 
@@ -50,7 +52,7 @@ const roundPct = (value: number | null): number | null =>
  * the journal does not currently persist a separate canonical data-quality bucket.
  */
 export async function getDecisionPerformanceBreakdown(db: D1Database): Promise<DecisionPerformanceBreakdown> {
-  const [unresolvedResult, bucketResult, defensiveResult] = await Promise.all([
+  const [unresolvedResult, bucketResult, defensiveResult, loserResult] = await Promise.all([
     db.prepare(`SELECT h.horizon_days,
       COUNT(DISTINCT j.id) AS journal_rows,
       COUNT(DISTINCT o.journal_id) AS resolved_rows
@@ -123,6 +125,16 @@ export async function getDecisionPerformanceBreakdown(db: D1Database): Promise<D
         policy_version:string;action:string;horizon_days:5|20|60;sample_count:number;
         avg_mae_pct:number|null;stop_regret_10_rate_pct:number|null;stop_regret_10_sample_count:number;
       }>(),
+    db.prepare(`SELECT j.market,j.losers_verdict,j.drop_cause,j.close,j.stop,j.features_json,
+      o.horizon_days,o.fwd_excess_vs_benchmark_pct,o.mae_pct,o.stop_hit
+      FROM loser_outcome o JOIN loser_candidate_journal j ON j.id=o.journal_id
+      WHERE j.in_pool=1 AND o.horizon_days IN (5,10,20)
+      ORDER BY j.as_of_date DESC,j.market,j.ticker,o.horizon_days LIMIT 20000`)
+      .all<{
+        market:"US"|"MY";losers_verdict:string;drop_cause:string|null;close:number;stop:number|null;
+        features_json:string;horizon_days:5|10|20;fwd_excess_vs_benchmark_pct:number|null;
+        mae_pct:number|null;stop_hit:number|null;
+      }>(),
   ]);
 
   const unresolvedByHorizon = (unresolvedResult.results ?? []).map(row => {
@@ -145,13 +157,31 @@ export async function getDecisionPerformanceBreakdown(db: D1Database): Promise<D
     stopRegret10RatePct:roundPct(row.stop_regret_10_rate_pct),
     stopRegret10SampleCount:Number(row.stop_regret_10_sample_count)||0,
   }));
+  const loserRows = (loserResult.results ?? []).map(row => {
+    let baselineOnly = false;
+    try {
+      const features = JSON.parse(row.features_json) as { baselineOnly?: unknown };
+      baselineOnly = features?.baselineOnly === true;
+    } catch {
+      // Malformed metadata is not treated as baseline-only.
+    }
+    return {
+      market:row.market,verdict:row.losers_verdict,dropCause:row.drop_cause,
+      horizonDays:row.horizon_days,excessPct:row.fwd_excess_vs_benchmark_pct,
+      maePct:row.mae_pct,baselineOnly,
+      maeVsStopPct:row.stop!==null&&row.close>0&&row.mae_pct!==null
+        ? row.mae_pct-(row.stop/row.close-1)*100 : null,
+      stopHit:row.stop_hit===null?null:row.stop_hit===1,
+    };
+  });
+  const loserBaseline = buildLoserEvaluation(loserRows);
   return {
-    minimumSample:30,unresolvedByHorizon,buckets,defensiveActions,
+    minimumSample:30,unresolvedByHorizon,buckets,defensiveActions,loserBaseline,
     notes:[
       "Horizons are completed trading bars, not calendar days.",
       "Negative MAE means the market moved below the decision close during the evaluation window; it describes adverse excursion, not a realised loss.",
       "Coverage buckets are used because the current decision journal does not store a separate canonical data-quality bucket.",
-      "Benchmark excess return and Daily Losers in-pool comparisons are not available from the decision outcome table and are not inferred here.",
+      "Benchmark excess return is not stored for held-position outcomes. Daily Losers are evaluated separately against their in-pool cohort using the existing loser journal.",
       "Percentages and bucket comparisons require at least 30 resolved observations; smaller groups remain visible by count only.",
     ],
   };
