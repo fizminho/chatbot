@@ -9,6 +9,7 @@ const formatJs = readFileSync(new URL("../public/modules/format.js", import.meta
 const markdownJs = readFileSync(new URL("../public/modules/markdown.js", import.meta.url), "utf8");
 const decisionJs = readFileSync(new URL("../public/modules/decision.js", import.meta.url), "utf8");
 const positionJs = readFileSync(new URL("../public/modules/position.js", import.meta.url), "utf8");
+const researchArtifactJs = readFileSync(new URL("../public/modules/research-artifact.js", import.meta.url), "utf8");
 const opportunityJs = readFileSync(new URL("../public/modules/opportunities.js", import.meta.url), "utf8");
 const dashboardJs = readFileSync(new URL("../public/modules/dashboard.js", import.meta.url), "utf8");
 const newsJs = readFileSync(new URL("../public/modules/news.js", import.meta.url), "utf8");
@@ -96,6 +97,16 @@ describe("Decision V2 position interface", () => {
     expect(decisionJs).toContain("function renderDecisionPanel(summary)");
     expect(decisionJs).toContain("function decisionChip(d)");
   });
+  it("renders the deterministic structured research artifact without HTML injection", () => {
+    expect(html).toContain('id="position-research-artifact"');
+    expect(html).toContain('id="position-research-content"');
+    expect(positionJs).toContain("export function renderResearchArtifact");
+    expect(positionJs).not.toContain("innerHTML");
+    expect(researchArtifactJs).not.toContain("innerHTML");
+    expect(html).toContain('id="opportunity-research-content"');
+    expect(opportunityJs).toContain("renderResearchArtifactInto");
+    expect(appJs).toContain("renderResearchArtifact(summary.researchArtifact)");
+  });
   it("uses the decision action queue for attention and keeps dynamic content in text nodes", () => {
     expect(dashboardJs).toContain("report.actionQueue||[]");
     expect(dashboardJs).toContain("decisionNeedsAttention(p)");
@@ -175,14 +186,14 @@ describe("daily losers shortlist",()=>{
 
 describe("frontend ES module boundary", () => {
   it("loads the app as browser modules and keeps shared view helpers outside the entry point", () => {
-    expect(html).toContain('<script type="module" src="/app.js?v=20261208-v3-triggers"></script>');
+    expect(html).toContain('<script type="module" src="/app.js?v=20261208-shared-research"></script>');
     expect(appJs).toContain('from "./modules/dom.js"');
     expect(appJs).toContain('from "./modules/format.js"');
     expect(chatJs).toContain('from "./markdown.js"');
     expect(newsJs).toContain('from "./markdown.js"');
     expect(appJs).toContain('from "./modules/decision.js"');
-    expect(appJs).toContain('from "./modules/position.js"');
-    expect(appJs).toContain('from "./modules/opportunities.js"');
+    expect(appJs).toContain('from "./modules/position.js?v=20261208-shared-research"');
+    expect(appJs).toContain('from "./modules/opportunities.js?v=20261208-shared-research"');
     expect(appJs).toContain('from "./modules/dashboard.js?v=20261208-v3-triggers"');
     expect(appJs).toContain('from "./modules/news.js"');
     expect(appJs).toContain('from "./modules/holdings.js"');
