@@ -62,10 +62,8 @@ function valuesForPosition(position: AnyRecord): Record<string, string | null> {
   const invalidation = record(researchArtifact.invalidation);
   const dataQuality = record(researchArtifact.dataQuality);
   const currency = typeof portfolio.currency === "string" ? portfolio.currency : "NATIVE";
-  const value = (raw: unknown, format: (n:number)=>string): string | null => {
-    const parsed = number(raw);
-    return parsed === null ? null : format(parsed);
-  };
+  const value = (raw: unknown, format: (n:number)=>string): string | null =>
+    typeof raw === "number" && Number.isFinite(raw) ? format(raw) : null;
   const text = (raw: unknown): string | null => typeof raw === "string" && raw.length ? raw : null;
   return {
     name: text(position.name),
