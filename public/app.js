@@ -729,8 +729,8 @@ async function loadLoserEvaluation(){
 async function analyseLoserMarket(market){
  return refreshLoserList(market.market);
 }
-async function fetchLoserList(market){
- const response=await fetch("/api/opportunities/losers?market="+market+"&refresh=1",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
+async function fetchLoserList(market,refreshMode="1"){
+ const response=await fetch("/api/opportunities/losers?market="+market+"&refresh="+encodeURIComponent(refreshMode),{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
  if(!response.ok)throw new Error(data.message||data.error||"List refresh failed.");
  const updated=(data.markets||[]).find(item=>item.market===market);
  if(!updated)throw new Error("No "+market+" result returned.");
@@ -782,9 +782,10 @@ async function refreshLoserList(market){
    void (async()=>{
     try{
      const totals=await drainLoserQueue(market,t=>{status.textContent=label+": assessed "+(t.processed+t.rejected)+" more decliners in the background"+(t.remaining!=null?" · "+t.remaining+" left":"")+"…"});
-     const done=await fetchLoserList(market),p=done.processing||{};
-     status.textContent=summary(p)+(totals.stoppedEarly||totals.lastError?" Background run paused"+(totals.lastError?" ("+totals.lastError+")":" (time limit)")+"; the server keeps working through the queue every minute, so refresh again shortly.":" Updated automatically.");
-    }catch(error){status.textContent=label+" background update failed: "+(error.message||"unknown error")+". Your previous list is unchanged."}
+     if(totals.lastError)throw new Error("Research queue: "+totals.lastError);
+     const done=await fetchLoserList(market,"assessments"),p=done.processing||{};
+     status.textContent=summary(p)+(totals.stoppedEarly?" Background run paused (time limit); the server keeps working through the queue every minute, so refresh again shortly.":" Updated from saved assessments without requesting the provider again.");
+    }catch(error){const reason=error instanceof Error?error.message:"unknown error";status.textContent=label+" background update failed: "+reason.replace(/[.\s]+$/,"")+". The last successful list is preserved."}
     finally{loserBackground[market]=false}
    })();
    return;
@@ -801,7 +802,7 @@ async function runLoserBaselineBatch(){
   const totals=await drainLoserQueue(null,t=>{status.textContent="Assessed "+(t.processed+t.rejected)+" queued decliners"+(t.remaining!=null?" · "+t.remaining+" left":"")+"…"});
   let queueText="";
   try{const queueResponse=await fetch("/api/opportunities/losers/queue-status",{headers:{Accept:"application/json"},cache:"no-store"});const queue=await queueResponse.json();if(queueResponse.ok&&queue.status==="ready")queueText=" Queue now: "+queue.queue.pending+" pending, "+queue.queue.processed+" processed, "+queue.queue.rejected+" rejected.";}catch{/* the run summary remains useful without a queue refresh */}
-  for(const item of [...loserMarkets])try{await fetchLoserList(item.market)}catch{/* keep the previous list for this market */}
+  for(const item of [...loserMarkets])try{await fetchLoserList(item.market,"assessments")}catch{/* keep the previous list for this market */}
   status.textContent="Research complete. "+totals.processed+" fully assessed · "+totals.rejected+" rejected by unchanged hard filters · "+totals.deferred+" deferred."+queueText+(totals.lastError?" Stopped early: "+totals.lastError:"")+" No portfolio data was changed.";
  }catch(error){status.textContent=error instanceof Error?error.message:"Manual baseline research failed."}
  finally{button.disabled=false;button.textContent="Process remaining queue"}
