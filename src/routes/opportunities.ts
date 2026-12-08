@@ -450,7 +450,7 @@ export async function opportunityLosersEndpoint(request:Request,env:Env):Promise
      return values.get("year")+"-"+values.get("month")+"-"+values.get("day");
     };
     const selectedSet=new Set(selection.tickers.map(ticker=>ticker.toUpperCase()));
-    const queueRows=source.candidates.filter(candidate=>!selectedSet.has(candidate.ticker.toUpperCase())).flatMap(candidate=>{
+    const queueRows=source.candidates.flatMap(candidate=>{
      const providerAsOf=candidate.providerAsOf??source.asOf??null,sessionDate=providerSessionDate(providerAsOf);
      if(!providerAsOf||!sessionDate)return [];
      const yahooSymbol=market==="US"?candidate.ticker:/^\d{4,6}$/.test(candidate.ticker)?candidate.ticker+".KL":candidate.yahooSymbol;
@@ -616,7 +616,7 @@ export async function opportunityLosersEndpoint(request:Request,env:Env):Promise
       gapPct:v2.drop.gapPct,relVolume:v2.drop.relVolume,residualZ:v2.drop.residualZ,
       stabilisationCount:v2.trend.stabilisationCount,trendContext:v2.trend.trendContext,
       close:latest.close,stop:v2.plan.stopLoss,tp1:v2.plan.target,atr:v2.trend.atr14,
-      features:{shortlisted:true,hardFiltersPassed:true,source:"provider_ranked_decliner",liquidityStatus:candidate.liquidityStatus,
+      features:{shortlisted:true,fullUniverseAssessment:true,hardFiltersPassed:true,source:"provider_ranked_decliner",liquidityStatus:candidate.liquidityStatus,
        benchmarkStatus:benchmarkStatus,benchmarkAvailable:v2.drop.benchmarkAvailable,regime:v2.regime,regimeEvidence:v2.regimeEvidence,
        regimeCandidate:v2.regimeCandidate,relativeStrength60:v2.relativeStrength60,highVol:v2.highVol,volatilitySizeFactor:v2.plan.volatilitySizeFactor,
        newsStatus:(v2 as typeof v2 & {news?:{status?:string}}).news?.status??"not_checked",
@@ -684,12 +684,19 @@ export async function opportunityLosersEndpoint(request:Request,env:Env):Promise
     }catch(error){watchlistWriteStatus="unavailable";console.warn("Daily Losers watchlist write failed",error instanceof Error?error.message:"unknown error");}
    }
    const benchmarkAsOf=benchmarkDaily?.candles.length?yahooCandleDate(benchmarkDaily.candles[benchmarkDaily.candles.length-1].timestamp,benchmarkDaily.exchangeTimezone):null;
-   return {...source,candidates:enrichedCandidates,losersV2Enabled:pipelineEnabled,losersV2Authoritative:pipelineEnabled,journal:{status:journalWriteStatus,rowsUpserted:journalRowsUpserted,baselineRows:baselineJournalRows},watchlist:{status:watchlistWriteStatus,active:activeWatchlist,upserted:watchlistRowsUpserted},
+   const potentialSetups=pipelineEnabled?enrichedCandidates.filter(candidate=>candidate.losersV2?.plan?.losersVerdict==="candidate_stabilising"):enrichedCandidates;
+   const assessedCount=enrichedCandidates.filter(candidate=>candidate.historyStatus==="loaded"&&candidate.losersV2!==null).length;
+   let pendingQueueCount=0;
+   if(pipelineEnabled&&env.DB){
+    try{const count=await env.DB.prepare("SELECT COUNT(*) AS count FROM loser_baseline_queue WHERE market=? AND status='pending' AND attempts<5").bind(market).first<{count:number}>();pendingQueueCount=Number(count?.count)||0;}catch{/* queue status remains unavailable */}
+   }
+   return {...source,candidates:potentialSetups,losersV2Enabled:pipelineEnabled,losersV2Authoritative:pipelineEnabled,journal:{status:journalWriteStatus,rowsUpserted:journalRowsUpserted,baselineRows:baselineJournalRows},watchlist:{status:watchlistWriteStatus,active:activeWatchlist,upserted:watchlistRowsUpserted},
     benchmark:pipelineEnabled?{symbol:benchmarkSymbol,status:benchmarkStatus,asOf:benchmarkAsOf}:null,
     newsBudget:newsBatch?{requested:newsBatch.requested,checked:newsBatch.checked,skippedMarketWide:newsBatch.skippedMarketWide,providerCallsPerTickerMax:newsBatch.providerCallsPerTickerMax}:null,
     historyBudget:{limit:yahooBudgetPerMarket,used:marketYahooSymbolsUsed,deferred:marketYahooSymbolsDeferred,scope:"per-request"},
-    selection:{method:selection.provider??"deterministic_traded_value",provider:selection.provider??null,model:selection.model??null,reason:selection.reason??"Ranked by verified traded value (close × volume).",poolSize:selection.candidateCount,eligibleCount:selection.eligibleCount,selectedCount:selected.length}};
-  }catch(error){return {market,source:market==="US"?"Yahoo Finance Day Losers":"Oanor Bursa Malaysia Screener",fetchedAt:new Date().toISOString(),asOf:null,candidates:[],error:error instanceof Error?error.message:"Provider unavailable"};}
+    selection:{method:selection.provider??"deterministic_traded_value",provider:selection.provider??null,model:selection.model??null,reason:selection.reason??"All eligible candidates ordered by traded value (close × volume).",poolSize:selection.candidateCount,eligibleCount:selection.eligibleCount,selectedCount:selected.length},
+    processing:{providerCandidates:source.candidates.length,eligibleCandidates:selection.eligibleCount??0,assessedCandidates:assessedCount,potentialSetups:potentialSetups.length,pendingCandidates:pendingQueueCount}};
+   }catch(error){return {market,source:market==="US"?"Yahoo Finance Day Losers":"Oanor Bursa Malaysia Screener",fetchedAt:new Date().toISOString(),asOf:null,candidates:[],error:error instanceof Error?error.message:"Provider unavailable"};}
  }));
  const payload={fetchedAt:new Date().toISOString(),selectionBasis:"Deterministic highest traded value among eligible declining ordinary shares (close × volume).",markets:results};
  if(env.CACHE)for(const result of results)if(!result.error&&(!pipelineEnabled||!env.DB||("journal" in result&&result.journal.status==="saved"&&result.watchlist.status==="saved")))await env.CACHE.put("market:traded-value-shortlist:"+(pipelineEnabled?"v9":"v8")+":"+result.market,JSON.stringify(result),{expirationTtl:1800});return json(payload);
