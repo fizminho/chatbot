@@ -48,7 +48,7 @@ Phase 4b Daily Losers V2 is activated by operator choice. The V2 verdict is auth
 
 ## External prerequisites
 
-Create D1 database `chatbot-db` and KV namespace `CACHE`; add IDs to Wrangler config; configure Access policy and Worker vars `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`; connect Workers Builds; verify first remote migration and deployment. No paid AI or infrastructure is enabled.
+Historical provisioning checklist: the repository now contains the configured D1 database and KV namespace bindings in `wrangler.toml`, and the production Worker is `sembang`. Do not create duplicate resources. Cloudflare Access policies, Worker secrets (including provider keys), Workers Builds settings and the remote migration state remain external operational facts and must be verified in the Cloudflare dashboard. No paid AI or infrastructure is required by this architecture.
 
 
 ## Phase 3 implementation notes (mature-position V2 authority)
@@ -69,7 +69,7 @@ Create D1 database `chatbot-db` and KV namespace `CACHE`; add IDs to Wrangler co
 
 ## Phase 4 implementation notes (active V2 decision engine)
 
-- `DECISION_ENGINE_V2=shadow` and `on` enable calculation and journaling; `on` also maps V2 actions into eligible user-facing management labels. `off` disables V2 calculation and journal writes. Wrangler is now configured as `on` by early operator activation.
+- Historical rollout note: Decision Engine V2 was first introduced behind `DECISION_ENGINE_V2`; the flag has since been removed. The current engine and V2 journal are unconditional, and eligible V2 actions are mapped to user-facing management labels. V1 remains a comparison/rollback reference.
 - Decision-specific features are recomputed using the v2 structural stop and targets. The existing Phase 2 feature/report fields are not changed.
 - The first matching hard gate owns the action. Gate-driven escalation is immediate and cannot weaken a stronger prior action. Score-driven defensive changes use the two-snapshot thresholds; de-escalation uses action-specific entry thresholds plus a 0.10 buffer and requires the previous snapshot to have no active gate.
 - The engine writes idempotent `decision_v2.0` rows to the existing `decision_journal`; it reads prior gate state and entry-quality qualification for hysteresis. It does not change the v1 journal policy.
@@ -96,7 +96,7 @@ Create D1 database `chatbot-db` and KV namespace `CACHE`; add IDs to Wrangler co
 
 ## Phase 8 accounting V2 integration (2026-12-05, PR 2 of 2)
 
-- `ACCOUNTING_V2=on` activates the additive report and history metrics. This is early operator activation alongside the other V2 modes, not evidence of improved returns or completed multi-week validation. The calculation/display path remains flag-gated; the new trade FX and dividend fields are data capture only.
+- Historical rollout note: Accounting V2 was initially activated with `ACCOUNTING_V2=on`; the flag has since been removed and the additive report/history metrics are unconditional. The new trade FX and dividend fields remain data capture, not evidence of improved returns or completed validation.
 - Migration `0016_accounting_v2.sql` adds `transactions.usd_myr_rate` and the ticker-linked `dividends` ledger. The existing cash movement ledger remains the cash source of truth.
 - New USD buy/sell records capture the latest validated USD/MYR rate when KV is available. If no rate is available, the trade is still recorded and the FX decomposition is withheld. Older USD trades can receive a missing rate through `/fxrate TRANSACTION_ID USD_MYR_RATE`; the command does not overwrite an existing captured rate.
 - Dividend entries add one positive `dividend` cash movement and one ticker-linked ledger row in a single D1 batch. Legacy untickered dividend movements remain supported and count toward currency-level performance, but cannot be attributed to a ticker.
@@ -121,14 +121,14 @@ Create D1 database `chatbot-db` and KV namespace `CACHE`; add IDs to Wrangler co
 
 ## Decision Engine V2 production activation (2026-12-05)
 
-The operator explicitly activated `DECISION_ENGINE_V2=on`, `LOSERS_PIPELINE_V2=on` and `LOSERS_AUTO_VOLATILITY=on` before the multi-week shadow evidence gates were satisfied. V2 is authoritative for eligible holding action labels and Daily Losers verdicts; V1 remains available as a reference and rollback path. Hard risk gates, validated FX requirements, read-only behaviour, deterministic calculations and Yahoo request budgets remain unchanged. This is an early rollout decision, not evidence of predictive edge. Continue journal outcome collection and review; revert the affected flag to `shadow` if material regressions are found.
+The operator explicitly activated Decision Engine V2, Daily Losers V2 and automatic loser volatility before the multi-week validation gates were satisfied. Decision Engine V2 is now unconditional; Daily Losers V2 and automatic loser volatility remain controlled by `LOSERS_PIPELINE_V2` and `LOSERS_AUTO_VOLATILITY`. V2 is authoritative for eligible holding action labels and Daily Losers research verdicts; V1 remains available as a reference and rollback path. Hard risk gates, validated FX requirements, read-only behaviour, deterministic calculations and Yahoo request budgets remain unchanged. This is an early rollout decision, not evidence of predictive edge. Continue journal outcome collection and review; use the documented `off` kill switches for the remaining flagged research features if material regressions are found.
 
 
 ## Phase 9 AI prompt and validation foundation (2026-12-05)
 
 - Prompt rules are grouped into named identity, data-trust, news, decision-overlay, scenario, exit-plan, currency and output sections under `src/ai/prompt/`. Duplicate sentences are removed during composition and the prompt is versioned as `portfolio_prompt_v2.1`.
 - Saved holding reviews record the prompt version in additive migration `0017_ai_prompt_version.sql`; older review rows remain readable with a null version.
-- A shared numeric-evidence validator is called by both ILMU and Gemini. `AI_OUTPUT_VALIDATION=shadow` logs only the count of unsupported numeric claims and preserves current output; `on` rejects the response and returns the deterministic report fallback without provider fan-out.
+- A shared numeric-evidence validator is called by both ILMU and Gemini. The former `AI_OUTPUT_VALIDATION` flag has been removed; the current chat router always enforces numeric-evidence validation and returns the deterministic report fallback for invalid output.
 - This first Phase 9 change does not introduce another model call, change provider order, increase ILMU budget limits, or switch the output format. Placeholder JSON and context slimming remain follow-up work.
 
 
@@ -138,10 +138,10 @@ The operator explicitly activated `DECISION_ENGINE_V2=on`, `LOSERS_PIPELINE_V2=o
 - Portfolio-wide questions receive the top attention queue and risk contributors (maximum five positions). News, scenarios, accounting rows, risk correlations and concentration rows are scoped to the same ticker set. Daily Losers results are not inferred when discovery data is absent.
 - The deterministic what-changed digest is built from `DecisionV2` previous action, current action, transition, gates and review triggers. The model only phrases supplied changes.
 - The structured output path accepts exactly `headline`, `points`, `watch` and `missing_data`. Numeric claims in point text must use ticker-scoped placeholders from an explicit allow-list; application code formats and resolves them. Unknown/malformed placeholders, literal numeric claims, unsafe trade instructions, conflicting HOLD language and missing-data/FX omissions are rejected.
-- The renderer converts validated JSON back to Markdown for the existing UI. `AI_OUTPUT_FORMAT_V2=shadow` enables the structured path; set it to `off` to roll back to the legacy Markdown prompt. Prompt version is now `portfolio_prompt_v2.4`.
+- The renderer converts validated JSON back to Markdown for the existing UI. The former `AI_OUTPUT_FORMAT_V2` flag has been removed; the current chat router always selects the structured output path. Prompt version is now `portfolio_prompt_v2.4`.
 - The optional ILMU news classifier is implemented behind `AI_NEWS_CLASSIFIER=off`. When enabled, it uses the classification task's mini model, a per-request RM0.05 cap, a 24-hour D1 cache, strict schema validation and keyword fallback. Audit rows retain only title, publisher, URL and classification fields; `primarySourceVerified` always remains false unless a separate host-verification path is added. It is disabled by default to avoid extra model calls. The optional second-pass Devil's Advocate remains deferred because it adds another model call.
 
 
 ## V2 early-release decision (2026-12-05)
 
-The product owner explicitly approved an early V2 release without waiting for the multi-week shadow evaluation period in the original agent brief. The existing production flags remain enabled: `DECISION_ENGINE_V2=on`, `ACCOUNTING_V2=on` and `LOSERS_PIPELINE_V2=on`. Journal outcome collection and evaluation continue as post-release monitoring, not as a release gate. This approval does not disable hard safety gates, FX freshness/validation, market-data freshness checks, numeric-claim validation, or the read-only constraint. AI structured-output validation/format flags remain separately controlled and are not implicitly promoted by this decision.
+The product owner explicitly approved an early V2 release without waiting for the multi-week shadow evaluation period in the original agent brief. Decision Engine V2 and Accounting V2 are now unconditional; their former flags have been removed. `LOSERS_PIPELINE_V2=on` and `LOSERS_AUTO_VOLATILITY=on` remain configured in `wrangler.toml`. Journal outcome collection and evaluation continue as post-release monitoring, not as a release gate. This approval does not disable hard safety gates, FX freshness/validation, market-data freshness checks, numeric-claim validation, or the read-only constraint. Structured AI output and numeric-evidence validation are unconditional in the current router; the optional news classifier remains separately controlled by `AI_NEWS_CLASSIFIER`.
