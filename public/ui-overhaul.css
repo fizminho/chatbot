@@ -1595,3 +1595,35 @@ body { background: var(--bg); }
 #view-analysis .analysis-discovery-link span{color:var(--muted);font-size:12px;line-height:1.5}
 #view-analysis .analysis-discovery-link .analysis-link-action{color:var(--accent);font-weight:700}
 @media(min-width:760px){#view-analysis .analysis-task-intro{grid-template-columns:repeat(3,minmax(0,1fr))}#view-analysis .analysis-discovery-links{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* UI-12E: ledger-first activity, methodology beside performance and grouped assistant prompts. */
+#view-activity .activity-section{margin:0 0 20px}
+#view-activity .activity-section-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:0 0 9px;padding-bottom:9px;border-bottom:1px solid var(--line)}
+#view-activity .activity-section-heading h2{margin:0;font-size:17px;letter-spacing:-.02em}
+#view-activity .activity-section-heading .muted{margin:4px 0 0;font-size:11px;line-height:1.45}
+#view-activity .activity-section>.panel{margin-top:0}
+#view-activity .activity-tools-section .backup-panel{background:var(--surface-soft)}
+#view-activity .activity-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#view-activity .activity-search-field{grid-column:1/-1}
+#view-activity .activity-filters select,#view-activity .activity-filters input{min-height:44px}
+#view-performance .performance-methodology{display:grid;gap:5px;margin:0 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:9px;background:var(--surface-soft)}
+#view-performance .performance-methodology p{margin:0;color:var(--muted);font-size:11px;line-height:1.5}
+#view-performance .performance-methodology strong{color:var(--text)}
+#view-performance .performance-controls{display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:12px}
+#view-performance .performance-controls .chart-ranges{min-width:0}
+#view-performance .performance-controls button{min-height:42px}
+#view-performance .performance-summary{align-items:stretch}
+#view-performance .performance-metric{min-width:0}
+#view-performance .performance-metric strong{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#view-assistant .prompt-suggestions-heading{display:grid;gap:4px}
+#view-assistant .quick-actions{display:grid;gap:14px}
+#view-assistant .quick-action-group{display:grid;grid-template-columns:1fr;gap:7px}
+#view-assistant .quick-action-group h3{margin:0 0 1px;color:var(--muted);font-size:10px;font-weight:750;letter-spacing:.08em;text-transform:uppercase}
+#view-assistant .quick-action-group button{min-height:44px;text-align:left;line-height:1.35}
+#view-assistant .messages{scroll-behavior:auto;overscroll-behavior:contain}
+#view-assistant .composer{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));z-index:2;padding:8px;border:1px solid var(--line);border-radius:11px;background:var(--surface)}
+#view-assistant .composer textarea{min-height:44px;max-height:130px}
+#view-assistant .composer button{min-width:72px;min-height:44px}
+@media(min-width:760px){#view-activity .activity-filters{grid-template-columns:minmax(130px,.7fr) minmax(130px,.7fr) minmax(180px,1.6fr)}#view-activity .activity-search-field{grid-column:auto}#view-performance .performance-controls{grid-template-columns:1fr 1fr 1fr}#view-assistant .quick-action-group{grid-template-columns:repeat(2,minmax(0,1fr))}#view-assistant .quick-action-group h3{grid-column:1/-1}}
+@media(max-width:520px){#view-activity .activity-row{gap:7px}#view-activity .activity-entry-amount{font-size:13px}#view-performance .performance-controls .chart-ranges{width:100%}#view-assistant .composer{bottom:calc(58px + env(safe-area-inset-bottom))}}
