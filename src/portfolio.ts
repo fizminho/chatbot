@@ -537,6 +537,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
    combinedWeightPct:currentWeight,
    negativeMaterialNews:tickerNewsFinding?.status==="checked"?tickerNewsFinding.negativeMaterialNews:null,
    negativeNewsTone:tickerNewsFinding?.negativeTone??false,
+   nextEventDate:position.instrumentConfig.nextEventDate,
    previous:previousResearchByTicker.get(position.portfolio.ticker)??null,
   });
  }
