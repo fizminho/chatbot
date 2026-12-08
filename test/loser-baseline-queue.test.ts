@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import type {Env} from "../src/types";
-import {enqueueLoserBaselineCandidates,listPendingLoserBaselineQueue,markLoserBaselineQueue,normalizeLoserBaselineBatchSize} from "../src/calc/losers/journal";
+import {enqueueLoserBaselineCandidates,listPendingLoserBaselineQueue,markLoserBaselineQueue,normalizeLoserBaselineBatchSize,resolveLoserBatchCeiling,claimLoserBaselineQueue} from "../src/calc/losers/journal";
 
 function fakeD1(){
  const batches:Array<Array<{sql:string;values:unknown[]}>>=[];
@@ -35,6 +35,24 @@ describe("Daily Losers baseline validation queue",()=>{
   expect(normalizeLoserBaselineBatchSize(99)).toBe(2);
   expect(normalizeLoserBaselineBatchSize(0)).toBe(1);
   expect(normalizeLoserBaselineBatchSize(4.8)).toBe(2);
+ });
+ it("raises the manual batch size only when the ceiling is configured",()=>{
+  expect(resolveLoserBatchCeiling(undefined)).toBe(2);
+  expect(resolveLoserBatchCeiling("4")).toBe(4);
+  expect(resolveLoserBatchCeiling("99")).toBe(6);
+  expect(resolveLoserBatchCeiling("abc")).toBe(2);
+  expect(normalizeLoserBaselineBatchSize(5,4)).toBe(4);
+  expect(normalizeLoserBaselineBatchSize(undefined,4)).toBe(2);
+ });
+ it("leases queue rows atomically so parallel lanes never overlap",async()=>{
+  const state=fakeD1();
+  await claimLoserBaselineQueue(state.db,3,new Date("2026-12-05T00:00:00.000Z"),"US");
+  const sql=state.prepared[0].sql;
+  expect(sql).toContain("UPDATE loser_baseline_queue SET next_attempt_at=?");
+  expect(sql).toContain("RETURNING id,market,ticker");
+  expect(sql).toContain("attempts<5");
+  expect(sql).toContain("AND market=?");
+  expect(state.prepared[0].values).toEqual(["2026-12-05T00:02:00.000Z","2026-12-05T00:00:00.000Z","2026-12-05T00:00:00.000Z","US",3]);
  });
  it("persists provider session metadata idempotently",async()=>{
   const state=fakeD1();

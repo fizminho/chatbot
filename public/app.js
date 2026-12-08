@@ -729,36 +729,82 @@ async function loadLoserEvaluation(){
 async function analyseLoserMarket(market){
  return refreshLoserList(market.market);
 }
+async function fetchLoserList(market){
+ const response=await fetch("/api/opportunities/losers?market="+market+"&refresh=1",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
+ if(!response.ok)throw new Error(data.message||data.error||"List refresh failed.");
+ const updated=(data.markets||[]).find(item=>item.market===market);
+ if(!updated)throw new Error("No "+market+" result returned.");
+ loserMarkets=[...loserMarkets.filter(item=>item.market!==market),updated].sort((x,y)=>x.market==="US"?-1:1);
+ persistLoserSnapshot();renderLoserMarkets(loserMarkets,analyseLoserMarket);
+ return updated;
+}
+const LOSER_DRAIN_LANES=3,LOSER_DRAIN_MAX_MS=120000;
+async function loserBatchCeiling(){
+ try{const response=await fetch("/api/opportunities/losers/queue-status",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
+  const n=Number(data?.processing?.manualBatchMax);if(response.ok&&Number.isInteger(n)&&n>=1)return n;}catch{/* fall back to the safe default */}
+ return 2;
+}
+/* Drains the baseline queue with several parallel lanes. The server leases rows atomically, so lanes never overlap. */
+async function drainLoserQueue(market,onProgress){
+ const batch=await loserBatchCeiling(),started=Date.now(),totals={processed:0,rejected:0,deferred:0,claimed:0,remaining:null,errors:0,stoppedEarly:false};
+ const lane=async()=>{
+  for(;;){
+   if(Date.now()-started>LOSER_DRAIN_MAX_MS){totals.stoppedEarly=true;return}
+   let data;
+   try{
+    const response=await fetch("/api/opportunities/losers/run-research",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(market?{maxCandidates:batch,market}:{maxCandidates:batch}),cache:"no-store"});
+    data=await response.json();
+    if(!response.ok)throw new Error(data.message||data.error||"Research batch failed.");
+   }catch(error){totals.errors++;if(totals.errors>=3){totals.lastError=error instanceof Error?error.message:"Research batch failed.";return}continue}
+   totals.processed+=data.baselineQueueProcessed||0;totals.rejected+=data.baselineQueueRejected||0;totals.deferred+=data.baselineQueueDeferred||0;totals.claimed+=data.baselineQueueClaimed||0;
+   if(typeof data.queueRemaining==="number")totals.remaining=data.queueRemaining;
+   if(onProgress)onProgress(totals);
+   if(!data.baselineQueueClaimed)return;
+  }
+ };
+ await Promise.all(Array.from({length:LOSER_DRAIN_LANES},lane));
+ return totals;
+}
+const loserBackground={US:false,MY:false};
 async function refreshLoserList(market){
- const button=$(market==="US"?"#losers-us-refresh":"#losers-my-refresh"),status=$("#losers-status");
- button.disabled=true;button.textContent=market==="US"?"Refreshing US…":"Refreshing Bursa…";
- status.textContent="Fetching the latest "+(market==="US"?"US":"Bursa")+" provider universe and processing eligible decliners…";
+ const button=$(market==="US"?"#losers-us-refresh":"#losers-my-refresh"),status=$("#losers-status"),label=market==="US"?"US":"Bursa";
+ if(loserBackground[market]){status.textContent=label+" is still being assessed in the background. It will update when finished.";return}
+ button.disabled=true;button.textContent="Refreshing "+label+"…";
+ status.textContent="Fetching the latest "+label+" provider universe and processing eligible decliners…";
+ let continueInBackground=false;
  try{
-  const response=await fetch("/api/opportunities/losers?market="+market+"&refresh=1",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
-  if(!response.ok)throw new Error(data.message||data.error||"List refresh failed.");
-  const updated=(data.markets||[]).find(item=>item.market===market);
-  if(!updated)throw new Error("No "+market+" result returned.");
-  loserMarkets=[...loserMarkets.filter(item=>item.market!==market),updated].sort((x,y)=>x.market==="US"?-1:1);
-  persistLoserSnapshot();renderLoserMarkets(loserMarkets,analyseLoserMarket);
+  const updated=await fetchLoserList(market);
   if(updated.error){status.textContent=updated.error;return}
-  const processing=updated.processing||{};
-  status.textContent=market+" processed "+(processing.assessedCandidates??0)+" of "+(processing.eligibleCandidates??0)+" eligible decliners. "+(processing.potentialSetups??0)+" potential setups qualify; "+(processing.pendingCandidates??0)+" remain queued. The other market list was not changed.";
+  const processing=updated.processing||{},summary=p=>label+" processed "+(p.assessedCandidates??0)+" of "+(p.eligibleCandidates??0)+" eligible decliners. "+(p.potentialSetups??0)+" potential setups qualify; "+(p.pendingCandidates??0)+" remain queued.";
+  if((processing.pendingCandidates??0)>0){
+   continueInBackground=true;loserBackground[market]=true;
+   status.textContent=summary(processing)+" Assessing the rest in the background — you can keep using the app.";
+   void (async()=>{
+    try{
+     const totals=await drainLoserQueue(market,t=>{status.textContent=label+": assessed "+(t.processed+t.rejected)+" more decliners in the background"+(t.remaining!=null?" · "+t.remaining+" left":"")+"…"});
+     const done=await fetchLoserList(market),p=done.processing||{};
+     status.textContent=summary(p)+(totals.stoppedEarly||totals.lastError?" Background run paused"+(totals.lastError?" ("+totals.lastError+")":" (time limit)")+"; the server keeps working through the queue every minute, so refresh again shortly.":" Updated automatically.");
+    }catch(error){status.textContent=label+" background update failed: "+(error.message||"unknown error")+". Your previous list is unchanged."}
+    finally{loserBackground[market]=false}
+   })();
+   return;
+  }
+  status.textContent=summary(processing)+" The other market list was not changed.";
  }catch(error){status.textContent=error.message||"List refresh failed."}
  finally{button.disabled=false;button.textContent=market==="US"?"Refresh US list":"Refresh Bursa list"}
 }
 async function runLoserBaselineBatch(){
  const button=$("#losers-run-baseline"),status=$("#losers-status");
  button.disabled=true;button.textContent="Processing…";
- status.textContent="Running full V2 assessment for the next two queued decliners using their original provider sessions and unchanged eligibility thresholds…";
+ status.textContent="Running full V2 assessment on the queued decliners using their original provider sessions and unchanged eligibility thresholds…";
  try{
-  const response=await fetch("/api/opportunities/losers/run-research",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({maxCandidates:2}),cache:"no-store"});
-  const data=await response.json();
-  if(!response.ok)throw new Error(data.message||data.error||"The next research batch could not run.");
+  const totals=await drainLoserQueue(null,t=>{status.textContent="Assessed "+(t.processed+t.rejected)+" queued decliners"+(t.remaining!=null?" · "+t.remaining+" left":"")+"…"});
   let queueText="";
   try{const queueResponse=await fetch("/api/opportunities/losers/queue-status",{headers:{Accept:"application/json"},cache:"no-store"});const queue=await queueResponse.json();if(queueResponse.ok&&queue.status==="ready")queueText=" Queue now: "+queue.queue.pending+" pending, "+queue.queue.processed+" processed, "+queue.queue.rejected+" rejected.";}catch{/* the run summary remains useful without a queue refresh */}
-  status.textContent="Research batch complete. "+data.baselineQueueProcessed+" fully assessed · "+data.baselineQueueRejected+" rejected by unchanged hard filters · "+data.baselineQueueDeferred+" deferred. Yahoo symbols used: "+data.yahooSymbolsUsed+"/12."+queueText+" No portfolio data was changed.";
+  for(const item of [...loserMarkets])try{await fetchLoserList(item.market)}catch{/* keep the previous list for this market */}
+  status.textContent="Research complete. "+totals.processed+" fully assessed · "+totals.rejected+" rejected by unchanged hard filters · "+totals.deferred+" deferred."+queueText+(totals.lastError?" Stopped early: "+totals.lastError:"")+" No portfolio data was changed.";
  }catch(error){status.textContent=error instanceof Error?error.message:"Manual baseline research failed."}
- finally{button.disabled=false;button.textContent="Process next batch (2)"}
+ finally{button.disabled=false;button.textContent="Process remaining queue"}
 }
 function toggleOpportunitySizing(){const budget=$("#opportunity-sizing").value==="spend";$("#opportunity-quantity-field").hidden=budget;$("#opportunity-spend-field").hidden=!budget;$("#opportunity-form [name=quantity]").required=!budget;$("#opportunity-form [name=spend]").required=budget}
 async function loadOpportunityCash(){

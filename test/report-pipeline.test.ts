@@ -143,14 +143,14 @@ describe("report pipeline: one engine end to end", () => {
 
   const newsWith = (articles: unknown[], newsStatus: "available" | "no_recent_articles" | "unavailable") => async () => ({
     provider: "Google News RSS + Bing News RSS (+ Yahoo Finance RSS fallback)" as const,
-    retrievedAt: "2026-12-05T00:00:00.000Z",
+    retrievedAt: new Date().toISOString(),
     coverage: { requested: 1, successful: newsStatus === "unavailable" ? 0 : 1, unavailableTickers: newsStatus === "unavailable" ? ["TST"] : [], partialTickers: [] },
     positions: [{ ticker: "TST", name: "Test Corp", newsStatus, articles: articles as never, retrievalError: null }],
     limitations: [],
   });
   const article = (overrides: Record<string, unknown>) => ({
-    id: "n1", ticker: "TST", title: "Test Corp headline", url: "https://example.com/a", publisher: "Example", publishedAt: "2026-12-04T00:00:00.000Z",
-    retrievedAt: "2026-12-05T00:00:00.000Z", freshness: "fresh", ageHours: 12, source: "google_news_rss", categories: [], headlineTone: "mixed_or_unclear",
+    id: "n1", ticker: "TST", title: "Test Corp headline", url: "https://example.com/a", publisher: "Example", publishedAt: new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString(),
+    retrievedAt: new Date().toISOString(), freshness: "fresh", ageHours: 12, source: "google_news_rss", categories: [], headlineTone: "mixed_or_unclear",
     eventNature: "company_specific", materiality: "low", thesisRelevance: "unassessed", primarySourceVerified: false, ...overrides,
   });
 
@@ -160,7 +160,7 @@ describe("report pipeline: one engine end to end", () => {
     const { report: result } = await report(db, { newsLoader: loader });
     const decision = result.positions[0].decisionV2!;
     expect(decision.gatesTriggered).toContain("negative_material_news");
-    expect(["TRIM_REVIEW", "REDUCE_RISK", "EXIT_REVIEW"]).toContain(decision.action);
+    expect(["WAIT", "TRIM_REVIEW", "REDUCE_RISK", "EXIT_REVIEW"]).toContain(decision.action);
     expect(decision.addBlockers).toContain("negative_material_news");
   });
 

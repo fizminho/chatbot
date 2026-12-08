@@ -3,10 +3,11 @@ import { requireAccess } from "../middleware";
 import { getDailyLosers, calculateLiquidityMetrics, BURSA_LIQUIDITY_RULES, US_LIQUIDITY_RULES } from "../data/movers";
 import { resolveBursaYahooSymbol } from "../data/yahoo-symbol";
 import { selectTradedValueShortlist } from "../ai/shortlist";
+import { loadLoserAssessments, saveLoserAssessments, resolveLoserResultTtlMs, providerSessionDate as loserProviderSessionDate, type StoredLoserAssessment } from "../calc/losers/assessment-store";
 import { buildLosersAssessment } from "../calc/losers/assessment";
 import { classifyDropCause } from "../calc/losers/drop-cause";
 import { assessLoserTrendAndStabilisation } from "../calc/losers/stabilisation";
-import { upsertLoserJournal, upsertLoserWatchlist, markLoserWatchlistTriggered, listActiveLoserWatchlist, getPreviousLoserRegimeInput, listPendingLoserOutcomes, listActiveLoserWatchlistWithSymbols, upsertLoserOutcomes, enqueueLoserBaselineCandidates, listPendingLoserBaselineQueue, markLoserBaselineQueue, normalizeLoserBaselineBatchSize } from "../calc/losers/journal";
+import { upsertLoserJournal, upsertLoserWatchlist, markLoserWatchlistTriggered, listActiveLoserWatchlist, getPreviousLoserRegimeInput, listPendingLoserOutcomes, listActiveLoserWatchlistWithSymbols, upsertLoserOutcomes, enqueueLoserBaselineCandidates, listPendingLoserBaselineQueue, markLoserBaselineQueue, normalizeLoserBaselineBatchSize, resolveLoserBatchCeiling } from "../calc/losers/journal";
 import { loadLoserNews } from "../news/losers";
 import { getBursaEquityTickToPriceRatioPct } from "../calc/ticks";
 import { evaluateDataFreshness } from "../calc/data-freshness";
@@ -106,7 +107,7 @@ export async function loserBaselineQueueStatusEndpoint(request:Request,env:Env):
     rejected:Number(counts.rejected)||0,exhaustedPending:Number(counts.exhausted_pending)||0,maxAttempts:Number(counts.max_attempts)||0,
     oldestPendingAt:counts.oldest_pending_at??null,nextRetryAt:counts.next_retry_at??null},
    rejectionDiagnostics,
-   processing:{maxCandidatesPerScheduledRun:2,cron:"30 9 * * 1-5",retryLimit:5,missingCandleCooldownHours:24,providerRetryCooldownHours:6},
+   processing:{maxCandidatesPerScheduledRun:2,manualBatchMax:resolveLoserBatchCeiling(env.LOSERS_QUEUE_BATCH_MAX),cron:"30 9 * * 1-5",retryLimit:5,missingCandleCooldownHours:24,providerRetryCooldownHours:6},
    note:"Counts only. No ticker-level queue data or provider payloads are exposed."});
  }catch(error){
   console.error("Daily Losers baseline queue status unavailable",{reason:error instanceof Error?error.message:"unknown"});
@@ -428,7 +429,7 @@ export async function planLosersBasketEndpoint(request:Request,env:Env):Promise<
 
 export async function opportunityLosersEndpoint(request:Request,env:Env):Promise<Response>{
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
- const params=new URL(request.url).searchParams,requestedMarket=params.get("market"),forceRefresh=params.get("refresh")==="1";
+ const params=new URL(request.url).searchParams,requestedMarket=params.get("market"),forceRefresh=params.get("refresh")==="1"||params.get("refresh")==="full",fullRecompute=params.get("refresh")==="full";
  if(requestedMarket!==null&&requestedMarket!=="US"&&requestedMarket!=="MY")return json({error:"invalid_market"},400);
  const markets=requestedMarket?([requestedMarket] as const):(["US","MY"] as const);
  const yahooBudgetPerMarket=markets.length===2?6:12;
@@ -480,7 +481,17 @@ export async function opportunityLosersEndpoint(request:Request,env:Env):Promise
    const benchmarkCandles=benchmarkDaily?.candles??null;
    const assessmentInputs=new Map<string,Parameters<typeof buildLosersAssessment>[0]>();
    const selected=selection.tickers.map(ticker=>source.candidates.find(candidate=>candidate.ticker===ticker)).filter((candidate):candidate is NonNullable<typeof candidate>=>!!candidate);
+   // Saved assessments (D1) let a refresh render the whole universe without Yahoo calls or recomputation.
+   const wantedSessions=new Map<string,string>();
+   for(const candidate of selected){const sessionDate=loserProviderSessionDate(market,candidate.providerAsOf??source.asOf??null);if(sessionDate)wantedSessions.set(candidate.ticker,sessionDate);}
+   let savedAssessments=new Map<string,StoredLoserAssessment>();
+   if(pipelineEnabled&&env.DB&&!fullRecompute){
+    try{savedAssessments=await loadLoserAssessments(env.DB,market,wantedSessions,resolveLoserResultTtlMs(env));}
+    catch(error){console.warn("Daily Losers saved assessments unavailable",error instanceof Error?error.message:"unknown error");}
+   }
    const candidates=await Promise.all(selected.map(async candidate=>{
+    const saved=savedAssessments.get(candidate.ticker);
+    if(saved)return {...saved.payload,assessmentSource:"saved" as const,assessmentSavedAt:saved.savedAt} as any;
     let yahooSymbol=candidate.yahooSymbol;
     let needsSymbolResolution=false;
     if(market==="MY"){
@@ -567,7 +578,7 @@ export async function opportunityLosersEndpoint(request:Request,env:Env):Promise
    }));
    let newsBatch:Awaited<ReturnType<typeof loadLoserNews>>|null=null;
    if(pipelineEnabled){
-    const newsCandidates=candidates.filter(candidate=>candidate.liquidityStatus==="liquid"&&candidate.losersV2&&["gap_event","capitulation","drift_selloff"].includes(candidate.losersV2.drop.dropCause));
+    const newsCandidates=candidates.filter(candidate=>(candidate as {assessmentSource?:string}).assessmentSource!=="saved"&&candidate.liquidityStatus==="liquid"&&candidate.losersV2&&["gap_event","capitulation","drift_selloff"].includes(candidate.losersV2.drop.dropCause));
     try{
      newsBatch=await loadLoserNews(newsCandidates.map(candidate=>({
       ticker:candidate.ticker,name:candidate.name??candidate.ticker,market,
@@ -597,6 +608,14 @@ export async function opportunityLosersEndpoint(request:Request,env:Env):Promise
      }:{status:cause==="market_wide"?"not_required":"not_checked",materialNegative:null,earningsRelated:false,unexplainedGap:false,requiredWaitSessions:0,articles:[]},
     }};
    });
+   if(pipelineEnabled&&env.DB){
+    const toSave=enrichedCandidates.flatMap(candidate=>{
+     const sessionDate=wantedSessions.get(candidate.ticker);
+     if(!sessionDate||!assessmentInputs.has(candidate.ticker)||candidate.historyStatus!=="loaded"||candidate.liquidityStatus!=="liquid"||!candidate.losersV2)return [];
+     return [{market,ticker:candidate.ticker,sessionDate,payload:candidate as unknown as Record<string,unknown>}];
+    });
+    try{await saveLoserAssessments(env.DB,toSave);}catch(error){console.warn("Daily Losers assessment save failed",error instanceof Error?error.message:"unknown error");}
+   }
    let journalRowsUpserted=0,baselineJournalRows=0,journalWriteStatus=pipelineEnabled?"database_not_configured":"disabled";
    let watchlistRowsUpserted=0,watchlistWriteStatus=pipelineEnabled?"database_not_configured":"disabled";
    let activeWatchlist:Awaited<ReturnType<typeof listActiveLoserWatchlist>>=[];
@@ -702,7 +721,7 @@ export async function opportunityLosersEndpoint(request:Request,env:Env):Promise
 }
 
 
-type BaselineBackfillRunner = (env: Env, now: number, options: { baselineQueueOnly: true; baselineQueueBatchSize: number }) => Promise<{ status: string }>;
+type BaselineBackfillRunner = (env: Env, now: number, options: { baselineQueueOnly: true; baselineQueueBatchSize: number; baselineQueueMarket?: "US" | "MY" | null }) => Promise<{ status: string }>;
 
 export function createRunLoserBaselineResearchHandler(runBackfill: BaselineBackfillRunner) {
  return async function runLoserBaselineResearchNow(request: Request, env: Env): Promise<Response> {
@@ -726,12 +745,22 @@ export function createRunLoserBaselineResearchHandler(runBackfill: BaselineBackf
    let body:unknown={};try{const raw=await request.text();if(raw.length>1000)return json({error:"invalid_request"},400);if(raw.trim())body=JSON.parse(raw);}catch{return json({error:"invalid_json"},400)}
    if(!body||typeof body!=="object"||Array.isArray(body))return json({error:"invalid_request"},400);
    const requested=(body as Record<string,unknown>).maxCandidates;
-   const batchSize=normalizeLoserBaselineBatchSize(requested===undefined?10:Number(requested));
-   if(requested!==undefined&&(!Number.isInteger(Number(requested))||Number(requested)<1||Number(requested)>2))return json({error:"invalid_batch_size",message:"maxCandidates must be an integer from 1 to 2 while Worker CPU limits are enforced."},400);
+   const requestedMarket=(body as Record<string,unknown>).market;
+   const ceiling=resolveLoserBatchCeiling(env.LOSERS_QUEUE_BATCH_MAX);
+   if(requestedMarket!==undefined&&requestedMarket!==null&&requestedMarket!=="US"&&requestedMarket!=="MY")return json({error:"invalid_market"},400);
+   const batchSize=normalizeLoserBaselineBatchSize(requested===undefined?ceiling:Number(requested),ceiling);
+   if(requested!==undefined&&(!Number.isInteger(Number(requested))||Number(requested)<1||Number(requested)>ceiling))return json({error:"invalid_batch_size",message:"maxCandidates must be an integer from 1 to "+ceiling+" while Worker CPU limits are enforced."},400);
+   const market=requestedMarket==="US"||requestedMarket==="MY"?requestedMarket:null;
    try{
-    const result=await runBackfill(env,Date.now(),{baselineQueueOnly:true,baselineQueueBatchSize:batchSize});
+    const result=await runBackfill(env,Date.now(),{baselineQueueOnly:true,baselineQueueBatchSize:batchSize,baselineQueueMarket:market});
     if(result.status!=="complete")return json({status:result.status,error:"baseline_research_not_completed",mode:"on",policyVersion:"losers_v2.0",measurementOnly:true,result},503);
-    return json({...result,status:"complete",mode:"on",policyVersion:"losers_v2.0",measurementOnly:true,requestedBatchSize:batchSize,
+    let queueRemaining:number|null=null;
+    try{
+     const nowIso=new Date().toISOString();
+     const count=await env.DB.prepare("SELECT COUNT(*) AS count FROM loser_baseline_queue WHERE status='pending' AND attempts<5 AND (next_attempt_at IS NULL OR next_attempt_at<=?)"+(market?" AND market=?":"")).bind(...(market?[nowIso,market]:[nowIso])).first<{count:number}>();
+     queueRemaining=Number(count?.count)||0;
+    }catch{/* the run summary remains useful without a remaining count */}
+    return json({...result,status:"complete",mode:"on",policyVersion:"losers_v2.0",measurementOnly:true,requestedBatchSize:batchSize,batchCeiling:ceiling,queueRemaining,
      note:"Manual full-universe assessment batch. Existing original-session checks, hard liquidity gates, benchmark alignment, news checks, Yahoo symbol budget and retry limit remain enforced. No holdings, cash or trades are changed."});
    }catch(error){
     console.error("Manual Daily Losers baseline research failed",error instanceof Error?error.message:"unknown error");
