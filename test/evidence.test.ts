@@ -28,6 +28,43 @@ describe("deterministic position evidence assessment", () => {
     expect(result.dimensions.every(item => item.provenance.state === "available")).toBe(true);
   });
 
+
+  it("labels source observations, deterministic derivations, provisional interpretations and unknown evidence separately", () => {
+    const result = assessPositionEvidence(base);
+    const byKey = Object.fromEntries(result.dimensions.map(item => [item.key, item]));
+    expect(byKey.price_history.epistemic).toBe("observed");
+    expect(byKey.data_freshness.epistemic).toBe("observed");
+    expect(byKey.volatility.epistemic).toBe("derived");
+    expect(byKey.exit_structure.epistemic).toBe("derived");
+    expect(byKey.risk_reward.epistemic).toBe("derived");
+
+    const provisional = assessPositionEvidence({
+      ...base, barsAvailable: 17, signal: null, trendSignal: "Positive", trendBasis: "provisional",
+    });
+    expect(provisional.dimensions.find(item => item.key === "trend")?.epistemic).toBe("inferred");
+
+    const missing = assessPositionEvidence({
+      ...base, signal: null, trendSignal: null, trendBasis: "pending",
+    });
+    expect(missing.dimensions.find(item => item.key === "trend")?.epistemic).toBe("unknown");
+  });
+
+  it("keeps provenance state, source and observation date alongside epistemic labels", () => {
+    const cached = assessPositionEvidence({ ...base, source: "cache" });
+    const volatility = cached.dimensions.find(item => item.key === "volatility")!;
+    expect(volatility.epistemic).toBe("derived");
+    expect(volatility.provenance.state).toBe("fallback");
+    expect(volatility.provenance.source).toBe("Cached Yahoo Finance");
+    expect(volatility.provenance.observedAt).toBe("2026-12-03");
+
+    const stale = assessPositionEvidence({ ...base, freshness: "stale" });
+    expect(stale.dimensions.every(item => item.epistemic === "unknown")).toBe(true);
+    expect(stale.dimensions.every(item => item.provenance.state === "stale")).toBe(true);
+
+    const estimated = assessPositionEvidence({ ...base, estimatedInputs: true });
+    expect(estimated.dimensions.every(item => item.epistemic === "inferred")).toBe(true);
+  });
+
   it("keeps limited-history positions below high confidence even with positive indicators", () => {
     const result = assessPositionEvidence({ ...base, barsAvailable: 18 });
     expect(result.confidence).toBe("moderate");
