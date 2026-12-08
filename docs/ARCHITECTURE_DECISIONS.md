@@ -145,3 +145,12 @@ The operator explicitly activated Decision Engine V2, Daily Losers V2 and automa
 ## V2 early-release decision (2026-12-05)
 
 The product owner explicitly approved an early V2 release without waiting for the multi-week shadow evaluation period in the original agent brief. Decision Engine V2 and Accounting V2 are now unconditional; their former flags have been removed. `LOSERS_PIPELINE_V2=on` and `LOSERS_AUTO_VOLATILITY=on` remain configured in `wrangler.toml`. Journal outcome collection and evaluation continue as post-release monitoring, not as a release gate. This approval does not disable hard safety gates, FX freshness/validation, market-data freshness checks, numeric-claim validation, or the read-only constraint. Structured AI output and numeric-evidence validation are unconditional in the current router; the optional news classifier remains separately controlled by `AI_NEWS_CLASSIFIER`.
+
+
+## V3 persistent DecisionV2 monitoring triggers (2026-12-08)
+
+- A narrow `decision_monitoring_triggers` episode table records deterministic `DecisionV2.reviewTriggers` from the existing weekday portfolio snapshot. It is not a general notification service and does not introduce intraday polling.
+- One active episode is allowed per ticker/normalized trigger condition. A repeated active condition updates its existing row; a later recurrence after resolution or expiry creates a new episode.
+- Only a fresh dated Yahoo/cache observation can resolve a condition that is no longer present. Stale, missing or undated observations mark the episode `unable_to_evaluate` and preserve the warning. Explicitly closed positions resolve their active episodes; absent positions become expired after the 30-day retention window.
+- The UI acknowledgement is separate from trigger state (`seen_at`), so viewing a warning does not resolve it. Trigger data is linked to the originating `decision_v2.0` journal row.
+- The cron reuses the already-computed report and does not add market-data requests. The feature is additive: scoring, action mapping, brackets, sizing and trade execution are unchanged.

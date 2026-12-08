@@ -34,6 +34,8 @@ import {
   runDecisionOutcomesBackfillNowEndpoint as runDecisionOutcomesBackfillNow,
   decisionOutcomesReadinessEndpoint as decisionOutcomesReadiness,
   decisionOutcomesEvaluationEndpoint as decisionOutcomesEvaluation,
+  decisionTriggersEndpoint as decisionTriggers,
+  acknowledgeDecisionTriggersEndpoint as acknowledgeDecisionTriggers,
 } from "./routes/decision";
 import {
   historyEndpoint as history,
@@ -59,6 +61,8 @@ const apiHandlers = {
   decisionOutcomesReadiness,
   decisionOutcomesEvaluation,
   runDecisionOutcomesBackfillNow,
+  decisionTriggers,
+  acknowledgeDecisionTriggers,
   chat,
   history,
   dashboard,

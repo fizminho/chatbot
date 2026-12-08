@@ -25,6 +25,7 @@ const schema:Record<string,string[]>={
  loser_candidate_journal:["id","market","ticker","yahoo_symbol","as_of_date","policy_version","losers_verdict","drop_cause","close","features_json","in_pool","created_at"],
  loser_watchlist:["market","ticker","added_date","expires_date","trigger_level","trigger_text","last_verdict","updated_at"],
  loser_outcome:["journal_id","horizon_days","fwd_return_pct","fwd_excess_vs_benchmark_pct","mae_pct","mfe_pct","stop_hit","resolved_at"],
+ decision_monitoring_triggers:["id","ticker","trigger_key","condition","level","status","first_seen_at","last_evaluated_at","last_transition_at","decision_journal_id","seen_at","expires_at"],
 };
 
 function fakeD1(missingAuthority=false){

@@ -356,6 +356,7 @@ describe("portfolio management APIs", () => {
       loser_candidate_journal: ["id","market","ticker","yahoo_symbol","as_of_date","policy_version","losers_verdict","drop_cause","ret_day","gap_pct","rel_volume","residual_z","stabilisation_count","trend_context","close","stop","tp1","atr","features_json","in_pool","created_at"],
       loser_watchlist: ["market","ticker","added_date","expires_date","trigger_level","trigger_text","last_verdict","updated_at"],
       loser_outcome: ["journal_id","horizon_days","fwd_return_pct","fwd_excess_vs_benchmark_pct","mae_pct","mfe_pct","stop_hit","resolved_at"],
+      decision_monitoring_triggers: ["id","ticker","trigger_key","condition","level","status","first_seen_at","last_evaluated_at","last_transition_at","decision_journal_id","seen_at","expires_at"],
     };
     const makeDb = (columns: Record<string, string[]>): D1Database => ({
       prepare(sql: string) {

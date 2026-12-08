@@ -32,6 +32,44 @@ export function renderDashboard(data,{renderHoldings,loadPosition}){
  renderAttention(positions,report.concentration||[],report.actionQueue||[],loadPosition);
  renderHoldings();
  renderAnalysis(report);
+ void loadDecisionTriggers();
+}
+
+async function loadDecisionTriggers(){
+ const root=$("#decision-trigger-content");
+ if(!root)return;
+ root.replaceChildren(el("p","empty-note","Loading review triggers…"));
+ try{
+  const response=await fetch("/api/decision-triggers",{headers:{Accept:"application/json"},cache:"no-store"});
+  const data=await response.json();
+  if(!response.ok||data.status!=="available")throw new Error(data.error||"Review triggers are unavailable.");
+  root.replaceChildren();
+  const unseen=data.triggeredSinceLastLook||[],active=data.active||[],recent=data.recent||[];
+  const appendRows=(rows)=>{
+   const list=el("div","decision-performance-list");
+   for(const row of rows){
+    const item=el("article","attention-item");
+    const top=el("div","attention-top");
+    top.append(el("strong","",row.ticker),chip(row.status));
+    item.append(top,el("p","",row.condition));
+    if(row.status==="unable_to_evaluate")item.append(el("p","muted","Market data is stale or missing. This warning has been retained, not cleared."));
+    if(row.first_seen_at)item.append(el("small","muted","First observed "+new Date(row.first_seen_at).toLocaleString("en-MY",{dateStyle:"medium",timeStyle:"short"})));
+    list.append(item);
+   }
+   return list;
+  };
+  const newSection=el("section","decision-section");
+  newSection.append(el("h3","","Triggered since you last looked"));
+  if(unseen.length)newSection.append(appendRows(unseen));
+  else newSection.append(el("p","empty-note","No new review triggers since your last visit."));
+  root.append(newSection);
+  const alreadySeen=active.filter(row=>row.seen_at!==null);
+  if(alreadySeen.length){const section=el("section","decision-section");section.append(el("h3","","Still active"));section.append(appendRows(alreadySeen));root.append(section)}
+  if(recent.length){const details=el("details","decision-section"),summary=el("summary","","Recently resolved or expired");details.append(summary,appendRows(recent));root.append(details)}
+  if(unseen.length)await fetch("/api/decision-triggers/ack",{method:"POST",headers:{Accept:"application/json"}}).catch(()=>null);
+ }catch(error){
+  root.replaceChildren(el("p","empty-note",error instanceof Error?error.message:"Review triggers could not be loaded."));
+ }
 }
 
 function renderCurrencyCards(currencies){
