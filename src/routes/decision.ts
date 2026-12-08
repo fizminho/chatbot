@@ -32,7 +32,7 @@ const REQUIRED_SCHEMA:{table:string;columns:string[]}[]=[
  {table:"portfolio_value_history",columns:["currency","snapshot_date","recorded_at","total_value","net_external_flow","completeness"]},
  {table:"holding_ai_analyses",columns:["id","ticker","created_at","model","prompt_version","news_snapshot_json","analysis_text","created_by"]},
  {table:"decision_journal",columns:["id","ticker","as_of_date","policy_version","action","news_decision","close","features_json","created_at"]},
- {table:"decision_outcome",columns:["journal_id","horizon_days","resolved_at"]},
+ {table:"decision_outcome",columns:["journal_id","horizon_days","stop_regret_10","resolved_at"]},
  {table:"instrument_config",columns:["ticker","asset_type","sellable","lot_size","fractional","strategy","updated_at"]},
  {table:"loser_candidate_journal",columns:["id","market","ticker","yahoo_symbol","as_of_date","policy_version","losers_verdict","drop_cause","close","features_json","in_pool","created_at"]},
  {table:"loser_watchlist",columns:["market","ticker","added_date","expires_date","trigger_level","trigger_text","last_verdict","updated_at"]},
