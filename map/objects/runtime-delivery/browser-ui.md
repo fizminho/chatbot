@@ -4,7 +4,7 @@ status: verified
 universe: live
 area: runtime-delivery
 audited_at: 2026-12-08
-audited_commit: ecf079494d3d165a2d0b259aaeb1d1d103c09d82
+audited_commit: 0e3058e94fd9df4573c7a9070d416b014cdcec1c
 ---
 
 # Browser UI
@@ -20,12 +20,13 @@ The orchestrator coordinates navigation and shared loading while feature modules
 
 ## Connected to
 - Reads API routes through fetch calls; displays report, holdings, decision, Daily Losers, news, chat and accounting surfaces.
+- Performance includes the portfolio-value timeline plus V1/V2 decision outcome comparisons from `/api/decision-outcomes/evaluation`, rendered by `public/modules/decision-performance.js`.
 - Depends on [API routing](api-routing.md) and [Computed report](../product-portfolio/computed-report.md).
 - Not a source of calculation truth.
 
 ## If you change this
 **Hits**
-- Browser module contracts, DOM selectors, accessibility/responsive behaviour, API field usage, browser syntax/import checks and UI tests.
+- Browser module contracts, DOM selectors, accessibility/responsive behaviour, API field usage, decision-outcome sample suppression (30 resolved observations), browser syntax/import checks and UI tests.
 
 **Does not hit**
 - Worker calculations unless API request or response shape changes.
