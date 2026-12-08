@@ -50,6 +50,7 @@ export interface ResearchArtifact {
     removedDrivers: string[];
     summary: string;
   };
+  newsAssessment: { status: "checked" | "unavailable" | "not_assessed"; signal: string; checkedAt: string | null; note: string };
   dataQuality: {
     source: string;
     asOf: string | null;
@@ -76,6 +77,7 @@ export interface ResearchArtifactInput {
   negativeMaterialNews: boolean | null;
   negativeNewsTone: boolean;
   nextEventDate?: string | null;
+  newsAssessment?: { status: "checked" | "unavailable"; signal: string; checkedAt: string; note: string };
   previous: PreviousResearchSnapshot | null;
 }
 
@@ -198,6 +200,7 @@ export function buildResearchArtifact(input: ResearchArtifactInput): ResearchArt
       removedDrivers,
       summary: changeSummary,
     },
+    newsAssessment: input.newsAssessment ?? { status: "unavailable", signal: "unavailable", checkedAt: null, note: "News context could not be loaded." },
     dataQuality: {
       source,
       asOf: input.asOf,
@@ -272,6 +275,7 @@ export function buildOpportunityResearchArtifact(input: OpportunityResearchArtif
       removedDrivers: [],
       summary: "No prior opportunity journal snapshot is available; no change is inferred.",
     },
+    newsAssessment: { status: "not_assessed", signal: "unavailable", checkedAt: null, note: "News was not assessed by the standalone opportunity endpoint." },
     dataQuality: {
       source,
       asOf: input.asOf,
