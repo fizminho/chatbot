@@ -30,7 +30,7 @@ function showView(name,opts={}){
   else button.removeAttribute("aria-current");
  });
  const main=$("#main-content");
- if(main)window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
+ if(main)window.scrollTo({top:0,behavior:"auto"});
  document.title="Sembang · "+(name.charAt(0).toUpperCase()+name.slice(1));
  if(opts.push!==false&&location.hash!=="#"+name)history.pushState(null,"","#"+name);
 }
