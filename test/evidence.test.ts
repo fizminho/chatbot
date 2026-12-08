@@ -12,6 +12,9 @@ const base: PositionEvidenceInput = {
   rsi: 58,
   freshness: "fresh",
   bracketStatus: "ready",
+  source: "yahoo",
+  asOf: "2026-12-03",
+  assetType: "equity",
   assessedAt: "2026-12-03T00:00:00.000Z",
 };
 
@@ -22,6 +25,7 @@ describe("deterministic position evidence assessment", () => {
     expect(result.confidence).toBe("high");
     expect(result.isProbability).toBe(false);
     expect(result.dimensions).toHaveLength(6);
+    expect(result.dimensions.every(item => item.provenance.state === "available")).toBe(true);
   });
 
   it("keeps limited-history positions below high confidence even with positive indicators", () => {
@@ -37,6 +41,7 @@ describe("deterministic position evidence assessment", () => {
     expect(trend?.points).toBe(0);
     expect(trend?.status).toBe("pending");
     expect(trend?.detail).toContain("unassessed, not bearish");
+    expect(trend?.provenance.state).toBe("missing");
     expect(result.confidence).toBe("low");
   });
 
@@ -45,14 +50,51 @@ describe("deterministic position evidence assessment", () => {
     const trend = result.dimensions.find(item => item.key === "trend");
     expect(trend?.points).toBe(10);
     expect(trend?.status).toBe("provisional");
+    expect(trend?.provenance.state).toBe("partial");
     expect(result.confidence).not.toBe("high");
   });
 
-  it("treats stale market data as a hard confidence restriction", () => {
+  it("treats stale market data as a hard confidence restriction and a separate provenance state", () => {
     const result = assessPositionEvidence({ ...base, freshness: "stale" });
     expect(result.confidence).toBe("low");
     expect(result.dimensions.find(item => item.key === "data_freshness")?.level).toBe("stale");
+    expect(result.dimensions.every(item => item.provenance.state === "stale")).toBe(true);
     expect(result.nextEvidence.some(item => item.includes("Refresh the market-data feed"))).toBe(true);
+  });
+
+  it("marks cached market data as fallback without calling it adverse", () => {
+    const result = assessPositionEvidence({ ...base, source: "cache" });
+    expect(result.dimensions.every(item => item.provenance.state === "fallback")).toBe(true);
+    expect(result.dimensions[0].provenance.source).toBe("Cached Yahoo Finance");
+  });
+
+  it("marks manual-price assessments partial and identifies their source", () => {
+    const result = assessPositionEvidence({ ...base, source: "manual", asOf: null, freshness: "unknown" });
+    expect(result.dimensions.every(item => item.provenance.state === "partial" || item.provenance.state === "missing")).toBe(true);
+    expect(result.dimensions[0].provenance.source).toBe("Manual price");
+    expect(result.dimensions[0].provenance.detail).toContain("manually entered price");
+  });
+
+  it("keeps unavailable inputs as missing rather than guessing that a fetch failed", () => {
+    const result = assessPositionEvidence({ ...base, source: "unavailable", asOf: null, freshness: "unknown" });
+    expect(result.dimensions.every(item => item.provenance.state === "missing")).toBe(true);
+  });
+
+  it("distinguishes an explicit fetch failure from an ordinary missing input", () => {
+    const result = assessPositionEvidence({ ...base, source: "unavailable", asOf: null, freshness: "unknown", fetchStatus: "failed" });
+    expect(result.dimensions.every(item => item.provenance.state === "fetch_failed")).toBe(true);
+    const fallback = assessPositionEvidence({ ...base, source: "manual", freshness: "unknown", fetchStatus: "failed" });
+    expect(fallback.dimensions.every(item => item.provenance.state === "fallback")).toBe(true);
+  });
+
+  it("supports explicitly estimated inputs without treating them as measured data", () => {
+    const result = assessPositionEvidence({ ...base, estimatedInputs: true });
+    expect(result.dimensions.every(item => item.provenance.state === "estimated")).toBe(true);
+  });
+
+  it("marks technical evidence as not supported for money-market funds", () => {
+    const result = assessPositionEvidence({ ...base, assetType: "mmf", freshness: "not_applicable" });
+    expect(result.dimensions.every(item => item.provenance.state === "not_supported")).toBe(true);
   });
 
   it("reduces evidence quality for high volatility without calling it missing data", () => {
@@ -60,6 +102,7 @@ describe("deterministic position evidence assessment", () => {
     expect(result.dimensions.find(item => item.key === "volatility")?.level).toBe("limited");
     expect(result.limitations.some(item => item.includes("12.0%"))).toBe(true);
     expect(result.confidence).not.toBe("high");
+    expect(result.dimensions.find(item => item.key === "volatility")?.provenance.state).toBe("available");
   });
 
   it("withholds exit-structure and risk/reward evidence when stop or targets are invalid", () => {
@@ -94,5 +137,6 @@ describe("deterministic position evidence assessment", () => {
     const result = assessPositionEvidence({ ...base, signal: "Negative" });
     expect(result.dimensions.find(item => item.key === "trend")?.level).toBe("limited");
     expect(result.confidence).toBe("moderate");
+    expect(result.dimensions.find(item => item.key === "trend")?.provenance.state).toBe("available");
   });
 });
