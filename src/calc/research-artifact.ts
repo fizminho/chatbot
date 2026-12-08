@@ -312,7 +312,7 @@ export function buildOpportunityResearchArtifact(input: OpportunityResearchArtif
       freshness: input.freshness,
       evidenceScore: input.evidence.score,
       evidenceConfidence: input.evidence.confidence,
-      provenance: input.evidence.dimensions.map(dimension => ({ key: dimension.key, label: dimension.label, state: dimension.provenance.state, source: dimension.provenance.source, observedAt: dimension.provenance.observedAt, detail: dimension.provenance.detail })),
+      provenance: input.evidence.dimensions.map(dimension => ({ key: dimension.key, label: dimension.label, state: dimension.provenance.state, epistemic: dimension.epistemic, source: dimension.provenance.source, observedAt: dimension.provenance.observedAt, detail: dimension.provenance.detail })),
       flags,
       limitations,
     },
