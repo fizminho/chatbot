@@ -10,7 +10,7 @@ The `research_v1` artifact is a deterministic, serialisable record assembled fro
 - `counterEvidence`: contradictory signals, hard gates, add blockers, concentration, news/event context and known limitations.
 - `invalidation`: the available price/condition and its basis; null when not determinable.
 - `nextAction`: for holdings, the existing DecisionV2 action, label, review timing and triggers. For standalone opportunity analysis, the existing deterministic opportunity verdict is labelled as research-only.
-- `whatChanged`: action, gate, added/removed driver and driver-strength diff against the previous DecisionV2 journal row. If prior driver evidence is absent, no driver change is inferred. If no prior snapshot exists, the artifact says so rather than claiming nothing changed.
+- `whatChanged`: action, gate, added/removed driver, driver-strength and counter-evidence diff against the previous DecisionV2 journal row. If prior driver evidence is absent, no driver change is inferred. If no prior snapshot exists, the artifact says so rather than claiming nothing changed.
 - `newsAssessment`: checked/unavailable/not-assessed status, signal, check timestamp and caveat note. Configured next-event dates are carried from instrument configuration.
 - `dataQuality`: source, as-of date, freshness, evidence-completeness score, flags and limitations.
 
