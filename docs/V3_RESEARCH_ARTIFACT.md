@@ -12,7 +12,7 @@ The `research_v1` artifact is a deterministic, serialisable record assembled fro
 - `nextAction`: for holdings, the existing DecisionV2 action, label, review timing and triggers. For standalone opportunity analysis, the existing deterministic opportunity verdict is labelled as research-only.
 - `whatChanged`: action, gate, added/removed driver, driver-strength and counter-evidence diff against the previous DecisionV2 journal row. If prior driver evidence is absent, no driver change is inferred. If no prior snapshot exists, the artifact says so rather than claiming nothing changed.
 - `newsAssessment`: checked/unavailable/not-assessed status, signal, check timestamp and caveat note. Configured next-event dates are carried from instrument configuration.
-- `dataQuality`: source, as-of date, freshness, evidence-completeness score, per-dimension provenance (state/source/observed-at/detail), flags and limitations.
+- `dataQuality`: source, as-of date, freshness, evidence-completeness score, per-dimension provenance (state, epistemic label, source, observed-at and detail), flags and limitations. Epistemic labels are carried from the shared evidence assessment without reinterpretation.
 
 ## AI boundary
 
