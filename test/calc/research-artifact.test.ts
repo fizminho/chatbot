@@ -8,7 +8,7 @@ const decision = (overrides: Partial<DecisionV2> = {}) => ({
   action: "REDUCE_RISK", legacyActionLabel: "Reduce Risk", legacyNewsDecision: "reduce_risk",
   score: -0.3, conviction: "medium", coverage: 0.8, regime: "TREND_DOWN", highVol: false,
   gatesTriggered: ["stop_breached"], addBlockers: ["concentration_over_25"], advisories: ["stalled_position"],
-  drivers: [{ key: "trend_slope", contribution: -0.3, text: "The trend slope is negative." }],
+  drivers: [{ key: "trend_slope", contribution: -0.3, text: "The trend slope is negative." }, { key: "momentum_rsi", contribution: 0.2, text: "Momentum is improving." }],
   counterEvidence: [{ key: "momentum_macd", contribution: 0.1, text: "Momentum is improving." }],
   invalidation: { level: 95, basis: "A close above the invalidation level." },
   reviewTriggers: [{ condition: "Review after a fresh close above the stop reference", level: 100 }],
@@ -36,7 +36,8 @@ const input = (overrides = {}) => ({
   newsAssessment: { status: "checked" as const, signal: "unavailable", checkedAt: "2026-12-08T00:00:00.000Z", note: "Headlines were checked." },
   previous: {
     action: "HOLD", asOfDate: "2026-12-05",
-    gates: ["concentration_over_25", "old_gate"], driverKeys: ["trend_ma"],
+    gates: ["concentration_over_25", "old_gate"], driverKeys: ["trend_ma", "trend_slope"], driverEvidenceAvailable: true,
+    drivers: [{ key: "trend_slope", contribution: -0.1 }],
   },
   ...overrides,
 });
@@ -62,7 +63,8 @@ describe("structured deterministic research artifact", () => {
     expect(changes).toMatchObject({
       previousAsOfDate: "2026-12-05", previousAction: "HOLD", actionChanged: true,
       addedGates: ["stop_breached"], removedGates: ["old_gate"],
-      addedDrivers: ["trend_slope"], removedDrivers: ["trend_ma"],
+      addedDrivers: ["momentum_rsi"], removedDrivers: ["trend_ma"],
+      changedDrivers: [{ key: "trend_slope", previousContribution: -0.1, currentContribution: -0.3 }],
     });
     expect(changes.transition).toBe("escalated");
     expect(changes.summary).toContain("Action changed from HOLD to REDUCE_RISK (escalated).");
