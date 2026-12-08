@@ -459,6 +459,9 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
       driverEvidenceAvailable:Array.isArray(features.drivers),
       driverKeys:Array.isArray(features.drivers)?features.drivers.flatMap((driver:unknown)=>
        driver&&typeof driver==="object"&&"key" in driver&&typeof driver.key==="string"?[driver.key]:[]):[],
+      counterEvidenceAvailable:Array.isArray(features.counterEvidence),
+      counterEvidenceKeys:Array.isArray(features.counterEvidence)?features.counterEvidence.flatMap((item:unknown)=>
+       item&&typeof item==="object"&&"key" in item&&typeof item.key==="string"?[item.key]:[]):[],
       drivers:Array.isArray(features.drivers)?features.drivers.flatMap((driver:unknown)=>
        driver&&typeof driver==="object"&&"key" in driver&&typeof driver.key==="string"
         ?[{key:driver.key,contribution:"contribution" in driver&&typeof driver.contribution==="number"&&Number.isFinite(driver.contribution)?driver.contribution:null}]:[]):[],
