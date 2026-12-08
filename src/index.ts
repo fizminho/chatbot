@@ -97,7 +97,7 @@ const scheduledHandlers = {
   cleanupExpiredChatRateLimits,
   runLoserResearchBackfill,
   runDailyPortfolioSnapshot,
-  drainLoserQueue: (env: Env, now: number) => runLoserResearchBackfill(env, now, { baselineQueueOnly: true, baselineQueueBatchSize: 2 }),
+  drainLoserQueue: (env: Env, now: number) => runLoserResearchBackfill(env, now, { baselineQueueOnly: true, baselineQueueBatchSize: 12 }),
 };
 
 export default {

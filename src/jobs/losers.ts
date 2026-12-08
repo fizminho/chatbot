@@ -63,7 +63,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
   const markets=[...new Set([...selected.map(group=>group.market),...baselineQueueRows.slice(0,baselineQueueOnly?baselineQueueBatchSize:2).map(row=>row.market)])];
   const benchmarks=new Map<"US"|"MY",Awaited<ReturnType<typeof getYahooDailyData>>|null>();
   for(const market of markets){
-   if(summary.yahooSymbolsUsed>=12)break;
+   if(summary.yahooSymbolsUsed>=14)break;
    summary.yahooSymbolsUsed++;
    const symbol=market==="US"?"^GSPC":"^KLSE";
    try{benchmarks.set(market,await getYahooDailyData(symbol,env.CACHE));}
@@ -82,7 +82,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
      const text=await env.CACHE.get("market:yahoo:daily:v5:"+symbol);
      if(text){try{const parsed=JSON.parse(text) as {symbol?:string;candles?:unknown};cached=parsed.symbol===symbol&&Array.isArray(parsed.candles)&&parsed.candles.length>0;}catch{/* refetch malformed history */}}
     }
-    if(!cached){if(summary.yahooSymbolsUsed>=12)continue;summary.yahooSymbolsUsed++;}
+    if(!cached){if(summary.yahooSymbolsUsed>=14)continue;summary.yahooSymbolsUsed++;}
     prefetchedDaily.set(symbol,getYahooDailyData(symbol,env.CACHE).then(daily=>({ok:true as const,daily}),error=>({ok:false as const,error})));
    }
   }
@@ -119,7 +119,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
     if(!result.ok){await markLoserBaselineQueue(env.DB,queued.id,"retry",result.error instanceof Error?result.error.message:"Yahoo history unavailable.");summary.baselineQueueDeferred++;continue;}
     daily=result.daily;
    }else{
-    if(!hasDailyCache&&summary.yahooSymbolsUsed>=12){await markLoserBaselineQueue(env.DB,queued.id,"defer","Yahoo history deferred by the request budget; retry after cooldown.");summary.baselineQueueDeferred++;continue;}
+    if(!hasDailyCache&&summary.yahooSymbolsUsed>=14){await markLoserBaselineQueue(env.DB,queued.id,"defer","Yahoo history deferred by the request budget; retry after cooldown.");summary.baselineQueueDeferred++;continue;}
     summary.yahooSymbolsUsed++;
     try{daily=await getYahooDailyData(yahooSymbol,env.CACHE);}
     catch(error){await markLoserBaselineQueue(env.DB,queued.id,"retry",error instanceof Error?error.message:"Yahoo history unavailable.");summary.baselineQueueDeferred++;continue;}

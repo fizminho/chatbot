@@ -738,7 +738,7 @@ async function fetchLoserList(market,refreshMode="1"){
  persistLoserSnapshot();renderLoserMarkets(loserMarkets,analyseLoserMarket);
  return updated;
 }
-const LOSER_DRAIN_LANES=3,LOSER_DRAIN_MAX_MS=120000;
+const LOSER_DRAIN_LANES=1,LOSER_DRAIN_MAX_MS=120000;
 async function loserBatchCeiling(){
  try{const response=await fetch("/api/opportunities/losers/queue-status",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
   const n=Number(data?.processing?.manualBatchMax);if(response.ok&&Number.isInteger(n)&&n>=1)return n;}catch{/* fall back to the safe default */}
@@ -766,26 +766,39 @@ async function drainLoserQueue(market,onProgress){
  return totals;
 }
 const loserBackground={US:false,MY:false};
+function updateLoserMarketProgress(market,assessed,total,queued=0){
+ const card=document.querySelector('[data-market-progress="'+market+'"]');if(!card)return;
+ const done=Math.max(0,Number(assessed)||0),eligible=Math.max(0,Number(total)||0),pct=eligible?Math.min(100,done/eligible*100):0;
+ const progress=card.querySelector("progress"),detail=card.querySelector("small"),state=card.querySelector(".muted");
+ progress.value=pct;detail.textContent=done+" of "+eligible+" eligible decliners assessed"+(queued>0?" · "+queued+" queued":"");
+ state.textContent=eligible===0?"No eligible decliners":done>=eligible?"Assessment complete":Math.round(pct)+"% complete";
+}
 async function refreshLoserList(market){
  const button=$(market==="US"?"#losers-us-refresh":"#losers-my-refresh"),status=$("#losers-status"),label=market==="US"?"US":"Bursa";
  if(loserBackground[market]){status.textContent=label+" is still being assessed in the background. It will update when finished.";return}
  button.disabled=true;button.textContent="Refreshing "+label+"…";
  status.textContent="Fetching the latest "+label+" provider universe and processing eligible decliners…";
- let continueInBackground=false;
  try{
   const updated=await fetchLoserList(market);
   if(updated.error){status.textContent=updated.error;return}
-  const processing=updated.processing||{},summary=p=>label+" processed "+(p.assessedCandidates??0)+" of "+(p.eligibleCandidates??0)+" eligible decliners. "+(p.potentialSetups??0)+" potential setups qualify; "+(p.pendingCandidates??0)+" remain queued.";
+  const processing=updated.processing||{},baseAssessed=Number(processing.assessedCandidates)||0,total=Number(processing.eligibleCandidates)||0;
+  const summary=p=>label+" processed "+(p.assessedCandidates??0)+" of "+(p.eligibleCandidates??0)+" eligible decliners. "+(p.potentialSetups??0)+" potential setups qualify; "+(p.pendingCandidates??0)+" remain queued.";
+  updateLoserMarketProgress(market,baseAssessed,total,processing.pendingCandidates||0);
   if((processing.pendingCandidates??0)>0){
-   continueInBackground=true;loserBackground[market]=true;
-   status.textContent=summary(processing)+" Assessing the rest in the background — you can keep using the app.";
+   loserBackground[market]=true;
+   status.textContent=summary(processing)+" Assessing the rest in the background. Progress is tracked separately for each market.";
    void (async()=>{
     try{
-     const totals=await drainLoserQueue(market,t=>{status.textContent=label+": assessed "+(t.processed+t.rejected)+" more decliners in the background"+(t.remaining!=null?" · "+t.remaining+" left":"")+"…"});
+     const totals=await drainLoserQueue(market,t=>{
+      const assessed=baseAssessed+t.processed+t.rejected;
+      updateLoserMarketProgress(market,assessed,total,t.remaining||0);
+      status.textContent=label+": "+assessed+" of "+total+" eligible decliners assessed"+(t.remaining!=null?" · "+t.remaining+" queued":"")+"…";
+     });
      if(totals.lastError)throw new Error("Research queue: "+totals.lastError);
      const done=await fetchLoserList(market,"assessments"),p=done.processing||{};
+     updateLoserMarketProgress(market,p.assessedCandidates,p.eligibleCandidates,p.pendingCandidates);
      status.textContent=summary(p)+(totals.stoppedEarly?" Background run paused (time limit); the server keeps working through the queue every minute, so refresh again shortly.":" Updated from saved assessments without requesting the provider again.");
-    }catch(error){const reason=error instanceof Error?error.message:"unknown error";status.textContent=label+" background update failed: "+reason.replace(/[.\s]+$/,"")+". The last successful list is preserved."}
+    }catch(error){const reason=error instanceof Error?error.message:"unknown error";status.textContent=label+" background update failed: "+reason.replace(/[.\\s]+$/,"")+". The last successful list is preserved."}
     finally{loserBackground[market]=false}
    })();
    return;
