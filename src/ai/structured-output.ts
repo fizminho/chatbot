@@ -51,7 +51,7 @@ function noLiteralDigits(text: string, dates: Set<string>, allowLabels = true): 
   return !/\d/.test(cleaned);
 }
 
-function valuesForPosition(position: AnyRecord): Record<string, string | null> {
+function valuesForPosition(position: AnyRecord, report: AnyRecord): Record<string, string | null> {
   const portfolio = record(position.portfolio);
   const bracket = record(position.bracket);
   const management = record(position.management);
@@ -62,6 +62,9 @@ function valuesForPosition(position: AnyRecord): Record<string, string | null> {
   const invalidation = record(researchArtifact.invalidation);
   const dataQuality = record(researchArtifact.dataQuality);
   const currency = typeof portfolio.currency === "string" ? portfolio.currency : "NATIVE";
+  const combined = record(report.combinedPortfolio);
+  const combinedPositions = Array.isArray(combined.positions) ? combined.positions : [];
+  const combinedPosition = combinedPositions.find(item => String(record(item).ticker ?? "").toUpperCase() === String(portfolio.ticker ?? "").toUpperCase());
   const value = (raw: unknown, format: (n:number)=>string): string | null =>
     typeof raw === "number" && Number.isFinite(raw) ? format(raw) : null;
   const text = (raw: unknown): string | null => typeof raw === "string" && raw.length ? raw : null;
@@ -74,6 +77,7 @@ function valuesForPosition(position: AnyRecord): Record<string, string | null> {
     marketValue: value(portfolio.marketValue, n => price(n,currency)),
     unrealizedPnl: value(portfolio.unrealizedPnl, n => price(n,currency)),
     unrealizedReturnPct: value(portfolio.unrealizedReturnPct, percent),
+    weightPct: value(record(combinedPosition).weightPct, percent),
     stopLoss: value(bracket.stopLoss, n => price(n,currency)),
     takeProfit1: value(bracket.takeProfit1, n => price(n,currency)),
     takeProfit2: value(bracket.takeProfit2, n => price(n,currency)),
@@ -160,7 +164,7 @@ export function parseAndResolveStructuredAiOutput(
       const sourcePosition = byTicker.get(placeholderTicker);
       if (!sourcePosition) { placeholderError = "unknown_placeholder_ticker"; return ""; }
       if (placeholderTicker !== ticker) { placeholderError = "cross_ticker_placeholder"; return ""; }
-      const values = valuesForPosition(sourcePosition);
+      const values = valuesForPosition(sourcePosition, report);
       if (!Object.prototype.hasOwnProperty.call(values,path)) { placeholderError = "unknown_placeholder_path"; return ""; }
       const replacement = values[path];
       if (replacement === null || replacement === undefined) { placeholderError = "unavailable_placeholder"; return ""; }

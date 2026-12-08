@@ -73,8 +73,9 @@ export async function generateRoutedPortfolioAdvice(
     }
   }
 
-  if (ilmuFailure?.reason === "invalid_response") return { ...ilmuFailure, provider: "ilmu" };
-
+  // Invalid, empty, or rejected ILMU output is a provider failure, not a reason
+  // to stop the analysis. Try Gemini whenever it is configured; only return the
+  // deterministic report fallback if both providers fail.
   if (env.GEMINI_API_KEY) {
     const result = await generatePortfolioAdvice(question, report, env.GEMINI_API_KEY, fetcher, {
       primaryModel: env.GEMINI_MODEL,
