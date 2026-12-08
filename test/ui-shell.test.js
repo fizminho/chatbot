@@ -47,7 +47,7 @@ describe("mobile navigation shell", () => {
     expect(css).toMatch(/\.bottom-nav\{[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
   });
 
-  it("keeps the primary navigation aligned with the six main views", () => {
+  it("keeps every view reachable from the primary navigation or More hub", () => {
     const destinations = ["overview", "holdings", "analysis", "activity", "more", "movers", "performance", "assistant", "opportunities"];
     for (const destination of destinations) {
       expect(html).toContain(`data-view="${destination}"`);
@@ -235,7 +235,7 @@ describe("frontend ES module boundary", () => {
 
 describe("UI-12 anti-slop navigation and hierarchy", () => {
   it("keeps the primary navigation to five destinations and moves secondary tools into More", () => {
-    const nav = html.match(/<nav class="bottom-nav"[^>]*>([\\s\\S]*?)<\\/nav>/)?.[1] ?? "";
+    const nav = html.match(/<nav class="bottom-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
     expect([...nav.matchAll(/class="nav-item(?: active)?"/g)]).toHaveLength(5);
     for (const view of ["performance", "movers", "opportunities", "assistant"]) {
       expect(html).toContain(`data-view="${view}"`);
@@ -247,7 +247,7 @@ describe("UI-12 anti-slop navigation and hierarchy", () => {
   it("keeps native-currency summaries ahead of the smaller indicative FX view", () => {
     expect(html.indexOf('id="currency-cards"')).toBeLessThan(html.indexOf('class="hero-card fx-summary"'));
     expect(html).toContain('class="overview-actions"');
-    expect(css).toContain(".hero-card.fx-summary");
-    expect(css).toContain("grid-template-columns: repeat(5, minmax(0, 1fr))");
+    expect(overhaulCss).toContain(".hero-card.fx-summary");
+    expect(overhaulCss).toContain("grid-template-columns: repeat(5, minmax(0, 1fr))");
   });
 });
