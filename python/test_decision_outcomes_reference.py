@@ -21,6 +21,13 @@ class DecisionOutcomeReferenceTests(unittest.TestCase):
         self.assertFalse(result[0]["stopHit"])
         self.assertTrue(result[0]["tp1Hit"])
         self.assertFalse(result[0]["tp2Hit"])
+        self.assertIsNone(result[0]["stopRegret10"])
+        self.assertFalse(result[1]["stopRegret10"])
+
+    def test_stop_hit_followed_by_recovery_is_flagged_only_for_ten_or_more_future_bars(self):
+        result = calculate_decision_outcomes("2026-01-01", 100, 98, None, None, candles(20))
+        self.assertIsNone(result[0]["stopRegret10"])
+        self.assertTrue(result[1]["stopRegret10"])
 
     def test_excludes_decision_day_and_incomplete_horizons(self):
         result = calculate_decision_outcomes("2026-01-01", 100, None, None, None,

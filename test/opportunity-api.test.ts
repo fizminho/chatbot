@@ -39,7 +39,7 @@ describe("POST /api/opportunities/analyse",()=>{
   const state=database();
   const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/analyse",{method:"POST",headers:{"Origin":"https://sembang.example","Content-Type":"application/json"},body:JSON.stringify({ticker:"TEST",yahooSymbol:"TEST",assetType:"equity",currency:"USD",volatilityClass:"normal",quantity:2,spend:null,fee:1})}),{DB:state.db,ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud"} as Env);
   expect(response.status).toBe(200);
-  const body=await response.json() as {latestClose:number;cash:{available:number;portfolioValueMyr:number|null;concentrationBasis:string};analysis:{estimatedSpend:number;cashAfter:number|null;projectedWeightPct:number|null};bracket:{stopLoss:number|null};freshness:{status:string}};
+  const body=await response.json() as {latestClose:number;cash:{available:number;portfolioValueMyr:number|null;concentrationBasis:string};analysis:{estimatedSpend:number;cashAfter:number|null;projectedWeightPct:number|null;verdict:string};bracket:{stopLoss:number|null};freshness:{status:string};researchArtifact:{kind:string;schemaVersion:string;nextAction:{action:string};newsAssessment:{status:string}}};
   expect(body.latestClose).toBeGreaterThan(0);
   expect(body.cash.available).toBe(1000);
   expect(body.cash.portfolioValueMyr).toBe(4400);
@@ -48,6 +48,7 @@ describe("POST /api/opportunities/analyse",()=>{
   expect(body.analysis.cashAfter).toBeLessThan(1000);
   expect(body.bracket.stopLoss).not.toBeNull();
   expect(body.freshness.status).toBe("fresh");
+  expect(body.researchArtifact).toMatchObject({kind:"opportunity",schemaVersion:"research_v1",nextAction:{action:body.analysis.verdict},newsAssessment:{status:"not_assessed"}});
   expect(state.writes()).toBe(0);
  });
  it("computes volatility class server-side when auto is requested",async()=>{

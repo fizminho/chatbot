@@ -36,12 +36,13 @@ describe("decision outcome journal persistence", () => {
     const state=fakeDb();
     const records=([5,20,60] as const).map(horizonDays=>({
       journalId:"j1",
-      outcome:{horizonDays,fwdReturnPct:2,maePct:-3,mfePct:5,stopHit:false,tp1Hit:true,tp2Hit:false,resolvedAt:"2026-12-04T00:00:00.000Z"},
+      outcome:{horizonDays,fwdReturnPct:2,maePct:-3,mfePct:5,stopHit:false,tp1Hit:true,tp2Hit:false,stopRegret10:false,resolvedAt:"2026-12-04T00:00:00.000Z"},
     }));
     await upsertDecisionOutcomes(state.db,records);
     expect(state.sql[0]).toContain("ON CONFLICT(journal_id,horizon_days) DO UPDATE");
+    expect(state.sql[0]).toContain("stop_regret_10");
     expect(state.bound).toHaveLength(3);
-    expect(state.bound[0]).toEqual(["j1",5,2,-3,5,0,1,0,"2026-12-04T00:00:00.000Z"]);
+    expect(state.bound[0]).toEqual(["j1",5,2,-3,5,0,1,0,0,"2026-12-04T00:00:00.000Z"]);
   });
 });
 

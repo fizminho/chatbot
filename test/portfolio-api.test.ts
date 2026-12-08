@@ -351,7 +351,7 @@ describe("portfolio management APIs", () => {
       portfolio_value_history: ["currency","snapshot_date","recorded_at","total_value","net_external_flow","completeness"],
       holding_ai_analyses: ["id","ticker","created_at","model","prompt_version","news_snapshot_json","analysis_text","created_by"],
       decision_journal: ["id","ticker","as_of_date","policy_version","action","legacy_action","news_decision","score","conviction","coverage","regime","close","stop","tp1","tp2","atr","features_json","gates_json","created_at"],
-      decision_outcome: ["journal_id","horizon_days","fwd_return_pct","mae_pct","mfe_pct","stop_hit","tp1_hit","tp2_hit","resolved_at"],
+      decision_outcome: ["journal_id","horizon_days","fwd_return_pct","mae_pct","mfe_pct","stop_hit","tp1_hit","tp2_hit","stop_regret_10","resolved_at"],
       instrument_config: ["ticker","asset_type","sellable","lot_size","fractional","min_order_value","strategy","sector","benchmark","next_event_date","notes","updated_at"],
       loser_candidate_journal: ["id","market","ticker","yahoo_symbol","as_of_date","policy_version","losers_verdict","drop_cause","ret_day","gap_pct","rel_volume","residual_z","stabilisation_count","trend_context","close","stop","tp1","atr","features_json","in_pool","created_at"],
       loser_watchlist: ["market","ticker","added_date","expires_date","trigger_level","trigger_text","last_verdict","updated_at"],

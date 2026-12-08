@@ -144,3 +144,8 @@ Phase 9 AI reliability and the Phase 10 hardening programme are implemented. The
 ## V3 persistent decision monitoring
 
 The weekday portfolio snapshot now reconciles deterministic DecisionV2 review triggers into D1 state. Trigger episodes retain first-seen and last-evaluated timestamps, their current state, an optional level and the originating decision-journal identifier. The Overview shows unseen triggers as “Triggered since you last looked”, retains active warnings and keeps recent resolved/expired history available. Stale, missing or undated market data changes an active trigger to `unable_to_evaluate` rather than clearing it. This uses the already-computed report and adds no Yahoo requests, intraday polling or paid notification service. Apply `0021_decision_monitoring_triggers.sql` before deploying the UI. See `docs/V3_PERSISTENT_MONITORING.md`.
+
+
+## Structured research context
+
+Holding and standalone opportunity detail views share the deterministic `research_v1` artifact: thesis, sourced supporting evidence, counter-evidence, invalidation, next review, journal-based changes and data-quality provenance. The holding artifact is included in the scoped AI explanation context; the model may phrase it but cannot invent evidence or actions. Numeric claims continue through the placeholder resolver. See `docs/V3_RESEARCH_ARTIFACT.md`.

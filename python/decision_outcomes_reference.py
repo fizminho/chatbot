@@ -4,6 +4,16 @@ from typing import Any
 
 HORIZONS = (5, 20, 60)
 
+
+def stop_regret_10(window: list[dict[str, Any]], stop: float | None, decision_close: float) -> bool | None:
+    if stop is None or len(window) < 10:
+        return None
+    first_ten = window[:10]
+    stop_index = next((index for index, item in enumerate(first_ten) if item["low"] <= stop), None)
+    if stop_index is None:
+        return False
+    return any(item["close"] > decision_close for item in first_ten[stop_index + 1:])
+
 def calculate_decision_outcomes(as_of_date: str, decision_close: float, stop: float | None,
                                 tp1: float | None, tp2: float | None,
                                 candles: list[dict[str, Any]],
@@ -44,6 +54,7 @@ def calculate_decision_outcomes(as_of_date: str, decision_close: float, stop: fl
             "stopHit": None if stop is None else any(item["low"] <= stop for item in window),
             "tp1Hit": None if tp1 is None else any(item["high"] >= tp1 for item in window),
             "tp2Hit": None if tp2 is None else any(item["high"] >= tp2 for item in window),
+            "stopRegret10": stop_regret_10(window, stop, decision_close),
             "resolvedAt": resolved_at,
         })
     return results

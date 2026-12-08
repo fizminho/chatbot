@@ -4,6 +4,7 @@ import { isSameOriginRequest } from "../validation";
 import { json } from "../http";
 import { executeCommand } from "../portfolio";
 import { runDecisionOutcomeBackfill, getDecisionOutcomeReadiness, getDecisionOutcomeEvaluation } from "../calc/decision/journal";
+import { getDecisionPerformanceBreakdown } from "../calc/decision/performance";
 import { listDecisionMonitoringTriggers, markDecisionMonitoringTriggersSeen } from "../calc/decision/triggers";
 import type { ComputedReport } from "../calc/report";
 import type { Env } from "../types";
@@ -32,7 +33,7 @@ const REQUIRED_SCHEMA:{table:string;columns:string[]}[]=[
  {table:"portfolio_value_history",columns:["currency","snapshot_date","recorded_at","total_value","net_external_flow","completeness"]},
  {table:"holding_ai_analyses",columns:["id","ticker","created_at","model","prompt_version","news_snapshot_json","analysis_text","created_by"]},
  {table:"decision_journal",columns:["id","ticker","as_of_date","policy_version","action","news_decision","close","features_json","created_at"]},
- {table:"decision_outcome",columns:["journal_id","horizon_days","resolved_at"]},
+ {table:"decision_outcome",columns:["journal_id","horizon_days","stop_regret_10","resolved_at"]},
  {table:"instrument_config",columns:["ticker","asset_type","sellable","lot_size","fractional","strategy","updated_at"]},
  {table:"loser_candidate_journal",columns:["id","market","ticker","yahoo_symbol","as_of_date","policy_version","losers_verdict","drop_cause","close","features_json","in_pool","created_at"]},
  {table:"loser_watchlist",columns:["market","ticker","added_date","expires_date","trigger_level","trigger_text","last_verdict","updated_at"]},
@@ -124,9 +125,11 @@ export async function decisionOutcomesEvaluationEndpoint(request:Request,env:Env
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
  if(!env.DB)return json({status:"unavailable",error:"database_not_configured"},503);
  try{
-  const result=await getDecisionOutcomeEvaluation(env.DB);
+  const [result,performance]=await Promise.all([
+   getDecisionOutcomeEvaluation(env.DB),getDecisionPerformanceBreakdown(env.DB),
+  ]);
   return json({status:"available",workerVersion:env.APP_VERSION??"unversioned",
-   checkedAt:new Date().toISOString(),mode:"on",policyVersion:"decision_v2.0",measurementOnly:true,...result,
+   checkedAt:new Date().toISOString(),mode:"on",policyVersion:"decision_v2.0",measurementOnly:true,...result,performance,
    aggregateScope:"horizons is the legacy all-policy aggregate; use byPolicyVersion for comparisons.",
    note:"Descriptive journal observations only. Paired actions compare v1 labels with v2 legacy-mapped labels. Flip rates compare consecutive user-facing labels per ticker. These are observations, not predictive performance claims."});
  }catch(error){
