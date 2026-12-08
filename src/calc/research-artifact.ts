@@ -64,6 +64,7 @@ export interface ResearchArtifact {
     freshness: string;
     evidenceScore: number;
     evidenceConfidence: string;
+    provenance: Array<{ key: string; label: string; state: string; source: string; observedAt: string | null; detail: string }>;
     flags: string[];
     limitations: string[];
   };
@@ -232,6 +233,7 @@ export function buildResearchArtifact(input: ResearchArtifactInput): ResearchArt
       freshness: input.freshness,
       evidenceScore: input.evidence.score,
       evidenceConfidence: input.evidence.confidence,
+      provenance: input.evidence.dimensions.map(dimension => ({ key: dimension.key, label: dimension.label, state: dimension.provenance.state, source: dimension.provenance.source, observedAt: dimension.provenance.observedAt, detail: dimension.provenance.detail })),
       flags,
       limitations,
     },
