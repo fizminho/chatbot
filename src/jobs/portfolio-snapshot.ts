@@ -1,5 +1,6 @@
 import { executeCommand } from "../portfolio";
 import { runDecisionOutcomeBackfill } from "../calc/decision/journal";
+import { persistDecisionMonitoringTriggers } from "../calc/decision/triggers";
 import { loadDecisionNews } from "../news/decision-context";
 import { malaysiaDate } from "../time";
 import type { ComputedReport } from "../calc/report";
@@ -11,6 +12,8 @@ export async function runDailyPortfolioSnapshot(env:Env,scheduledTime:number):Pr
  // The same deterministic report path records position monitoring and trailing state.
  await executeCommand(env.DB,{kind:"report"},env.CACHE,async computed=>{captured.report=computed;return "";},{newsLoader:report=>loadDecisionNews(report,env)});
  if(!captured.report)throw new Error("Daily portfolio value snapshot skipped: report unavailable.");
+ const triggers=await persistDecisionMonitoringTriggers(env.DB,captured.report,scheduledTime);
+ console.info("Decision monitoring trigger evaluation completed",triggers);
  const outcomes=await runDecisionOutcomeBackfill(env.DB,env.CACHE,scheduledTime);
  console.info("Decision Engine outcome backfill completed",outcomes);
  await persistPortfolioValueSnapshots(env.DB,captured.report,scheduledTime);
