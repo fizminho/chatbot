@@ -1292,3 +1292,15 @@ a[href]:hover {
     padding-bottom: calc(16px + env(safe-area-inset-bottom));
   }
 }
+
+
+/* Keep the wordmark neutral and the skip link readable against its accent fill. */
+.topbar .brand {
+  color: var(--text);
+}
+
+.skip-link[href],
+.skip-link[href]:hover,
+.skip-link[href]:focus {
+  color: var(--accent-ink);
+}
