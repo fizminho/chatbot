@@ -457,6 +457,9 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
       gates:gates.filter((value):value is string=>typeof value==="string"),
       driverKeys:Array.isArray(features.drivers)?features.drivers.flatMap((driver:unknown)=>
        driver&&typeof driver==="object"&&"key" in driver&&typeof driver.key==="string"?[driver.key]:[]):[],
+      drivers:Array.isArray(features.drivers)?features.drivers.flatMap((driver:unknown)=>
+       driver&&typeof driver==="object"&&"key" in driver&&typeof driver.key==="string"
+        ?[{key:driver.key,contribution:"contribution" in driver&&typeof driver.contribution==="number"&&Number.isFinite(driver.contribution)?driver.contribution:null}]:[]):[],
      };
     }
    }catch{/* malformed historical research context is not trusted */}
