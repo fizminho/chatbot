@@ -62,7 +62,8 @@ describe("structured deterministic research artifact", () => {
       addedGates: ["stop_breached"], removedGates: ["old_gate"],
       addedDrivers: ["trend_slope"], removedDrivers: ["trend_ma"],
     });
-    expect(changes.summary).toContain("Action changed from HOLD to REDUCE_RISK.");
+    expect(changes.transition).toBe("escalated");
+    expect(changes.summary).toContain("Action changed from HOLD to REDUCE_RISK (escalated).");
   });
 
   it("keeps missing news and incomplete FX-derived weight explicit instead of reassuring", () => {
