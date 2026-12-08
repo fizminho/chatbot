@@ -12,7 +12,7 @@ describe("decision performance sample guard", () => {
     const model = decisionPerformanceViewModel({
       byPolicyVersion: [row("decision_v2.0", 5, 29)],
     });
-    const v2 = model.horizons[0].policies.find(policy => policy.policyVersion === "decision_v2.0");
+    const v2 = model.horizons[0].policies.find(policy => policy.key === "decision_v2.0");
     expect(v2.sampleCount).toBe(29);
     expect(v2.ready).toBe(false);
     expect(v2.metrics).toBeNull();
@@ -23,7 +23,7 @@ describe("decision performance sample guard", () => {
     const model = decisionPerformanceViewModel({
       byPolicyVersion: [row("decision_v2.0", 5, 30)],
     });
-    const v2 = model.horizons[0].policies.find(policy => policy.policyVersion === "decision_v2.0");
+    const v2 = model.horizons[0].policies.find(policy => policy.key === "decision_v2.0");
     expect(v2.ready).toBe(true);
     expect(v2.metrics.avgForwardReturnPct).toBe(4.25);
   });
