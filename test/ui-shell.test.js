@@ -183,7 +183,7 @@ describe("frontend ES module boundary", () => {
     expect(appJs).toContain('from "./modules/decision.js"');
     expect(appJs).toContain('from "./modules/position.js"');
     expect(appJs).toContain('from "./modules/opportunities.js"');
-    expect(appJs).toContain('from "./modules/dashboard.js"');
+    expect(appJs).toContain('from "./modules/dashboard.js?v=20261208-v3-triggers"');
     expect(appJs).toContain('from "./modules/news.js"');
     expect(appJs).toContain('from "./modules/holdings.js"');
     expect(appJs).toContain('from "./modules/chat.js"');
@@ -196,6 +196,9 @@ describe("frontend ES module boundary", () => {
     expect(dashboardJs).toContain("function renderAnalysis(report)");
     expect(dashboardJs).toContain("function renderDataQuality(report)");
     expect(dashboardJs).toContain("export function renderDashboard");
+    expect(html).toContain('id="decision-trigger-content"');
+    expect(dashboardJs).toContain("/api/decision-triggers");
+    expect(dashboardJs).toContain("/api/decision-triggers/ack");
     expect(dashboardJs).not.toContain("innerHTML");
     for (const name of ["renderLoserMarkets","renderLoserBasketPlan","renderLoserEvaluation","renderOpportunityWallets","renderOpportunity"]) expect(opportunityJs).toContain("export function "+name);
     expect(opportunityJs).not.toContain("innerHTML");
