@@ -1,6 +1,6 @@
 # UI-12 — Anti-slop workspace redesign
 
-**Status:** UI-12A shell and overview hierarchy implemented on branch `ui12-anti-slop-workspace`. Automated validation and manual device QA are pending.
+**Status:** UI-12A through UI-12D implemented on branch `ui12-anti-slop-workspace`. Automated validation and manual device QA are pending.
 
 ## Product intent
 
@@ -75,6 +75,20 @@ The UI is not a marketing page and should not imitate a generic AI dashboard.
 ### Validation
 - Added regression checks for decision → levels → chart order and the retained safety caveats.
 - Automated validation and iPhone Safari visual QA are still pending.
+
+## UI-12D — Analysis and research
+
+### Delivered in source
+- Reorganised Analysis into three explicit tasks: existing portfolio risk and exposure, data quality, and market research.
+- Kept risk and concentration calculations together, with coverage limitations and stop-risk caveats beside the results.
+- Moved source, freshness and completeness into a separately labelled evidence-quality section.
+- Added direct routes to Daily Losers and Opportunities with distinct explanations: loser ranking is discovery only; Opportunities is a separate hypothetical technical and portfolio-fit assessment.
+- Clarified the Opportunities page description and Daily Losers page description without changing their analysis or provider logic.
+- No calculations, API contracts, cash semantics, data models, or trade behaviour changed.
+
+### Validation
+- Added regression checks for section order, task labels, discovery-versus-verdict wording and responsive presentation.
+- Fresh GitHub Actions and manual iPhone Safari QA remain pending.
 
 ## Remaining redesign phases
 
