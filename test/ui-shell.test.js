@@ -321,6 +321,24 @@ describe("UI-12D analysis and research separation",()=>{
 });
 
 
+describe("UI-12F markup integrity and structured research hierarchy",()=>{
+ it("opens every view with a section tag so HTML attributes cannot leak into page text",()=>{
+  const viewOpenings=[...html.matchAll(/<section\\b[^>]*id="view-[^"]+"[^>]*>/g)];
+  const viewIds=[...html.matchAll(/id="(view-[^"]+)"/g)].map(match=>match[1]);
+  expect(viewOpenings).toHaveLength(viewIds.length);
+  expect(html).not.toMatch(/\\nid="view-[^"]+" class="view"/);
+  expect(html).toContain('<section id="view-assistant" class="view" aria-labelledby="assistant-title">');
+ });
+ it("groups structured research into investment case, review framework and research integrity",()=>{
+  for(const label of ["Investment case","Review framework","Research integrity"])expect(researchArtifactJs).toContain('group("'+label+'"');
+  expect(researchArtifactJs).toContain("research-artifact-change-grid");
+  expect(researchArtifactJs).toContain("research-artifact-provenance-list");
+  expect(overhaulCss).toContain(".research-artifact-group");
+  expect(overhaulCss).toContain("@media(max-width:520px)");
+  expect(researchArtifactJs).not.toContain("innerHTML");
+ });
+});
+
 describe("UI-12E activity, performance and assistant workflows",()=>{
  it("puts the unified ledger first and keeps cash balances and backup tools as separate sections",()=>{
   const activity=html.slice(html.indexOf('id="view-activity"'),html.indexOf('id="view-assistant"'));
