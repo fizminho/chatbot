@@ -81,7 +81,7 @@ describe("deterministic position evidence assessment", () => {
   });
 
   it("distinguishes an explicit fetch failure from an ordinary missing input", () => {
-    const result = assessPositionEvidence({ ...base, source: "unavailable", asOf: null, freshness: "unknown", fetchStatus: "failed" });
+    const result = assessPositionEvidence({ ...base, currentPrice: null, source: "unavailable", asOf: null, freshness: "unknown", fetchStatus: "failed" });
     expect(result.dimensions.every(item => item.provenance.state === "fetch_failed")).toBe(true);
     const fallback = assessPositionEvidence({ ...base, source: "manual", freshness: "unknown", fetchStatus: "failed" });
     expect(fallback.dimensions.every(item => item.provenance.state === "fallback")).toBe(true);
