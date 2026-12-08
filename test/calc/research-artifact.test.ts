@@ -22,6 +22,7 @@ const evidence = {
   dimensions: [{
     key: "trend", label: "Trend", level: "limited", points: 5, maxPoints: 10,
     detail: "Trend evidence is limited.",
+    epistemic: "unknown",
     provenance: { state: "partial", source: "Yahoo Finance", observedAt: "2026-12-08", detail: "Only partial trend evidence is available." },
   }],
   limitations: ["ATR percentile is unavailable."], nextEvidence: ["Wait for more dated candles."],
@@ -58,7 +59,7 @@ describe("structured deterministic research artifact", () => {
     expect(artifact.invalidation).toEqual({ level: 95, basis: "A close above the invalidation level." });
     expect(artifact.nextAction).toMatchObject({ action: "REDUCE_RISK", label: "Reduce Risk", reviewAt: "next daily close" });
     expect(artifact.newsAssessment).toMatchObject({ status: "checked", signal: "unavailable", checkedAt: "2026-12-08T00:00:00.000Z" });
-    expect(artifact.dataQuality.provenance[0]).toMatchObject({ state: "partial", source: "Yahoo Finance", observedAt: "2026-12-08" });
+    expect(artifact.dataQuality.provenance[0]).toMatchObject({ state: "partial", epistemic: "unknown", source: "Yahoo Finance", observedAt: "2026-12-08" });
     expect(artifact.isProbability).toBe(false);
   });
 
