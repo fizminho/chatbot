@@ -23,7 +23,7 @@ vi.mock("../src/data/yahoo",()=>({
 vi.mock("../src/data/yahoo-symbol",()=>({resolveBursaYahooSymbol:vi.fn(async()=> "TEST.KL")}));
 vi.mock("../src/data/fx",async()=>{
  const actual=await vi.importActual<typeof import("../src/data/fx")>("../src/data/fx");
- return {...actual,getUsdMyrRate:vi.fn(async()=>({rate:4.4,asOf:"2026-12-04"}))};
+ return {...actual,getUsdMyrRate:vi.fn(async()=>({rate:4.4,asOf:malaysiaDate(Date.now())}))};
 });
 
 function fakeD1(){
