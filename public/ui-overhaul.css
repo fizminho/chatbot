@@ -1336,7 +1336,6 @@ html {
   animation: none !important;
 }
 
-.research-artifact-panel{display:block}
 .research-artifact-content{display:grid;gap:1rem}
 .research-artifact-section{border-top:1px solid var(--line);padding-top:.85rem}
 .research-artifact-section h3{font-size:.92rem;margin:0 0 .55rem}
