@@ -31,7 +31,7 @@ export function expectedCompletedSessionDate(market: "US" | "MY", malaysiaAsOfDa
 /** Count actual observed exchange sessions after a decision date, excluding dates beyond the completed-session cutoff. */
 export function countObservedTradingSessionsSinceDrop(sessionDates: string[], dropDate: string, throughDate: string | null): number {
   const valid = (value: string): boolean => {
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
     const parsed = Date.parse(value + "T00:00:00Z");
     return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value;
   };
