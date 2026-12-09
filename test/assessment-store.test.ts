@@ -1,8 +1,8 @@
 import {describe,it,expect} from "vitest";
 import type {D1Database} from "../src/types";
-import {loadLoserAssessments,saveLoserAssessments,providerSessionDate,resolveLoserResultTtlMs} from "../src/calc/losers/assessment-store";
+import {loadLoserAssessments,saveLoserAssessments,providerSessionDate,resolveLoserResultTtlMs,LOSER_ASSESSMENT_POLICY_VERSION} from "../src/calc/losers/assessment-store";
 
-function fakeD1(rows:Array<{ticker:string;session_date:string;payload_json:string;saved_at:string}>=[]){
+function fakeD1(rows:Array<{ticker:string;session_date:string;provider_fingerprint:string;policy_version:string;payload_json:string;saved_at:string}>=[]){
  const prepared:Array<{sql:string;values:unknown[]}>=[];const batches:number[]=[];
  const db={
   prepare(sql:string){const row={sql,values:[] as unknown[]};prepared.push(row);
@@ -24,7 +24,7 @@ describe("Daily Losers saved assessments",()=>{
  });
  it("upserts in one batch and prunes old rows",async()=>{
   const state=fakeD1();
-  await saveLoserAssessments(state.db,[{market:"US",ticker:"abc",sessionDate:"2026-12-04",payload:{a:1}}],new Date("2026-12-05T00:00:00Z"));
+  await saveLoserAssessments(state.db,[{market:"US",ticker:"abc",sessionDate:"2026-12-04",providerFingerprint:"snapshot-1",payload:{a:1}}],new Date("2026-12-05T00:00:00Z"));
   expect(state.batches).toEqual([2]);
   expect(state.prepared[0].sql).toContain("ON CONFLICT(market,ticker,session_date) DO UPDATE");
   expect(state.prepared[0].values.slice(0,3)).toEqual(["US","ABC","2026-12-04"]);
@@ -32,11 +32,11 @@ describe("Daily Losers saved assessments",()=>{
  });
  it("returns only rows matching the wanted session and skips malformed payloads",async()=>{
   const state=fakeD1([
-   {ticker:"AAA",session_date:"2026-12-04",payload_json:'{"x":1}',saved_at:"2026-12-04T10:00:00Z"},
-   {ticker:"BBB",session_date:"2026-12-03",payload_json:'{"x":2}',saved_at:"2026-12-04T10:00:00Z"},
-   {ticker:"CCC",session_date:"2026-12-04",payload_json:"{bad",saved_at:"2026-12-04T10:00:00Z"},
+   {ticker:"AAA",session_date:"2026-12-04",provider_fingerprint:"snapshot-aaa",policy_version:LOSER_ASSESSMENT_POLICY_VERSION,payload_json:'{"x":1}',saved_at:"2026-12-04T10:00:00Z"},
+   {ticker:"BBB",session_date:"2026-12-03",provider_fingerprint:"snapshot-bbb",policy_version:LOSER_ASSESSMENT_POLICY_VERSION,payload_json:'{"x":2}',saved_at:"2026-12-04T10:00:00Z"},
+   {ticker:"CCC",session_date:"2026-12-04",provider_fingerprint:"snapshot-ccc",policy_version:LOSER_ASSESSMENT_POLICY_VERSION,payload_json:"{bad",saved_at:"2026-12-04T10:00:00Z"},
   ]);
-  const found=await loadLoserAssessments(state.db,"US",new Map([["AAA","2026-12-04"],["BBB","2026-12-04"],["CCC","2026-12-04"]]),3600000,new Date("2026-12-04T11:00:00Z"));
+  const found=await loadLoserAssessments(state.db,"US",new Map([["AAA","2026-12-04"],["BBB","2026-12-04"],["CCC","2026-12-04"]]),3600000,new Map([["AAA","snapshot-aaa"],["BBB","snapshot-bbb"],["CCC","snapshot-ccc"]]),new Date("2026-12-04T11:00:00Z"));
   expect([...found.keys()]).toEqual(["AAA"]);
  });
 });

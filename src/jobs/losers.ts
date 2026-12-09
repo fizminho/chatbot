@@ -8,7 +8,7 @@ import { countWeekdaySessions, expectedCompletedSessionDate } from "../calc/lose
 import { classifyDropCause } from "../calc/losers/drop-cause";
 import { upsertLoserJournal, upsertLoserWatchlist, markLoserWatchlistTriggered, getPreviousLoserRegimeInput, listPendingLoserOutcomes, listActiveLoserWatchlistWithSymbols, upsertLoserOutcomes, listPendingLoserBaselineQueue, claimLoserBaselineQueue, markLoserBaselineQueue, normalizeLoserBaselineBatchSize, resolveLoserBatchCeiling } from "../calc/losers/journal";
 import { loadLoserNews } from "../news/losers";
-import { saveLoserAssessments, hasLoserAssessment, resolveLoserResultTtlMs, type LoserAssessmentToSave } from "../calc/losers/assessment-store";
+import { saveLoserAssessments, hasLoserAssessment, resolveLoserResultTtlMs, loserProviderSnapshotFingerprint, type LoserAssessmentToSave } from "../calc/losers/assessment-store";
 import { getBursaEquityTickToPriceRatioPct } from "../calc/ticks";
 import type { Env } from "../types";
 
@@ -97,7 +97,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
     let alreadyFullyAssessed=false;
     try{const features=JSON.parse(existingJournal.features_json) as {fullUniverseAssessment?:unknown;shortlisted?:unknown};alreadyFullyAssessed=features.fullUniverseAssessment===true||features.shortlisted===true;}catch{/* malformed journal metadata is not trusted */}
     // Only skip when the displayable assessment is also saved; otherwise recompute so the list can render it.
-    if(alreadyFullyAssessed&&await hasLoserAssessment(env.DB,queued.market,queued.ticker,queued.provider_session_date,resultTtlMs).catch(()=>false)){await markLoserBaselineQueue(env.DB,queued.id,"processed",null);summary.baselineQueueProcessed++;continue;}
+    if(alreadyFullyAssessed&&await hasLoserAssessment(env.DB,queued.market,queued.ticker,queued.provider_session_date,resultTtlMs,loserProviderSnapshotFingerprint({ticker:queued.ticker,price:queued.provider_price,changePercent:queued.provider_change_pct,volume:queued.provider_volume,tradedValue:queued.provider_traded_value,providerAsOf:queued.provider_as_of,tradingStatus:queued.trading_status})).catch(()=>false)){await markLoserBaselineQueue(env.DB,queued.id,"processed",null);summary.baselineQueueProcessed++;continue;}
    }
    const benchmark=benchmarks.get(queued.market)??null;
    if(!benchmark){await markLoserBaselineQueue(env.DB,queued.id,"defer","Benchmark history unavailable; retry after cooldown.");summary.baselineQueueDeferred++;continue;}
@@ -166,7 +166,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
      regimeConfirmed:assessment.regimeConfirmed,highVol:assessment.highVol,relativeStrength60:assessment.relativeStrength60,
      volatilitySizeFactor:assessment.plan.volatilitySizeFactor,materialNegativeNews:news?.materialNegative??(drop.dropCause==="market_wide"?false:null),
      newsStatus:news?.status??(drop.dropCause==="market_wide"?"not_required":"not_checked"),planReasons:assessment.plan.reasons}});
-   assessmentRowsToSave.push({market:queued.market,ticker:queued.ticker,sessionDate:queued.provider_session_date,payload:{
+   assessmentRowsToSave.push({market:queued.market,ticker:queued.ticker,sessionDate:queued.provider_session_date,providerFingerprint:loserProviderSnapshotFingerprint({ticker:queued.ticker,price:queued.provider_price,changePercent:queued.provider_change_pct,volume:queued.provider_volume,tradedValue:queued.provider_traded_value,providerAsOf:queued.provider_as_of,tradingStatus:queued.trading_status}),payload:{
     ticker:queued.ticker,yahooSymbol,name:queued.name,price:queued.provider_price,changePercent:queued.provider_change_pct,volume:queued.provider_volume,
     tradedValue:queued.provider_traded_value,market:queued.market,providerAsOf:queued.provider_as_of,tradingStatus:queued.trading_status??undefined,
     suspensionStatus:queued.market==="MY"?(queued.trading_status??"unknown"):"not_applicable",...liquidity,liquidityStatus:"liquid",
@@ -178,9 +178,14 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
    }});
    processedQueueIds.push(queued.id);
   }
-  if(assessmentRowsToSave.length)try{await saveLoserAssessments(env.DB,assessmentRowsToSave);}catch(error){console.warn("Daily Losers assessment save failed",error instanceof Error?error.message:"unknown error");}
-  if(queueJournalRows.length)await upsertLoserJournal(env.DB,queueJournalRows);
-  for(const id of processedQueueIds){await markLoserBaselineQueue(env.DB,id,"processed",null);summary.baselineQueueProcessed++;}
+  let assessmentSaveSucceeded=true;
+  if(assessmentRowsToSave.length)try{await saveLoserAssessments(env.DB,assessmentRowsToSave);}catch(error){
+   assessmentSaveSucceeded=false;
+   console.warn("Daily Losers assessment save failed",error instanceof Error?error.message:"unknown error");
+   for(const id of processedQueueIds){await markLoserBaselineQueue(env.DB,id,"retry","Assessment persistence failed; retry after cooldown.");summary.baselineQueueDeferred++;}
+  }
+  if(assessmentSaveSucceeded&&queueJournalRows.length)await upsertLoserJournal(env.DB,queueJournalRows);
+  if(assessmentSaveSucceeded)for(const id of processedQueueIds){await markLoserBaselineQueue(env.DB,id,"processed",null);summary.baselineQueueProcessed++;}
   const outcomeRecords:Parameters<typeof upsertLoserOutcomes>[1]=[];
   const researchJournalRows:Parameters<typeof upsertLoserJournal>[1]=[];
   const watchlistEvidence:Array<{

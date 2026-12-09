@@ -128,7 +128,7 @@ export async function listPendingLoserOutcomes(db: D1Database, asOfDate: string,
   const result = await db.prepare(`SELECT j.id,j.market,j.ticker,j.yahoo_symbol,j.as_of_date,j.close,j.stop
     FROM loser_candidate_journal j
     WHERE j.in_pool=1 AND j.as_of_date<?
-      AND (SELECT COUNT(*) FROM loser_outcome o WHERE o.journal_id=j.id)<4
+      AND ((SELECT COUNT(*) FROM loser_outcome o WHERE o.journal_id=j.id)<4 OR EXISTS (SELECT 1 FROM loser_outcome incomplete WHERE incomplete.journal_id=j.id AND incomplete.fwd_excess_vs_benchmark_pct IS NULL))
     ORDER BY j.as_of_date ASC,j.market,j.ticker LIMIT ?`)
     .bind(asOfDate,boundedLimit).all<PendingLoserOutcomeJournalRow>();
   return result.results ?? [];
@@ -182,7 +182,9 @@ export async function upsertLoserOutcomes(db: D1Database, records: LoserOutcomeR
     return db.prepare(`INSERT INTO loser_outcome
       (journal_id,horizon_days,fwd_return_pct,fwd_excess_vs_benchmark_pct,mae_pct,mfe_pct,stop_hit,resolved_at)
       VALUES (?,?,?,?,?,?,?,?)
-      ON CONFLICT(journal_id,horizon_days) DO NOTHING`)
+      ON CONFLICT(journal_id,horizon_days) DO UPDATE SET
+      fwd_excess_vs_benchmark_pct=COALESCE(loser_outcome.fwd_excess_vs_benchmark_pct,excluded.fwd_excess_vs_benchmark_pct),
+      resolved_at=CASE WHEN loser_outcome.fwd_excess_vs_benchmark_pct IS NULL AND excluded.fwd_excess_vs_benchmark_pct IS NOT NULL THEN excluded.resolved_at ELSE loser_outcome.resolved_at END`)
       .bind(journalId,outcome.horizonDays,outcome.fwdReturnPct,outcome.fwdExcessVsBenchmarkPct,outcome.maePct,outcome.mfePct,outcome.stopHit===null?null:outcome.stopHit?1:0,outcome.resolvedAt);
   });
   await db.batch(statements);

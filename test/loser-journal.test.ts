@@ -55,7 +55,8 @@ describe("Daily Losers journal persistence",()=>{
     const outcome={horizonDays:5 as const,fwdReturnPct:4,fwdExcessVsBenchmarkPct:2,maePct:-3,mfePct:6,stopHit:false,resolvedAt:"2026-12-31T00:00:00.000Z"};
     expect(await upsertLoserOutcomes(state.db,[{journalId:"journal-1",outcome}])).toBe(1);
     expect(state.batches[0][0].sql).toContain("ON CONFLICT(journal_id,horizon_days)");
-    expect(state.batches[0][0].sql).toContain("DO NOTHING");
+    expect(state.batches[0][0].sql).toContain("DO UPDATE SET");
+    expect(state.batches[0][0].sql).toContain("COALESCE(loser_outcome.fwd_excess_vs_benchmark_pct,excluded.fwd_excess_vs_benchmark_pct)");
     expect(state.batches[0][0].values).toContain(0);
   });
   it("loads only a valid previous regime evidence snapshot",async()=>{
