@@ -321,7 +321,7 @@ describe("UI-12D analysis and research separation",()=>{
   expect(analysis).toContain('data-view="opportunities"');
   expect(analysis).toContain("not evidence of net selling or a buy signal");
   expect(analysis).toContain("hypothetical and read-only");
-  expect(opportunityJs).toContain("Only confirmed V2 potential setups are displayed.");
+  expect(opportunityJs).toContain("V1 Potential Buy uses the original opportunity, portfolio-fit and budget sizing calculation.");
   expect(html).toContain("separate technical setup and portfolio-fit simulation");
  });
  it("styles the three analysis tasks responsively without changing calculations",()=>{
@@ -397,6 +397,6 @@ describe("Daily Losers live queue progress",()=>{
  });
  it("does not display the historical all-session pending count as the current market queue",()=>{
   expect(opportunityJs).not.toContain('" · Pending "+processing.pendingCandidates');
-  expect(opportunityJs).toContain("Only confirmed V2 potential setups are displayed.");
+  expect(opportunityJs).toContain("V1 Potential Buy uses the original opportunity, portfolio-fit and budget sizing calculation.");
  });
 });
