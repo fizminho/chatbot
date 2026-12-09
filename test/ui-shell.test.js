@@ -148,13 +148,13 @@ describe("Daily Losers full-universe potential setup screen",()=>{
   expect(html).toContain("Refresh US list");
   expect(html).toContain("Refresh Bursa list");
   expect(html).toContain("Potential Setups");
-  expect(html).toContain("Confirmed potential setups");
+  expect(html).toContain("Potential buys and confirmed setups");
   expect(html).toContain("Process remaining queue");
   expect(html).not.toContain("Top 20 Losers");
-  expect(html).not.toContain('id="losers-us-budget"');
+  expect(html).toContain('id="losers-us-budget"');
   expect(appJs).toContain("/api/opportunities/losers");
   expect(opportunityJs).toContain("candidate_stabilising");
-  expect(opportunityJs).toContain("Trigger / SL / TP");
+  expect(opportunityJs).toContain("V1 Potential Buy / V2 Research");
  });
  it("keeps the shared basket and live evaluation while hiding non-setup watchlists",()=>{
   for(const id of ["losers-basket-budget","losers-basket-currency","losers-basket-max-names","losers-basket-plan","losers-basket-result","losers-evaluation-load","losers-evaluation-result"])expect(html).toContain(`id="${id}"`);
@@ -172,35 +172,43 @@ describe("Daily Losers full-universe potential setup screen",()=>{
   expect(basketUi).not.toContain("innerHTML");
   expect(evaluationUi).not.toContain("innerHTML");
  });
- it("refreshes the provider universe instead of running legacy v1 analysis for every ticker",()=>{
-  const refresh=appJs.slice(appJs.indexOf("async function analyseLoserMarket("),appJs.indexOf("\nasync function refreshLoserList(",appJs.indexOf("async function analyseLoserMarket(")));
-  expect(refresh).toContain("refreshLoserList(market.market)");
-  expect(refresh).not.toContain("/api/opportunities/analyse");
-  const providerRefresh=appJs.slice(appJs.indexOf("async function refreshLoserList("),appJs.indexOf("\nasync function runLoserBaselineBatch("));
-  expect(appJs).toContain("/api/opportunities/losers?market=");
-  expect(providerRefresh).toContain("p.potentialSetups");
-  expect(opportunityJs).toContain('el("button","secondary-button","Refresh provider data")');
-  expect(appJs).not.toContain("No new shortlist or AI selection was requested.");
+ it("runs the original V1 opportunity analysis separately from the V2 research queue",()=>{
+  expect(html).toContain('id="losers-us-budget"');
+  expect(html).toContain('id="losers-my-budget"');
+  expect(appJs).toContain("async function runLegacyV1Market(market,button=null)");
+  expect(appJs).toContain('fetch("/api/opportunities/analyse"');
+  expect(appJs).toContain("spend:budget");
+  expect(appJs).toContain("candidate.yahooSymbol=analysis.yahooSymbol||candidate.yahooSymbol");
+  expect(appJs).not.toContain("candidate.symbolResolutionError||!candidate.yahooSymbol");
+  expect(appJs).toContain("candidate.analysisResult=");
+  expect(appJs).toContain("await runLegacyV1Market(updated)");
+  expect(appJs).toContain('fetchLoserList(market,"assessments")');
+  expect(opportunityJs).toContain('el("button","secondary-button","Refresh V1 analysis")');
+  expect(opportunityJs).toContain('candidate.analysisResult.verdict==="potential_setup"');
+  expect(opportunityJs).toContain('candidate.losersV2?.plan?.losersVerdict==="candidate_stabilising"');
+  expect(opportunityJs).toContain('renderSavedLoserResult(v1Cell,candidate.analysisResult,market)');
+  expect(opportunityJs).toContain("renderLoserV2Result(v2Cell,candidate.losersV2,market)");
+  expect(opportunityJs).toContain("V1 Potential Buy");
   expect(appJs).toContain('const LOSER_SNAPSHOT_KEY="sembang-losers-snapshot-v2"');
   expect(appJs).toContain("restoreLoserSnapshot();");
+  expect(appJs).toContain("budget.value=String(market.v1AnalysisBudget)");
   expect(appJs).toContain('refreshLoserList("US")');
   expect(appJs).toContain('refreshLoserList("MY")');
   expect(appJs).toContain('"/api/opportunities/losers?market="+market+"&refresh="+encodeURIComponent(refreshMode)');
-   expect(appJs).toContain('fetchLoserList(market,"assessments")');
  });
 });
 
 
 describe("frontend ES module boundary", () => {
   it("loads the app as browser modules and keeps shared view helpers outside the entry point", () => {
-    expect(html).toContain('<script type="module" src="/app.js?v=20261208-losers-full-universe"></script>');
+    expect(html).toContain('<script type="module" src="/app.js?v=20261209-v1-v2"></script>');
     expect(appJs).toContain('from "./modules/dom.js"');
     expect(appJs).toContain('from "./modules/format.js"');
     expect(chatJs).toContain('from "./markdown.js"');
     expect(newsJs).toContain('from "./markdown.js"');
     expect(appJs).toContain('from "./modules/decision.js"');
     expect(appJs).toContain('from "./modules/position.js?v=20261208-shared-research"');
-    expect(appJs).toContain('from "./modules/opportunities.js?v=20261208-full-universe"');
+    expect(appJs).toContain('from "./modules/opportunities.js?v=20261209-v1-v2"');
     expect(appJs).toContain('from "./modules/dashboard.js?v=20261208-v3-triggers"');
     expect(appJs).toContain('from "./modules/news.js"');
     expect(appJs).toContain('from "./modules/holdings.js"');
@@ -315,7 +323,7 @@ describe("UI-12D analysis and research separation",()=>{
   expect(analysis).toContain('data-view="opportunities"');
   expect(analysis).toContain("not evidence of net selling or a buy signal");
   expect(analysis).toContain("hypothetical and read-only");
-  expect(opportunityJs).toContain("Only confirmed V2 potential setups are displayed.");
+  expect(opportunityJs).toContain("V1 Potential Buy uses the original opportunity, portfolio-fit and budget sizing calculation.");
   expect(html).toContain("separate technical setup and portfolio-fit simulation");
  });
  it("styles the three analysis tasks responsively without changing calculations",()=>{
@@ -391,6 +399,6 @@ describe("Daily Losers live queue progress",()=>{
  });
  it("does not display the historical all-session pending count as the current market queue",()=>{
   expect(opportunityJs).not.toContain('" · Pending "+processing.pendingCandidates');
-  expect(opportunityJs).toContain("Only confirmed V2 potential setups are displayed.");
+  expect(opportunityJs).toContain("V1 Potential Buy uses the original opportunity, portfolio-fit and budget sizing calculation.");
  });
 });
