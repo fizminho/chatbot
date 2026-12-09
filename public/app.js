@@ -727,14 +727,58 @@ async function loadLoserEvaluation(){
  }catch(error){if(root)root.textContent=error instanceof Error?error.message:"Live evaluation unavailable."}
  finally{button.disabled=false;button.textContent="Load evaluation"}
 }
-async function analyseLoserMarket(market){
- return refreshLoserList(market.market);
+async function analyseLoserMarket(market,button=null){
+ return runLegacyV1Market(market,button);
+}
+async function runLegacyV1Market(market,button=null){
+ const status=$("#losers-status"),currency=market.market==="US"?"USD":"MYR";
+ const budget=Number($(market.market==="US"?"#losers-us-budget":"#losers-my-budget")?.value);
+ if(!Number.isFinite(budget)||budget<=0){status.textContent="Enter a positive "+currency+" V1 analysis budget.";return}
+ const candidates=(market.candidates||[]).filter(candidate=>candidate.liquidityStatus==="liquid");
+ if(!candidates.length){status.textContent=market.market+" has no liquidity-qualified candidates for V1 analysis.";return}
+ market.v1AnalysisBudget=budget;
+ if(button){button.disabled=true;button.textContent="Analysing V1…"}
+ let done=0,failed=0;
+ try{
+  for(let offset=0;offset<candidates.length;offset+=2){
+   await Promise.all(candidates.slice(offset,offset+2).map(async candidate=>{
+    if(candidate.symbolResolutionError||!candidate.yahooSymbol){
+     candidate.analysisResult={status:"failure",label:"Symbol unavailable",message:candidate.symbolResolutionError||"No verified Yahoo Finance symbol was resolved."};
+     failed++;done++;persistLoserSnapshot();return;
+    }
+    try{
+     const payload={ticker:candidate.ticker,yahooSymbol:candidate.yahooSymbol,assetType:"equity",currency,volatilityClass:"normal",quantity:null,spend:budget};
+     const response=await fetch("/api/opportunities/analyse",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(payload),cache:"no-store"});
+     const analysis=await response.json();if(!response.ok)throw new Error(analysis.message||analysis.error||"V1 analysis unavailable");
+     const a=analysis.analysis,b=analysis.bracket;
+     candidate.analysisResult={status:"success",verdict:a.verdict,quantity:a.estimatedQuantity,stopLoss:b.stopLoss,takeProfit1:b.takeProfit1,fee:analysis.feeEstimate?analysis.feeEstimate.totalKnownFees:null,reasons:a.reasons||[],analysedAt:new Date().toISOString()};
+    }catch(error){
+     candidate.analysisResult={status:"failure",label:"Unavailable",message:error instanceof Error?error.message:"V1 analysis failed",analysedAt:new Date().toISOString()};
+     failed++;
+    }
+    done++;persistLoserSnapshot();
+   }));
+   market.v1AnalysisAt=new Date().toISOString();
+   renderLoserMarkets(loserMarkets,analyseLoserMarket);
+   status.textContent=market.market+" V1 analysis "+done+"/"+candidates.length+" completed · "+failed+" unavailable.";
+  }
+  market.v1AnalysisAt=new Date().toISOString();persistLoserSnapshot();renderLoserMarkets(loserMarkets,analyseLoserMarket);
+  const potential=candidates.filter(candidate=>candidate.analysisResult?.status==="success"&&candidate.analysisResult.verdict==="potential_setup").length;
+  status.textContent=market.market+" V1 refreshed · "+potential+" potential buys · "+failed+" unavailable. V2 research remains separate.";
+ }finally{
+  if(button){button.disabled=false;button.textContent="Refresh V1 analysis"}
+ }
 }
 async function fetchLoserList(market,refreshMode="1"){
  const response=await fetch("/api/opportunities/losers?market="+market+"&refresh="+encodeURIComponent(refreshMode),{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
  if(!response.ok)throw new Error(data.message||data.error||"List refresh failed.");
  const updated=(data.markets||[]).find(item=>item.market===market);
  if(!updated)throw new Error("No "+market+" result returned.");
+ if(refreshMode==="assessments"){
+  const previous=loserMarkets.find(item=>item.market===market),saved=new Map((previous?.candidates||[]).map(candidate=>[candidate.ticker,candidate.analysisResult]));
+  updated.candidates=(updated.candidates||[]).map(candidate=>({...candidate,analysisResult:candidate.analysisResult??saved.get(candidate.ticker)}));
+  updated.v1AnalysisAt=previous?.v1AnalysisAt??null;updated.v1AnalysisBudget=previous?.v1AnalysisBudget??null;
+ }
  loserMarkets=[...loserMarkets.filter(item=>item.market!==market),updated].sort((x,y)=>x.market==="US"?-1:1);
  persistLoserSnapshot();renderLoserMarkets(loserMarkets,analyseLoserMarket);
  return updated;
@@ -813,6 +857,7 @@ async function refreshLoserList(market){
  try{
   const updated=await fetchLoserList(market);
   if(updated.error){status.textContent=updated.error;return}
+  await runLegacyV1Market(updated);
   const processing=updated.processing||{};
   const liveQueue=await refreshLoserQueueStatus(),marketQueue=liveQueue?.markets?.[market];
   const ready=Math.max(0,Number(marketQueue?.ready)||0);
