@@ -148,10 +148,10 @@ describe("Daily Losers full-universe potential setup screen",()=>{
   expect(html).toContain("Refresh US list");
   expect(html).toContain("Refresh Bursa list");
   expect(html).toContain("Potential Setups");
-  expect(html).toContain("Confirmed potential setups");
+  expect(html).toContain("Potential buys and confirmed setups");
   expect(html).toContain("Process remaining queue");
   expect(html).not.toContain("Top 20 Losers");
-  expect(html).not.toContain('id="losers-us-budget"');
+  expect(html).toContain('id="losers-us-budget"');
   expect(appJs).toContain("/api/opportunities/losers");
   expect(opportunityJs).toContain("candidate_stabilising");
   expect(opportunityJs).toContain("Trigger / SL / TP");
@@ -198,14 +198,14 @@ describe("Daily Losers full-universe potential setup screen",()=>{
 
 describe("frontend ES module boundary", () => {
   it("loads the app as browser modules and keeps shared view helpers outside the entry point", () => {
-    expect(html).toContain('<script type="module" src="/app.js?v=20261208-losers-full-universe"></script>');
+    expect(html).toContain('<script type="module" src="/app.js?v=20261209-v1-v2"></script>');
     expect(appJs).toContain('from "./modules/dom.js"');
     expect(appJs).toContain('from "./modules/format.js"');
     expect(chatJs).toContain('from "./markdown.js"');
     expect(newsJs).toContain('from "./markdown.js"');
     expect(appJs).toContain('from "./modules/decision.js"');
     expect(appJs).toContain('from "./modules/position.js?v=20261208-shared-research"');
-    expect(appJs).toContain('from "./modules/opportunities.js?v=20261208-full-universe"');
+    expect(appJs).toContain('from "./modules/opportunities.js?v=20261209-v1-v2"');
     expect(appJs).toContain('from "./modules/dashboard.js?v=20261208-v3-triggers"');
     expect(appJs).toContain('from "./modules/news.js"');
     expect(appJs).toContain('from "./modules/holdings.js"');
