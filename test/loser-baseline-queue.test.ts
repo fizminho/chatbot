@@ -63,9 +63,11 @@ describe("Daily Losers baseline validation queue",()=>{
   expect(state.batches).toHaveLength(1);
   expect(state.prepared[0].sql).toContain("INSERT INTO loser_baseline_queue");
   expect(state.prepared[0].sql).toContain("ON CONFLICT(market,ticker,provider_session_date) DO UPDATE SET");
-  expect(state.prepared[0].sql).toContain("status=CASE WHEN loser_baseline_queue.status='processed' AND NOT EXISTS");
+  expect(state.prepared[0].sql).toContain("status=CASE WHEN loser_baseline_queue.status IN ('processed','rejected')");
+  expect(state.prepared[0].sql).toContain("provider_price IS NOT excluded.provider_price");
+  expect(state.prepared[0].sql).toContain("last_error=CASE WHEN");
   expect(state.prepared[0].sql).toContain("json_extract(j.features_json,'$.fullUniverseAssessment')=1");
-  expect(state.prepared[0].sql).toContain("attempts=CASE WHEN loser_baseline_queue.status='processed' AND NOT EXISTS");
+  expect(state.prepared[0].sql).toContain("attempts=CASE WHEN (");
   expect(state.prepared[0].values).toContain("2026-12-04");
   expect(state.prepared[0].values).toContain("1155.KL");
  });
