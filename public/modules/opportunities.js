@@ -31,7 +31,7 @@ function renderLoserV2Result(cell,assessment,market){
  const levels=verdict==="candidate_stabilising"
   ?"Trigger "+value(plan.trigger)+" · SL "+value(plan.stopLoss)+" · TP "+value(plan.target)+" · R "+(Number.isFinite(plan.riskReward)?number(plan.riskReward,2):"N/A")
   :"Trigger "+value(plan.trigger)+" · Plan pending trigger";
- const detail=el("small","loser-detail","Cause "+cause.replaceAll("_"," ")+" · "+trend.replaceAll("_"," ")+" · Stable "+stable+" ("+checklist+") · News "+news.replaceAll("_"," ")+" · "+levels+" · Legacy map "+String(plan.legacyVerdict||"unavailable").replaceAll("_"," "));
+ const detail=el("small","loser-detail","Cause "+cause.replaceAll("_"," ")+" · "+trend.replaceAll("_"," ")+" · Stable "+stable+" ("+checklist+") · News "+news.replaceAll("_"," ")+" · "+levels);
  cell.replaceChildren(badge,detail);
  cell.title=[...(plan.reasons||[]),...(assessment.notes||[])].join(" ");
 }
