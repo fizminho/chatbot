@@ -32,7 +32,7 @@ export async function getDailyLosers(market:"US"|"MY",oanorApiKey:string|undefin
   const payload=await response.json() as YahooScreenerPayload,candidates:MarketLoser[]=[];
   for(const quote of payload.finance?.result?.[0]?.quotes??[]){
    const ticker=String(quote.symbol??"").trim().toUpperCase(),price=finite(quote.regularMarketPrice),changePercent=finite(quote.regularMarketChangePercent),volume=finite(quote.regularMarketVolume),regularMarketTime=finite(quote.regularMarketTime),providerAsOf=regularMarketTime===null?null:new Date(regularMarketTime*1000).toISOString();
-   if(!/^[A-Z]{1,5}$/.test(ticker)||quote.quoteType!=="EQUITY"||price===null||price<=0||changePercent===null||changePercent>=0)continue;
+   if(!/^[A-Z][A-Z0-9]{0,5}(?:[.-][A-Z0-9]{1,3})?$/.test(ticker)||/(?:[-.]WS|[-.]WT|[-.]W|[-.]U|[-.]UN)$/.test(ticker)||quote.quoteType!=="EQUITY"||price===null||price<=0||changePercent===null||changePercent>=0)continue;
    candidates.push({ticker,yahooSymbol:ticker,name:String(quote.shortName??quote.longName??ticker),price,changePercent,volume,tradedValue:volume===null?null:price*volume,market:"US",providerAsOf});
   }
   if(!candidates.length)throw new Error("Yahoo Finance returned no eligible US ordinary shares.");
