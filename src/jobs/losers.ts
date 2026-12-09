@@ -1,5 +1,5 @@
 import { malaysiaDate } from "../time";
-import { getYahooDailyData, yahooCandleDate } from "../data/yahoo";
+import { getCachedYahooDailyData, getYahooDailyData, yahooCandleDate } from "../data/yahoo";
 import { resolveBursaYahooSymbol } from "../data/yahoo-symbol";
 import { calculateLiquidityMetrics, BURSA_LIQUIDITY_RULES, US_LIQUIDITY_RULES } from "../data/movers";
 import { buildLosersAssessment } from "../calc/losers/assessment";
@@ -64,11 +64,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
   const benchmarks=new Map<"US"|"MY",Awaited<ReturnType<typeof getYahooDailyData>>|null>();
   for(const market of markets){
    const symbol=market==="US"?"^GSPC":"^KLSE";
-   let benchmarkCached=false;
-   if(env.CACHE){
-    const cached=await env.CACHE.get("market:yahoo:daily:v5:"+symbol);
-    if(cached){try{const parsed=JSON.parse(cached) as {symbol?:string;candles?:unknown};benchmarkCached=parsed.symbol===symbol&&Array.isArray(parsed.candles)&&parsed.candles.length>0;}catch{/* refresh malformed cache */}}
-   }
+   const benchmarkCached=!!await getCachedYahooDailyData(symbol,env.CACHE);
    if(!benchmarkCached){if(summary.yahooSymbolsUsed>=12)continue;summary.yahooSymbolsUsed++;}
    try{benchmarks.set(market,await getYahooDailyData(symbol,env.CACHE));}
    catch{benchmarks.set(market,null);console.warn("Daily Losers benchmark unavailable",market,symbol);}
@@ -81,11 +77,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
    for(const queued of baselineQueueRows){
     const symbol=queued.yahoo_symbol;
     if(!(queued.market==="US"||/^\d{4,6}\.KL$/.test(symbol))||prefetchedDaily.has(symbol))continue;
-    let cached=false;
-    if(env.CACHE){
-     const text=await env.CACHE.get("market:yahoo:daily:v5:"+symbol);
-     if(text){try{const parsed=JSON.parse(text) as {symbol?:string;candles?:unknown};cached=parsed.symbol===symbol&&Array.isArray(parsed.candles)&&parsed.candles.length>0;}catch{/* refetch malformed history */}}
-    }
+    const cached=!!await getCachedYahooDailyData(symbol,env.CACHE);
     if(!cached){if(summary.yahooSymbolsUsed>=12)continue;summary.yahooSymbolsUsed++;}
     prefetchedDaily.set(symbol,getYahooDailyData(symbol,env.CACHE).then(daily=>({ok:true as const,daily}),error=>({ok:false as const,error})));
    }
@@ -111,11 +103,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
     if(!resolved){await markLoserBaselineQueue(env.DB,queued.id,"rejected","Bursa Yahoo symbol could not be resolved.");summary.baselineQueueRejected++;continue;}
     yahooSymbol=resolved;
    }
-   let hasDailyCache=false;
-   if(env.CACHE){
-    const cachedText=await env.CACHE.get("market:yahoo:daily:v5:"+yahooSymbol);
-    if(cachedText){try{const parsed=JSON.parse(cachedText) as {symbol?:string;candles?:unknown};hasDailyCache=parsed.symbol===yahooSymbol&&Array.isArray(parsed.candles)&&parsed.candles.length>0;}catch{/* refresh malformed history */}}
-   }
+   const hasDailyCache=!!await getCachedYahooDailyData(yahooSymbol,env.CACHE);
    const prefetched=prefetchedDaily.get(yahooSymbol);
    let daily:Awaited<ReturnType<typeof getYahooDailyData>>;
    if(prefetched){
@@ -195,11 +183,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
   }>=[];
   const newsCandidates:Array<{ticker:string;name:string;market:"US"|"MY";dropCause:ReturnType<typeof classifyDropCause>["dropCause"];residualZ:number|null}>=[];
   for(const group of selected){
-   let cachedDaily=false;
-   if(env.CACHE){
-    const cached=await env.CACHE.get("market:yahoo:daily:v5:"+group.yahooSymbol);
-    if(cached){try{const parsed=JSON.parse(cached) as {symbol?:string;candles?:unknown};cachedDaily=parsed.symbol===group.yahooSymbol&&Array.isArray(parsed.candles)&&parsed.candles.length>0;}catch{/* refresh malformed cache */}}
-   }
+   const cachedDaily=!!await getCachedYahooDailyData(group.yahooSymbol,env.CACHE);
    if(!cachedDaily){if(summary.yahooSymbolsUsed>=12)break;summary.yahooSymbolsUsed++;}
    let daily:Awaited<ReturnType<typeof getYahooDailyData>>;
    try{daily=await getYahooDailyData(group.yahooSymbol,env.CACHE);}
