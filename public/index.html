@@ -141,7 +141,7 @@
         </section>
 
         <section id="view-movers" class="view" aria-labelledby="movers-title">
-          <div class="page-heading"><div><p class="eyebrow">FULL-UNIVERSE RESEARCH</p><h1 id="movers-title">Potential Setups</h1><p class="muted">Assess the complete eligible provider universe, then show only confirmed research setups.</p></div></div>
+          <div class="page-heading"><div><p class="eyebrow">FULL-UNIVERSE RESEARCH</p><h1 id="movers-title">Potential Setups</h1><p class="muted">Compare original V1 Potential Buy results with V2's confirmed stabilisation setups across the provider universe.</p></div></div>
           <section class="panel losers-panel">
             <div class="panel-heading"><div><p class="eyebrow">V1 + V2 RESEARCH</p><h2>Potential buys and confirmed setups</h2><p class="muted">V1 is the original portfolio-fit and sizing assessment. V2 is the separate full-universe stabilisation assessment. Neither creates an order.</p></div><button id="losers-us-refresh" class="secondary-button" data-market="US" type="button">Refresh US list</button><button id="losers-my-refresh" class="secondary-button" data-market="MY" type="button">Refresh Bursa list</button><button id="losers-run-baseline" class="primary-button" type="button">Process remaining queue</button></div>
             <div class="losers-budgets"><label class="form-field">US V1 analysis budget (USD)<input id="losers-us-budget" type="number" min="1" step="0.01" inputmode="decimal" value="500"></label><label class="form-field">Bursa V1 analysis budget (MYR)<input id="losers-my-budget" type="number" min="1" step="0.01" inputmode="decimal" value="500"></label></div>
@@ -154,7 +154,7 @@
               <div class="panel-heading"><div><p class="eyebrow">LIVE RESEARCH EVALUATION</p><h3 id="loser-evaluation-title">How have the assessments performed?</h3><p class="muted">Journal outcomes versus the full provider-decliner baseline. Metrics are hidden until each bucket has at least 30 completed benchmark observations.</p></div><button id="losers-evaluation-load" class="secondary-button" type="button">Load evaluation</button></div>
               <div id="losers-evaluation-result" class="muted" aria-live="polite">Evaluation is not loaded yet.</div>
             </section>
-            <p class="loser-how-to-read"><strong>How to read this:</strong> A potential setup is a deterministic research classification, not a buy instruction or broker order. Missing, stale or incomplete evidence cannot qualify a setup.</p>
+            <p class="loser-how-to-read"><strong>How to read this:</strong> V1 Potential Buy uses the original opportunity and portfolio-fit calculation with the selected market budget. V2 is a separate deterministic stabilisation classification. Neither is a buy instruction or broker order.</p>
             <div id="losers-status" class="muted">Refresh to retrieve the full provider universe and assess eligible decliners progressively.</div>
             <div id="losers-progress" class="losers-progress" aria-label="Research progress by market">
               <div class="losers-progress-card" data-market-progress="US"><div class="losers-progress-heading"><strong>US market</strong><span class="muted">Waiting for refresh</span></div><progress max="100" value="0" aria-label="US research progress"></progress><small>0 of 0 eligible decliners assessed</small></div>
