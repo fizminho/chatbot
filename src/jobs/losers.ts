@@ -6,7 +6,7 @@ import { buildLosersAssessment } from "../calc/losers/assessment";
 import { calculateLoserOutcomes } from "../calc/losers/outcomes";
 import { countWeekdaySessions, expectedCompletedSessionDate } from "../calc/losers/scheduled";
 import { classifyDropCause } from "../calc/losers/drop-cause";
-import { upsertLoserJournal, upsertLoserWatchlist, markLoserWatchlistTriggered, getPreviousLoserRegimeInput, listPendingLoserOutcomes, listActiveLoserWatchlistWithSymbols, upsertLoserOutcomes, listPendingLoserBaselineQueue, claimLoserBaselineQueue, markLoserBaselineQueue, normalizeLoserBaselineBatchSize, resolveLoserBatchCeiling } from "../calc/losers/journal";
+import { upsertLoserJournal, upsertLoserWatchlist, markLoserWatchlistTriggered, getPreviousLoserRegimeInput, listPendingLoserOutcomes, listActiveLoserWatchlistWithSymbols, upsertLoserOutcomes, claimLoserBaselineQueue, markLoserBaselineQueue, normalizeLoserBaselineBatchSize, resolveLoserBatchCeiling } from "../calc/losers/journal";
 import { loadLoserNews } from "../news/losers";
 import { saveLoserAssessments, hasLoserAssessment, resolveLoserResultTtlMs, type LoserAssessmentToSave } from "../calc/losers/assessment-store";
 import { getBursaEquityTickToPriceRatioPct } from "../calc/ticks";
@@ -27,7 +27,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
   const [watchlistRows,pendingRows,baselineQueueRows]=await Promise.all([
    baselineQueueOnly?Promise.resolve([]):listActiveLoserWatchlistWithSymbols(env.DB,asOfDate,200),
    baselineQueueOnly?Promise.resolve([]):listPendingLoserOutcomes(env.DB,asOfDate,500),
-   (baselineQueueOnly?claimLoserBaselineQueue(env.DB,baselineQueueBatchSize,new Date(scheduledTime),options.baselineQueueMarket??null):listPendingLoserBaselineQueue(env.DB,5,new Date(scheduledTime))).catch(error=>{console.warn("Daily Losers baseline queue unavailable; existing research backfill will continue",error instanceof Error?error.message:"unknown error");return []; }),
+   claimLoserBaselineQueue(env.DB,baselineQueueOnly?baselineQueueBatchSize:2,new Date(scheduledTime),baselineQueueOnly?(options.baselineQueueMarket??null):null).catch(error=>{console.warn("Daily Losers baseline queue unavailable; existing research backfill will continue",error instanceof Error?error.message:"unknown error");return []; }),
   ]);
   type WatchRow=typeof watchlistRows[number];
   type OutcomeRow=typeof pendingRows[number];
@@ -63,9 +63,13 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
   const markets=[...new Set([...selected.map(group=>group.market),...baselineQueueRows.slice(0,baselineQueueOnly?baselineQueueBatchSize:2).map(row=>row.market)])];
   const benchmarks=new Map<"US"|"MY",Awaited<ReturnType<typeof getYahooDailyData>>|null>();
   for(const market of markets){
-   if(summary.yahooSymbolsUsed>=14)break;
-   summary.yahooSymbolsUsed++;
    const symbol=market==="US"?"^GSPC":"^KLSE";
+   let benchmarkCached=false;
+   if(env.CACHE){
+    const cached=await env.CACHE.get("market:yahoo:daily:v5:"+symbol);
+    if(cached){try{const parsed=JSON.parse(cached) as {symbol?:string;candles?:unknown};benchmarkCached=parsed.symbol===symbol&&Array.isArray(parsed.candles)&&parsed.candles.length>0;}catch{/* refresh malformed cache */}}
+   }
+   if(!benchmarkCached){if(summary.yahooSymbolsUsed>=12)continue;summary.yahooSymbolsUsed++;}
    try{benchmarks.set(market,await getYahooDailyData(symbol,env.CACHE));}
    catch{benchmarks.set(market,null);console.warn("Daily Losers benchmark unavailable",market,symbol);}
   }
@@ -82,7 +86,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
      const text=await env.CACHE.get("market:yahoo:daily:v5:"+symbol);
      if(text){try{const parsed=JSON.parse(text) as {symbol?:string;candles?:unknown};cached=parsed.symbol===symbol&&Array.isArray(parsed.candles)&&parsed.candles.length>0;}catch{/* refetch malformed history */}}
     }
-    if(!cached){if(summary.yahooSymbolsUsed>=14)continue;summary.yahooSymbolsUsed++;}
+    if(!cached){if(summary.yahooSymbolsUsed>=12)continue;summary.yahooSymbolsUsed++;}
     prefetchedDaily.set(symbol,getYahooDailyData(symbol,env.CACHE).then(daily=>({ok:true as const,daily}),error=>({ok:false as const,error})));
    }
   }
@@ -119,8 +123,8 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
     if(!result.ok){await markLoserBaselineQueue(env.DB,queued.id,"retry",result.error instanceof Error?result.error.message:"Yahoo history unavailable.");summary.baselineQueueDeferred++;continue;}
     daily=result.daily;
    }else{
-    if(!hasDailyCache&&summary.yahooSymbolsUsed>=14){await markLoserBaselineQueue(env.DB,queued.id,"defer","Yahoo history deferred by the request budget; retry after cooldown.");summary.baselineQueueDeferred++;continue;}
-    summary.yahooSymbolsUsed++;
+    if(!hasDailyCache&&summary.yahooSymbolsUsed>=12){await markLoserBaselineQueue(env.DB,queued.id,"defer","Yahoo history deferred by the request budget; retry after cooldown.");summary.baselineQueueDeferred++;continue;}
+    if(!hasDailyCache)summary.yahooSymbolsUsed++;
     try{daily=await getYahooDailyData(yahooSymbol,env.CACHE);}
     catch(error){await markLoserBaselineQueue(env.DB,queued.id,"retry",error instanceof Error?error.message:"Yahoo history unavailable.");summary.baselineQueueDeferred++;continue;}
    }
@@ -191,8 +195,12 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
   }>=[];
   const newsCandidates:Array<{ticker:string;name:string;market:"US"|"MY";dropCause:ReturnType<typeof classifyDropCause>["dropCause"];residualZ:number|null}>=[];
   for(const group of selected){
-   if(summary.yahooSymbolsUsed>=12)break;
-   summary.yahooSymbolsUsed++;
+   let cachedDaily=false;
+   if(env.CACHE){
+    const cached=await env.CACHE.get("market:yahoo:daily:v5:"+group.yahooSymbol);
+    if(cached){try{const parsed=JSON.parse(cached) as {symbol?:string;candles?:unknown};cachedDaily=parsed.symbol===group.yahooSymbol&&Array.isArray(parsed.candles)&&parsed.candles.length>0;}catch{/* refresh malformed cache */}}
+   }
+   if(!cachedDaily){if(summary.yahooSymbolsUsed>=12)break;summary.yahooSymbolsUsed++;}
    let daily:Awaited<ReturnType<typeof getYahooDailyData>>;
    try{daily=await getYahooDailyData(group.yahooSymbol,env.CACHE);}
    catch(error){console.warn("Daily Losers research history unavailable",group.ticker,error instanceof Error?error.message:"unknown error");continue;}
