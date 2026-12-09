@@ -14,7 +14,7 @@ import { evaluateDataFreshness } from "../calc/data-freshness";
 import { isSameOriginRequest } from "../validation";
 import { getUsdMyrRate } from "../data/fx";
 import { planLosersBasket } from "../calc/losers/basket";
-import { expectedCompletedSessionDate } from "../calc/losers/scheduled";
+import { countObservedTradingSessionsSinceDrop, expectedCompletedSessionDate } from "../calc/losers/scheduled";
 import { malaysiaDate } from "../time";
 import { getYahooDailyData, yahooCandleDate } from "../data/yahoo";
 
@@ -591,7 +591,7 @@ export async function opportunityLosersEndpoint(request:Request,env:Env):Promise
      const previousRegimeInput=pipelineEnabled&&env.DB&&freshness.latestSessionDate
       ?await getPreviousLoserRegimeInput(env.DB,market,candidate.ticker,freshness.latestSessionDate).catch(()=>null)
       :null;
-     const assessmentInput:Parameters<typeof buildLosersAssessment>[0]={market,candles:daily.candles,benchmarkCandles,exchangeName:daily.exchangeName??null,fullExchangeName:daily.fullExchangeName??null,liquidityPassed:liquidityStatus==="liquid",materialNegativeNews:null,previousRegimeInput};
+     const assessmentInput:Parameters<typeof buildLosersAssessment>[0]={market,candles:daily.candles,benchmarkCandles,exchangeName:daily.exchangeName??null,fullExchangeName:daily.fullExchangeName??null,liquidityPassed:liquidityStatus==="liquid",materialNegativeNews:null,sessionsSinceDrop:freshness.providerSessionDate?countObservedTradingSessionsSinceDrop(daily.candles.map(candle=>yahooCandleDate(candle.timestamp,daily.exchangeTimezone)),freshness.providerSessionDate,expectedCompletedSessionDate(market,malaysiaDate(Date.now()))):0,previousRegimeInput};
      if(pipelineEnabled)assessmentInputs.set(candidate.ticker,assessmentInput);
      const losersV2=pipelineEnabled?buildLosersAssessment(assessmentInput):null;
      return {...candidate,yahooSymbol,providerAsOf,suspensionStatus,...liquidity,liquidityStatus,tickToPriceRatioPct,tickRatioStatus,liquidityReasons,historyStatus:"loaded" as const,dataFreshnessStatus:freshness.status,dataSkewSessions:freshness.sessionSkew,dataProviderSessionDate:freshness.providerSessionDate,dataYahooSessionDate:freshness.latestSessionDate,liquidityDataAsOf,losersV2};

@@ -40,14 +40,9 @@ const validDate = (value: string): boolean => {
   return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value;
 };
 const finiteOrNull = (value: number | null): boolean => value === null || Number.isFinite(value);
-function addWeekdays(startDate: string, weekdays: number): string {
+function addCalendarDays(startDate: string, days: number): string {
   const date = new Date(startDate + "T00:00:00Z");
-  let added = 0;
-  while (added < weekdays) {
-    date.setUTCDate(date.getUTCDate() + 1);
-    const day = date.getUTCDay();
-    if (day !== 0 && day !== 6) added++;
-  }
+  date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 }
 
@@ -85,12 +80,12 @@ export async function upsertLoserWatchlist(db: D1Database, items: LoserWatchlist
         item.triggerLevel !== null && (!Number.isFinite(item.triggerLevel) || item.triggerLevel <= 0)) {
       throw new Error("Invalid Daily Losers watchlist item.");
     }
-    const expiresDate = addWeekdays(item.addedDate, 10);
+    const expiresDate = addCalendarDays(item.addedDate, 30);
     return db.prepare(`INSERT INTO loser_watchlist (market,ticker,added_date,expires_date,trigger_level,trigger_text,last_verdict,updated_at)
       VALUES (?,?,?,?,?,?,?,?)
       ON CONFLICT(market,ticker) DO UPDATE SET
-      added_date=CASE WHEN loser_watchlist.expires_date < excluded.added_date THEN excluded.added_date ELSE loser_watchlist.added_date END,
-      expires_date=CASE WHEN loser_watchlist.expires_date < excluded.added_date THEN excluded.expires_date ELSE loser_watchlist.expires_date END,
+      added_date=CASE WHEN loser_watchlist.expires_date <= excluded.added_date THEN excluded.added_date ELSE loser_watchlist.added_date END,
+      expires_date=CASE WHEN loser_watchlist.expires_date <= excluded.added_date THEN excluded.expires_date ELSE loser_watchlist.expires_date END,
       trigger_level=excluded.trigger_level,trigger_text=excluded.trigger_text,last_verdict=excluded.last_verdict,updated_at=excluded.updated_at`)
       .bind(item.market,ticker,item.addedDate,expiresDate,item.triggerLevel,item.triggerText,item.lastVerdict,now.toISOString());
   });
@@ -101,6 +96,14 @@ export async function upsertLoserWatchlist(db: D1Database, items: LoserWatchlist
 export async function markLoserWatchlistTriggered(db: D1Database, market: "US" | "MY", ticker: string, updatedAt = new Date().toISOString()): Promise<void> {
   await db.prepare("UPDATE loser_watchlist SET last_verdict='triggered',updated_at=? WHERE market=? AND ticker=?")
     .bind(updatedAt,market,ticker.trim().toUpperCase()).run();
+}
+
+/** Expire a watchlist item after its tenth observed exchange session, not a weekday estimate. */
+export async function markLoserWatchlistExpired(db: D1Database, market: "US" | "MY", ticker: string, asOfDate: string, updatedAt = new Date().toISOString()): Promise<void> {
+  if (!validDate(asOfDate)) throw new Error("Invalid Daily Losers watchlist expiry date.");
+  const expiresDate = addCalendarDays(asOfDate, -1);
+  await db.prepare("UPDATE loser_watchlist SET expires_date=?,last_verdict='expired',updated_at=? WHERE market=? AND ticker=?")
+    .bind(expiresDate,updatedAt,market,ticker.trim().toUpperCase()).run();
 }
 
 export async function listActiveLoserWatchlist(db: D1Database, asOfDate: string, market?: "US" | "MY"): Promise<Array<{
@@ -213,6 +216,7 @@ export interface PendingLoserBaselineQueueRow {
 export async function enqueueLoserBaselineCandidates(db:D1Database,rows:LoserBaselineQueueInput[],now=new Date()):Promise<number>{
  if(!rows.length)return 0;
  const at=now.toISOString();
+ const snapshotChanged="loser_baseline_queue.yahoo_symbol IS NOT excluded.yahoo_symbol OR loser_baseline_queue.name IS NOT excluded.name OR loser_baseline_queue.provider_as_of IS NOT excluded.provider_as_of OR loser_baseline_queue.provider_price IS NOT excluded.provider_price OR loser_baseline_queue.provider_change_pct IS NOT excluded.provider_change_pct OR loser_baseline_queue.provider_volume IS NOT excluded.provider_volume OR loser_baseline_queue.provider_traded_value IS NOT excluded.provider_traded_value OR loser_baseline_queue.trading_status IS NOT excluded.trading_status";
  const statements=rows.slice(0,100).map(row=>{
   const ticker=row.ticker.trim().toUpperCase(),symbol=row.yahooSymbol.trim().toUpperCase();
   if(!["US","MY"].includes(row.market)||!/^[A-Z0-9.^_-]{1,24}$/.test(ticker)||!/^[A-Z0-9.^=_-]{1,32}$/.test(symbol)||
@@ -222,7 +226,7 @@ export async function enqueueLoserBaselineCandidates(db:D1Database,rows:LoserBas
   return db.prepare(`INSERT INTO loser_baseline_queue
    (id,market,ticker,yahoo_symbol,name,provider_as_of,provider_session_date,provider_price,provider_change_pct,provider_volume,provider_traded_value,trading_status,status,attempts,created_at,updated_at,next_attempt_at)
    VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'pending',0,?,?,?)
-   ON CONFLICT(market,ticker,provider_session_date) DO UPDATE SET\n    yahoo_symbol=excluded.yahoo_symbol,name=excluded.name,provider_as_of=excluded.provider_as_of,provider_price=excluded.provider_price,\n    provider_change_pct=excluded.provider_change_pct,provider_volume=excluded.provider_volume,provider_traded_value=excluded.provider_traded_value,\n    trading_status=excluded.trading_status,\n    status=CASE WHEN loser_baseline_queue.status='processed' AND NOT EXISTS (SELECT 1 FROM loser_candidate_journal j WHERE j.market=excluded.market AND j.ticker=excluded.ticker AND j.as_of_date=excluded.provider_session_date AND (json_extract(j.features_json,'$.fullUniverseAssessment')=1 OR json_extract(j.features_json,'$.shortlisted')=1)) THEN 'pending' ELSE loser_baseline_queue.status END,\n    attempts=CASE WHEN loser_baseline_queue.status='processed' AND NOT EXISTS (SELECT 1 FROM loser_candidate_journal j WHERE j.market=excluded.market AND j.ticker=excluded.ticker AND j.as_of_date=excluded.provider_session_date AND (json_extract(j.features_json,'$.fullUniverseAssessment')=1 OR json_extract(j.features_json,'$.shortlisted')=1)) THEN 0 ELSE loser_baseline_queue.attempts END,\n    next_attempt_at=CASE WHEN loser_baseline_queue.status='processed' AND NOT EXISTS (SELECT 1 FROM loser_candidate_journal j WHERE j.market=excluded.market AND j.ticker=excluded.ticker AND j.as_of_date=excluded.provider_session_date AND (json_extract(j.features_json,'$.fullUniverseAssessment')=1 OR json_extract(j.features_json,'$.shortlisted')=1)) THEN excluded.next_attempt_at ELSE loser_baseline_queue.next_attempt_at END,\n    updated_at=excluded.updated_at`)
+   ON CONFLICT(market,ticker,provider_session_date) DO UPDATE SET\n    yahoo_symbol=excluded.yahoo_symbol,name=excluded.name,provider_as_of=excluded.provider_as_of,provider_price=excluded.provider_price,\n    provider_change_pct=excluded.provider_change_pct,provider_volume=excluded.provider_volume,provider_traded_value=excluded.provider_traded_value,\n    trading_status=excluded.trading_status,\n    status=CASE WHEN loser_baseline_queue.status IN ('processed','rejected') AND (${snapshotChanged}) THEN 'pending' WHEN loser_baseline_queue.status='processed' AND NOT EXISTS (SELECT 1 FROM loser_candidate_journal j WHERE j.market=excluded.market AND j.ticker=excluded.ticker AND j.as_of_date=excluded.provider_session_date AND (json_extract(j.features_json,'$.fullUniverseAssessment')=1 OR json_extract(j.features_json,'$.shortlisted')=1)) THEN 'pending' ELSE loser_baseline_queue.status END,\n    attempts=CASE WHEN (${snapshotChanged}) OR (loser_baseline_queue.status='processed' AND NOT EXISTS (SELECT 1 FROM loser_candidate_journal j WHERE j.market=excluded.market AND j.ticker=excluded.ticker AND j.as_of_date=excluded.provider_session_date AND (json_extract(j.features_json,'$.fullUniverseAssessment')=1 OR json_extract(j.features_json,'$.shortlisted')=1))) THEN 0 ELSE loser_baseline_queue.attempts END,\n    next_attempt_at=CASE WHEN (${snapshotChanged}) OR (loser_baseline_queue.status='processed' AND NOT EXISTS (SELECT 1 FROM loser_candidate_journal j WHERE j.market=excluded.market AND j.ticker=excluded.ticker AND j.as_of_date=excluded.provider_session_date AND (json_extract(j.features_json,'$.fullUniverseAssessment')=1 OR json_extract(j.features_json,'$.shortlisted')=1))) THEN excluded.next_attempt_at ELSE loser_baseline_queue.next_attempt_at END,\n    last_error=CASE WHEN (${snapshotChanged}) THEN NULL ELSE loser_baseline_queue.last_error END,\n    updated_at=excluded.updated_at`)
    .bind(crypto.randomUUID(),row.market,ticker,symbol,row.name.trim(),row.providerAsOf,row.providerSessionDate,row.providerPrice,row.providerChangePct,row.providerVolume,row.providerTradedValue,row.tradingStatus,at,at,at);
  });
  await db.batch(statements);return statements.length;
@@ -245,7 +249,7 @@ export async function claimLoserBaselineQueue(db:D1Database,limit:number,now=new
  const values:unknown[]=[leaseUntil,at,at];if(market)values.push(market);values.push(bounded);
  const result=await db.prepare(`UPDATE loser_baseline_queue SET next_attempt_at=?,updated_at=? WHERE status='pending' AND id IN (
   SELECT id FROM loser_baseline_queue WHERE status='pending' AND attempts<5 AND (next_attempt_at IS NULL OR next_attempt_at<=?)${marketClause}
-  ORDER BY provider_session_date DESC,provider_traded_value DESC,market,ticker LIMIT ?)
+  ORDER BY created_at ASC,provider_session_date ASC,market,ticker LIMIT ?)
   RETURNING id,market,ticker,yahoo_symbol,name,provider_as_of,provider_session_date,provider_price,provider_change_pct,provider_volume,provider_traded_value,trading_status,attempts,next_attempt_at`)
   .bind(...values).all<PendingLoserBaselineQueueRow>();
  return result.results??[];
