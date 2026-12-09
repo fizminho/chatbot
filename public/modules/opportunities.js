@@ -44,27 +44,40 @@ export function renderLoserMarkets(markets,analyseLoserMarket){
   const title=el("h3","",market.market==="US"?"United States · USD":"Bursa Malaysia · MYR");
   const actions=el("div","loser-market-actions");
   actions.append(el("span","muted",market.source));
-  const refresh=el("button","secondary-button","Refresh provider data");refresh.type="button";refresh.dataset.market=market.market;
+  const refresh=el("button","secondary-button","Refresh V1 analysis");refresh.type="button";refresh.dataset.market=market.market;
   refresh.addEventListener("click",()=>void analyseLoserMarket(market,refresh));
   actions.append(refresh);heading.append(title,actions);section.append(heading);
   if(market.error){section.append(el("p","form-warning",market.error));root.append(section);continue}
   const selection=market.selection||{},processing=market.processing||{};
   const meta=el("p","muted","Fetched "+new Date(market.fetchedAt).toLocaleString("en-MY")+(market.asOf?" · Provider timestamp "+market.asOf:"")+" · Provider pool "+(processing.providerCandidates??selection.poolSize??market.candidates.length)+" · Eligible "+(processing.eligibleCandidates??selection.eligibleCount??"N/A")+" · Assessed "+(processing.assessedCandidates??"N/A")+" · Potential setups "+(processing.potentialSetups??market.candidates.length)+""+(market.historyBudget?" · Yahoo history budget "+market.historyBudget.used+"/"+market.historyBudget.limit+(market.historyBudget.deferred?" · "+market.historyBudget.deferred+" deferred":""):"")+(market.analysisBudget?" · Last analysis budget "+money(market.analysisBudget,loserCurrency(market)):""));
-  section.append(meta);if(market.losersV2Enabled)section.append(el("p","loser-note","Only confirmed V2 potential setups are displayed. Other provider decliners remain in the progressive research queue. The V2 verdict is a research classification, not an order instruction."));
+  const v1PotentialCount=(market.candidates||[]).filter(candidate=>candidate.analysisResult?.status==="success"&&candidate.analysisResult.verdict==="potential_setup").length;
+  const v2PotentialCount=(market.candidates||[]).filter(candidate=>candidate.losersV2?.plan?.losersVerdict==="candidate_stabilising").length;
+  section.append(meta);
+  section.append(el("p","loser-note","V1 Potential Buy uses the original opportunity, portfolio-fit and budget sizing calculation. V2 uses the separate drop-cause, news, trend and stabilisation rules. V1 and V2 can disagree; compare their evidence rather than treating either as an order instruction."));
+  const v1Status=el("p","muted","V1: "+(market.v1AnalysisAt?"last assessed "+new Date(market.v1AnalysisAt).toLocaleString("en-MY")+" · budget "+money(market.v1AnalysisBudget||0,loserCurrency(market)):"not assessed yet")+" · "+v1PotentialCount+" potential buys");
+  const v2Status=el("p","muted","V2: "+v2PotentialCount+" confirmed research setups");
+  section.append(v1Status,v2Status);
   const table=el("div","loser-table"+(market.losersV2Enabled?" loser-table-v2":""));
-  const header=el("div","loser-row loser-row-head");for(const label of ["Potential setup","Change","Trigger / SL / TP","Volume (shares)","Today value","20D avg value","Liquidity"])header.append(el("strong","",label));table.append(header);
+  const header=el("div","loser-row loser-row-head");for(const label of ["Ticker","Change","V1 Potential Buy / V2 Research","Trigger / SL / TP","Volume (shares)","Today value","20D avg value","Liquidity"])header.append(el("strong","",label));table.append(header);
   let visibleSetupCount=0;
   for(const candidate of market.candidates||[]){
-   if(market.losersV2Enabled&&candidate.losersV2?.plan?.losersVerdict!=="candidate_stabilising")continue;
+   const v1Potential=candidate.analysisResult?.status==="success"&&candidate.analysisResult.verdict==="potential_setup";
+   const v2Potential=candidate.losersV2?.plan?.losersVerdict==="candidate_stabilising";
+   if(!v1Potential&&!v2Potential)continue;
    visibleSetupCount++;
    const row=el("div","loser-row"),tickerCell=el("strong","","");
    tickerCell.textContent=candidate.ticker;tickerCell.title=candidate.name||candidate.ticker;
+   const assessments=el("span","loser-analysis");
+   assessments.append(el("small","loser-detail","V1"));
+   const v1Cell=el("span","loser-analysis");renderSavedLoserResult(v1Cell,candidate.analysisResult,market);assessments.append(v1Cell);
+   assessments.append(el("small","loser-detail","V2"));
+   const v2Cell=el("span","loser-v2");renderLoserV2Result(v2Cell,candidate.losersV2,market);assessments.append(v2Cell);
    const plan=candidate.losersV2?.plan||{},digits=market.market==="MY"?3:2;
-   const levels=el("small","loser-detail","Trigger "+(plan.trigger===null||plan.trigger===undefined?"N/A":number(plan.trigger,digits))+" · SL "+(plan.stopLoss===null||plan.stopLoss===undefined?"N/A":number(plan.stopLoss,digits))+" · TP "+(plan.target===null||plan.target===undefined?"N/A":number(plan.target,digits))+" · "+(Number.isFinite(plan.riskReward)?number(plan.riskReward,2)+"R":"R N/A"));
-   const volume=el("span","loser-metric",candidate.volume===null?"N/A":number(candidate.volume,0));const todayValue=el("span","loser-metric",candidate.tradedValue===null?"N/A":money(candidate.tradedValue,loserCurrency(market),0));const average=el("span","loser-metric",candidate.avgDailyTradedValue20d===null||candidate.avgDailyTradedValue20d===undefined?"N/A":money(candidate.avgDailyTradedValue20d,loserCurrency(market),0));const liquidityLabel=candidate.liquidityStatus==="liquid"?"Pass":candidate.liquidityStatus==="illiquid"?"Low":"Insufficient data";const tickLabel=market.market==="MY"&&Number.isFinite(candidate.tickToPriceRatioPct)?" · tick "+number(candidate.tickToPriceRatioPct,2)+"%":"";const skewLabel=candidate.dataFreshnessStatus==="pass"&&Number.isFinite(candidate.dataSkewSessions)?" · skew "+candidate.dataSkewSessions+" session"+(candidate.dataSkewSessions===1?"":"s"):candidate.dataFreshnessStatus==="stale"?" · date mismatch":"";const suspensionLabel=market.market==="MY"?(candidate.suspensionStatus==="suspended"?" · suspended":candidate.suspensionStatus==="halted"?" · halted":candidate.suspensionStatus==="active_by_recent_volume"?" · volume proxy":candidate.suspensionStatus==="active"?" · active":""):"";const liquidity=el("span","status-chip "+(candidate.liquidityStatus==="liquid"?"positive":candidate.liquidityStatus==="illiquid"?"warning":"neutral"),liquidityLabel+tickLabel+skewLabel+suspensionLabel);row.append(tickerCell,el("span","loser-change",number(candidate.changePercent,2)+"%"),levels,volume,todayValue,average,liquidity);
-   table.append(row);candidate._row=row;
+   const levels=el("small","loser-detail","V2 Trigger "+(plan.trigger===null||plan.trigger===undefined?"N/A":number(plan.trigger,digits))+" · SL "+(plan.stopLoss===null||plan.stopLoss===undefined?"N/A":number(plan.stopLoss,digits))+" · TP "+(plan.target===null||plan.target===undefined?"N/A":number(plan.target,digits))+" · "+(Number.isFinite(plan.riskReward)?number(plan.riskReward,2)+"R":"R N/A"));
+   const volume=el("span","loser-metric",candidate.volume===null?"N/A":number(candidate.volume,0));const todayValue=el("span","loser-metric",candidate.tradedValue===null?"N/A":money(candidate.tradedValue,loserCurrency(market),0));const average=el("span","loser-metric",candidate.avgDailyTradedValue20d===null||candidate.avgDailyTradedValue20d===undefined?"N/A":money(candidate.avgDailyTradedValue20d,loserCurrency(market),0));const liquidityLabel=candidate.liquidityStatus==="liquid"?"Pass":candidate.liquidityStatus==="illiquid"?"Low":"Insufficient data";const tickLabel=market.market==="MY"&&Number.isFinite(candidate.tickToPriceRatioPct)?" · tick "+number(candidate.tickToPriceRatioPct,2)+"%":"";const skewLabel=candidate.dataFreshnessStatus==="pass"&&Number.isFinite(candidate.dataSkewSessions)?" · skew "+candidate.dataSkewSessions+" session"+(candidate.dataSkewSessions===1?"":"s"):candidate.dataFreshnessStatus==="stale"?" · date mismatch":"";const suspensionLabel=market.market==="MY"?(candidate.suspensionStatus==="suspended"?" · suspended":candidate.suspensionStatus==="halted"?" · halted":candidate.suspensionStatus==="active_by_recent_volume"?" · volume proxy":candidate.suspensionStatus==="active"?" · active":""):"";const liquidity=el("span","status-chip "+(candidate.liquidityStatus==="liquid"?"positive":candidate.liquidityStatus==="illiquid"?"warning":"neutral"),liquidityLabel+tickLabel+skewLabel+suspensionLabel);row.append(tickerCell,el("span","loser-change",number(candidate.changePercent,2)+"%"),assessments,levels,volume,todayValue,average,liquidity);
+   table.append(row);
   }
-  if(market.losersV2Enabled&&visibleSetupCount===0)table.append(el("p","empty-note","No potential setups have qualified yet. Remaining eligible decliners are processed progressively; existing thresholds remain unchanged."));
+  if(visibleSetupCount===0)table.append(el("p","empty-note","No V1 potential buys or V2 confirmed setups have qualified yet. Refresh either assessment after checking its market budget."));
   section.append(table);
 
   root.append(section);
