@@ -4,7 +4,7 @@ import { resolveBursaYahooSymbol } from "../data/yahoo-symbol";
 import { calculateLiquidityMetrics, BURSA_LIQUIDITY_RULES, US_LIQUIDITY_RULES } from "../data/movers";
 import { buildLosersAssessment } from "../calc/losers/assessment";
 import { calculateLoserOutcomes } from "../calc/losers/outcomes";
-import { countWeekdaySessions, expectedCompletedSessionDate } from "../calc/losers/scheduled";
+import { countObservedTradingSessionsSinceDrop, expectedCompletedSessionDate } from "../calc/losers/scheduled";
 import { classifyDropCause } from "../calc/losers/drop-cause";
 import { upsertLoserJournal, upsertLoserWatchlist, markLoserWatchlistTriggered, getPreviousLoserRegimeInput, listPendingLoserOutcomes, listActiveLoserWatchlistWithSymbols, upsertLoserOutcomes, claimLoserBaselineQueue, markLoserBaselineQueue, normalizeLoserBaselineBatchSize, resolveLoserBatchCeiling } from "../calc/losers/journal";
 import { loadLoserNews } from "../news/losers";
@@ -157,7 +157,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
    const assessment=buildLosersAssessment({market:queued.market,candles,benchmarkCandles,
     exchangeName:daily.exchangeName??null,fullExchangeName:daily.fullExchangeName??null,liquidityPassed:true,materialNegativeNews:drop.dropCause==="market_wide"?false:news?.materialNegative??null,
     earningsEvent:news?.earningsRelated??false,unexplainedGap:news?.unexplainedGap??false,
-    sessionsSinceDrop:countWeekdaySessions(queued.provider_session_date,asOfDate),previousRegimeInput});
+    sessionsSinceDrop:countObservedTradingSessionsSinceDrop(daily.candles.map(candle=>yahooCandleDate(candle.timestamp,daily.exchangeTimezone)),queued.provider_session_date,expectedCompletedSessionDate(queued.market,asOfDate)),previousRegimeInput});
    queueJournalRows.push({market:queued.market,ticker:queued.ticker,yahooSymbol,asOfDate:queued.provider_session_date,
     losersVerdict:assessment.plan.losersVerdict,dropCause:drop.dropCause,retDay:drop.retDay,gapPct:drop.gapPct,relVolume:drop.relVolume,
     residualZ:drop.residualZ,stabilisationCount:assessment.trend.stabilisationCount,trendContext:assessment.trend.trendContext,
@@ -232,7 +232,7 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
     const previousRegimeInput=latestDate?await getPreviousLoserRegimeInput(env.DB,group.market,group.ticker,latestDate).catch(()=>null):null;
     const evidence={key:group.market+":"+group.ticker,group,row,candles:daily.candles,benchmarkCandles,
      exchangeName:daily.exchangeName??null,fullExchangeName:daily.fullExchangeName??null,liquidityPassed,drop,
-     sessionsSinceDrop:countWeekdaySessions(row.added_date,asOfDate),previousRegimeInput};
+     sessionsSinceDrop:countObservedTradingSessionsSinceDrop(daily.candles.map(candle=>yahooCandleDate(candle.timestamp,daily.exchangeTimezone)),row.added_date,expectedCompletedSessionDate(group.market,asOfDate)),previousRegimeInput};
     watchlistEvidence.push(evidence);
     if(liquidityPassed&&["gap_event","capitulation","drift_selloff"].includes(drop.dropCause)){
      newsCandidates.push({ticker:group.ticker,name:group.ticker,market:group.market,dropCause:drop.dropCause,residualZ:drop.residualZ});
