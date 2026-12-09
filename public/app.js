@@ -35,7 +35,7 @@ function showView(name,opts={}){
  document.title="Sembang · "+(name.charAt(0).toUpperCase()+name.slice(1));
  if(opts.push!==false&&location.hash!=="#"+name)history.pushState(null,"","#"+name);
 }
-function enterView(name){if(name==="activity"){void loadActivity(false);void loadCashMovements()}else if(name==="performance"){void loadPortfolioHistory();void loadDecisionPerformance()}else if(name==="opportunities")void loadOpportunityCash()}
+function enterView(name){if(name==="activity"){void loadActivity(false);void loadCashMovements()}else if(name==="performance"){void loadPortfolioHistory();void loadDecisionPerformance()}else if(name==="opportunities")void loadOpportunityCash();else if(name==="movers")startLoserQueuePolling()}
 $$("[data-view]").forEach(button=>button.addEventListener("click",()=>{showView(button.dataset.view);enterView(button.dataset.view)}));
 function routeFromLocation(){const name=location.hash.replace(/^#\/?/,"").split("/")[0];const valid=$$(".view").some(view=>view.id==="view-"+name);if(!valid){showView("overview",{push:false});return}if(name==="position"){if(activePositionTicker&&dashboardData)void loadPosition(activePositionTicker);else showView("holdings",{push:false});return}showView(name,{push:false});enterView(name)}
 window.addEventListener("popstate",routeFromLocation);
@@ -690,7 +690,8 @@ function restoreLoserSnapshot(){
   loserMarkets=saved.markets;
   renderLoserMarkets(loserMarkets,analyseLoserMarket);
   const savedAt=saved.savedAt?new Date(saved.savedAt).toLocaleString("en-MY"):"previous session";
-  $("#losers-status").textContent="Showing saved US and Bursa potential setups from "+savedAt+". Nothing was fetched or recalculated. Use a market's Refresh provider data action when you want an update.";
+  $("#losers-status").textContent="Showing saved US and Bursa potential setups from "+savedAt+". Queue progress below is live and does not refresh provider data.";
+  void refreshLoserQueueStatus();
   return true;
  }catch(error){console.warn("Could not restore daily losers snapshot",error);return false}
 }
@@ -766,12 +767,43 @@ async function drainLoserQueue(market,onProgress){
  return totals;
 }
 const loserBackground={US:false,MY:false};
-function updateLoserMarketProgress(market,assessed,total,queued=0){
+let loserQueuePollStarted=false;
+function startLoserQueuePolling(){
+ if(loserQueuePollStarted)return;loserQueuePollStarted=true;
+ void refreshLoserQueueStatus();
+ window.setInterval(()=>{if(document.visibilityState==="visible"&&$("#view-movers").classList.contains("active"))void refreshLoserQueueStatus()},60000);
+ document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&$("#view-movers").classList.contains("active"))void refreshLoserQueueStatus()});
+}
+function updateLoserMarketProgress(market,stats,heartbeat){
  const card=document.querySelector('[data-market-progress="'+market+'"]');if(!card)return;
- const done=Math.max(0,Number(assessed)||0),eligible=Math.max(0,Number(total)||0),pct=eligible?Math.min(100,done/eligible*100):0;
  const progress=card.querySelector("progress"),detail=card.querySelector("small"),state=card.querySelector(".muted");
- progress.value=pct;detail.textContent=done+" of "+eligible+" eligible decliners assessed"+(queued>0?" · "+queued+" queued":"");
- state.textContent=eligible===0?"No eligible decliners":done>=eligible?"Assessment complete":Math.round(pct)+"% complete";
+ if(!stats){progress.value=0;detail.textContent="No queued provider session yet";state.textContent="Waiting for provider refresh";return}
+ const total=Math.max(0,Number(stats.total)||0),done=Math.min(total,(Number(stats.processed)||0)+(Number(stats.rejected)||0));
+ const ready=Math.max(0,Number(stats.ready)||0),deferred=Math.max(0,Number(stats.deferred)||0),pct=total?Math.min(100,done/total*100):0;
+ progress.value=pct;
+ detail.textContent=done+" of "+total+" queued decliners assessed · "+ready+" ready · "+deferred+" waiting for retry";
+ const completedAt=heartbeat?.completedAt?new Date(heartbeat.completedAt):null,age=completedAt?Date.now()-completedAt.getTime():null;
+ const stale=age===null||!Number.isFinite(age)||age>3*60*1000;
+ const runState=heartbeat?.status==="error"?" · last run failed":stale?" · no recent heartbeat":heartbeat?.status==="running"?" · running":" · background active";
+ state.textContent=(total>0&&done>=total?"Session complete":Math.round(pct)+"% complete")+runState+(stats.sessionDate?" · "+stats.sessionDate:"");
+ state.dataset.health=heartbeat?.status==="error"||stale?"stale":"ok";
+}
+async function refreshLoserQueueStatus(){
+ try{
+  const response=await fetch("/api/opportunities/losers/queue-status",{headers:{Accept:"application/json"},cache:"no-store"});
+  const data=await response.json();if(!response.ok||data.status!=="ready")throw new Error(data.error||"Queue status unavailable");
+  for(const market of ["US","MY"])updateLoserMarketProgress(market,data.markets?.[market]||null,data.heartbeat||null);
+  const h=data.heartbeat,stamp=h?.completedAt?new Date(h.completedAt).toLocaleString("en-MY"):null;
+  const status=$("#losers-status");
+  if(h?.status==="error")status.textContent="Background queue reported an error on its last run"+(stamp?" · "+stamp:"")+". Ready and retry-waiting counts are shown separately.";
+  else if(!stamp||Date.now()-new Date(h.completedAt).getTime()>3*60*1000)status.textContent="No successful background queue heartbeat in the last 3 minutes. The live queue counts are shown below; background processing may be stalled.";
+  else if(h.status==="running")status.textContent="Background research is running · last started "+new Date(h.startedAt).toLocaleString("en-MY")+".";
+  else status.textContent="Background queue last completed "+stamp+" · "+(h.processed||0)+" assessed · "+(h.rejected||0)+" rejected · "+(h.deferred||0)+" deferred. Counts below are scoped to each market's latest provider session.";
+  return data;
+ }catch(error){
+  const status=$("#losers-status");if(status)status.textContent="Live queue status unavailable. Saved candidate lists are unchanged. "+(error instanceof Error?error.message:"Please retry.");
+  return null;
+ }
 }
 async function refreshLoserList(market){
  const button=$(market==="US"?"#losers-us-refresh":"#losers-my-refresh"),status=$("#losers-status"),label=market==="US"?"US":"Bursa";
@@ -781,23 +813,23 @@ async function refreshLoserList(market){
  try{
   const updated=await fetchLoserList(market);
   if(updated.error){status.textContent=updated.error;return}
-  const processing=updated.processing||{},baseAssessed=Number(processing.assessedCandidates)||0,total=Number(processing.eligibleCandidates)||0;
-  const summary=p=>label+" processed "+(p.assessedCandidates??0)+" of "+(p.eligibleCandidates??0)+" eligible decliners. "+(p.potentialSetups??0)+" potential setups qualify; "+(p.pendingCandidates??0)+" remain queued.";
-  updateLoserMarketProgress(market,baseAssessed,total,processing.pendingCandidates||0);
-  if((processing.pendingCandidates??0)>0){
+  const processing=updated.processing||{};
+  const liveQueue=await refreshLoserQueueStatus(),marketQueue=liveQueue?.markets?.[market];
+  const ready=Math.max(0,Number(marketQueue?.ready)||0);
+  const summary=p=>label+" provider list refreshed · "+(p.potentialSetups??0)+" potential setups in the current display. Live queue progress is shown below.";
+  if(ready>0){
    loserBackground[market]=true;
    status.textContent=summary(processing)+" Assessing the rest in the background. Progress is tracked separately for each market.";
    void (async()=>{
     try{
      const totals=await drainLoserQueue(market,t=>{
-      const assessed=baseAssessed+t.processed+t.rejected;
-      updateLoserMarketProgress(market,assessed,total,t.remaining||0);
-      status.textContent=label+": "+assessed+" of "+total+" eligible decliners assessed"+(t.remaining!=null?" · "+t.remaining+" queued":"")+"…";
+      void refreshLoserQueueStatus();
+      status.textContent=label+": manual batch "+(t.processed+t.rejected)+" completed · "+t.deferred+" deferred. Live per-market counts are refreshing…";
      });
      if(totals.lastError)throw new Error("Research queue: "+totals.lastError);
      const done=await fetchLoserList(market,"assessments"),p=done.processing||{};
-     updateLoserMarketProgress(market,p.assessedCandidates,p.eligibleCandidates,p.pendingCandidates);
-     status.textContent=summary(p)+(totals.stoppedEarly?" Background run paused (time limit); the server keeps working through the queue every minute, so refresh again shortly.":" Updated from saved assessments without requesting the provider again.");
+     await refreshLoserQueueStatus();
+     status.textContent=summary(p)+(totals.stoppedEarly?" Manual run reached its time limit; the scheduled worker continues independently when rows become eligible.":" Saved assessments updated without another provider request.");
     }catch(error){const reason=error instanceof Error?error.message:"unknown error";status.textContent=label+" background update failed: "+reason.replace(/[.\\s]+$/,"")+". The last successful list is preserved."}
     finally{loserBackground[market]=false}
    })();

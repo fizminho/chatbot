@@ -78,37 +78,43 @@ export async function loserBaselineQueueStatusEndpoint(request:Request,env:Env):
  if(!env.DB)return json({status:"unavailable",error:"database_not_configured",workerVersion:env.APP_VERSION??"unversioned"},503);
  try{
   const table=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='loser_baseline_queue'").first<{name:string}>();
-  if(!table)return json({status:"migration_required",workerVersion:env.APP_VERSION??"unversioned",checkedAt:new Date().toISOString(),
-   migration:"0015_loser_baseline_retry_cooldown.sql",queue:{tableExists:false,total:0,pending:0,processed:0,rejected:0,exhaustedPending:0,maxAttempts:0,oldestPendingAt:null},
-   note:"The baseline validation queue table is not present in this D1 database. Apply migration 0015 before the queue can operate."},503);
-  const columns=await env.DB.prepare("PRAGMA table_info(loser_baseline_queue)").all<{name:string}>();
-  const present=new Set((columns.results??[]).map(column=>column.name));
-  const required=["id","market","ticker","provider_session_date","status","attempts","created_at","updated_at","last_error","next_attempt_at"];
-  const missingColumns=required.filter(column=>!present.has(column));
-  if(missingColumns.length)return json({status:"schema_incomplete",workerVersion:env.APP_VERSION??"unversioned",checkedAt:new Date().toISOString(),
-   migration:"0015_loser_baseline_retry_cooldown.sql",queue:{tableExists:true,missingColumns}},503);
+  if(!table)return json({status:"migration_required",workerVersion:env.APP_VERSION??"unversioned",checkedAt:new Date().toISOString(),migration:"0015_loser_baseline_retry_cooldown.sql",queue:{tableExists:false,total:0,pending:0,processed:0,rejected:0},markets:{},note:"The baseline validation queue table is not present. Apply migration 0015."},503);
   const checkedAt=new Date().toISOString();
   const counts=await env.DB.prepare(`SELECT COUNT(*) AS total,
    COALESCE(SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END),0) AS pending,
-   COALESCE(SUM(CASE WHEN status='pending' AND (next_attempt_at IS NULL OR next_attempt_at<=?) THEN 1 ELSE 0 END),0) AS eligible_pending,
+   COALESCE(SUM(CASE WHEN status='pending' AND attempts<5 AND (next_attempt_at IS NULL OR next_attempt_at<=?) THEN 1 ELSE 0 END),0) AS eligible_pending,
    COALESCE(SUM(CASE WHEN status='processed' THEN 1 ELSE 0 END),0) AS processed,
    COALESCE(SUM(CASE WHEN status='rejected' THEN 1 ELSE 0 END),0) AS rejected,
    COALESCE(SUM(CASE WHEN status='pending' AND attempts>=5 THEN 1 ELSE 0 END),0) AS exhausted_pending,
    COALESCE(MAX(attempts),0) AS max_attempts,
    MIN(CASE WHEN status='pending' THEN created_at END) AS oldest_pending_at,
    MIN(CASE WHEN status='pending' AND next_attempt_at>? THEN next_attempt_at END) AS next_retry_at
-   FROM loser_baseline_queue`).bind(checkedAt,checkedAt).first<{total:number;pending:number;eligible_pending:number;processed:number;rejected:number;exhausted_pending:number;max_attempts:number;oldest_pending_at:string|null;next_retry_at:string|null}>();
+   FROM loser_baseline_queue`).bind(checkedAt,checkedAt).first<Record<string,number|string|null>>();
+  if(!counts)throw new Error("Queue aggregate returned no result.");
+  const marketRows=await env.DB.prepare(`WITH latest AS (
+    SELECT market,MAX(provider_session_date) AS session_date FROM loser_baseline_queue GROUP BY market
+   )
+   SELECT q.market,q.provider_session_date AS sessionDate,COUNT(*) AS total,
+    SUM(CASE WHEN q.status='processed' THEN 1 ELSE 0 END) AS processed,
+    SUM(CASE WHEN q.status='rejected' THEN 1 ELSE 0 END) AS rejected,
+    SUM(CASE WHEN q.status='pending' AND q.attempts<5 AND (q.next_attempt_at IS NULL OR q.next_attempt_at<=?) THEN 1 ELSE 0 END) AS ready,
+    SUM(CASE WHEN q.status='pending' AND (q.attempts>=5 OR q.next_attempt_at>?) THEN 1 ELSE 0 END) AS deferred,
+    SUM(CASE WHEN q.status='pending' THEN 1 ELSE 0 END) AS pending,
+    MAX(q.updated_at) AS lastQueueChangeAt
+   FROM loser_baseline_queue q JOIN latest l ON l.market=q.market AND l.session_date=q.provider_session_date
+   GROUP BY q.market,q.provider_session_date`).bind(checkedAt,checkedAt).all<{market:"US"|"MY";sessionDate:string;total:number;processed:number;rejected:number;ready:number;deferred:number;pending:number;lastQueueChangeAt:string|null}>();
+  const heartbeatRow=await env.DB.prepare("SELECT value FROM settings WHERE key='loser_queue_heartbeat'").first<{value:string}>();
+  let heartbeat:Record<string,unknown>|null=null;
+  try{if(heartbeatRow?.value)heartbeat=JSON.parse(heartbeatRow.value) as Record<string,unknown>}catch{/* malformed heartbeat is shown as unavailable */}
   const rejectedRows=await env.DB.prepare("SELECT market,attempts,last_error FROM loser_baseline_queue WHERE status='rejected'").all<{market:"US"|"MY";attempts:number;last_error:string|null}>();
   const rejectionDiagnostics=summariseLoserBaselineRejections(rejectedRows.results??[]);
-  if(!counts)throw new Error("Queue aggregate returned no result.");
-  return json({status:"ready",workerVersion:env.APP_VERSION??"unversioned",checkedAt,
-   mode:"on",policyVersion:"losers_v2.0",measurementOnly:true,migration:"0015_loser_baseline_retry_cooldown.sql",
-   queue:{tableExists:true,total:Number(counts.total)||0,pending:Number(counts.pending)||0,eligiblePending:Number(counts.eligible_pending)||0,processed:Number(counts.processed)||0,
-    rejected:Number(counts.rejected)||0,exhaustedPending:Number(counts.exhausted_pending)||0,maxAttempts:Number(counts.max_attempts)||0,
-    oldestPendingAt:counts.oldest_pending_at??null,nextRetryAt:counts.next_retry_at??null},
-   rejectionDiagnostics,
-   processing:{maxCandidatesPerScheduledRun:2,manualBatchMax:resolveLoserBatchCeiling(env.LOSERS_QUEUE_BATCH_MAX),cron:"30 9 * * 1-5",retryLimit:5,missingCandleCooldownHours:24,providerRetryCooldownHours:6},
-   note:"Counts only. No ticker-level queue data or provider payloads are exposed."});
+  const markets:Record<string,unknown>={};
+  for(const row of marketRows.results??[])markets[row.market]={sessionDate:row.sessionDate,total:Number(row.total)||0,processed:Number(row.processed)||0,rejected:Number(row.rejected)||0,ready:Number(row.ready)||0,deferred:Number(row.deferred)||0,pending:Number(row.pending)||0,lastQueueChangeAt:row.lastQueueChangeAt??null};
+  return json({status:"ready",workerVersion:env.APP_VERSION??"unversioned",checkedAt,mode:"on",policyVersion:"losers_v2.0",measurementOnly:true,
+   queue:{tableExists:true,total:Number(counts.total)||0,pending:Number(counts.pending)||0,eligiblePending:Number(counts.eligible_pending)||0,processed:Number(counts.processed)||0,rejected:Number(counts.rejected)||0,exhaustedPending:Number(counts.exhausted_pending)||0,maxAttempts:Number(counts.max_attempts)||0,oldestPendingAt:counts.oldest_pending_at??null,nextRetryAt:counts.next_retry_at??null},
+   markets,heartbeat,rejectionDiagnostics,
+   processing:{maxCandidatesPerScheduledRun:2,manualBatchMax:resolveLoserBatchCeiling(env.LOSERS_QUEUE_BATCH_MAX),cron:"* * * * *",retryLimit:5,missingCandleCooldownHours:24,providerRetryCooldownHours:6},
+   note:"Per-market progress is scoped to each market's latest provider session. Ready and deferred counts are separated; deferred rows are waiting for their retry time."});
  }catch(error){
   console.error("Daily Losers baseline queue status unavailable",{reason:error instanceof Error?error.message:"unknown"});
   return json({status:"unavailable",error:"baseline_queue_status_unavailable",workerVersion:env.APP_VERSION??"unversioned"},503);
