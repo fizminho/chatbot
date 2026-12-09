@@ -93,11 +93,37 @@ const apiHandlers = {
   positionChart,
 };
 
+async function drainLoserQueueWithHeartbeat(env: Env, now: number): Promise<unknown> {
+  if (!env.DB) return { status: "skipped", reason: "database_unavailable" };
+  const startedAt = new Date(now).toISOString();
+  const writeHeartbeat = async (value: Record<string, unknown>) => {
+    await env.DB!.prepare("INSERT INTO settings (key,value,updated_at) VALUES ('loser_queue_heartbeat',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at")
+      .bind(JSON.stringify(value), new Date().toISOString()).run();
+  };
+  await writeHeartbeat({ status: "running", startedAt, completedAt: null });
+  try {
+    const result = await runLoserResearchBackfill(env, now, { baselineQueueOnly: true, baselineQueueBatchSize: 2 });
+    const status = (result as { status?: string })?.status === "error" ? "error" : "complete";
+    await writeHeartbeat({
+      status, startedAt, completedAt: new Date().toISOString(),
+      claimed: (result as { baselineQueueClaimed?: number })?.baselineQueueClaimed ?? 0,
+      processed: (result as { baselineQueueProcessed?: number })?.baselineQueueProcessed ?? 0,
+      rejected: (result as { baselineQueueRejected?: number })?.baselineQueueRejected ?? 0,
+      deferred: (result as { baselineQueueDeferred?: number })?.baselineQueueDeferred ?? 0,
+      error: status === "error" ? "research_backfill_error" : null,
+    });
+    return result;
+  } catch (error) {
+    await writeHeartbeat({ status: "error", startedAt, completedAt: new Date().toISOString(), error: error instanceof Error ? error.message.slice(0, 240) : "unknown_error" }).catch(() => {});
+    throw error;
+  }
+}
+
 const scheduledHandlers = {
   cleanupExpiredChatRateLimits,
   runLoserResearchBackfill,
   runDailyPortfolioSnapshot,
-  drainLoserQueue: (env: Env, now: number) => runLoserResearchBackfill(env, now, { baselineQueueOnly: true, baselineQueueBatchSize: 2 }),
+  drainLoserQueue: drainLoserQueueWithHeartbeat,
 };
 
 export default {
