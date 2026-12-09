@@ -97,8 +97,8 @@ async function drainLoserQueueWithHeartbeat(env: Env, now: number): Promise<unkn
   if (!env.DB) return { status: "skipped", reason: "database_unavailable" };
   const startedAt = new Date(now).toISOString();
   const writeHeartbeat = async (value: Record<string, unknown>) => {
-    await env.DB!.prepare("INSERT INTO settings (key,value,updated_at) VALUES ('loser_queue_heartbeat',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at")
-      .bind(JSON.stringify(value), new Date().toISOString()).run();
+    await env.DB!.prepare("INSERT INTO settings (key,value) VALUES ('loser_queue_heartbeat',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+      .bind(JSON.stringify(value)).run();
   };
   await writeHeartbeat({ status: "running", startedAt, completedAt: null });
   try {
