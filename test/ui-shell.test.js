@@ -178,6 +178,8 @@ describe("Daily Losers full-universe potential setup screen",()=>{
   expect(appJs).toContain("async function runLegacyV1Market(market,button=null)");
   expect(appJs).toContain('fetch("/api/opportunities/analyse"');
   expect(appJs).toContain("spend:budget");
+  expect(appJs).toContain("candidate.yahooSymbol=analysis.yahooSymbol||candidate.yahooSymbol");
+  expect(appJs).not.toContain("candidate.symbolResolutionError||!candidate.yahooSymbol");
   expect(appJs).toContain("candidate.analysisResult=");
   expect(appJs).toContain("await runLegacyV1Market(updated)");
   expect(appJs).toContain('fetchLoserList(market,"assessments")');
