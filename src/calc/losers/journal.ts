@@ -40,14 +40,9 @@ const validDate = (value: string): boolean => {
   return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value;
 };
 const finiteOrNull = (value: number | null): boolean => value === null || Number.isFinite(value);
-function addWeekdays(startDate: string, weekdays: number): string {
+function addCalendarDays(startDate: string, days: number): string {
   const date = new Date(startDate + "T00:00:00Z");
-  let added = 0;
-  while (added < weekdays) {
-    date.setUTCDate(date.getUTCDate() + 1);
-    const day = date.getUTCDay();
-    if (day !== 0 && day !== 6) added++;
-  }
+  date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 }
 
@@ -85,12 +80,12 @@ export async function upsertLoserWatchlist(db: D1Database, items: LoserWatchlist
         item.triggerLevel !== null && (!Number.isFinite(item.triggerLevel) || item.triggerLevel <= 0)) {
       throw new Error("Invalid Daily Losers watchlist item.");
     }
-    const expiresDate = addWeekdays(item.addedDate, 10);
+    const expiresDate = addCalendarDays(item.addedDate, 30);
     return db.prepare(`INSERT INTO loser_watchlist (market,ticker,added_date,expires_date,trigger_level,trigger_text,last_verdict,updated_at)
       VALUES (?,?,?,?,?,?,?,?)
       ON CONFLICT(market,ticker) DO UPDATE SET
-      added_date=CASE WHEN loser_watchlist.expires_date < excluded.added_date THEN excluded.added_date ELSE loser_watchlist.added_date END,
-      expires_date=CASE WHEN loser_watchlist.expires_date < excluded.added_date THEN excluded.expires_date ELSE loser_watchlist.expires_date END,
+      added_date=CASE WHEN loser_watchlist.expires_date <= excluded.added_date THEN excluded.added_date ELSE loser_watchlist.added_date END,
+      expires_date=CASE WHEN loser_watchlist.expires_date <= excluded.added_date THEN excluded.expires_date ELSE loser_watchlist.expires_date END,
       trigger_level=excluded.trigger_level,trigger_text=excluded.trigger_text,last_verdict=excluded.last_verdict,updated_at=excluded.updated_at`)
       .bind(item.market,ticker,item.addedDate,expiresDate,item.triggerLevel,item.triggerText,item.lastVerdict,now.toISOString());
   });
@@ -101,6 +96,14 @@ export async function upsertLoserWatchlist(db: D1Database, items: LoserWatchlist
 export async function markLoserWatchlistTriggered(db: D1Database, market: "US" | "MY", ticker: string, updatedAt = new Date().toISOString()): Promise<void> {
   await db.prepare("UPDATE loser_watchlist SET last_verdict='triggered',updated_at=? WHERE market=? AND ticker=?")
     .bind(updatedAt,market,ticker.trim().toUpperCase()).run();
+}
+
+/** Expire a watchlist item after its tenth observed exchange session, not a weekday estimate. */
+export async function markLoserWatchlistExpired(db: D1Database, market: "US" | "MY", ticker: string, asOfDate: string, updatedAt = new Date().toISOString()): Promise<void> {
+  if (!validDate(asOfDate)) throw new Error("Invalid Daily Losers watchlist expiry date.");
+  const expiresDate = addCalendarDays(asOfDate, -1);
+  await db.prepare("UPDATE loser_watchlist SET expires_date=?,last_verdict='expired',updated_at=? WHERE market=? AND ticker=?")
+    .bind(expiresDate,updatedAt,market,ticker.trim().toUpperCase()).run();
 }
 
 export async function listActiveLoserWatchlist(db: D1Database, asOfDate: string, market?: "US" | "MY"): Promise<Array<{
