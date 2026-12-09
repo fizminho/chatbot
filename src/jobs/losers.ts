@@ -6,7 +6,7 @@ import { buildLosersAssessment } from "../calc/losers/assessment";
 import { calculateLoserOutcomes } from "../calc/losers/outcomes";
 import { countObservedTradingSessionsSinceDrop, expectedCompletedSessionDate } from "../calc/losers/scheduled";
 import { classifyDropCause } from "../calc/losers/drop-cause";
-import { upsertLoserJournal, upsertLoserWatchlist, markLoserWatchlistTriggered, getPreviousLoserRegimeInput, listPendingLoserOutcomes, listActiveLoserWatchlistWithSymbols, upsertLoserOutcomes, claimLoserBaselineQueue, markLoserBaselineQueue, normalizeLoserBaselineBatchSize, resolveLoserBatchCeiling } from "../calc/losers/journal";
+import { upsertLoserJournal, upsertLoserWatchlist, markLoserWatchlistTriggered, getPreviousLoserRegimeInput, listPendingLoserOutcomes, listActiveLoserWatchlistWithSymbols, upsertLoserOutcomes, markLoserWatchlistExpired, claimLoserBaselineQueue, markLoserBaselineQueue, normalizeLoserBaselineBatchSize, resolveLoserBatchCeiling } from "../calc/losers/journal";
 import { loadLoserNews } from "../news/losers";
 import { saveLoserAssessments, hasLoserAssessment, resolveLoserResultTtlMs, type LoserAssessmentToSave } from "../calc/losers/assessment-store";
 import { getBursaEquityTickToPriceRatioPct } from "../calc/ticks";
@@ -228,11 +228,17 @@ export async function runLoserResearchBackfill(env:Env,scheduledTime:number,opti
     :liquidity.liquidityStatus==="liquid"&&freshnessPass&&todayTradedValue>=BURSA_LIQUIDITY_RULES.todayTradedValue&&
      tickRatio!==null&&tickRatio<=BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct&&todayTradedValue>0;
    const drop=classifyDropCause(daily.candles,benchmarkCandles);
+   const observedSessionDates=daily.candles.map(candle=>yahooCandleDate(candle.timestamp,daily.exchangeTimezone));
    for(const row of group.watchlistRows){
+    const sessionsSinceAdded=countObservedTradingSessionsSinceDrop(observedSessionDates,row.added_date,latestDate);
+    if(sessionsSinceAdded>=10){
+     await markLoserWatchlistExpired(env.DB,group.market,group.ticker,latestDate,new Date(scheduledTime).toISOString());
+     continue;
+    }
     const previousRegimeInput=latestDate?await getPreviousLoserRegimeInput(env.DB,group.market,group.ticker,latestDate).catch(()=>null):null;
     const evidence={key:group.market+":"+group.ticker,group,row,candles:daily.candles,benchmarkCandles,
      exchangeName:daily.exchangeName??null,fullExchangeName:daily.fullExchangeName??null,liquidityPassed,drop,
-     sessionsSinceDrop:countObservedTradingSessionsSinceDrop(daily.candles.map(candle=>yahooCandleDate(candle.timestamp,daily.exchangeTimezone)),row.added_date,expectedCompletedSessionDate(group.market,asOfDate)),previousRegimeInput};
+     sessionsSinceDrop:sessionsSinceAdded,previousRegimeInput};
     watchlistEvidence.push(evidence);
     if(liquidityPassed&&["gap_event","capitulation","drift_selloff"].includes(drop.dropCause)){
      newsCandidates.push({ticker:group.ticker,name:group.ticker,market:group.market,dropCause:drop.dropCause,residualZ:drop.residualZ});
