@@ -801,8 +801,10 @@ async function refreshLoserQueueStatus(){
   else if(!stamp||Date.now()-new Date(h.completedAt).getTime()>3*60*1000)status.textContent="No successful background queue heartbeat in the last 3 minutes. The live queue counts are shown below; background processing may be stalled.";
   else if(h.status==="running")status.textContent="Background research is running · last started "+new Date(h.startedAt).toLocaleString("en-MY")+".";
   else status.textContent="Background queue last completed "+stamp+" · "+(h.processed||0)+" assessed · "+(h.rejected||0)+" rejected · "+(h.deferred||0)+" deferred. Counts below are scoped to each market's latest provider session.";
+  return data;
  }catch(error){
   const status=$("#losers-status");if(status)status.textContent="Live queue status unavailable. Saved candidate lists are unchanged. "+(error instanceof Error?error.message:"Please retry.");
+  return null;
  }
 }
 async function refreshLoserList(market){
@@ -813,23 +815,23 @@ async function refreshLoserList(market){
  try{
   const updated=await fetchLoserList(market);
   if(updated.error){status.textContent=updated.error;return}
-  const processing=updated.processing||{},baseAssessed=Number(processing.assessedCandidates)||0,total=Number(processing.eligibleCandidates)||0;
-  const summary=p=>label+" processed "+(p.assessedCandidates??0)+" of "+(p.eligibleCandidates??0)+" eligible decliners. "+(p.potentialSetups??0)+" potential setups qualify; "+(p.pendingCandidates??0)+" remain queued.";
-  void refreshLoserQueueStatus();
-  if((processing.pendingCandidates??0)>0){
+  const processing=updated.processing||{};
+  const liveQueue=await refreshLoserQueueStatus(),marketQueue=liveQueue?.markets?.[market];
+  const ready=Math.max(0,Number(marketQueue?.ready)||0);
+  const summary=p=>label+" provider list refreshed · "+(p.potentialSetups??0)+" potential setups in the current display. Live queue progress is shown below.";
+  if(ready>0){
    loserBackground[market]=true;
    status.textContent=summary(processing)+" Assessing the rest in the background. Progress is tracked separately for each market.";
    void (async()=>{
     try{
      const totals=await drainLoserQueue(market,t=>{
-      const assessed=baseAssessed+t.processed+t.rejected;
       void refreshLoserQueueStatus();
-      status.textContent=label+": "+assessed+" of "+total+" eligible decliners assessed"+(t.remaining!=null?" · "+t.remaining+" queued":"")+"…";
+      status.textContent=label+": manual batch "+(t.processed+t.rejected)+" completed · "+t.deferred+" deferred. Live per-market counts are refreshing…";
      });
      if(totals.lastError)throw new Error("Research queue: "+totals.lastError);
      const done=await fetchLoserList(market,"assessments"),p=done.processing||{};
      await refreshLoserQueueStatus();
-     status.textContent=summary(p)+(totals.stoppedEarly?" Background run paused (time limit); the server keeps working through the queue every minute, so refresh again shortly.":" Updated from saved assessments without requesting the provider again.");
+     status.textContent=summary(p)+(totals.stoppedEarly?" Manual run reached its time limit; the scheduled worker continues independently when rows become eligible.":" Saved assessments updated without another provider request.");
     }catch(error){const reason=error instanceof Error?error.message:"unknown error";status.textContent=label+" background update failed: "+reason.replace(/[.\\s]+$/,"")+". The last successful list is preserved."}
     finally{loserBackground[market]=false}
    })();
