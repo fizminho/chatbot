@@ -736,7 +736,7 @@ async function runLegacyV1Market(market,button=null){
  if(!Number.isFinite(budget)||budget<=0){status.textContent="Enter a positive "+currency+" V1 analysis budget.";return}
  const candidates=(market.candidates||[]).filter(candidate=>candidate.liquidityStatus==="liquid");
  if(!candidates.length){status.textContent=market.market+" has no liquidity-qualified candidates for V1 analysis.";return}
- market.v1AnalysisBudget=budget;
+ market.v1AnalysisBudget=budget;market.analysisBudget=budget;
  if(button){button.disabled=true;button.textContent="Analysing V1…"}
  let done=0,failed=0;
  try{
