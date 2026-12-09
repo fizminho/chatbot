@@ -245,7 +245,7 @@ export async function claimLoserBaselineQueue(db:D1Database,limit:number,now=new
  const values:unknown[]=[leaseUntil,at,at];if(market)values.push(market);values.push(bounded);
  const result=await db.prepare(`UPDATE loser_baseline_queue SET next_attempt_at=?,updated_at=? WHERE status='pending' AND id IN (
   SELECT id FROM loser_baseline_queue WHERE status='pending' AND attempts<5 AND (next_attempt_at IS NULL OR next_attempt_at<=?)${marketClause}
-  ORDER BY provider_session_date DESC,provider_traded_value DESC,market,ticker LIMIT ?)
+  ORDER BY created_at ASC,provider_session_date ASC,market,ticker LIMIT ?)
   RETURNING id,market,ticker,yahoo_symbol,name,provider_as_of,provider_session_date,provider_price,provider_change_pct,provider_volume,provider_traded_value,trading_status,attempts,next_attempt_at`)
   .bind(...values).all<PendingLoserBaselineQueueRow>();
  return result.results??[];
