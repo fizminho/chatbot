@@ -735,7 +735,7 @@ async function runLegacyV1Market(market,button=null){
  const budget=Number($(market.market==="US"?"#losers-us-budget":"#losers-my-budget")?.value);
  if(!Number.isFinite(budget)||budget<=0){status.textContent="Enter a positive "+currency+" V1 analysis budget.";return}
  const candidates=market.candidates||[];
- if(!candidates.length){status.textContent=market.market+" has no liquidity-qualified candidates for V1 analysis.";return}
+ if(!candidates.length){status.textContent=market.market+" has no provider candidates for V1 analysis.";return}
  market.v1AnalysisBudget=budget;market.analysisBudget=budget;
  if(button){button.disabled=true;button.textContent="Analysing V1…"}
  let done=0,failed=0;
@@ -777,7 +777,7 @@ async function fetchLoserList(market,refreshMode="1"){
  if(refreshMode==="assessments"){
   const previous=loserMarkets.find(item=>item.market===market),saved=new Map((previous?.candidates||[]).map(candidate=>[candidate.ticker,candidate.analysisResult]));
   updated.candidates=(updated.candidates||[]).map(candidate=>({...candidate,analysisResult:candidate.analysisResult??saved.get(candidate.ticker)}));
-  updated.v1AnalysisAt=previous?.v1AnalysisAt??null;updated.v1AnalysisBudget=previous?.v1AnalysisBudget??null;
+  updated.v1AnalysisAt=previous?.v1AnalysisAt??null;updated.v1AnalysisBudget=previous?.v1AnalysisBudget??null;updated.analysisBudget=previous?.analysisBudget??previous?.v1AnalysisBudget??null;
  }
  loserMarkets=[...loserMarkets.filter(item=>item.market!==market),updated].sort((x,y)=>x.market==="US"?-1:1);
  persistLoserSnapshot();renderLoserMarkets(loserMarkets,analyseLoserMarket);
