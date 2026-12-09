@@ -154,7 +154,7 @@ describe("Daily Losers full-universe potential setup screen",()=>{
   expect(html).toContain('id="losers-us-budget"');
   expect(appJs).toContain("/api/opportunities/losers");
   expect(opportunityJs).toContain("candidate_stabilising");
-  expect(opportunityJs).toContain("Trigger / SL / TP");
+  expect(opportunityJs).toContain("V1 Potential Buy / V2 Research");
  });
  it("keeps the shared basket and live evaluation while hiding non-setup watchlists",()=>{
   for(const id of ["losers-basket-budget","losers-basket-currency","losers-basket-max-names","losers-basket-plan","losers-basket-result","losers-evaluation-load","losers-evaluation-result"])expect(html).toContain(`id="${id}"`);
