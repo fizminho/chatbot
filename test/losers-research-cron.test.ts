@@ -25,8 +25,10 @@ function daily(symbol:string){
 }
 function researchDb(watchlistRows:unknown[],pendingRows:unknown[]){
  const batches:unknown[][]=[];
+ const queries:string[]=[];
  const db={
   prepare(sql:string){
+   queries.push(sql);
    const statement={
     bind(){return statement;},
     async first<T=Record<string,unknown>>(){return null as T|null;},
@@ -40,9 +42,24 @@ function researchDb(watchlistRows:unknown[],pendingRows:unknown[]){
   },
   async batch(statements:unknown[]){batches.push(statements);return statements.map(()=>({success:true,meta:{changes:1}}));},
  };
- return {db:db as unknown as NonNullable<Env["DB"]>,batches};
+ return {db:db as unknown as NonNullable<Env["DB"]>,batches,queries};
 }
 describe("Daily Losers scheduled watchlist and outcome backfill",()=>{
+ it("expires a watchlist item after ten observed Bursa sessions, not ten weekdays",async()=>{
+  const watchlist=[{
+   market:"MY",ticker:"1155",added_date:"2026-11-20",expires_date:"2026-12-20",
+   trigger_level:32,trigger_text:"Close above structural trigger",last_verdict:"watch_trigger_pending",
+   updated_at:"2026-12-03T00:00:00Z",yahoo_symbol:"1155.KL",
+  }];
+  const state=researchDb(watchlist,[]);
+  const cache={
+   async get(key:string){return key.startsWith("market:yahoo:daily:v5:")?JSON.stringify(daily(key.slice("market:yahoo:daily:v5:".length))):null;},
+   async put(){},
+  };
+  const result=await runLoserResearchBackfill({DB:state.db,CACHE:cache,LOSERS_PIPELINE_V2:"on"} as unknown as Env,Date.parse("2026-12-04T09:30:00Z"));
+  expect(result).toMatchObject({status:"complete",watchlistReevaluated:0});
+  expect(state.queries.some(sql=>sql.includes("UPDATE loser_watchlist SET expires_date=?,last_verdict='expired'"))).toBe(true);
+ });
  it("keeps the combined Yahoo work within twelve symbols while re-evaluating watchlist and outcomes",async()=>{
   const watchlist=[
    ["US","AAA","AAA"],["US","BBB","BBB"],["US","CCC","CCC"],
