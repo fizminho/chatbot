@@ -21,12 +21,14 @@ describe("daily losers providers",()=>{
  });
  it("normalises the provider-ranked top ten US ordinary shares",async()=>{
   const quotes:Record<string,unknown>[]=Array.from({length:12},(_,i)=>({symbol:"STK"+String.fromCharCode(65+i),quoteType:"EQUITY",regularMarketPrice:20+i,regularMarketChangePercent:-1-i,regularMarketVolume:1000+i,regularMarketTime:i===0?Math.floor(Date.parse("2026-12-04T14:00:00Z")/1000):null,shortName:"Company "+i}));
-  quotes.splice(1,0,{symbol:"ABC-WS",quoteType:"EQUITY",regularMarketPrice:1,regularMarketChangePercent:-20});
+  quotes.splice(1,0,{symbol:"ABC-WS",quoteType:"EQUITY",regularMarketPrice:1,regularMarketChangePercent:-20},{symbol:"BRK.B",quoteType:"EQUITY",regularMarketPrice:500,regularMarketChangePercent:-2,regularMarketVolume:100},{symbol:"BF-B",quoteType:"EQUITY",regularMarketPrice:60,regularMarketChangePercent:-3,regularMarketVolume:100});
   const fetcher=vi.fn(async(_input:RequestInfo|URL)=>new Response(JSON.stringify({finance:{result:[{quotes}]}}),{status:200,headers:{"Content-Type":"application/json"}}));
   const result=await getDailyLosers("US",undefined,fetcher as typeof fetch);
-  expect(result.candidates).toHaveLength(12);
+  expect(result.candidates).toHaveLength(14);
   expect(result.candidates[0]).toMatchObject({ticker:"STKA",yahooSymbol:"STKA",market:"US",changePercent:-1});
-  expect(result.candidates.some(item=>item.ticker.includes("."))).toBe(false);
+  expect(result.candidates.some(item=>item.ticker==="BRK.B")).toBe(true);
+  expect(result.candidates.some(item=>item.ticker==="BF-B")).toBe(true);
+  expect(result.candidates.some(item=>item.ticker==="ABC-WS")).toBe(false);
   expect(result.candidates[0].tradedValue).toBe(20000);
   expect(result.candidates[0].providerAsOf).toBe("2026-12-04T14:00:00.000Z");
   expect(result.candidates[1].providerAsOf).toBeNull();
