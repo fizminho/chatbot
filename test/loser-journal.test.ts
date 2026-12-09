@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { upsertLoserJournal, upsertLoserWatchlist, upsertLoserOutcomes, getPreviousLoserRegimeInput, listPendingLoserOutcomes, listActiveLoserWatchlistWithSymbols } from "../src/calc/losers/journal";
+import { upsertLoserJournal, upsertLoserWatchlist, upsertLoserOutcomes, getPreviousLoserRegimeInput, listPendingLoserOutcomes, listActiveLoserWatchlistWithSymbols, enqueueLoserBaselineCandidates } from "../src/calc/losers/journal";
 import type { D1Database, D1PreparedStatement } from "../src/types";
 
 function fakeDb(firstResult:unknown=null,allResults:unknown[] = []) {
@@ -42,6 +42,20 @@ describe("Daily Losers journal persistence",()=>{
     expect(query.values).toContain("TEST");
     expect(query.sql).toContain("'losers_v2.0'");
     expect((query.sql.match(/\?/g) ?? []).length).toBe(query.values.length);
+  });
+  it("reopens completed or rejected queue rows when the provider snapshot changes",async()=>{
+    const state=fakeDb();
+    await enqueueLoserBaselineCandidates(state.db,[{
+      market:"US",ticker:"TEST",yahooSymbol:"TEST",name:"Test Inc",providerAsOf:"2026-12-04T21:00:00Z",
+      providerSessionDate:"2026-12-04",providerPrice:20,providerChangePct:-5,providerVolume:100000,
+      providerTradedValue:2000000,tradingStatus:null,
+    }],new Date("2026-12-05T00:00:00Z"));
+    const query=state.batches[0][0];
+    expect(query.sql).toContain("status IN ('processed','rejected')");
+    expect(query.sql).toContain("provider_price IS NOT excluded.provider_price");
+    expect(query.sql).toContain("provider_change_pct IS NOT excluded.provider_change_pct");
+    expect(query.sql).toContain("attempts=CASE WHEN");
+    expect(query.sql).toContain("last_error=CASE WHEN");
   });
   it("stores a ten-weekday watchlist expiry and preserves an unexpired add date",async()=>{
     const state=fakeDb();
