@@ -27,3 +27,14 @@ export function expectedCompletedSessionDate(market: "US" | "MY", malaysiaAsOfDa
   } while (date.getUTCDay() === 0 || date.getUTCDay() === 6);
   return date.toISOString().slice(0,10);
 }
+
+/** Count actual observed exchange sessions after a decision date, excluding dates beyond the completed-session cutoff. */
+export function countObservedTradingSessionsSinceDrop(sessionDates: string[], dropDate: string, throughDate: string | null): number {
+  const valid = (value: string): boolean => {
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+    const parsed = Date.parse(value + "T00:00:00Z");
+    return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value;
+  };
+  if (!valid(dropDate) || !throughDate || !valid(throughDate) || throughDate <= dropDate) return 0;
+  return new Set(sessionDates.filter(date => valid(date) && date > dropDate && date <= throughDate)).size;
+}
