@@ -734,7 +734,7 @@ async function runLegacyV1Market(market,button=null){
  const status=$("#losers-status"),currency=market.market==="US"?"USD":"MYR";
  const budget=Number($(market.market==="US"?"#losers-us-budget":"#losers-my-budget")?.value);
  if(!Number.isFinite(budget)||budget<=0){status.textContent="Enter a positive "+currency+" V1 analysis budget.";return}
- const candidates=(market.candidates||[]).filter(candidate=>candidate.liquidityStatus==="liquid");
+ const candidates=market.candidates||[];
  if(!candidates.length){status.textContent=market.market+" has no liquidity-qualified candidates for V1 analysis.";return}
  market.v1AnalysisBudget=budget;market.analysisBudget=budget;
  if(button){button.disabled=true;button.textContent="Analysing V1…"}
