@@ -93,6 +93,11 @@ export async function loserBaselineQueueStatusEndpoint(request:Request,env:Env):
   if(!counts)throw new Error("Queue aggregate returned no result.");
   const marketRows=await env.DB.prepare(`WITH latest AS (
     SELECT market,MAX(provider_session_date) AS session_date FROM loser_baseline_queue GROUP BY market
+   ), older AS (
+    SELECT q.market,COUNT(*) AS olderPending
+    FROM loser_baseline_queue q JOIN latest l ON l.market=q.market
+    WHERE q.provider_session_date<l.session_date AND q.status='pending'
+    GROUP BY q.market
    )
    SELECT q.market,q.provider_session_date AS sessionDate,COUNT(*) AS total,
     SUM(CASE WHEN q.status='processed' THEN 1 ELSE 0 END) AS processed,
@@ -100,16 +105,19 @@ export async function loserBaselineQueueStatusEndpoint(request:Request,env:Env):
     SUM(CASE WHEN q.status='pending' AND q.attempts<5 AND (q.next_attempt_at IS NULL OR q.next_attempt_at<=?) THEN 1 ELSE 0 END) AS ready,
     SUM(CASE WHEN q.status='pending' AND (q.attempts>=5 OR q.next_attempt_at>?) THEN 1 ELSE 0 END) AS deferred,
     SUM(CASE WHEN q.status='pending' THEN 1 ELSE 0 END) AS pending,
+    COALESCE(MAX(o.olderPending),0) AS olderPending,
+    (SELECT COUNT(*) FROM loser_baseline_queue allq WHERE allq.market=q.market AND allq.status='pending') AS totalPending,
     MAX(q.updated_at) AS lastQueueChangeAt
    FROM loser_baseline_queue q JOIN latest l ON l.market=q.market AND l.session_date=q.provider_session_date
-   GROUP BY q.market,q.provider_session_date`).bind(checkedAt,checkedAt).all<{market:"US"|"MY";sessionDate:string;total:number;processed:number;rejected:number;ready:number;deferred:number;pending:number;lastQueueChangeAt:string|null}>();
+   LEFT JOIN older o ON o.market=q.market
+   GROUP BY q.market,q.provider_session_date`).bind(checkedAt,checkedAt).all<{market:"US"|"MY";sessionDate:string;total:number;processed:number;rejected:number;ready:number;deferred:number;pending:number;olderPending:number;totalPending:number;lastQueueChangeAt:string|null}>();
   const heartbeatRow=await env.DB.prepare("SELECT value FROM settings WHERE key='loser_queue_heartbeat'").first<{value:string}>();
   let heartbeat:Record<string,unknown>|null=null;
   try{if(heartbeatRow?.value)heartbeat=JSON.parse(heartbeatRow.value) as Record<string,unknown>}catch{/* malformed heartbeat is shown as unavailable */}
   const rejectedRows=await env.DB.prepare("SELECT market,attempts,last_error FROM loser_baseline_queue WHERE status='rejected'").all<{market:"US"|"MY";attempts:number;last_error:string|null}>();
   const rejectionDiagnostics=summariseLoserBaselineRejections(rejectedRows.results??[]);
   const markets:Record<string,unknown>={};
-  for(const row of marketRows.results??[])markets[row.market]={sessionDate:row.sessionDate,total:Number(row.total)||0,processed:Number(row.processed)||0,rejected:Number(row.rejected)||0,ready:Number(row.ready)||0,deferred:Number(row.deferred)||0,pending:Number(row.pending)||0,lastQueueChangeAt:row.lastQueueChangeAt??null};
+  for(const row of marketRows.results??[])markets[row.market]={sessionDate:row.sessionDate,total:Number(row.total)||0,processed:Number(row.processed)||0,rejected:Number(row.rejected)||0,ready:Number(row.ready)||0,deferred:Number(row.deferred)||0,pending:Number(row.pending)||0,olderPending:Number(row.olderPending)||0,totalPending:Number(row.totalPending)||0,lastQueueChangeAt:row.lastQueueChangeAt??null};
   return json({status:"ready",workerVersion:env.APP_VERSION??"unversioned",checkedAt,mode:"on",policyVersion:"losers_v2.0",measurementOnly:true,
    queue:{tableExists:true,total:Number(counts.total)||0,pending:Number(counts.pending)||0,eligiblePending:Number(counts.eligible_pending)||0,processed:Number(counts.processed)||0,rejected:Number(counts.rejected)||0,exhaustedPending:Number(counts.exhausted_pending)||0,maxAttempts:Number(counts.max_attempts)||0,oldestPendingAt:counts.oldest_pending_at??null,nextRetryAt:counts.next_retry_at??null},
    markets,heartbeat,rejectionDiagnostics,
