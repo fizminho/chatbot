@@ -688,6 +688,7 @@ function restoreLoserSnapshot(){
   const raw=localStorage.getItem(LOSER_SNAPSHOT_KEY);if(!raw)return false;
   const saved=JSON.parse(raw);if(saved.version!==2||!Array.isArray(saved.markets)||!saved.markets.length)return false;
   loserMarkets=saved.markets;
+  for(const market of loserMarkets){const budget=$("#"+(market.market==="US"?"losers-us-budget":"losers-my-budget"));if(budget&&Number.isFinite(Number(market.v1AnalysisBudget))&&Number(market.v1AnalysisBudget)>0)budget.value=String(market.v1AnalysisBudget)}
   renderLoserMarkets(loserMarkets,analyseLoserMarket);
   const savedAt=saved.savedAt?new Date(saved.savedAt).toLocaleString("en-MY"):"previous session";
   $("#losers-status").textContent="Showing saved US and Bursa potential setups from "+savedAt+". Queue progress below is live and does not refresh provider data.";
