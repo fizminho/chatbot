@@ -3,7 +3,7 @@ import { requireAccess } from "../middleware";
 import { getDailyLosers, calculateLiquidityMetrics, BURSA_LIQUIDITY_RULES, US_LIQUIDITY_RULES } from "../data/movers";
 import { resolveBursaYahooSymbol } from "../data/yahoo-symbol";
 import { selectTradedValueShortlist } from "../ai/shortlist";
-import { loadLoserAssessments, saveLoserAssessments, resolveLoserResultTtlMs, providerSessionDate as loserProviderSessionDate, type StoredLoserAssessment } from "../calc/losers/assessment-store";
+import { loadLoserAssessments, saveLoserAssessments, resolveLoserResultTtlMs, providerSessionDate as loserProviderSessionDate, loserProviderSnapshotFingerprint, type StoredLoserAssessment } from "../calc/losers/assessment-store";
 import { buildLosersAssessment } from "../calc/losers/assessment";
 import { classifyDropCause } from "../calc/losers/drop-cause";
 import { assessLoserTrendAndStabilisation } from "../calc/losers/stabilisation";
@@ -501,15 +501,20 @@ export async function opportunityLosersEndpoint(request:Request,env:Env):Promise
    const selected=selection.tickers.map(ticker=>source.candidates.find(candidate=>candidate.ticker===ticker)).filter((candidate):candidate is NonNullable<typeof candidate>=>!!candidate);
    // Saved assessments (D1) let a refresh render the whole universe without Yahoo calls or recomputation.
    const wantedSessions=new Map<string,string>();
-   for(const candidate of selected){const sessionDate=loserProviderSessionDate(market,candidate.providerAsOf??source.asOf??null);if(sessionDate)wantedSessions.set(candidate.ticker,sessionDate);}
+   const providerFingerprints=new Map<string,string>();
+   for(const candidate of selected){
+    const sessionDate=loserProviderSessionDate(market,candidate.providerAsOf??source.asOf??null);
+    if(sessionDate)wantedSessions.set(candidate.ticker,sessionDate);
+    providerFingerprints.set(candidate.ticker,loserProviderSnapshotFingerprint(candidate));
+   }
    let savedAssessments=new Map<string,StoredLoserAssessment>();
    if(pipelineEnabled&&env.DB&&!fullRecompute){
-    try{savedAssessments=await loadLoserAssessments(env.DB,market,wantedSessions,resolveLoserResultTtlMs(env));}
+    try{savedAssessments=await loadLoserAssessments(env.DB,market,wantedSessions,resolveLoserResultTtlMs(env),providerFingerprints);}
     catch(error){console.warn("Daily Losers saved assessments unavailable",error instanceof Error?error.message:"unknown error");}
    }
    const candidates=await Promise.all(selected.map(async candidate=>{
     const saved=savedAssessments.get(candidate.ticker);
-    if(saved)return {...saved.payload,assessmentSource:"saved" as const,assessmentSavedAt:saved.savedAt} as any;
+    if(saved)return {...saved.payload,ticker:candidate.ticker,name:candidate.name,price:candidate.price,changePercent:candidate.changePercent,volume:candidate.volume,tradedValue:candidate.tradedValue,providerAsOf:candidate.providerAsOf??source.asOf??null,tradingStatus:candidate.tradingStatus??saved.payload.tradingStatus,assessmentSource:"saved" as const,assessmentSavedAt:saved.savedAt} as any;
     let yahooSymbol=candidate.yahooSymbol;
     let needsSymbolResolution=false;
     if(market==="MY"){
@@ -630,7 +635,7 @@ export async function opportunityLosersEndpoint(request:Request,env:Env):Promise
     const toSave=enrichedCandidates.flatMap(candidate=>{
      const sessionDate=wantedSessions.get(candidate.ticker);
      if(!sessionDate||!assessmentInputs.has(candidate.ticker)||candidate.historyStatus!=="loaded"||candidate.liquidityStatus!=="liquid"||!candidate.losersV2)return [];
-     return [{market,ticker:candidate.ticker,sessionDate,payload:candidate as unknown as Record<string,unknown>}];
+     return [{market,ticker:candidate.ticker,sessionDate,providerFingerprint:loserProviderSnapshotFingerprint(candidate),payload:candidate as unknown as Record<string,unknown>}];
     });
     try{await saveLoserAssessments(env.DB,toSave);}catch(error){console.warn("Daily Losers assessment save failed",error instanceof Error?error.message:"unknown error");}
    }
