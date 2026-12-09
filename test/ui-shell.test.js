@@ -376,3 +376,21 @@ describe("UI-12E activity, performance and assistant workflows",()=>{
   expect(overhaulCss).toContain("#view-assistant .composer");
  });
 });
+
+
+describe("Daily Losers live queue progress",()=>{
+ it("loads per-market queue status independently from the saved provider snapshot",()=>{
+  expect(appJs).toContain("/api/opportunities/losers/queue-status");
+  expect(appJs).toContain("data.markets?.[market]");
+  expect(appJs).toContain("startLoserQueuePolling");
+  expect(appJs).toContain("60000");
+  expect(appJs).toContain("waiting for retry");
+  expect(appJs).toContain("no recent heartbeat");
+  expect(html).toContain('data-market-progress="US"');
+  expect(html).toContain('data-market-progress="MY"');
+ });
+ it("does not display the historical all-session pending count as the current market queue",()=>{
+  expect(opportunityJs).not.toContain('" · Pending "+processing.pendingCandidates');
+  expect(opportunityJs).toContain("Only confirmed V2 potential setups are displayed.");
+ });
+});
