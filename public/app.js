@@ -743,14 +743,15 @@ async function runLegacyV1Market(market,button=null){
  try{
   for(let offset=0;offset<candidates.length;offset+=2){
    await Promise.all(candidates.slice(offset,offset+2).map(async candidate=>{
-    if(candidate.symbolResolutionError||!candidate.yahooSymbol){
-     candidate.analysisResult={status:"failure",label:"Symbol unavailable",message:candidate.symbolResolutionError||"No verified Yahoo Finance symbol was resolved."};
+    if(candidate.symbolResolutionError){
+     candidate.analysisResult={status:"failure",label:"Symbol unavailable",message:candidate.symbolResolutionError};
      failed++;done++;persistLoserSnapshot();return;
     }
     try{
-     const payload={ticker:candidate.ticker,yahooSymbol:candidate.yahooSymbol,assetType:"equity",currency,volatilityClass:"normal",quantity:null,spend:budget};
+     const payload={ticker:candidate.ticker,...(candidate.yahooSymbol?{yahooSymbol:candidate.yahooSymbol}:{}),assetType:"equity",currency,volatilityClass:"normal",quantity:null,spend:budget};
      const response=await fetch("/api/opportunities/analyse",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(payload),cache:"no-store"});
      const analysis=await response.json();if(!response.ok)throw new Error(analysis.message||analysis.error||"V1 analysis unavailable");
+     candidate.yahooSymbol=analysis.yahooSymbol||candidate.yahooSymbol;
      const a=analysis.analysis,b=analysis.bracket;
      candidate.analysisResult={status:"success",verdict:a.verdict,quantity:a.estimatedQuantity,stopLoss:b.stopLoss,takeProfit1:b.takeProfit1,fee:analysis.feeEstimate?analysis.feeEstimate.totalKnownFees:null,reasons:a.reasons||[],analysedAt:new Date().toISOString()};
     }catch(error){
