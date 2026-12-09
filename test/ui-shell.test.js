@@ -189,6 +189,7 @@ describe("Daily Losers full-universe potential setup screen",()=>{
   expect(opportunityJs).toContain("V1 Potential Buy");
   expect(appJs).toContain('const LOSER_SNAPSHOT_KEY="sembang-losers-snapshot-v2"');
   expect(appJs).toContain("restoreLoserSnapshot();");
+  expect(appJs).toContain("budget.value=String(market.v1AnalysisBudget)");
   expect(appJs).toContain('refreshLoserList("US")');
   expect(appJs).toContain('refreshLoserList("MY")');
   expect(appJs).toContain('"/api/opportunities/losers?market="+market+"&refresh="+encodeURIComponent(refreshMode)');
