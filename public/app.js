@@ -781,11 +781,11 @@ function updateLoserMarketProgress(market,stats,heartbeat){
  const total=Math.max(0,Number(stats.total)||0),done=Math.min(total,(Number(stats.processed)||0)+(Number(stats.rejected)||0));
  const ready=Math.max(0,Number(stats.ready)||0),deferred=Math.max(0,Number(stats.deferred)||0),pct=total?Math.min(100,done/total*100):0;
  progress.value=pct;
- detail.textContent=done+" of "+total+" queued decliners assessed · "+ready+" ready · "+deferred+" waiting for retry";
+ detail.textContent="Latest session: "+total+" queued (provider request cap: 100) · "+done+" assessed · "+ready+" ready · "+deferred+" waiting for retry";
  const completedAt=heartbeat?.completedAt?new Date(heartbeat.completedAt):null,age=completedAt?Date.now()-completedAt.getTime():null;
  const stale=age===null||!Number.isFinite(age)||age>3*60*1000;
  const runState=heartbeat?.status==="error"?" · last run failed":stale?" · no recent heartbeat":heartbeat?.status==="running"?" · running":" · background active";
- state.textContent=(total>0&&done>=total?"Session complete":Math.round(pct)+"% complete")+runState+(stats.sessionDate?" · "+stats.sessionDate:"");
+ state.textContent="Older-session backlog: "+(Number(stats.olderPending)||0)+" pending · Total pending: "+(Number(stats.totalPending)||0)+runState+(stats.sessionDate?" · Latest session "+stats.sessionDate:"");
  state.dataset.health=heartbeat?.status==="error"||stale?"stale":"ok";
 }
 async function refreshLoserQueueStatus(){
