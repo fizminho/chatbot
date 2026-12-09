@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { upsertLoserJournal, upsertLoserWatchlist, upsertLoserOutcomes, getPreviousLoserRegimeInput, listPendingLoserOutcomes, listActiveLoserWatchlistWithSymbols, enqueueLoserBaselineCandidates } from "../src/calc/losers/journal";
+import { upsertLoserJournal, upsertLoserWatchlist, upsertLoserOutcomes, getPreviousLoserRegimeInput, listPendingLoserOutcomes, listActiveLoserWatchlistWithSymbols, enqueueLoserBaselineCandidates, markLoserWatchlistExpired } from "../src/calc/losers/journal";
 import type { D1Database, D1PreparedStatement } from "../src/types";
 
 function fakeDb(firstResult:unknown=null,allResults:unknown[] = []) {
@@ -57,12 +57,17 @@ describe("Daily Losers journal persistence",()=>{
     expect(query.sql).toContain("attempts=CASE WHEN");
     expect(query.sql).toContain("last_error=CASE WHEN");
   });
-  it("stores a ten-weekday watchlist expiry and preserves an unexpired add date",async()=>{
+  it("uses a 30-calendar-day safety expiry and preserves an unexpired add date",async()=>{
     const state=fakeDb();
     await upsertLoserWatchlist(state.db,[{market:"US",ticker:"TEST",addedDate:"2026-12-04",triggerLevel:21,triggerText:"Close above 21",lastVerdict:"watch_trigger_pending"}],new Date("2026-12-04T12:00:00Z"));
     const query=state.batches[0][0];
-    expect(query.values[3]).toBe("2026-12-18");
-    expect(query.sql).toContain("loser_watchlist.expires_date < excluded.added_date");
+    expect(query.values[3]).toBe("2027-01-03");
+    expect(query.sql).toContain("loser_watchlist.expires_date <= excluded.added_date");
+  });
+  it("marks a watchlist row expired immediately after its tenth observed session",async()=>{
+    const state=fakeDb();
+    await markLoserWatchlistExpired(state.db,"MY","1155","2026-12-04","2026-12-04T09:30:00Z");
+    expect(state.queries[0]).toContain("UPDATE loser_watchlist SET expires_date=?,last_verdict='expired'");
   });
   it("upserts forward outcomes by journal and horizon",async()=>{
     const state=fakeDb();
