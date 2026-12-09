@@ -172,21 +172,26 @@ describe("Daily Losers full-universe potential setup screen",()=>{
   expect(basketUi).not.toContain("innerHTML");
   expect(evaluationUi).not.toContain("innerHTML");
  });
- it("refreshes the provider universe instead of running legacy v1 analysis for every ticker",()=>{
-  const refresh=appJs.slice(appJs.indexOf("async function analyseLoserMarket("),appJs.indexOf("\nasync function refreshLoserList(",appJs.indexOf("async function analyseLoserMarket(")));
-  expect(refresh).toContain("refreshLoserList(market.market)");
-  expect(refresh).not.toContain("/api/opportunities/analyse");
-  const providerRefresh=appJs.slice(appJs.indexOf("async function refreshLoserList("),appJs.indexOf("\nasync function runLoserBaselineBatch("));
-  expect(appJs).toContain("/api/opportunities/losers?market=");
-  expect(providerRefresh).toContain("p.potentialSetups");
-  expect(opportunityJs).toContain('el("button","secondary-button","Refresh provider data")');
-  expect(appJs).not.toContain("No new shortlist or AI selection was requested.");
+ it("runs the original V1 opportunity analysis separately from the V2 research queue",()=>{
+  expect(html).toContain('id="losers-us-budget"');
+  expect(html).toContain('id="losers-my-budget"');
+  expect(appJs).toContain("async function runLegacyV1Market(market,button=null)");
+  expect(appJs).toContain('fetch("/api/opportunities/analyse"');
+  expect(appJs).toContain("spend:budget");
+  expect(appJs).toContain("candidate.analysisResult=");
+  expect(appJs).toContain("await runLegacyV1Market(updated)");
+  expect(appJs).toContain('fetchLoserList(market,"assessments")');
+  expect(opportunityJs).toContain('el("button","secondary-button","Refresh V1 analysis")');
+  expect(opportunityJs).toContain('candidate.analysisResult.verdict==="potential_setup"');
+  expect(opportunityJs).toContain('candidate.losersV2?.plan?.losersVerdict==="candidate_stabilising"');
+  expect(opportunityJs).toContain('renderSavedLoserResult(v1Cell,candidate.analysisResult,market)');
+  expect(opportunityJs).toContain("renderLoserV2Result(v2Cell,candidate.losersV2,market)");
+  expect(opportunityJs).toContain("V1 Potential Buy");
   expect(appJs).toContain('const LOSER_SNAPSHOT_KEY="sembang-losers-snapshot-v2"');
   expect(appJs).toContain("restoreLoserSnapshot();");
   expect(appJs).toContain('refreshLoserList("US")');
   expect(appJs).toContain('refreshLoserList("MY")');
   expect(appJs).toContain('"/api/opportunities/losers?market="+market+"&refresh="+encodeURIComponent(refreshMode)');
-   expect(appJs).toContain('fetchLoserList(market,"assessments")');
  });
 });
 
