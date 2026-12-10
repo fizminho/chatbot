@@ -605,7 +605,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const dividendByTicker=new Map(dividendSummary.byTicker.map(row=>[row.currency+":"+row.ticker,row]));
   const accountingPositions=computedReport.positions.map(position=>{
    const ticker=position.portfolio.ticker,currency=position.portfolio.currency;
-   const tradeRows=(transactions.results??[]).filter(trade=>trade.ticker===ticker).map(trade=>({
+   const tradeRows=(transactions.results??[]).filter(trade=>trade.ticker.trim().toUpperCase()===ticker.trim().toUpperCase()).map(trade=>({
     id:trade.id,ticker:trade.ticker,side:trade.side,qty:trade.qty,price:trade.price,fee:trade.fee,
     ts:trade.ts,currency:trade.currency??currency,usdMyrRate:trade.usd_myr_rate??null,
    }));
