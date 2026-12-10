@@ -86,6 +86,11 @@ describe("report pipeline: one engine end to end", () => {
       symbol: "MYR=X", rate: 4.2, asOf: "2026-12-04", source: "yahoo",
       fetchedAt: "2026-12-05T00:00:00.000Z",
     });
+    // Keep the benchmark on cache so this assertion isolates the live FX refresh.
+    vi.mocked(benchmarks.getBenchmarkDailyData).mockResolvedValue({
+      symbol: "SPY", asOf: "2026-12-04", exchangeTimezone: "America/New_York",
+      candles: [], source: "cache", fetchedAt: "2026-12-05T00:00:00.000Z",
+    });
     vi.mocked(benchmarks.remainingYahooRefreshSlots).mockClear();
 
     const { db } = fakeDb();
