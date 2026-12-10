@@ -127,17 +127,17 @@ export function PortfolioDataWorkspace() {
       </> : <EmptyState title="No CSV selected" description="Download the template, fill in the position details, then preview before importing." />}
     </Card>
     <Card>
-      <div className="tools-panel-heading"><div><h3>Restore a complete backup</h3><p className="muted">Replaces current financial records with the selected Sემბang backup.</p></div><StatusBadge tone="warning">Destructive</StatusBadge></div>
+      <div className="tools-panel-heading"><div><h3>Restore a complete backup</h3><p className="muted">Replaces current financial records with the selected Sembang backup.</p></div><StatusBadge tone="caution">Destructive</StatusBadge></div>
       <p className="tools-warning">Export a fresh backup first. Restore replaces holdings, trades, cash movements, dividends, settings and portfolio history. Chat history and audit records are retained. The Worker validates the full backup and applies it as an atomic database batch.</p>
-      <label className="tools-file">Choose Sემბang JSON backup<input type="file" accept=".json,application/json" onChange={event => void readRestore(event.target.files?.[0])} /></label>
+      <label className="tools-file">Choose Sembang JSON backup<input type="file" accept=".json,application/json" onChange={event => void readRestore(event.target.files?.[0])} /></label>
       {busy === "restore-preview" ? <p className="workspace-feedback">Validating backup and comparing current records…</p> : null}
       {restorePreviewData ? <>
         <div className="tools-facts">{Object.entries(restorePreviewData.counts).map(([key,value]) => <div key={key}><span>{key}</span><strong>{value}</strong></div>)}</div>
         <div className="tools-facts">{Object.entries(restorePreviewData.current).map(([key,value]) => <div key={key}><span>Current {key}</span><strong>{value}</strong></div>)}</div>
         <p className="tools-warning">{restorePreviewData.warning}</p>
         <label className="tools-confirm">Type {restorePreviewData.confirmation} to confirm<input value={confirmation} onChange={event => setConfirmation(event.target.value)} autoComplete="off" autoCapitalize="characters" placeholder={restorePreviewData.confirmation} /></label>
-        <div className="tools-actions"><Button color="danger" onClick={restore} disabled={confirmation !== restorePreviewData.confirmation || !!busy}>{busy === "restore-confirm" ? "Restoring…" : "Restore portfolio"}</Button></div>
-      </> : <EmptyState title="No backup selected" description="Select a Sემბang JSON backup to validate it before the replacement step." />}
+        <div className="tools-actions"><Button variant="danger" onClick={restore} disabled={confirmation !== restorePreviewData.confirmation || !!busy}>{busy === "restore-confirm" ? "Restoring…" : "Restore portfolio"}</Button></div>
+      </> : <EmptyState title="No backup selected" description="Select a Sembang JSON backup to validate it before the replacement step." />}
     </Card>
     {error ? <p className="workspace-error" role="alert">{error}</p> : null}
     {notice ? <p className="tools-success" role="status">{notice}</p> : null}
