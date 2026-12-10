@@ -1,4 +1,3 @@
-import { routeCall, type RouteContext } from "./types";
 import { requireAccess } from "../middleware";
 import { getDailyLosers, calculateLiquidityMetrics, BURSA_LIQUIDITY_RULES, US_LIQUIDITY_RULES } from "../data/movers";
 import { resolveBursaYahooSymbol } from "../data/yahoo-symbol";
@@ -35,19 +34,6 @@ import { buildLoserEvaluation } from "../calc/losers/evaluation";
 import { assessPositionEvidence } from "../calc/evidence";
 import { buildOpportunityResearchArtifact } from "../calc/research-artifact";
 import type { Env } from "../types";
-export async function dispatchOpportunityRoutes(context: RouteContext): Promise<Response | null> {
- const {request}=context, path=new URL(request.url).pathname, method=request.method;
- if(method==="GET"&&path==="/api/opportunities/losers")return routeCall(context,"opportunityLosers");
- if(method==="POST"&&path==="/api/opportunities/losers/plan")return routeCall(context,"planLosersBasketEndpoint");
- if(method==="GET"&&path==="/api/opportunities/losers/queue-status")return routeCall(context,"loserBaselineQueueStatus");
- if(method==="POST"&&path==="/api/opportunities/losers/run-research")return routeCall(context,"runLoserBaselineResearchNow");
- if(method==="GET"&&path==="/api/opportunities/losers/evaluation")return routeCall(context,"losersEvaluation");
- if(method==="POST"&&path==="/api/opportunities/analyse")return routeCall(context,"opportunityAnalysis");
- if(method==="POST"&&path==="/api/fees/estimate")return routeCall(context,"estimateTradeFees");
- return null;
-}
-
-
 export async function estimateTradeFeesEndpoint(request:Request,env:Env):Promise<Response>{
  const user=await requireAccess(request,env);if(user instanceof Response)return user;
  if(!isSameOriginRequest(request))return json({error:"invalid_origin"},403);

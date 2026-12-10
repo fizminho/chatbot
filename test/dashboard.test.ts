@@ -35,19 +35,21 @@ vi.mock("../src/data/fx", () => ({
 describe("GET /api/dashboard", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("returns the shared deterministic report and display-only FX without requiring a GET Origin header", async () => {
+  it("preserves the exact dashboard envelope and deterministic report with display-only FX", async () => {
     const response = await worker.fetch(
       new Request("https://sembang.example/api/dashboard"),
       { DB: {} as D1Database, CACHE: {} as Env["CACHE"], ACCESS_TEAM_DOMAIN: "team.example", ACCESS_AUD: "aud" } as Env,
     );
     expect(response.status).toBe(200);
-    const body = await response.json() as { report: ComputedReport; fx: { rate: number; combinedMyr: number } | null; generatedAt: string };
+    const body = await response.json() as { report: ComputedReport; fx: { rate: number; combinedMyr: number; asOf: string; source: string } | null; generatedAt: string };
+    expect(Object.keys(body).sort()).toEqual(["fx", "generatedAt", "report"]);
     expect(body.report).toMatchObject({ generatedAt: report.generatedAt, currencies: report.currencies });
     expect(body.generatedAt).toBe(report.generatedAt);
     expect(body.fx).toMatchObject({ rate: 4.2, asOf: "2026-12-01", source: "cache", combinedMyr: 620 });
+    expect(Object.keys(body.fx ?? {}).sort()).toEqual(["asOf", "combinedMyr", "rate", "source"]);
   });
 
-  it("keeps the native-currency report available when the FX provider fails", async () => {
+  it("keeps the native-currency report available and returns fx:null when the FX provider fails", async () => {
     const fx = await import("../src/data/fx");
     vi.mocked(fx.getUsdMyrRate).mockRejectedValueOnce(new Error("provider unavailable"));
     const response = await worker.fetch(
