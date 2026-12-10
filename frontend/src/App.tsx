@@ -1,6 +1,15 @@
+import {
+  Button,
+  Card,
+  EmptyState,
+  MetricCard,
+  SectionHeading,
+  StatusBadge,
+} from "./components/ui";
+
 const sections = [
   { id: "overview", label: "Overview" },
-  { id: "holdings", label: "Holdings" },
+  { id: "holdings", label: "Portfolio" },
   { id: "analysis", label: "Analysis" },
   { id: "research", label: "Research" },
 ];
@@ -35,7 +44,7 @@ export function App() {
             ))}
           </nav>
           <p className="sidebar-note">
-            This is an isolated shell. The live portfolio application is unchanged.
+            Isolated preview only. The live portfolio application is unchanged.
           </p>
         </aside>
 
@@ -45,43 +54,68 @@ export function App() {
               <p className="eyebrow">PRIVATE PORTFOLIO ADVISOR</p>
               <h1>A clearer view of your portfolio.</h1>
               <p className="muted">
-                A new interface foundation, built without changing live calculations or API behaviour.
+                A mobile-first interface foundation with reusable, accessible analyst components.
               </p>
             </div>
-            <span className="status-pill">Scaffold only</span>
+            <span className="status-pill">Design system preview</span>
           </div>
 
           <section className="intro-card" aria-labelledby="preview-title">
             <div className="intro-copy">
-              <p className="eyebrow">WORKSTREAM B · FRONTEND FOUNDATION</p>
-              <h2 id="preview-title">The next interface starts here.</h2>
+              <p className="eyebrow">WORKSTREAM B · DESIGN SYSTEM</p>
+              <h2 id="preview-title">Clarity before decoration.</h2>
               <p>
-                This preview proves the React and Vite build path. It does not connect to
-                portfolio data, submit mutations, or replace the existing application.
+                Consistent surfaces, restrained status colours, readable financial values and
+                touch-friendly controls. No live portfolio data or actions are connected here.
               </p>
             </div>
             <div className="intro-mark" aria-hidden="true">S</div>
           </section>
 
-          <section className="preview-grid" aria-label="Migration stages">
-            <article className="stage-card">
-              <span className="stage-number">01</span>
-              <h2>Design system</h2>
-              <p>Shared responsive foundations, typography, spacing and accessible components.</p>
-              <span className="stage-state">Planned next</span>
-            </article>
-            <article className="stage-card">
-              <span className="stage-number">02</span>
-              <h2>Feature migration</h2>
-              <p>Move screens one at a time while preserving existing API contracts.</p>
-              <span className="stage-state">Not started</span>
-            </article>
-            <article className="stage-card">
-              <span className="stage-number">03</span>
-              <h2>API adapter</h2>
-              <p>Keep the Worker and D1 data model stable as the UI is replaced.</p>
-              <span className="stage-state">Not started</span>
-            </article>
+          <section className="design-section" aria-labelledby="metrics-title">
+            <SectionHeading
+              eyebrow="01 / Data hierarchy"
+              title="Metric cards"
+              description="Numeric values use tabular figures and clear labels. Empty values stay explicit rather than becoming invented zeros."
+            />
+            <div className="design-metrics" id="metrics-title">
+              <MetricCard label="Portfolio value" value="—" detail="Waiting for live data" />
+              <MetricCard label="Available cash" value="—" detail="Shown in native currencies" />
+              <MetricCard label="Unrealised P/L" value="—" detail="No sample figures" />
+            </div>
+          </section>
+
+          <section className="design-section">
+            <SectionHeading
+              eyebrow="02 / Interaction language"
+              title="Actions and status"
+              description="Buttons have clear hierarchy. Status badges communicate state without relying on colour alone."
+            />
+            <div className="design-samples">
+              <Card>
+                <p className="sample-caption">Button variants</p>
+                <div className="sample-stack">
+                  <Button>Primary action</Button>
+                  <Button variant="secondary">Secondary</Button>
+                  <Button variant="quiet">Quiet action</Button>
+                  <Button variant="danger">Destructive</Button>
+                </div>
+                <p className="sample-caption" style={{ marginTop: 22 }}>Status examples</p>
+                <div className="sample-stack">
+                  <StatusBadge tone="positive">Fresh</StatusBadge>
+                  <StatusBadge tone="caution">Review</StatusBadge>
+                  <StatusBadge tone="negative">Unavailable</StatusBadge>
+                  <StatusBadge tone="info">Informational</StatusBadge>
+                  <StatusBadge>Not assessed</StatusBadge>
+                </div>
+              </Card>
+              <Card>
+                <EmptyState
+                  title="No live data connected"
+                  description="This preview demonstrates the empty state used when a screen has no records to show."
+                />
+              </Card>
+            </div>
           </section>
 
           <p className="footnote">
