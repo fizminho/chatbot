@@ -4,6 +4,7 @@ import type { DashboardResponse } from "../api/contracts";
 import { loadDashboard } from "../api/dashboard";
 import { loadPositionChart, type PositionChartResponse } from "../api/research";
 import { Button, Card, EmptyState, MetricCard, SectionHeading, StatusBadge } from "../components/ui";
+import "./position-detail.css";
 
 type State = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; position: ComputedReportPosition; generatedAt: string };
 type ChartState = { status: "idle" | "loading" } | { status: "error"; message: string } | { status: "ready"; data: PositionChartResponse };
@@ -94,7 +95,7 @@ export function PositionDetailWorkspace({ ticker, onBack, onOpenAnalyser }: {
             <MetricCard label="Average cost" value={money(p.averageCost, p.currency)} detail="Ledger cost basis" />
             <MetricCard label="Latest price" value={money(p.marketPrice, p.currency)} detail={(position.asOf ?? "No dated quote") + " · " + position.source} />
             <MetricCard label="Market value" value={money(p.marketValue, p.currency)} detail="Current valuation" />
-            <MetricCard label="Unrealised P/L" value={money(p.unrealizedPnl, p.currency)} detail="Open-position result" tone={p.unrealizedPnl == null ? "default" : p.unrealizedPnl >= 0 ? "default" : "negative"} />
+            <MetricCard label="Unrealised P/L" value={money(p.unrealizedPnl, p.currency)} detail="Open-position result" tone={p.unrealizedPnl == null ? "default" : p.unrealizedPnl >= 0 ? "positive" : "negative"} />
             <MetricCard label="Realised P/L" value={p.realizedPnl == null ? "Incomplete history" : money(p.realizedPnl, p.currency)} detail="Recorded sales" />
           </div>
         </section>
@@ -149,7 +150,7 @@ export function PositionDetailWorkspace({ ticker, onBack, onOpenAnalyser }: {
               <div><span>Management status</span><strong>{position.management.status.replaceAll("_"," ")}</strong></div>
               <div><span>Recommended review</span><strong>{position.management.action}</strong></div>
             </div>
-            <p className="position-management-note">{position.management.reason}</p>
+            <p className="position-management-note">{position.management.reasons.join(" ")}</p>
             <div className="position-detail-actions"><Button onClick={onOpenAnalyser}>Open saved news and AI analysis</Button></div>
           </Card>
         </section>
