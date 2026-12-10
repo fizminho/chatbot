@@ -60,6 +60,31 @@ describe("Hono Worker HTTP boundary", () => {
     expect(state.calls).toEqual(["dashboard"]);
   });
 
+  it("routes every opportunity endpoint through explicit Hono registrations", async () => {
+    const state = setup();
+    const cases: Array<[string, string, string]> = [
+      ["GET", "/api/opportunities/losers", "opportunityLosers"],
+      ["POST", "/api/opportunities/losers/plan", "planLosersBasketEndpoint"],
+      ["GET", "/api/opportunities/losers/queue-status", "loserBaselineQueueStatus"],
+      ["POST", "/api/opportunities/losers/run-research", "runLoserBaselineResearchNow"],
+      ["GET", "/api/opportunities/losers/evaluation", "losersEvaluation"],
+      ["POST", "/api/opportunities/analyse", "opportunityAnalysis"],
+      ["POST", "/api/fees/estimate", "estimateTradeFees"],
+    ];
+    for (const [method, path, expected] of cases) {
+      const response = await state.app.fetch(new Request("https://sembang.test" + path, { method }), state.env);
+      expect(response.status, method + " " + path).toBe(200);
+      expect(await response.text(), method + " " + path).toBe(expected);
+    }
+    expect(state.calls).toEqual(cases.map(([, , expected]) => expected));
+  });
+
+  it("does not send migrated opportunity routes through the legacy dispatcher", async () => {
+    const state = setup();
+    await state.app.fetch(new Request("https://sembang.test/api/opportunities/losers"));
+    expect(state.calls).toEqual(["opportunityLosers"]);
+  });
+
   it("keeps unknown API paths as JSON 404 responses", async () => {
     const state = setup();
     const response = await state.app.fetch(new Request("https://sembang.test/api/not-a-route"), state.env);
