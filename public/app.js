@@ -48,6 +48,8 @@ $("#opportunity-form").addEventListener("submit",event=>{event.preventDefault();
 $("#opportunity-cash-refresh").addEventListener("click",()=>void loadOpportunityCash());
 $("#losers-us-refresh").addEventListener("click",()=>void refreshLoserList("US"));
 $("#losers-my-refresh").addEventListener("click",()=>void refreshLoserList("MY"));
+$("#losers-us-v2-refresh").addEventListener("click",()=>void refreshLoserV2("US"));
+$("#losers-my-v2-refresh").addEventListener("click",()=>void refreshLoserV2("MY"));
 $("#losers-run-baseline").addEventListener("click",()=>void runLoserBaselineBatch());
 $("#losers-basket-plan").addEventListener("click",()=>void submitLoserBasket());
 $("#losers-evaluation-load").addEventListener("click",()=>void loadLoserEvaluation());
@@ -739,7 +741,7 @@ async function runLegacyV1Market(market,button=null){
  if(!candidates.length){status.textContent=market.market+" has no provider candidates for V1 analysis.";return}
  market.v1AnalysisBudget=budget;market.analysisBudget=budget;
  if(button){button.disabled=true;button.textContent="Analysing V1…"}
- let done=0,failed=0;
+ let done=0,failed=0;const started=performance.now(),requestDurations=[];
  try{
   for(let offset=0;offset<candidates.length;offset+=2){
    await Promise.all(candidates.slice(offset,offset+2).map(async candidate=>{
@@ -749,8 +751,9 @@ async function runLegacyV1Market(market,button=null){
     }
     try{
      const payload={ticker:candidate.ticker,...(candidate.yahooSymbol?{yahooSymbol:candidate.yahooSymbol}:{}),assetType:"equity",currency,volatilityClass:"normal",quantity:null,spend:budget};
+     const requestStarted=performance.now();
      const response=await fetch("/api/opportunities/analyse",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(payload),cache:"no-store"});
-     const analysis=await response.json();if(!response.ok)throw new Error(analysis.message||analysis.error||"V1 analysis unavailable");
+     const analysis=await response.json();requestDurations.push(performance.now()-requestStarted);if(!response.ok)throw new Error(analysis.message||analysis.error||"V1 analysis unavailable");
      candidate.yahooSymbol=analysis.yahooSymbol||candidate.yahooSymbol;
      const a=analysis.analysis,b=analysis.bracket;
      candidate.analysisResult={status:"success",verdict:a.verdict,quantity:a.estimatedQuantity,stopLoss:b.stopLoss,takeProfit1:b.takeProfit1,fee:analysis.feeEstimate?analysis.feeEstimate.totalKnownFees:null,reasons:a.reasons||[],analysedAt:new Date().toISOString()};
@@ -764,9 +767,11 @@ async function runLegacyV1Market(market,button=null){
    renderLoserMarkets(loserMarkets,analyseLoserMarket);
    status.textContent=market.market+" V1 analysis "+done+"/"+candidates.length+" completed · "+failed+" unavailable.";
   }
-  market.v1AnalysisAt=new Date().toISOString();persistLoserSnapshot();renderLoserMarkets(loserMarkets,analyseLoserMarket);
+  market.v1AnalysisAt=new Date().toISOString();
+   market.v1Performance={durationMs:Math.round(performance.now()-started),requests:requestDurations.length,averageRequestMs:requestDurations.length?Math.round(requestDurations.reduce((sum,value)=>sum+value,0)/requestDurations.length):null,completedAt:market.v1AnalysisAt};
+   persistLoserSnapshot();renderLoserMarkets(loserMarkets,analyseLoserMarket);
   const potential=candidates.filter(candidate=>candidate.analysisResult?.status==="success"&&candidate.analysisResult.verdict==="potential_setup").length;
-  status.textContent=market.market+" V1 refreshed · "+potential+" potential buys · "+failed+" unavailable. V2 research remains separate.";
+  status.textContent=market.market+" V1 refreshed · "+potential+" potential buys · "+failed+" unavailable · "+(market.v1Performance.durationMs/1000).toFixed(1)+"s total · "+market.v1Performance.requests+" API calls.";
  }finally{
   if(button){button.disabled=false;button.textContent="Refresh V1 analysis"}
  }
@@ -793,7 +798,7 @@ async function loserBatchCeiling(){
 }
 /* Drains the baseline queue with several parallel lanes. The server leases rows atomically, so lanes never overlap. */
 async function drainLoserQueue(market,onProgress){
- const batch=await loserBatchCeiling(),started=Date.now(),totals={processed:0,rejected:0,deferred:0,claimed:0,remaining:null,errors:0,stoppedEarly:false};
+ const batch=await loserBatchCeiling(),started=Date.now(),totals={processed:0,rejected:0,deferred:0,claimed:0,remaining:null,errors:0,stoppedEarly:false,batchRequests:0};
  const lane=async()=>{
   for(;;){
    if(Date.now()-started>LOSER_DRAIN_MAX_MS){totals.stoppedEarly=true;return}
@@ -885,6 +890,21 @@ async function refreshLoserList(market){
   status.textContent=summary(processing)+" The other market list was not changed.";
  }catch(error){status.textContent=error.message||"List refresh failed."}
  finally{button.disabled=false;button.textContent=market==="US"?"Refresh US list":"Refresh Bursa list"}
+}
+async function refreshLoserV2(market){
+  const button=$(market==="US"?"#losers-us-v2-refresh":"#losers-my-v2-refresh"),status=$("#losers-status");
+  if(loserBackground[market]){status.textContent=market+" V2 queue is already being processed.";return}
+  button.disabled=true;button.textContent="Refreshing V2…";
+  const started=performance.now();status.textContent="Processing queued "+market+" V2 assessments. Provider data and V1 results will not be refreshed.";
+  try{
+   const totals=await drainLoserQueue(market,t=>{status.textContent=market+" V2: "+(t.processed+t.rejected)+" processed · "+t.deferred+" deferred.";});
+   const updated=await fetchLoserList(market,"assessments");
+   updated.v2Performance={durationMs:Math.round(performance.now()-started),batches:totals.batchRequests||0,processed:totals.processed,rejected:totals.rejected,deferred:totals.deferred,completedAt:new Date().toISOString()};
+   persistLoserSnapshot();renderLoserMarkets(loserMarkets,analyseLoserMarket);
+   await refreshLoserQueueStatus();
+   status.textContent=market+" V2 refresh completed · "+totals.processed+" assessed · "+totals.rejected+" rejected · "+totals.deferred+" deferred · "+(updated.v2Performance.durationMs/1000).toFixed(1)+"s · "+updated.v2Performance.batches+" batch requests.";
+  }catch(error){status.textContent=market+" V2 refresh failed: "+(error instanceof Error?error.message:"Please retry.");}
+  finally{button.disabled=false;button.textContent=market==="US"?"Refresh US V2":"Refresh Bursa V2"}
 }
 async function runLoserBaselineBatch(){
  const button=$("#losers-run-baseline"),status=$("#losers-status");
