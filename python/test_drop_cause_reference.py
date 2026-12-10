@@ -24,6 +24,28 @@ class DropCauseReferenceTests(unittest.TestCase):
         stock,benchmark=fixture("drift");self.assertEqual(classify_drop_cause(stock,benchmark)["drop_cause"],"drift_selloff")
     def test_capitulation(self):
         stock,benchmark=fixture("capitulation");self.assertEqual(classify_drop_cause(stock,benchmark)["drop_cause"],"capitulation")
+    def test_zero_negative_and_malformed_latest_ohlc_fail_closed(self):
+        stock,benchmark=fixture("drift")
+        for close in (0,-1,float("nan")):
+            rows=[dict(row) for row in stock];rows[-1]["close"]=close
+            self.assertEqual(classify_drop_cause(rows,benchmark)["drop_cause"],"unclassified")
+        rows=[dict(row) for row in stock];rows[-1]["close"]=rows[-1]["high"]+1
+        self.assertEqual(classify_drop_cause(rows,benchmark)["drop_cause"],"unclassified")
+    def test_negative_prior_volume_is_not_used_in_relative_volume(self):
+        stock,benchmark=fixture("gap");stock[60]["volume"]=-100
+        result=classify_drop_cause(stock,benchmark)
+        self.assertIsNone(result.get("rel_volume"))
+        self.assertNotEqual(result["drop_cause"],"gap_event")
+    def test_missing_open_is_not_inferred(self):
+        stock,benchmark=fixture("gap");stock[-1]["open"]=0
+        result=classify_drop_cause(stock,benchmark)
+        self.assertNotEqual(result["drop_cause"],"gap_event")
+    def test_unaligned_benchmark_fails_closed(self):
+        stock,benchmark=fixture("drift")
+        for rows in ([],[dict(row,date=f"2030-01-{i+1:02d}") for i,row in enumerate(benchmark)]):
+            result=classify_drop_cause(stock,rows)
+            self.assertFalse(result["benchmark_available"])
+            self.assertIsNone(result["residual_z"])
     def test_missing_benchmark_fails_closed(self):
         stock,_=fixture("drift");result=classify_drop_cause(stock,None)
         self.assertFalse(result["benchmark_available"]);self.assertIsNone(result["residual_z"])
