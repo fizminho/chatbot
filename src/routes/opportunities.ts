@@ -611,10 +611,17 @@ export async function opportunityLosersEndpoint(request:Request,env:Env):Promise
    if(pipelineEnabled){
     const newsCandidates=candidates.filter(candidate=>(candidate as {assessmentSource?:string}).assessmentSource!=="saved"&&candidate.liquidityStatus==="liquid"&&candidate.losersV2&&["gap_event","capitulation","drift_selloff"].includes(candidate.losersV2.drop.dropCause));
     try{
-     newsBatch=await loadLoserNews(newsCandidates.map(candidate=>({
-      ticker:candidate.ticker,name:candidate.name??candidate.ticker,market,
-      dropCause:candidate.losersV2!.drop.dropCause,residualZ:candidate.losersV2!.drop.residualZ,
-     })),env.CACHE);
+     newsBatch=await loadLoserNews(newsCandidates.map(candidate=>{
+      const assessment=candidate.losersV2!;
+      const relativeStrength=assessment.relativeStrength60??0;
+      const highVol=assessment.highVol===true||assessment.regime==="TREND_DOWN"||assessment.drop.dropCause==="capitulation";
+      // Keep news-budget priority identical to the basket planner's research ordering.
+      const researchScore=assessment.trend.stabilisationCount*20+
+       Math.min(5,Math.max(0,assessment.plan.riskReward??0))*10+
+       Math.max(-10,Math.min(10,relativeStrength))*2-(highVol?5:0);
+      return {ticker:candidate.ticker,name:candidate.name??candidate.ticker,market,
+       dropCause:assessment.drop.dropCause,residualZ:assessment.drop.residualZ,researchScore};
+     }),env.CACHE);
     }catch{newsBatch=null;}
    }
    const newsByTicker=new Map<string,NonNullable<typeof newsBatch>["assessments"][number]>();
