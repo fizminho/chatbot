@@ -1,5 +1,6 @@
 import {describe,expect,it} from "vitest";
 import {classifyDropCause,type LoserCandle} from "../src/calc/losers/drop-cause";
+import {classifyResidualDropCause} from "../src/calc/losers/residual-classification";
 function fixture(kind:"market"|"gap"|"drift"|"capitulation"):{stock:LoserCandle[];benchmark:LoserCandle[]}{
  const stock:LoserCandle[]=[],benchmark:LoserCandle[]=[];let close=100,marketClose=100;
  for(let i=0;i<80;i++){
@@ -22,5 +23,15 @@ describe("Daily Losers drop-cause classification",()=>{
  it("classifies quiet residual selling as drift",()=>{const data=fixture("drift");expect(classifyDropCause(data.stock,data.benchmark).dropCause).toBe("drift_selloff");});
  it("classifies high-volume close near the low as capitulation",()=>{const data=fixture("capitulation");expect(classifyDropCause(data.stock,data.benchmark).dropCause).toBe("capitulation");});
  it("uses a conservative ATR fallback when benchmark data is missing",()=>{const data=fixture("drift"),result=classifyDropCause(data.stock,null);expect(result.benchmarkAvailable).toBe(false);expect(["large_unexplained","unclassified"]).toContain(result.dropCause);expect(result.residualZ).toBeNull();});
+ it("keeps residual-cause severity monotonic as residual Z becomes more negative",()=>{
+  const zValues=[0,-1,-1.49,-1.5,-1.75,-1.99,-2,-2.5,-3,-4];
+  const cases=[{gapShare:0.8,relVolume:2.5,closeInLowerQuarter:false},{gapShare:0.2,relVolume:1.2,closeInLowerQuarter:false},{gapShare:null,relVolume:3.5,closeInLowerQuarter:true},{gapShare:null,relVolume:0.8,closeInLowerQuarter:false}];
+  const severity=(cause:string)=>cause==="market_wide"?0:cause==="unclassified"?1:2;
+  for(const evidence of cases){let prior=-1;for(const residualZ of zValues){const current=severity(classifyResidualDropCause({...evidence,residualZ}));expect(current).toBeGreaterThanOrEqual(prior);prior=current;}}
+ });
+ it("returns unclassified for missing or non-finite residual evidence",()=>{
+  expect(classifyResidualDropCause({residualZ:null,gapShare:1,relVolume:5,closeInLowerQuarter:true})).toBe("unclassified");
+  expect(classifyResidualDropCause({residualZ:Number.NaN,gapShare:1,relVolume:5,closeInLowerQuarter:true})).toBe("unclassified");
+ });
  it("does not classify insufficient or invalid candles",()=>{expect(classifyDropCause([],null).dropCause).toBe("unclassified");const data=fixture("drift");data.stock[data.stock.length-1].close=Number.NaN;expect(classifyDropCause(data.stock,data.benchmark).dropCause).toBe("unclassified");});
 });
