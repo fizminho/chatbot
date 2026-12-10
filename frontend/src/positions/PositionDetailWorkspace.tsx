@@ -155,7 +155,7 @@ export function PositionDetailWorkspace({ ticker, onBack, onOpenAnalyser }: {
             <MetricCard label="Latest price" value={money(p.marketPrice, p.currency)} detail={(position.asOf ?? "No dated quote") + " · " + position.source} />
             <MetricCard label="Market value" value={money(p.marketValue, p.currency)} detail="Current valuation" />
             <MetricCard label="Unrealised P/L" value={money(p.unrealizedPnl, p.currency)} detail="Open-position result" tone={p.unrealizedPnl == null ? "default" : p.unrealizedPnl >= 0 ? "positive" : "negative"} />
-            <MetricCard label="Realised P/L" value={p.realizedPnl == null ? "Incomplete history" : money(p.realizedPnl, p.currency)} detail="Recorded sales" />
+            <MetricCard label="Realised P/L" value={p.realizedPnl == null ? "Incomplete history" : money(p.realizedPnl, p.currency)} detail={p.realizedHistoryComplete ? "Recorded sales · reconciled" : p.realizedPnl == null ? "No verifiable matched sale history" : "Matched sales · reconciliation warning"} />
           </div>
         </section>
         <section className="dashboard-section">
