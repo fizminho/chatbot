@@ -62,11 +62,15 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  const priceByTicker=new Map<string,number|null>();
  const fetchStatusByTicker=new Map<string,"succeeded"|"failed"|"not_attempted">();
  const failures:string[]=[];
- const reportFx=await getUsdMyrRate(cache).catch(()=>null);
+ let fxRefreshCount=0;
+ const reportFx=await getUsdMyrRate(cache).catch(()=>{fxRefreshCount=1;return null;});
+ // MYR=X is also a Yahoo symbol. Count a live FX refresh (or an unsuccessful attempt)
+ // before allocating the shared 12-symbol report budget to benchmarks and holdings.
+ if(reportFx?.source==="yahoo")fxRefreshCount=1;
  const yahooEligible=rows.filter(h=>h.asset_type!=="mmf");
  const benchmarkCurrencies=Array.from(new Set(yahooEligible.map(h=>h.currency)));
  const benchmarkDataByCurrency=new Map<string,Awaited<ReturnType<typeof getBenchmarkDailyData>>>();
- let benchmarkRequestCount=0;
+ let benchmarkRequestCount=fxRefreshCount;
  await Promise.all(benchmarkCurrencies.map(async currency=>{
   try{
    const data=await getBenchmarkDailyData(currency as "USD"|"MYR",cache);
