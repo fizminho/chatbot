@@ -24,3 +24,17 @@ No endpoint path/method changes, response-envelope changes, CORS/auth middleware
 ## Next migration slice
 
 Move one domain route group at a time from the existing manual dispatcher to explicit Hono routes. Preserve the current endpoint functions and add request/response parity tests before removing each legacy dispatch branch. Do not add global authentication or CORS middleware without first proving that it exactly preserves the route-specific current behaviour.
+
+## Portfolio route migration slice
+
+The portfolio domain endpoints are now registered as explicit Hono routes in `src/routes/portfolio.ts`. The old portfolio branch has been removed from the legacy multi-domain dispatcher. Existing endpoint handler functions are still called unchanged, so this slice changes route selection only.
+
+Migrated route set:
+- Backup and restore: `GET /api/export`, `POST /api/restore/preview`, `POST /api/restore/confirm`.
+- CSV import: `POST /api/import/preview`, `POST /api/import/confirm`.
+- Activity, cash and performance: `GET /api/activity`, `GET|POST /api/cash-movements`, `GET /api/portfolio-history`.
+- Holdings: `POST /api/positions`, `POST /api/positions/:ticker/trades`, `PUT /api/positions/:ticker/nav`, `DELETE|PATCH /api/positions/:ticker`, `GET /api/positions/:ticker/chart`.
+
+The dynamic routes retain raw-path ticker decoding and return the existing `invalid_ticker` response for invalid encoded tickers. The existing handler implementations continue to own auth, origin checks, validation, auditing, idempotency, persistence and response envelopes.
+
+The Hono route tests cover every migrated method/path, handler selection, ticker decoding, and prove that a migrated portfolio endpoint no longer passes through the legacy dispatcher. Portfolio calculations, D1 schema, KV, cron and production assets remain untouched.
