@@ -4,7 +4,7 @@ compatibility_date = "2026-11-30"
 compatibility_flags = ["nodejs_compat"]
 
 [assets]
-directory = "./public"
+directory = "./dist/frontend"
 binding = "ASSETS"
 run_worker_first = true
 
