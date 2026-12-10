@@ -3,6 +3,7 @@ import { dispatchApiRoute } from "./routes/api";
 import type { ApiRouteHandlers } from "./routes/types";
 import { json, secureAsset } from "./http";
 import { registerPortfolioRoutes } from "./routes/portfolio";
+import { registerOpportunityRoutes } from "./routes/opportunity-hono";
 import type { Env } from "./types";
 
 /**
@@ -20,6 +21,7 @@ export function createWorkerApp(apiHandlers: ApiRouteHandlers) {
   });
 
   registerPortfolioRoutes(app, apiHandlers);
+  registerOpportunityRoutes(app, apiHandlers);
 
   app.get("/health", (context) => {
     const env = context.env;
