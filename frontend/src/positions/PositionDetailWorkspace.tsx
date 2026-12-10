@@ -104,7 +104,7 @@ export function PositionDetailWorkspace({ ticker, onBack, onOpenAnalyser }: {
           {position.assetType === "mmf" ? <Card><EmptyState title="Chart not applicable" description="MMF valuation is based on manual NAV records, not daily equity candles." /></Card>
             : chartState.status === "loading" || chartState.status === "idle" ? <Card><p className="dashboard-feedback" role="status">Loading price history…</p></Card>
             : chartState.status === "error" ? <Card><EmptyState title="Price history unavailable" description={chartState.message} /></Card>
-            : !visibleCandles.length ? <Card><EmptyState title="No candles in this range" description="Choose a longer date range. The Worker has not returned chart data for this period." /></Card>
+            : !chart || !visibleCandles.length ? <Card><EmptyState title="No candles in this range" description="Choose a longer date range. The Worker has not returned chart data for this period." /></Card>
             : <Card>
               <div className="position-chart-toolbar">
                 <div><strong>{chart.ticker}</strong><small>{chart.source} · {chart.asOf ?? "Undated"}</small></div>
