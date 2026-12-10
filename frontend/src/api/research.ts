@@ -38,7 +38,7 @@ export interface LoserCandidate {
 }
 export interface LoserMarket {
   market: "US" | "MY"; source: string; fetchedAt: string; asOf?: string | null; candidates: LoserCandidate[];
-  error?: string | null; processing?: { providerCandidates?: number; eligibleCandidates?: number; assessedCandidates?: number; potentialSetups?: number };
+  error?: string | null; v1AnalysisAt?: string | null; processing?: { providerCandidates?: number; eligibleCandidates?: number; assessedCandidates?: number; potentialSetups?: number };
 }
 export async function loadLosers(market: "US" | "MY", refresh: "0" | "1" | "assessments" = "0", signal?: AbortSignal) {
   return requestJson<{ markets: LoserMarket[] }>("/api/opportunities/losers?market=" + market + "&refresh=" + refresh, { signal });
