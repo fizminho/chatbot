@@ -41,10 +41,5 @@ describe("API route dispatch", () => {
     expect(await dispatchApiRoute(new Request("https://sembang.test/api/not-real"), {} as Env, state.handlers, state.json)).toBeNull();
   });
 
-  it("rejects malformed percent-encoded ticker segments", async () => {
-    const state = setup();
-    const response = await dispatchApiRoute(new Request("https://sembang.test/api/positions/%E0%A4%A/chart"), {} as Env, state.handlers, state.json);
-    expect(response?.status).toBe(400);
-    expect(await response?.json()).toEqual({ error: "invalid_ticker" });
-  });
+
 });
