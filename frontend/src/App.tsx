@@ -11,6 +11,7 @@ import { DiagnosticsWorkspace } from "./diagnostics/DiagnosticsWorkspace";
 import { HistoricalResearchWorkspace } from "./research/HistoricalResearchWorkspace";
 import { HistoricalSimulationWorkspace } from "./research/HistoricalSimulationWorkspace";
 import { PortfolioDataWorkspace } from "./data/PortfolioDataWorkspace";
+import { PositionDetailWorkspace } from "./positions/PositionDetailWorkspace";
 
 const sections = [
   { id: "overview", label: "Portfolio" },
@@ -28,7 +29,13 @@ const sections = [
 ];
 export function App() {
   const [active, setActive] = useState("overview");
-  const screen = active === "overview" ? <Dashboard />
+  const [selectedTicker, setSelectedTicker] = useState("");
+  const openPosition = (ticker: string) => {
+    setSelectedTicker(ticker);
+    setActive("position");
+  };
+  const screen = active === "overview" ? <Dashboard onOpenPosition={openPosition} />
+    : active === "position" ? <PositionDetailWorkspace ticker={selectedTicker} onBack={() => setActive("overview")} onOpenAnalyser={() => setActive("analyser")} />
     : active === "analyser" ? <Analyser />
     : active === "opportunities" ? <Opportunities />
     : active === "activity" ? <ActivityWorkspace />
@@ -41,7 +48,7 @@ export function App() {
     : active === "diagnostics" ? <DiagnosticsWorkspace /> : <ChatWorkspace />;
   return <div className="preview-shell">
     <header className="topbar">
-      <a className="brand" href="#overview" aria-label="Sembang dashboard home">
+      <a className="brand" href="#overview" aria-label="Sembang dashboard home" onClick={() => setActive("overview")}>
         <span className="brand-mark">S</span><span><strong>Sembang</strong><small>Portfolio workspace</small></span>
       </a>
       <span className="preview-status">Portfolio advisor</span>
