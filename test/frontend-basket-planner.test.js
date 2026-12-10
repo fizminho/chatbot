@@ -6,7 +6,7 @@ describe("Daily Losers shared-budget basket planner",()=>{
  const api=read("../frontend/src/api/research.ts");
  it("selects only V2 confirmed stabilisation candidates",()=>{
   expect(ui).toContain('c.losersV2?.plan?.losersVerdict==="candidate_stabilising"');
-  expect(ui).toContain("Select all qualified");
+  expect(ui).toContain("Select up to 20 qualified");
   expect(ui).toContain("No qualified V2 candidates");
  });
  it("submits one shared budget and selected names to the Worker planner",()=>{
