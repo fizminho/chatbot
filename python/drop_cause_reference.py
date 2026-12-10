@@ -3,6 +3,13 @@ import math
 from statistics import mean, stdev
 def _valid(value):
     return isinstance(value,(int,float)) and math.isfinite(value)
+def classify_residual_drop_cause(residual_z,gap_share,rel_volume,close_in_lower_quarter):
+    if not _valid(residual_z):return "unclassified"
+    if residual_z> -1.5:return "market_wide"
+    if residual_z<=-2 and gap_share is not None and gap_share>=.7 and rel_volume is not None and rel_volume>=2:return "gap_event"
+    if residual_z<=-2 and rel_volume is not None and rel_volume>=3 and close_in_lower_quarter:return "capitulation"
+    if residual_z<=-2 and gap_share is not None and gap_share<.5 and rel_volume is not None and rel_volume<1.5:return "drift_selloff"
+    return "unclassified"
 def classify_drop_cause(stock,benchmark):
     if len(stock)<60:return {"drop_cause":"unclassified","residual_z":None,"benchmark_available":False}
     latest,previous=stock[-1],stock[-2]
@@ -42,10 +49,7 @@ def classify_drop_cause(stock,benchmark):
                 residual=ret_day-beta*current_market
                 z=residual/residual_std if residual_std and residual_std>0 else None
                 if z is not None and math.isfinite(z):
-                    cause="unclassified"
-                    if z> -1.5:cause="market_wide"
-                    elif z<=-2 and gap_share is not None and gap_share>=.7 and rel_volume is not None and rel_volume>=2:cause="gap_event"
-                    elif z<=-2 and rel_volume is not None and rel_volume>=3 and latest["high"]>latest["low"] and (latest["close"]-latest["low"])/(latest["high"]-latest["low"])<=.25:cause="capitulation"
-                    elif z<=-2 and gap_share is not None and gap_share<.5 and rel_volume is not None and rel_volume<1.5:cause="drift_selloff"
+                    close_in_lower_quarter=latest["high"]>latest["low"] and (latest["close"]-latest["low"])/(latest["high"]-latest["low"])<=.25
+                    cause=classify_residual_drop_cause(z,gap_share,rel_volume,close_in_lower_quarter)
                     return {"drop_cause":cause,"residual_z":z,"benchmark_available":True}
     return {"drop_cause":"large_unexplained" if atr_pct is not None and ret_day<=-2*atr_pct else "unclassified","residual_z":None,"benchmark_available":False}
