@@ -42,11 +42,8 @@ export function renderLoserMarkets(markets,analyseLoserMarket){
   const section=el("section","loser-market");section.dataset.market=market.market;
   const heading=el("div","loser-market-heading");
   const title=el("h3","",market.market==="US"?"United States · USD":"Bursa Malaysia · MYR");
-  const actions=el("div","loser-market-actions");
-  actions.append(el("span","muted",market.source));
-  const refresh=el("button","secondary-button","Refresh V1 analysis");refresh.type="button";refresh.dataset.market=market.market;
-  refresh.addEventListener("click",()=>void analyseLoserMarket(market,refresh));
-  actions.append(refresh);heading.append(title,actions);section.append(heading);
+  const source=el("span","muted",market.source);
+  heading.append(title,source);section.append(heading);
   if(market.error){section.append(el("p","form-warning",market.error));root.append(section);continue}
   const selection=market.selection||{},processing=market.processing||{};
   const meta=el("p","muted","Fetched "+new Date(market.fetchedAt).toLocaleString("en-MY")+(market.asOf?" · Provider timestamp "+market.asOf:"")+" · Provider pool "+(processing.providerCandidates??selection.poolSize??market.candidates.length)+" · Eligible "+(processing.eligibleCandidates??selection.eligibleCount??"N/A")+" · Assessed "+(processing.assessedCandidates??"N/A")+" · Potential setups "+(processing.potentialSetups??market.candidates.length)+""+(market.historyBudget?" · Yahoo history budget "+market.historyBudget.used+"/"+market.historyBudget.limit+(market.historyBudget.deferred?" · "+market.historyBudget.deferred+" deferred":""):"")+(market.analysisBudget?" · Last analysis budget "+money(market.analysisBudget,loserCurrency(market)):""));
@@ -55,7 +52,9 @@ export function renderLoserMarkets(markets,analyseLoserMarket){
   section.append(meta);
   section.append(el("p","loser-note","V1 Potential Buy uses the original opportunity, portfolio-fit and budget sizing calculation. V2 uses the separate drop-cause, news, trend and stabilisation rules. V1 and V2 can disagree; compare their evidence rather than treating either as an order instruction."));
   const v1Status=el("p","muted","V1: "+(market.v1AnalysisAt?"last assessed "+new Date(market.v1AnalysisAt).toLocaleString("en-MY")+" · budget "+money(market.v1AnalysisBudget||0,loserCurrency(market)):"not assessed yet")+" · "+v1PotentialCount+" potential buys");
-  const v2Status=el("p","muted","V2: "+v2PotentialCount+" confirmed research setups");
+  const v2Timing=market.v2Performance?" · last refresh "+(market.v2Performance.durationMs/1000).toFixed(1)+"s / "+market.v2Performance.batches+" batches":" · not manually refreshed yet";
+   const v2Status=el("p","muted","V2: "+v2PotentialCount+" confirmed research setups"+v2Timing);
+   if(market.v1Performance)v1Status.textContent+=" · last refresh "+(market.v1Performance.durationMs/1000).toFixed(1)+"s / "+market.v1Performance.requests+" API calls"+(market.v1Performance.averageRequestMs===null?"":" · avg "+market.v1Performance.averageRequestMs+"ms/request");
   section.append(v1Status,v2Status);
   const table=el("div","loser-table"+(market.losersV2Enabled?" loser-table-v2":""));
   const header=el("div","loser-row loser-row-head");for(const label of ["Ticker","Change","V1 Potential Buy / V2 Research","Trigger / SL / TP","Volume (shares)","Today value","20D avg value","Liquidity"])header.append(el("strong","",label));table.append(header);
