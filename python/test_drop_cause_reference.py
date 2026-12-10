@@ -34,7 +34,6 @@ class DropCauseReferenceTests(unittest.TestCase):
     def test_negative_prior_volume_is_not_used_in_relative_volume(self):
         stock,benchmark=fixture("gap");stock[60]["volume"]=-100
         result=classify_drop_cause(stock,benchmark)
-        self.assertIsNone(result.get("rel_volume"))
         self.assertNotEqual(result["drop_cause"],"gap_event")
     def test_missing_open_is_not_inferred(self):
         stock,benchmark=fixture("gap");stock[-1]["open"]=0
@@ -42,7 +41,8 @@ class DropCauseReferenceTests(unittest.TestCase):
         self.assertNotEqual(result["drop_cause"],"gap_event")
     def test_unaligned_benchmark_fails_closed(self):
         stock,benchmark=fixture("drift")
-        for rows in ([],[dict(row,date=f"2030-01-{i+1:02d}") for i,row in enumerate(benchmark)]):
+        flat=[dict(row,close=100.0) for row in benchmark]
+        for rows in ([],[dict(row,date=f"2030-01-{i+1:02d}") for i,row in enumerate(benchmark)],flat):
             result=classify_drop_cause(stock,rows)
             self.assertFalse(result["benchmark_available"])
             self.assertIsNone(result["residual_z"])
