@@ -18,7 +18,7 @@ const report = {
 const loadPortfolioNews = vi.fn(async (scoped: ComputedReport) => ({
   provider: "test",
   retrievedAt: "2026-12-01T12:00:00.000Z",
-  coverage: { requested: scoped.positions.length, successful: scoped.positions.length, unavailableTickers: [] },
+  coverage: { requested: scoped.positions.length, successful: scoped.positions.length, unavailableTickers: [], partialTickers: [] },
   positions: scoped.positions.map(position => ({ ticker: position.portfolio.ticker, name: position.name, newsStatus: "no_recent_articles", articles: [] })),
   limitations: [],
 }));
@@ -40,16 +40,20 @@ const env = { DB: {} as D1Database, CACHE: {} as Env["CACHE"], ACCESS_TEAM_DOMAI
 describe("GET /api/news", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("returns headlines for every held position", async () => {
+  it("preserves the news envelope and portfolio-news context field names", async () => {
     const response = await worker.fetch(new Request("https://sembang.example/api/news"), env);
     expect(response.status).toBe(200);
-    const body = await response.json() as { news: { positions: unknown[] } };
+    const body = await response.json() as { generatedAt: string; news: { provider: string; retrievedAt: string; coverage: object; positions: unknown[]; limitations: string[] } };
+    expect(Object.keys(body).sort()).toEqual(["generatedAt", "news"]);
     expect(body.news.positions).toHaveLength(2);
+    expect(Object.keys(body.news).sort()).toEqual(["coverage", "limitations", "positions", "provider", "retrievedAt"]);
+    expect(Object.keys(body.news.coverage).sort()).toEqual(["partialTickers", "requested", "successful", "unavailableTickers"]);
   });
 
-  it("scopes the lookup to one ticker", async () => {
+  it("scopes the lookup to one ticker without changing the response envelope", async () => {
     const response = await worker.fetch(new Request("https://sembang.example/api/news?ticker=abc"), env);
-    const body = await response.json() as { news: { positions: Array<{ ticker: string }> } };
+    const body = await response.json() as { generatedAt: string; news: { positions: Array<{ ticker: string }> } };
+    expect(Object.keys(body).sort()).toEqual(["generatedAt", "news"]);
     expect(body.news.positions.map(position => position.ticker)).toEqual(["ABC"]);
   });
 

@@ -1,4 +1,3 @@
-import { routeCall, type RouteContext } from "./types";
 import { requireAccess } from "../middleware";
 import { isSameOriginRequest } from "../validation";
 import { json } from "../http";
@@ -9,18 +8,6 @@ import { buildDecisionQualityReport } from "../calc/decision/quality";
 import { listDecisionMonitoringTriggers, markDecisionMonitoringTriggersSeen } from "../calc/decision/triggers";
 import type { ComputedReport } from "../calc/report";
 import type { Env } from "../types";
-export async function dispatchDecisionRoutes(context: RouteContext): Promise<Response | null> {
- const {request}=context, path=new URL(request.url).pathname, method=request.method;
- if(method==="GET"&&path==="/api/diagnostics")return routeCall(context,"releaseReadiness");
- if(method==="GET"&&path==="/api/decision-outcomes/readiness")return routeCall(context,"decisionOutcomesReadiness");
- if(method==="GET"&&path==="/api/decision-outcomes/evaluation")return routeCall(context,"decisionOutcomesEvaluation");
- if(method==="POST"&&path==="/api/decision-outcomes/backfill")return routeCall(context,"runDecisionOutcomesBackfillNow");
- if(method==="GET"&&path==="/api/decision-triggers")return routeCall(context,"decisionTriggers");
- if(method==="POST"&&path==="/api/decision-triggers/ack")return routeCall(context,"acknowledgeDecisionTriggers");
- return null;
-}
-
-
 const REQUIRED_SCHEMA:{table:string;columns:string[]}[]=[
  {table:"holdings",columns:["ticker","qty","avg_cost","currency"]},
  {table:"transactions",columns:["id","ticker","side","qty","price","fee","ts","currency","usd_myr_rate"]},

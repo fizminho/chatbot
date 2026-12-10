@@ -1,0 +1,85 @@
+.ds-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 42px;
+  padding: 0 15px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+.ds-button:active:not(:disabled) { transform: translateY(1px); }
+.ds-button:disabled { opacity: .48; cursor: not-allowed; }
+.ds-button--small { min-height: 34px; padding: 0 11px; font-size: 11px; }
+.ds-button--primary { color: #092019; background: var(--color-accent); }
+.ds-button--primary:hover:not(:disabled) { background: #a0e7d6; }
+.ds-button--secondary { color: var(--color-text); background: var(--color-surface-raised); border-color: var(--color-border-strong); }
+.ds-button--secondary:hover:not(:disabled) { background: #20364a; }
+.ds-button--quiet { color: var(--color-muted-strong); background: transparent; border-color: transparent; }
+.ds-button--quiet:hover:not(:disabled) { color: var(--color-text); background: var(--color-surface-raised); }
+.ds-button--danger { color: #ffd9d9; background: rgba(226, 104, 104, .12); border-color: rgba(226, 104, 104, .3); }
+.ds-button--danger:hover:not(:disabled) { background: rgba(226, 104, 104, .2); }
+
+.ds-card {
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+.ds-card--compact { padding: var(--space-4); }
+.ds-card--comfortable { padding: var(--space-5); }
+
+.ds-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 3px 9px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-muted-strong);
+  background: rgba(145, 164, 184, .08);
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.ds-badge[data-tone="positive"] { color: #9ce4c5; border-color: rgba(105, 198, 151, .26); background: rgba(105, 198, 151, .1); }
+.ds-badge[data-tone="caution"] { color: #f0d18b; border-color: rgba(224, 183, 93, .28); background: rgba(224, 183, 93, .1); }
+.ds-badge[data-tone="negative"] { color: #f2a4a4; border-color: rgba(226, 104, 104, .28); background: rgba(226, 104, 104, .1); }
+.ds-badge[data-tone="info"] { color: #a7c9ef; border-color: rgba(115, 166, 218, .28); background: rgba(115, 166, 218, .1); }
+
+.ds-metric-card { display: grid; gap: var(--space-2); }
+.ds-metric-label { margin: 0; color: var(--color-muted); font-size: 11px; font-weight: 550; }
+.ds-metric-value { margin: 0; color: var(--color-text); font-size: clamp(21px, 3vw, 28px); font-weight: 720; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
+.ds-metric-value[data-tone="positive"] { color: var(--color-positive); }
+.ds-metric-value[data-tone="negative"] { color: var(--color-negative); }
+.ds-metric-detail { margin: 0; color: var(--color-muted); font-size: 10px; line-height: 1.5; }
+
+.ds-section-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-4); }
+.ds-section-heading h2 { margin: 6px 0 0; color: var(--color-text); font-size: 17px; letter-spacing: -.035em; }
+.ds-eyebrow { margin: 0; color: var(--color-accent); font-size: 9px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.ds-section-description { max-width: 620px; margin: 6px 0 0; color: var(--color-muted); font-size: 11px; line-height: 1.6; }
+.ds-section-action { flex: 0 0 auto; }
+
+.ds-empty-state { display: grid; justify-items: center; padding: clamp(24px, 5vw, 40px) 18px; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-card); text-align: center; }
+.ds-empty-mark { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 10px; color: var(--color-muted-strong); background: var(--color-surface-raised); font-size: 20px; }
+.ds-empty-state h3 { margin: 14px 0 5px; color: var(--color-text); font-size: 13px; }
+.ds-empty-state p { max-width: 420px; margin: 0; color: var(--color-muted); font-size: 11px; line-height: 1.6; }
+.ds-empty-action { margin-top: 15px; }
+
+@media (max-width: 560px) {
+  .ds-card--comfortable { padding: var(--space-4); }
+  .ds-section-heading { align-items: flex-start; flex-direction: column; }
+  .ds-section-action { width: 100%; }
+  .ds-section-action .ds-button { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-button { transition: none; }
+}

@@ -53,14 +53,16 @@ function makeEnv(db:D1Database):Env{
 }
 describe("per-holding saved AI analysis",()=>{
  beforeEach(()=>{vi.clearAllMocks()});
- it("generates a one-holding review and persists the news snapshot separately from chat",async()=>{
+ it("locks the create-analysis response field names used by the frontend",async()=>{
   const {db,inserted}=makeDb();
   const response=await worker.fetch(new Request("https://sembang.example/api/positions/ABC/analyse",{method:"POST",headers:{Origin:"https://sembang.example","Content-Type":"application/json"},body:"{}"}),makeEnv(db));
   expect(response.status).toBe(201);
-  const body=await response.json() as {analysis:{ticker:string;text:string;provider:string;model:string;newsSnapshot:{positions:unknown[]}}};
+  const body=await response.json() as {analysis:Record<string,unknown>};
+  expect(Object.keys(body)).toEqual(["analysis"]);
+  expect(Object.keys(body.analysis).sort()).toEqual(["createdAt","decision","id","model","newsRetrievedAt","newsSnapshot","promptVersion","provider","reportGeneratedAt","text","ticker"]);
   expect(body.analysis.ticker).toBe("ABC");
   expect(body.analysis.text).toContain("Executive view");
-  expect(body.analysis.newsSnapshot.positions).toHaveLength(1);
+  expect((body.analysis.newsSnapshot as {positions:unknown[]}).positions).toHaveLength(1);
   expect(loadPortfolioNews).toHaveBeenCalledWith(expect.objectContaining({positions:[expect.objectContaining({portfolio:expect.objectContaining({ticker:"ABC"})})]}),expect.anything(),expect.any(Function),expect.any(Date),true);
   expect(generateRoutedPortfolioAdvice).toHaveBeenCalledTimes(1);
   expect(inserted).toHaveLength(1);
@@ -68,10 +70,12 @@ describe("per-holding saved AI analysis",()=>{
   expect(inserted[0][5]).toBe("portfolio_prompt_v2.6");
   expect(body.analysis).toMatchObject({provider:"gemini",model:"gemini-3.8-flash",promptVersion:"portfolio_prompt_v2.6"});
  });
- it("returns an empty saved-history collection when a holding has no previous run",async()=>{
+ it("locks the saved-history envelope and returns an empty collection for a new holding",async()=>{
   const {db}=makeDb();
   const response=await worker.fetch(new Request("https://sembang.example/api/positions/ABC/analyses"),makeEnv(db));
   expect(response.status).toBe(200);
-  expect(await response.json()).toMatchObject({ticker:"ABC",analyses:[]});
+  const body=await response.json() as {ticker:string;analyses:unknown[]};
+  expect(Object.keys(body).sort()).toEqual(["analyses","ticker"]);
+  expect(body).toMatchObject({ticker:"ABC",analyses:[]});
  });
 });

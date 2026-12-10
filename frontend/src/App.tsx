@@ -1,0 +1,65 @@
+import { useState } from "react";
+import { Dashboard } from "./dashboard/Dashboard";
+import { Analyser } from "./analyser/Analyser";
+import { Opportunities } from "./opportunities/Opportunities";
+import { NewsWorkspace } from "./news/NewsWorkspace";
+import { ChatWorkspace } from "./chat/ChatWorkspace";
+import { ActivityWorkspace } from "./activity/ActivityWorkspace";
+import { CashWorkspace } from "./cash/CashWorkspace";
+import { PerformanceWorkspace } from "./performance/PerformanceWorkspace";
+import { DiagnosticsWorkspace } from "./diagnostics/DiagnosticsWorkspace";
+import { HistoricalResearchWorkspace } from "./research/HistoricalResearchWorkspace";
+import { HistoricalSimulationWorkspace } from "./research/HistoricalSimulationWorkspace";
+import { PortfolioDataWorkspace } from "./data/PortfolioDataWorkspace";
+
+const sections = [
+  { id: "overview", label: "Portfolio" },
+  { id: "analyser", label: "Analyser" },
+  { id: "opportunities", label: "Opportunities" },
+  { id: "activity", label: "Activity" },
+  { id: "cash", label: "Cash" },
+  { id: "performance", label: "Performance" },
+  { id: "news", label: "News" },
+  { id: "chat", label: "AI Chat" },
+  { id: "research", label: "Research" },
+  { id: "simulation", label: "Simulation" },
+  { id: "data", label: "Import / Backup" },
+  { id: "diagnostics", label: "Diagnostics" },
+];
+export function App() {
+  const [active, setActive] = useState("overview");
+  const screen = active === "overview" ? <Dashboard />
+    : active === "analyser" ? <Analyser />
+    : active === "opportunities" ? <Opportunities />
+    : active === "activity" ? <ActivityWorkspace />
+    : active === "cash" ? <CashWorkspace />
+    : active === "performance" ? <PerformanceWorkspace />
+    : active === "news" ? <NewsWorkspace />
+    : active === "research" ? <HistoricalResearchWorkspace />
+    : active === "simulation" ? <HistoricalSimulationWorkspace />
+    : active === "data" ? <PortfolioDataWorkspace />
+    : active === "diagnostics" ? <DiagnosticsWorkspace /> : <ChatWorkspace />;
+  return <div className="preview-shell">
+    <header className="topbar">
+      <a className="brand" href="#overview" aria-label="Sembang dashboard home">
+        <span className="brand-mark">S</span><span><strong>Sembang</strong><small>Portfolio workspace</small></span>
+      </a>
+      <span className="preview-status">React migration preview</span>
+    </header>
+    <div className="workspace">
+      <aside className="sidebar">
+        <p className="eyebrow">WORKSPACE</p>
+        <nav aria-label="Main navigation">
+          {sections.map((section, index) => <button type="button"
+            className={"nav-link" + (active === section.id ? " active" : "")}
+            aria-current={active === section.id ? "page" : undefined}
+            key={section.id} onClick={() => setActive(section.id)}>
+            <span className="nav-index">{String(index + 1).padStart(2, "0")}</span>{section.label}
+          </button>)}
+        </nav>
+        <p className="sidebar-note">React migration preview. Existing production screens remain unchanged.</p>
+      </aside>
+      <div className="main-content" id="main-content">{screen}</div>
+    </div>
+  </div>;
+}

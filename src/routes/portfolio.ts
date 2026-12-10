@@ -1,4 +1,4 @@
-import { routeCall, type RouteContext } from "./types";
+
 import { requireAccess } from "../middleware";
 import { auditedMutation } from "../mutations";
 import { executeCommand } from "../portfolio";
@@ -15,31 +15,51 @@ import { enrichPortfolioValueHistory } from "../calc/portfolio-history";
 import { calculateTimeWeightedReturnV2, calculateXirrFromSnapshotsV2 } from "../calc/accounting-v2";
 
 import type { Env } from "../types";
-import type { D1Database, D1PreparedStatement } from "../types";
-export async function dispatchPortfolioRoutes(context: RouteContext): Promise<Response | null> {
- const {request}=context, path=new URL(request.url).pathname, method=request.method;
- if(method==="GET"&&path==="/api/export")return routeCall(context,"exportBackup");
- if(method==="POST"&&path==="/api/restore/preview")return routeCall(context,"restorePreview");
- if(method==="POST"&&path==="/api/restore/confirm")return routeCall(context,"restoreConfirm");
- if(method==="POST"&&path==="/api/import/preview")return routeCall(context,"previewImport");
- if(method==="POST"&&path==="/api/import/confirm")return routeCall(context,"confirmImport");
- if(method==="GET"&&path==="/api/activity")return routeCall(context,"activity");
- if(method==="GET"&&path==="/api/cash-movements")return routeCall(context,"cashMovements");
- if(method==="POST"&&path==="/api/cash-movements")return routeCall(context,"createCashMovement");
- if(method==="GET"&&path==="/api/portfolio-history")return routeCall(context,"portfolioHistory");
- if(method==="POST"&&path==="/api/positions")return routeCall(context,"createPosition");
- const dynamic = method==="POST" ? path.match(/^\/api\/positions\/([^/]+)\/trades$/) : null;
- if(dynamic){try{return routeCall(context,"tradePosition",decodeURIComponent(dynamic[1]));}catch{return context.json({error:"invalid_ticker"},400);}}
- const nav = method==="PUT" ? path.match(/^\/api\/positions\/([^/]+)\/nav$/) : null;
- if(nav){try{return routeCall(context,"updatePositionNav",decodeURIComponent(nav[1]));}catch{return context.json({error:"invalid_ticker"},400);}}
- const remove = method==="DELETE" ? path.match(/^\/api\/positions\/([^/]+)$/) : null;
- if(remove){try{return routeCall(context,"deletePosition",decodeURIComponent(remove[1]));}catch{return context.json({error:"invalid_ticker"},400);}}
- const metadata = method==="PATCH" ? path.match(/^\/api\/positions\/([^/]+)$/) : null;
- if(metadata){try{return routeCall(context,"updatePositionMetadata",decodeURIComponent(metadata[1]));}catch{return context.json({error:"invalid_ticker"},400);}}
- const chart = method==="GET" ? path.match(/^\/api\/positions\/([^/]+)\/chart$/) : null;
- if(chart){try{return routeCall(context,"positionChart",decodeURIComponent(chart[1]));}catch{return context.json({error:"invalid_ticker"},400);}}
- return null;
+import type { Context, Hono } from "hono";
+import type { ApiRouteHandlers } from "./types";
+
+type WorkerContext = Context<{ Bindings: Env }>;
+type PortfolioRouteName = keyof ApiRouteHandlers;
+
+function portfolioCall(context: WorkerContext, handlers: ApiRouteHandlers, name: PortfolioRouteName, ticker = ""): Promise<Response> {
+ return handlers[name](context.req.raw, context.env, ticker);
 }
+/** Register portfolio endpoints directly with Hono while reusing existing endpoint handlers. */
+export function registerPortfolioRoutes(app: Hono<{ Bindings: Env }>, handlers: ApiRouteHandlers): void {
+ app.get("/api/export", c => portfolioCall(c, handlers, "exportBackup"));
+ app.post("/api/restore/preview", c => portfolioCall(c, handlers, "restorePreview"));
+ app.post("/api/restore/confirm", c => portfolioCall(c, handlers, "restoreConfirm"));
+ app.post("/api/import/preview", c => portfolioCall(c, handlers, "previewImport"));
+ app.post("/api/import/confirm", c => portfolioCall(c, handlers, "confirmImport"));
+ app.get("/api/activity", c => portfolioCall(c, handlers, "activity"));
+ app.get("/api/cash-movements", c => portfolioCall(c, handlers, "cashMovements"));
+ app.post("/api/cash-movements", c => portfolioCall(c, handlers, "createCashMovement"));
+ app.get("/api/portfolio-history", c => portfolioCall(c, handlers, "portfolioHistory"));
+ app.post("/api/positions", c => portfolioCall(c, handlers, "createPosition"));
+
+ app.all("/api/positions/*", async c => {
+  const path = new URL(c.req.url).pathname;
+  const method = c.req.method;
+  const match = method === "POST" ? path.match(new RegExp("^/api/positions/([^/]+)/trades$"))
+    : method === "PUT" ? path.match(new RegExp("^/api/positions/([^/]+)/nav$"))
+    : method === "DELETE" || method === "PATCH" ? path.match(new RegExp("^/api/positions/([^/]+)$"))
+    : method === "GET" ? path.match(new RegExp("^/api/positions/([^/]+)/chart$"))
+    : null;
+  if (!match) return json({ error: "not_found" }, 404);
+  let ticker: string;
+  try { ticker = decodeURIComponent(match[1]); }
+  catch { return json({ error: "invalid_ticker" }, 400); }
+  const name: PortfolioRouteName = method === "POST" ? "tradePosition"
+    : method === "PUT" ? "updatePositionNav"
+    : method === "DELETE" ? "deletePosition"
+    : method === "PATCH" ? "updatePositionMetadata"
+    : "positionChart";
+  return portfolioCall(c, handlers, name, ticker);
+ });
+}
+
+import type { D1Database, D1PreparedStatement } from "../types";
+
 
 
 export async function activityEndpoint(request:Request,env:Env):Promise<Response>{
