@@ -23,8 +23,11 @@ def classify_drop_cause(stock,benchmark):
     if len(stock)>=15:
         for index in range(len(stock)-14,len(stock)):
             row,prev_close=stock[index],stock[index-1]["close"]
+            if (not _valid(row.get("high")) or not _valid(row.get("low")) or row["low"]<=0 or
+                    row["high"]<row["low"] or not _valid(prev_close) or prev_close<=0):
+                ranges=[];break
             ranges.append(max(row["high"]-row["low"],abs(row["high"]-prev_close),abs(row["low"]-prev_close)))
-    atr_pct=mean(ranges)/latest["close"] if ranges and latest["close"]>0 else None
+    atr_pct=mean(ranges)/latest["close"] if len(ranges)==14 and latest["close"]>0 else None
     if benchmark and len(benchmark)>=40:
         def returns(rows):
             return {rows[i]["date"]:rows[i]["close"]/rows[i-1]["close"]-1 for i in range(1,len(rows))
