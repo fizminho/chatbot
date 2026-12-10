@@ -24,13 +24,6 @@ type PortfolioRouteName = keyof ApiRouteHandlers;
 function portfolioCall(context: WorkerContext, handlers: ApiRouteHandlers, name: PortfolioRouteName, ticker = ""): Promise<Response> {
  return handlers[name](context.req.raw, context.env, ticker);
 }
-function rawTicker(context: WorkerContext, pattern: RegExp): string | Response {
- const match = new URL(context.req.url).pathname.match(pattern);
- if (!match) return json({ error: "invalid_ticker" }, 400);
- try { return decodeURIComponent(match[1]); }
- catch { return json({ error: "invalid_ticker" }, 400); }
-}
-
 /** Register portfolio endpoints directly with Hono while reusing existing endpoint handlers. */
 export function registerPortfolioRoutes(app: Hono<{ Bindings: Env }>, handlers: ApiRouteHandlers): void {
  app.get("/api/export", c => portfolioCall(c, handlers, "exportBackup"));
@@ -44,25 +37,24 @@ export function registerPortfolioRoutes(app: Hono<{ Bindings: Env }>, handlers: 
  app.get("/api/portfolio-history", c => portfolioCall(c, handlers, "portfolioHistory"));
  app.post("/api/positions", c => portfolioCall(c, handlers, "createPosition"));
 
- app.post("/api/positions/:ticker/trades", c => {
-  const ticker = rawTicker(c, new RegExp("^/api/positions/([^/]+)/trades$"));
-  return ticker instanceof Response ? ticker : portfolioCall(c, handlers, "tradePosition", ticker);
- });
- app.put("/api/positions/:ticker/nav", c => {
-  const ticker = rawTicker(c, new RegExp("^/api/positions/([^/]+)/nav$"));
-  return ticker instanceof Response ? ticker : portfolioCall(c, handlers, "updatePositionNav", ticker);
- });
- app.delete("/api/positions/:ticker", c => {
-  const ticker = rawTicker(c, new RegExp("^/api/positions/([^/]+)$"));
-  return ticker instanceof Response ? ticker : portfolioCall(c, handlers, "deletePosition", ticker);
- });
- app.patch("/api/positions/:ticker", c => {
-  const ticker = rawTicker(c, new RegExp("^/api/positions/([^/]+)$"));
-  return ticker instanceof Response ? ticker : portfolioCall(c, handlers, "updatePositionMetadata", ticker);
- });
- app.get("/api/positions/:ticker/chart", c => {
-  const ticker = rawTicker(c, new RegExp("^/api/positions/([^/]+)/chart$"));
-  return ticker instanceof Response ? ticker : portfolioCall(c, handlers, "positionChart", ticker);
+ app.all("/api/positions/*", c => {
+  const path = new URL(c.req.url).pathname;
+  const method = c.req.method;
+  const match = method === "POST" ? path.match(new RegExp("^/api/positions/([^/]+)/trades$"))
+    : method === "PUT" ? path.match(new RegExp("^/api/positions/([^/]+)/nav$"))
+    : method === "DELETE" || method === "PATCH" ? path.match(new RegExp("^/api/positions/([^/]+)$"))
+    : method === "GET" ? path.match(new RegExp("^/api/positions/([^/]+)/chart$"))
+    : null;
+  if (!match) return json({ error: "not_found" }, 404);
+  let ticker: string;
+  try { ticker = decodeURIComponent(match[1]); }
+  catch { return json({ error: "invalid_ticker" }, 400); }
+  const name: PortfolioRouteName = method === "POST" ? "tradePosition"
+    : method === "PUT" ? "updatePositionNav"
+    : method === "DELETE" ? "deletePosition"
+    : method === "PATCH" ? "updatePositionMetadata"
+    : "positionChart";
+  return portfolioCall(c, handlers, name, ticker);
  });
 }
 
