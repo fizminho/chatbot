@@ -10,7 +10,7 @@ describe("Daily Losers shared-budget basket planner",()=>{
   expect(ui).toContain("No qualified V2 candidates");
  });
  it("submits one shared budget and selected names to the Worker planner",()=>{
-  expect(ui).toContain("planLoserBasket({totalBudget:budget,budgetCurrency,maxNames,perNameCapPct,tickers:selected})");
+  expect(ui).toContain("planLoserBasket({totalBudget:budget,budgetCurrency:basketCurrency,maxNames,perNameCapPct,tickers:selected})");
   expect(ui).toContain("runLoserResearchBatch(m,2)");
   expect(api).toContain("/api/opportunities/losers/plan");
  });
