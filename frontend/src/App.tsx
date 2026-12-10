@@ -11,11 +11,13 @@ import { DiagnosticsWorkspace } from "./diagnostics/DiagnosticsWorkspace";
 import { HistoricalResearchWorkspace } from "./research/HistoricalResearchWorkspace";
 import { HistoricalSimulationWorkspace } from "./research/HistoricalSimulationWorkspace";
 import { PortfolioDataWorkspace } from "./data/PortfolioDataWorkspace";
-import { PositionDetailWorkspace } from "./positions/PositionDetailWorkspace";\nimport { RiskEvidenceWorkspace } from "./risk/RiskEvidenceWorkspace";
+import { PositionDetailWorkspace } from "./positions/PositionDetailWorkspace";
+import { RiskEvidenceWorkspace } from "./risk/RiskEvidenceWorkspace";
 
 const sections = [
   { id: "overview", label: "Portfolio" },
-  { id: "analyser", label: "Analyser" },\n  { id: "risk", label: "Risk & Data Quality" },
+  { id: "analyser", label: "Analyser" },
+  { id: "risk", label: "Risk & Data Quality" },
   { id: "opportunities", label: "Opportunities" },
   { id: "activity", label: "Activity" },
   { id: "cash", label: "Cash" },
@@ -36,7 +38,8 @@ export function App() {
   };
   const screen = active === "overview" ? <Dashboard onOpenPosition={openPosition} />
     : active === "position" ? <PositionDetailWorkspace ticker={selectedTicker} onBack={() => setActive("overview")} onOpenAnalyser={() => setActive("analyser")} />
-    : active === "analyser" ? <Analyser />\n    : active === "risk" ? <RiskEvidenceWorkspace onOpenPosition={openPosition} />
+    : active === "analyser" ? <Analyser />
+    : active === "risk" ? <RiskEvidenceWorkspace onOpenPosition={openPosition} />
     : active === "opportunities" ? <Opportunities />
     : active === "activity" ? <ActivityWorkspace />
     : active === "cash" ? <CashWorkspace />
