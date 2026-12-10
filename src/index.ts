@@ -1,4 +1,3 @@
-import { dispatchApiRoute } from "./routes/api";
 import {
   historicalSimulationEndpoint as historicalSimulation,
   historicalUniverseResearchEndpoint as historicalUniverseResearch,
@@ -49,7 +48,7 @@ import { runLoserResearchBackfill } from "./jobs/losers";
 import { runDailyPortfolioSnapshot } from "./jobs/portfolio-snapshot";
 import { dispatchScheduled, type ScheduledControllerLike, type ExecutionContextLike } from "./scheduled";
 import { cleanupExpiredChatRateLimits } from "./rate-limit";
-import { json, secureAsset } from "./http";
+import { createWorkerApp } from "./worker-app";
 import type { Env } from "./types";
 
 const runLoserBaselineResearchNow = createRunLoserBaselineResearchHandler(runLoserResearchBackfill);
@@ -119,6 +118,8 @@ async function drainLoserQueueWithHeartbeat(env: Env, now: number): Promise<unkn
   }
 }
 
+const workerApp = createWorkerApp(apiHandlers);
+
 const scheduledHandlers = {
   cleanupExpiredChatRateLimits,
   runLoserResearchBackfill,
@@ -127,29 +128,8 @@ const scheduledHandlers = {
 };
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
-    if (request.method === "GET" && url.pathname === "/health") {
-      return json({
-        status: "ok",
-        version: env.APP_VERSION ?? "unversioned",
-        deployment: env.CF_VERSION_METADATA
-          ? {
-              versionId: env.CF_VERSION_METADATA.id,
-              versionTag: env.CF_VERSION_METADATA.tag,
-              createdAt: env.CF_VERSION_METADATA.timestamp,
-            }
-          : null,
-      });
-    }
-
-    const routed = await dispatchApiRoute(request, env, apiHandlers, json);
-    if (routed) return routed;
-    if (url.pathname.startsWith("/api/")) return json({ error: "not_found" }, 404);
-    if (request.method === "GET" || request.method === "HEAD") {
-      return secureAsset(await env.ASSETS.fetch(request));
-    }
-    return json({ error: "method_not_allowed" }, 405);
+  fetch(request: Request, env: Env): Promise<Response> {
+    return workerApp.fetch(request, env);
   },
 
   scheduled(
