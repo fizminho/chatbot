@@ -11,7 +11,7 @@ describe("P3 workspace parity",()=>{
   expect(activity).toContain("setSide");
   expect(activity).toContain("setCurrency");
   expect(activity).toContain("setSearch");
-  expect(activity).toContain("load older transactions");
+  expect(activity).toContain("Load older transactions");
  });
  it("restores portfolio history range charts and snapshot detail",()=>{
   for(const range of ['"1M"','"3M"','"6M"','"1Y"','"ALL"'])expect(performance).toContain(range);
