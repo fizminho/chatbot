@@ -79,6 +79,7 @@ describe("portfolio management APIs", () => {
         requestEnv(),
       );
       expect(response.status).toBe(201);
+      expect(Object.keys(await response.json()).sort()).toEqual(["message", "side", "ticker"]);
       expect(executeCommand).toHaveBeenLastCalledWith(expect.anything(), {
         kind, ticker: "NVDA", qty: 2, price: 150, fee: 1,
       }, undefined);
