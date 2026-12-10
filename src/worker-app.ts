@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { dispatchApiRoute } from "./routes/api";
 import type { ApiRouteHandlers } from "./routes/types";
 import { json, secureAsset } from "./http";
+import { registerPortfolioRoutes } from "./routes/portfolio";
 import type { Env } from "./types";
 
 /**
@@ -17,6 +18,8 @@ export function createWorkerApp(apiHandlers: ApiRouteHandlers) {
   app.onError((error) => {
     throw error;
   });
+
+  registerPortfolioRoutes(app, apiHandlers);
 
   app.get("/health", (context) => {
     const env = context.env;
