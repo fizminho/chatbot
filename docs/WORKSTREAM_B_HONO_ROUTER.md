@@ -38,3 +38,19 @@ Migrated route set:
 The dynamic routes retain raw-path ticker decoding and return the existing `invalid_ticker` response for invalid encoded tickers. The existing handler implementations continue to own auth, origin checks, validation, auditing, idempotency, persistence and response envelopes.
 
 The Hono route tests cover every migrated method/path, handler selection, ticker decoding, and prove that a migrated portfolio endpoint no longer passes through the legacy dispatcher. Portfolio calculations, D1 schema, KV, cron and production assets remain untouched.
+
+
+## Opportunities route migration slice
+
+The Opportunities API endpoints are now registered directly with Hono in `src/routes/opportunity-hono.ts`. The legacy opportunity dispatcher has been removed from `dispatchApiRoute`; the original endpoint handlers and their business logic remain unchanged.
+
+Migrated routes:
+- `GET /api/opportunities/losers`
+- `POST /api/opportunities/losers/plan`
+- `GET /api/opportunities/losers/queue-status`
+- `POST /api/opportunities/losers/run-research`
+- `GET /api/opportunities/losers/evaluation`
+- `POST /api/opportunities/analyse`
+- `POST /api/fees/estimate`
+
+Hono passes the original Request and Env to the same named handlers. Authentication, same-origin checks, validation, cache behaviour, Yahoo symbol resolution, liquidity gates, combined-currency calculations and portfolio state handling remain in those handlers. No financial formulas, AI behaviour, persistence schema, cron jobs or production assets were changed.
