@@ -7,6 +7,9 @@ import { ChatWorkspace } from "./chat/ChatWorkspace";
 import { ActivityWorkspace } from "./activity/ActivityWorkspace";
 import { CashWorkspace } from "./cash/CashWorkspace";
 import { PerformanceWorkspace } from "./performance/PerformanceWorkspace";
+import { DiagnosticsWorkspace } from "./diagnostics/DiagnosticsWorkspace";
+import { HistoricalResearchWorkspace } from "./research/HistoricalResearchWorkspace";
+import { PortfolioDataWorkspace } from "./data/PortfolioDataWorkspace";
 
 const sections = [
   { id: "overview", label: "Portfolio" },
@@ -17,6 +20,9 @@ const sections = [
   { id: "performance", label: "Performance" },
   { id: "news", label: "News" },
   { id: "chat", label: "AI Chat" },
+  { id: "research", label: "Research" },
+  { id: "data", label: "Import / Backup" },
+  { id: "diagnostics", label: "Diagnostics" },
 ];
 export function App() {
   const [active, setActive] = useState("overview");
@@ -26,7 +32,10 @@ export function App() {
     : active === "activity" ? <ActivityWorkspace />
     : active === "cash" ? <CashWorkspace />
     : active === "performance" ? <PerformanceWorkspace />
-    : active === "news" ? <NewsWorkspace /> : <ChatWorkspace />;
+    : active === "news" ? <NewsWorkspace />
+    : active === "research" ? <HistoricalResearchWorkspace />
+    : active === "data" ? <PortfolioDataWorkspace />
+    : active === "diagnostics" ? <DiagnosticsWorkspace /> : <ChatWorkspace />;
   return <div className="preview-shell">
     <header className="topbar">
       <a className="brand" href="#overview" aria-label="Sembang dashboard home">
