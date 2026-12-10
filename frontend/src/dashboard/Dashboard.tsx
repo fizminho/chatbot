@@ -109,7 +109,40 @@ export function Dashboard({ onOpenPosition }: { onOpenPosition: (ticker: string)
         </div>
       </section>
 
-      <HoldingsWorkspace positions={report.positions} onTradeSaved={() => setRefreshKey(value => value + 1)} onOpenPosition={onOpenPosition} />
+
+      <section className="dashboard-section overview-attention">
+        <SectionHeading eyebrow="03 / What needs attention" title="Position review queue" description="Worker-generated deterministic actions and active review triggers. This is a review queue, not an instruction to trade." />
+        {report.actionQueue.length ? <div className="overview-attention-list">
+          {report.actionQueue.map(item => {
+            const position = report.positions.find(row => row.portfolio.ticker === item.ticker);
+            const decision = position?.decisionV2;
+            return <Card key={item.ticker}>
+              <div className="overview-attention-row">
+                <div><strong>{item.ticker}</strong><StatusBadge tone={item.action.includes("EXIT") || item.action.includes("REDUCE") || item.action.includes("TRIM") ? "caution" : "neutral"}>{item.action.replaceAll("_"," ")}</StatusBadge></div>
+                <Button size="small" variant="secondary" onClick={() => onOpenPosition(item.ticker)}>Review position</Button>
+              </div>
+              <p>{item.reasons.join(" · ")}</p>
+              {decision?.reviewTriggers?.length ? <ul className="overview-trigger-list">{decision.reviewTriggers.map((trigger,index)=><li key={index}>{trigger.condition}{trigger.level !== null ? " · level "+trigger.level : ""}</li>)}</ul> : null}
+            </Card>;
+          })}
+        </div> : <Card><EmptyState title="No queued position reviews" description="The Worker has not returned any positions requiring an explicit action review." /></Card>}
+        {report.freshness.staleTickers.length || report.freshness.undatedTickers.length || report.completeness.unpricedPositions
+          ? <Card><div className="overview-data-flags"><strong>Data freshness and completeness</strong><span>{report.freshness.staleTickers.length} stale · {report.freshness.undatedTickers.length} undated · {report.completeness.unpricedPositions} unpriced</span></div>
+            {[...new Set([...report.freshness.staleTickers,...report.freshness.undatedTickers,...report.completeness.positionsWithoutBrackets])].map(ticker=><button className="overview-flag-link" key={ticker} onClick={()=>onOpenPosition(ticker)}>{ticker} · review evidence</button>)}
+          </Card> : null}
+      </section>
+
+      <section className="dashboard-section overview-allocation">
+        <SectionHeading eyebrow="04 / Portfolio composition" title="Combined allocation" description="Weights are returned by the Worker on the combined MYR portfolio basis. The allocation is withheld when combined valuation is incomplete." />
+        {combinedReady ? report.combinedConcentration.length ? <Card>
+          {report.combinedConcentration.slice().sort((a,b)=>b.weightPct-a.weightPct).map(item=><div className="overview-allocation-row" key={item.ticker}>
+            <div><strong>{item.ticker}</strong><span>{item.currency}</span><b>{item.weightPct.toFixed(2)}%</b></div>
+            <div className="overview-allocation-track" role="img" aria-label={item.ticker+" allocation "+item.weightPct.toFixed(2)+" percent"}><span style={{width:Math.max(0,Math.min(100,item.weightPct))+"%"}} /></div>
+          </div>)}
+        </Card> : <Card><EmptyState title="No allocation data" description="The Worker returned no combined position weights." /></Card>
+          : <Card><EmptyState title="Combined allocation unavailable" description="A complete valuation and validated FX rate are required before showing cross-currency portfolio weights." /></Card>}
+      </section>
+\n      <HoldingsWorkspace positions={report.positions} onTradeSaved={() => setRefreshKey(value => value + 1)} onOpenPosition={onOpenPosition} />
 
       <footer className="dashboard-footer">
         <span>Report generated {new Date(generatedAt).toLocaleString("en-MY")}</span>
