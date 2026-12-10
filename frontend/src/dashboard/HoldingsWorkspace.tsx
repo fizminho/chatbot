@@ -17,10 +17,11 @@ const formatMoney = (value: number | null | undefined, currency: string) =>
 const formatQuantity = (value: number) => new Intl.NumberFormat("en-MY", { maximumFractionDigits: 6 }).format(value);
 
 export function HoldingsWorkspace({
-  positions, onTradeSaved,
+  positions, onTradeSaved, onOpenPosition,
 }: {
   positions: ComputedReportPosition[];
   onTradeSaved: () => void;
+  onOpenPosition: (ticker: string) => void;
 }) {
   const [ticker, setTicker] = useState(positions[0]?.portfolio.ticker ?? "");
   const [side, setSide] = useState<"buy" | "sell">("buy");
@@ -164,7 +165,7 @@ export function HoldingsWorkspace({
             <Card>
               <div className="holding-detail-heading">
                 <div><p className="eyebrow">POSITION DETAIL</p><h3>{position.name}</h3><p className="muted">{selectedTicker} · {current.currency} · {position.assetType.toUpperCase()}</p></div>
-                <StatusBadge tone={position.freshness.status === "fresh" ? "positive" : position.freshness.status === "stale" ? "caution" : "neutral"}>{position.freshness.status}</StatusBadge>
+                <div className="position-detail-actions"><StatusBadge tone={position.freshness.status === "fresh" ? "positive" : position.freshness.status === "stale" ? "caution" : "neutral"}>{position.freshness.status}</StatusBadge><Button size="small" variant="secondary" onClick={() => onOpenPosition(selectedTicker)}>Open full detail</Button></div>
               </div>
               <div className="holding-detail-metrics">
                 <div><span>Quantity</span><strong>{formatQuantity(current.quantity)}</strong></div>

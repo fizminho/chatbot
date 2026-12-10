@@ -23,7 +23,7 @@ const signedMoney = (value: number | null, currency: string) => {
 const percent = (value: number | null | undefined) =>
   value === null || value === undefined || !Number.isFinite(value) ? "Unavailable" : value.toFixed(2) + "%";
 
-export function Dashboard() {
+export function Dashboard({ onOpenPosition }: { onOpenPosition: (ticker: string) => void }) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -109,7 +109,7 @@ export function Dashboard() {
         </div>
       </section>
 
-      <HoldingsWorkspace positions={report.positions} onTradeSaved={() => setRefreshKey(value => value + 1)} />
+      <HoldingsWorkspace positions={report.positions} onTradeSaved={() => setRefreshKey(value => value + 1)} onOpenPosition={onOpenPosition} />
 
       <footer className="dashboard-footer">
         <span>Report generated {new Date(generatedAt).toLocaleString("en-MY")}</span>
