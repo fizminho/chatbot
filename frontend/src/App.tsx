@@ -4,5 +4,50 @@ import { Analyser } from "./analyser/Analyser";
 import { Opportunities } from "./opportunities/Opportunities";
 import { NewsWorkspace } from "./news/NewsWorkspace";
 import { ChatWorkspace } from "./chat/ChatWorkspace";
-const sections=[{id:"overview",label:"Portfolio"},{id:"analyser",label:"Analyser"},{id:"opportunities",label:"Opportunities"},{id:"news",label:"News"},{id:"chat",label:"AI Chat"}];
-export function App(){const [active,setActive]=useState("overview");return <div className="preview-shell"><header className="topbar"><a className="brand" href="#overview" aria-label="Sembang dashboard home"><span className="brand-mark">S</span><span><strong>Sembang</strong><small>Portfolio workspace</small></span></a><span className="preview-status">React migration preview</span></header><div className="workspace"><aside className="sidebar"><p className="eyebrow">WORKSPACE</p><nav aria-label="Main navigation">{sections.map((s,i)=><button type="button" className={"nav-link"+(active===s.id?" active":"")} aria-current={active===s.id?"page":undefined} key={s.id} onClick={()=>setActive(s.id)}><span className="nav-index">{String(i+1).padStart(2,"0")}</span>{s.label}</button>)}</nav><p className="sidebar-note">React migration preview. Existing production screens remain unchanged.</p></aside><div className="main-content" id="main-content">{active==="overview"?<Dashboard />:active==="analyser"?<Analyser />:active==="opportunities"?<Opportunities />:active==="news"?<NewsWorkspace />:<ChatWorkspace />}</div></div></div>}
+import { ActivityWorkspace } from "./activity/ActivityWorkspace";
+import { CashWorkspace } from "./cash/CashWorkspace";
+import { PerformanceWorkspace } from "./performance/PerformanceWorkspace";
+
+const sections = [
+  { id: "overview", label: "Portfolio" },
+  { id: "analyser", label: "Analyser" },
+  { id: "opportunities", label: "Opportunities" },
+  { id: "activity", label: "Activity" },
+  { id: "cash", label: "Cash" },
+  { id: "performance", label: "Performance" },
+  { id: "news", label: "News" },
+  { id: "chat", label: "AI Chat" },
+];
+export function App() {
+  const [active, setActive] = useState("overview");
+  const screen = active === "overview" ? <Dashboard />
+    : active === "analyser" ? <Analyser />
+    : active === "opportunities" ? <Opportunities />
+    : active === "activity" ? <ActivityWorkspace />
+    : active === "cash" ? <CashWorkspace />
+    : active === "performance" ? <PerformanceWorkspace />
+    : active === "news" ? <NewsWorkspace /> : <ChatWorkspace />;
+  return <div className="preview-shell">
+    <header className="topbar">
+      <a className="brand" href="#overview" aria-label="Sembang dashboard home">
+        <span className="brand-mark">S</span><span><strong>Sembang</strong><small>Portfolio workspace</small></span>
+      </a>
+      <span className="preview-status">React migration preview</span>
+    </header>
+    <div className="workspace">
+      <aside className="sidebar">
+        <p className="eyebrow">WORKSPACE</p>
+        <nav aria-label="Main navigation">
+          {sections.map((section, index) => <button type="button"
+            className={"nav-link" + (active === section.id ? " active" : "")}
+            aria-current={active === section.id ? "page" : undefined}
+            key={section.id} onClick={() => setActive(section.id)}>
+            <span className="nav-index">{String(index + 1).padStart(2, "0")}</span>{section.label}
+          </button>)}
+        </nav>
+        <p className="sidebar-note">React migration preview. Existing production screens remain unchanged.</p>
+      </aside>
+      <div className="main-content" id="main-content">{screen}</div>
+    </div>
+  </div>;
+}
