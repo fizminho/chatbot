@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { DashboardResponse } from "../api/contracts";
 import { loadDashboard } from "../api/dashboard";
-import { Button, Card, EmptyState, MetricCard, SectionHeading, StatusBadge } from "../components/ui";
+import { Button, Card, EmptyState, MetricCard, SectionHeading, StatusBadge } from "../components/ui";\nimport "./risk-evidence.css";
 
 type State = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; data: DashboardResponse };
 const pct = (value: number | null | undefined) => value == null || !Number.isFinite(value) ? "Unavailable" : value.toFixed(2) + "%";
