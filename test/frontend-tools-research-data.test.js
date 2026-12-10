@@ -40,11 +40,11 @@ describe("Diagnostics, historical research and portfolio data workspaces", () =>
     expect(ui).toContain("window.confirm");
     expect(ui).toContain("atomic database batch");
   });
-  it("adds the new screens to the React preview without changing production assets", () => {
+  it("adds the new screens to React navigation without changing production assets", () => {
     const app = read("../frontend/src/App.tsx");
     expect(app).toContain("DiagnosticsWorkspace");
     expect(app).toContain("HistoricalResearchWorkspace");
     expect(app).toContain("PortfolioDataWorkspace");
-    expect(app).toContain("React migration preview");
+    expect(app).toContain("Portfolio advisor");
   });
 });
