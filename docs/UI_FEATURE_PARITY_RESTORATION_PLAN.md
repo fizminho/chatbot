@@ -1,9 +1,26 @@
 # Sembang UI Feature-Parity Restoration Plan
 
-> **Status:** Planned, not implemented  
+> **Status:** P0.1–P3.1 are merged; P4.1 is the current responsive/accessibility phase.  
 > **Target:** `main`  
 > **Reference:** `before-merge` (historical UI snapshot)  
 > **Purpose:** Restore valuable workflows from the previous Sembang interface in the current React frontend without reverting the frontend modernization or changing portfolio calculation semantics.
+
+## 0.1 Implementation tracking
+
+| Phase | Pull request | Status |
+|---|---|---|
+| UI-P0.1 | #259 | Merged |
+| UI-P0.2 | #261 | Merged |
+| UI-P0.3 | #262 | Merged |
+| UI-P1.1 | #263 | Merged |
+| UI-P1.2 | #264 | Merged |
+| UI-P2.1 | #265 | Merged |
+| UI-P2.2 | #266 | Merged |
+| UI-P2.3 | #267 | Merged |
+| UI-P3.1 | #268 | Merged |
+| UI-P4.1 | #269 | This PR |
+
+The PRs after P0.1 were stacked and merged sequentially in phase order. Each phase PR passed GitHub CI and Validate workflows before merge. P4.1 adds responsive/accessibility polish. Legacy DOM assets remain until authenticated production smoke checks and a final React feature inventory confirm parity.
 
 ## 1. Executive finding
 
@@ -33,6 +50,8 @@ This plan distinguishes:
 - **Parity gap:** the old workflow has no clear equivalent in the reviewed React UI.
 
 ## 3. Feature inventory and parity gaps
+
+> **Baseline note:** The tables in this section describe the pre-restoration audit snapshot. They are historical gap findings, not a live status report; use Section 0.1 and the merged phase PRs for implementation status.
 
 ### 3.1 Overview
 
@@ -219,4 +238,4 @@ Each PR should be small, independently testable and include screenshots or a sho
 
 ## 8. First implementation recommendation
 
-Start with **UI-P0.1: a dedicated Position Detail workspace**. It is the largest functional gap because the previous interface had a complete per-position destination, while the current React app distributes holding management, analysis, saved AI/news and transactions across separate workspaces. Restoring this as one coherent workflow gives the biggest practical improvement without changing the underlying portfolio engine.
+UI-P0.1 through P3.1 have been implemented and merged. P4.1 completes responsive and accessibility polish. After this phase, run authenticated production smoke checks on mobile and desktop, review the React feature inventory against the baseline, then decide whether any legacy DOM assets can safely be retired. Do not remove assets solely because the phase PRs are merged.
