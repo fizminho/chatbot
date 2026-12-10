@@ -29,6 +29,8 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm audit --audit-level=high
       - run: npm run build
+      - name: Build isolated React/Vite preview
+        run: npm run ui:build
       - run: node --check public/app.js
       - run: node --check public/historical-simulator.js
       - name: Check browser ES modules
