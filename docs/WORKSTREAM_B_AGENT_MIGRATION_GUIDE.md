@@ -29,7 +29,7 @@ Workstream B introduces:
 4. A Hono-based HTTP route structure, introduced incrementally while reusing existing endpoint handlers.
 5. A controlled cutover from the old frontend to the new frontend, followed by production validation.
 
-This is **not** a redesign of Sემბang's financial logic. It is not permission to change calculations, decision rules, AI behaviour, storage, authentication policy, API semantics, or scheduled jobs.
+This is **not** a redesign of Sembang's financial logic. It is not permission to change calculations, decision rules, AI behaviour, storage, authentication policy, API semantics, or scheduled jobs.
 
 ## 2. Non-negotiable compatibility rules
 
