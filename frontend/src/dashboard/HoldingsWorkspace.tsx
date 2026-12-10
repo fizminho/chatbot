@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import type { ComputedReportPosition } from "../../../src/calc/report";
 import type { ActivityResponse, TradeFeeEstimateResponse } from "../api/contracts";
 import { loadActivity } from "../api/activity";
@@ -106,7 +106,8 @@ export function HoldingsWorkspace({
   }, [selectedTicker]);
 
   const canSubmit = validInputs && feeValid && enoughShares && sellAllowed && !submitting &&
-    feeState.status === "ready" && !!estimate || validInputs && feeValid && enoughShares && sellAllowed && !submitting && feeState.status === "error" && feeTouched;
+    ((feeState.status === "ready" && (!!estimate && estimate.completeness === "complete" || feeTouched)) ||
+      (feeState.status === "error" && feeTouched));
   const tradePreviewReady = canSubmit && gross !== null && cashChange !== null;
 
   async function confirmTrade() {
