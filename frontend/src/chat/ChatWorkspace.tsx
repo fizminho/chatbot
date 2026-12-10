@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { loadChatHistory, sendChatMessage, type ChatMessage } from "../api/assistant";
-import { Button, Card, EmptyState, SectionHeading } from "../components/ui";
+import { Button, Card, SectionHeading } from "../components/ui";
 
 const SESSION_KEY = "portfolio-advisor-session-v1";
 const INTRO: ChatMessage = { role: "assistant", content: "Your portfolio workspace is ready. Ask a question or choose a focused prompt below." };
