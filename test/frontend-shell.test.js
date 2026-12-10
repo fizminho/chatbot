@@ -17,7 +17,7 @@ describe("isolated React/Vite migration shell", () => {
 
   it("keeps the scaffold isolated from live API and portfolio behaviour", () => {
     expect(html).toContain("/src/main.tsx");
-    expect(app).toContain("This is an isolated shell");
+    expect(app).toContain("Isolated preview only");
     expect(app).not.toContain("/api/");
     expect(app).not.toContain("fetch(");
   });
