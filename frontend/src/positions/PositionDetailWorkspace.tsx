@@ -26,7 +26,10 @@ export function PositionDetailWorkspace({ ticker, onBack, onOpenAnalyser }: {
   const [chartState, setChartState] = useState<ChartState>({ status: "idle" });
   const [range, setRange] = useState<Range>("6M");
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
-  const [refresh, setRefresh] = useState(0);\n  const [history, setHistory] = useState<HistoryState>({ status: "loading" });\n  const [research, setResearch] = useState<ResearchState>({ status: "loading", analyses: [], news: null });\n  const [researchBusy, setResearchBusy] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const [history, setHistory] = useState<HistoryState>({ status: "loading" });
+  const [research, setResearch] = useState<ResearchState>({ status: "loading", analyses: [], news: null });
+  const [researchBusy, setResearchBusy] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
