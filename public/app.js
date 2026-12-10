@@ -781,11 +781,13 @@ async function fetchLoserList(market,refreshMode="1"){
  if(!response.ok)throw new Error(data.message||data.error||"List refresh failed.");
  const updated=(data.markets||[]).find(item=>item.market===market);
  if(!updated)throw new Error("No "+market+" result returned.");
+ const previous=loserMarkets.find(item=>item.market===market);
  if(refreshMode==="assessments"){
-  const previous=loserMarkets.find(item=>item.market===market),saved=new Map((previous?.candidates||[]).map(candidate=>[candidate.ticker,candidate.analysisResult]));
+  const saved=new Map((previous?.candidates||[]).map(candidate=>[candidate.ticker,candidate.analysisResult]));
   updated.candidates=(updated.candidates||[]).map(candidate=>({...candidate,analysisResult:candidate.analysisResult??saved.get(candidate.ticker)}));
-  updated.v1AnalysisAt=previous?.v1AnalysisAt??null;updated.v1AnalysisBudget=previous?.v1AnalysisBudget??null;updated.analysisBudget=previous?.analysisBudget??previous?.v1AnalysisBudget??null;
  }
+ updated.v1AnalysisAt=previous?.v1AnalysisAt??null;updated.v1AnalysisBudget=previous?.v1AnalysisBudget??null;updated.analysisBudget=previous?.analysisBudget??previous?.v1AnalysisBudget??null;
+ updated.v1Performance=previous?.v1Performance??null;updated.v2Performance=previous?.v2Performance??null;
  loserMarkets=[...loserMarkets.filter(item=>item.market!==market),updated].sort((x,y)=>x.market==="US"?-1:1);
  persistLoserSnapshot();renderLoserMarkets(loserMarkets,analyseLoserMarket);
  return updated;
