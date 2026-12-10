@@ -15,6 +15,7 @@ import {advisePosition, type ManagementAdvice} from "./calc/management";
 import {compareMonitoringSnapshots, type MonitoringSnapshot} from "./calc/monitoring-history";
 import {updateTrailingState, type TrailingState} from "./calc/trailing";
 import {calculateAnchoredTargets} from "./calc/exit-plan";
+import {buildNewsAwarePortfolioDecision} from "./calc/news-assessment";
 import type {ComputedReport} from "./calc/report";
 import {decidePosition,buildDecisionActionQueue,type DecisionHistory,type ActionV2} from "./calc/decision";
 import {applyDecisionAuthority} from "./calc/decision/authority";
@@ -368,6 +369,11 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   trades:transactions.results??[],
  });
  const newsContext=options.newsLoader?await options.newsLoader(computedReport).catch(()=>null):await loadCachedPortfolioNews(computedReport,cache).then(cached=>applyCachedPortfolioNewsClassifications(cached,db)).catch(()=>null);
+ // Persist the v1 news overlay during every report refresh (including the weekday cron),
+ // not only when an AI chat request happens. This is measurement-only and never changes v1 action labels.
+ const v1NewsDecisionByTicker=new Map(newsContext?buildNewsAwarePortfolioDecision(
+  computedReport,newsContext,reportFx?{rate:reportFx.rate,asOf:reportFx.asOf}:null,
+ ).positions.map(position=>[position.ticker.toUpperCase(),position.decision]):[]);
  const newsFindingsByTicker=new Map((newsContext?.positions??[]).map(item=>[item.ticker.toUpperCase(),summarizeNewsFindings(item,newsContext!.retrievedAt)]));
  // Build historical MYR return series from the already cached position, benchmark and FX candles.
  // Historical FX is read from KV only; this adds no Yahoo request and never substitutes today's FX for history.
@@ -692,11 +698,12 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   (position.source==="yahoo"||position.source==="cache")&&position.asOf!==null&&
   position.portfolio.marketPrice!==null&&Number.isFinite(position.portfolio.marketPrice)&&position.portfolio.marketPrice>0);
  if(journalPositions.length) await db.batch(journalPositions.map(position=>db.prepare(
-  "INSERT INTO decision_journal (id,ticker,as_of_date,policy_version,action,legacy_action,news_decision,score,conviction,coverage,regime,close,stop,tp1,tp2,atr,features_json,gates_json,created_at) VALUES (?,?,?,?,?,?,NULL,NULL,NULL,NULL,NULL,?,?,?,?,?,?,?,?) ON CONFLICT(ticker,as_of_date,policy_version) DO UPDATE SET action=excluded.action,legacy_action=excluded.legacy_action,close=excluded.close,stop=excluded.stop,tp1=excluded.tp1,tp2=excluded.tp2,atr=excluded.atr,features_json=excluded.features_json ,gates_json=excluded.gates_json"
+  "INSERT INTO decision_journal (id,ticker,as_of_date,policy_version,action,legacy_action,news_decision,score,conviction,coverage,regime,close,stop,tp1,tp2,atr,features_json,gates_json,created_at) VALUES (?,?,?,?,?,?,?,NULL,NULL,NULL,NULL,?,?,?,?,?,?,?,?) ON CONFLICT(ticker,as_of_date,policy_version) DO UPDATE SET action=excluded.action,legacy_action=excluded.legacy_action,news_decision=COALESCE(excluded.news_decision,decision_journal.news_decision),close=excluded.close,stop=excluded.stop,tp1=excluded.tp1,tp2=excluded.tp2,atr=excluded.atr,features_json=excluded.features_json ,gates_json=excluded.gates_json"
  ).bind(
   "decision_v1:"+position.portfolio.ticker+":"+position.asOf,
   position.portfolio.ticker,position.asOf,"decision_v1",
   (v1ManagementByTicker.get(position.portfolio.ticker)??position.management).actionLabel,(v1ManagementByTicker.get(position.portfolio.ticker)??position.management).actionLabel,
+  v1NewsDecisionByTicker.get(position.portfolio.ticker.toUpperCase())??null,
   position.portfolio.marketPrice,position.bracket.stopLoss,position.bracket.takeProfit1,position.bracket.takeProfit2,
   position.indicators?.adaptive.atr??position.indicators?.atr14??null,
   JSON.stringify({
