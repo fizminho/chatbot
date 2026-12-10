@@ -2,7 +2,7 @@ import type { CashMovementInput, CashMovementMutationResponse, CashMovementsResp
 import { isApiError } from "./contracts";
 
 async function request<T>(url: string, init: RequestInit, fallback: string): Promise<T> {
-  const response = await fetch(url, { credentials: "same-origin", headers: { Accept: "application/json", ...(init.body ? { "Content-Type": "application/json" } : {}) }, ...init });
+  const response = await fetch(url, { ...init, credentials: "same-origin", headers: { Accept: "application/json", ...(init.body ? { "Content-Type": "application/json" } : {}), ...(init.headers ?? {}) } });
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) throw new Error(isApiError(payload) ? payload.message ?? payload.error : fallback);
   return payload as T;
