@@ -10,7 +10,7 @@ vi.mock("../src/data/yahoo", () => ({
 }));
 vi.mock("../src/data/benchmarks", () => ({
   getBenchmarkDailyData: vi.fn(async () => null),
-  remainingYahooRefreshSlots: vi.fn(() => 12),
+  remainingYahooRefreshSlots: vi.fn((used: number) => Math.max(0, 12 - used)),
 }));
 vi.mock("../src/data/fx", () => ({
   getUsdMyrRate: vi.fn(async () => ({ symbol: "MYR=X", rate: 4.2, asOf: "2026-12-04", source: "cache", fetchedAt: "2026-12-05T00:00:00.000Z" })),
@@ -83,6 +83,10 @@ describe("report pipeline: one engine end to end", () => {
     const { db, runs } = fakeDb();
     const { report: result, text } = await report(db);
     const position = result.positions[0];
+    expect(position.indicatorsV2?.barsAvailable).toBe(140);
+    expect(position.regime).not.toBeNull();
+    expect(text).toContain("### Indicators v2 and market regime");
+    expect(text).toContain("### V2 feature families");
     expect(position.bracket.levelSource).toBe("structural");
     expect(position.bracket.stopLoss).not.toBeNull();
     expect(position.bracket.takeProfit1).not.toBeNull();
