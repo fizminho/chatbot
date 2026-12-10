@@ -5,6 +5,7 @@ import { loadDashboard } from "../api/dashboard";
 import { createHoldingAnalysis, loadHoldingAnalyses, loadPositionChart, loadPositionNews, type PositionChartResponse } from "../api/research";
 import { loadActivity } from "../api/activity";
 import { ExitProjectionPanel } from "./ExitProjectionPanel";
+import { PositionDiagnosticsPanel } from "./PositionDiagnosticsPanel";
 import { Button, Card, EmptyState, MetricCard, SectionHeading, StatusBadge } from "../components/ui";
 import "./position-detail.css";
 
@@ -225,6 +226,7 @@ export function PositionDetailWorkspace({ ticker, onBack, onOpenAnalyser }: {
           </Card>
         </section>
         <ExitProjectionPanel position={position} />
+ <PositionDiagnosticsPanel position={position} />
         <section className="dashboard-section">
           <SectionHeading eyebrow="06 / Position history" title="Recorded transactions" description="Ledger records for this holding. Older records can be loaded from Activity." />
           <Card>
