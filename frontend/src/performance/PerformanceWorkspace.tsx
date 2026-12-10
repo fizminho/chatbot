@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { DecisionOutcomesEvaluationResponse, PortfolioHistoryResponse } from "../api/contracts";
 import { loadDecisionOutcomes, loadPortfolioHistory } from "../api/performance";
 import { Button, Card, EmptyState, MetricCard, SectionHeading, StatusBadge } from "../components/ui";
+import "../workspace-parity.css";
 
 type LoadState<T> = { status: "loading" | "ready" | "error"; data?: T; error?: string };
 const fmt = (value: number | null | undefined, currency: string) => value === null || value === undefined || !Number.isFinite(value)
@@ -9,6 +10,9 @@ const fmt = (value: number | null | undefined, currency: string) => value === nu
 const pct = (value: number | null | undefined) => value === null || value === undefined || !Number.isFinite(value) ? "N/A" : (value >= 0 ? "+" : "") + value.toFixed(2) + "%";
 function HistoryPanel({ currency, state }: { currency: "MYR" | "USD"; state: LoadState<PortfolioHistoryResponse> }) {
   const summary = state.data?.summary, points = state.data?.points ?? [];
+  const [range,setRange]=useState<"1M"|"3M"|"6M"|"1Y"|"ALL">("6M");
+  const chartPoints=useMemo(()=>{const cutoff=range==="ALL"?0:Date.now()-(range==="1M"?31:range==="3M"?93:range==="6M"?186:366)*86400000;return points.filter(point=>point.totalValue!==null&&new Date(point.snapshotDate+"T00:00:00").getTime()>=cutoff);},[points,range]);
+  const chart=useMemo(()=>{if(!chartPoints.length)return null;const values=chartPoints.map(point=>point.totalValue as number),min=Math.min(...values),max=Math.max(...values),pad=Math.max((max-min)*.08,Math.abs(max)*.002,0.01),low=min-pad,span=max-min+pad*2;const x=(i:number)=>chartPoints.length===1?500:24+i*952/(chartPoints.length-1),y=(v:number)=>224-(v-low)/span*200;return {path:values.map((v,i)=>(i?"L":"M")+x(i).toFixed(2)+","+y(v).toFixed(2)).join(" "),min,max};},[chartPoints]);
   return <Card>
     <div className="ledger-heading"><div><h3>{currency} portfolio history</h3><p className="muted">Up to 180 daily snapshots.</p></div><StatusBadge tone={state.status === "ready" ? "positive" : state.status === "error" ? "negative" : "neutral"}>{state.status}</StatusBadge></div>
     {state.status === "loading" ? <p className="workspace-feedback">Loading {currency} history…</p> : null}
@@ -20,7 +24,12 @@ function HistoryPanel({ currency, state }: { currency: "MYR" | "USD"; state: Loa
       <MetricCard label="Time-weighted return" value={pct(state.data?.performance.twr?.annualizedReturnPct ?? state.data?.performance.twr?.totalReturnPct)} detail={(state.data?.performance.twr?.status ?? "Unavailable") + (state.data?.performance.twr?.annualizedReturnPct === null ? " · total return shown" : " · annualised")} />
       <MetricCard label="XIRR" value={pct(state.data?.performance.xirr?.annualizedReturnPct)} detail={(state.data?.performance.xirr?.status ?? "Unavailable") + " · annualised"} />
     </div> : null}
-    {points.length ? <div className="ledger-table-wrap"><table className="ledger-table"><thead><tr><th>Date</th><th>Total value</th><th>Invested</th><th>Cash</th><th>External flow</th><th>Completeness</th></tr></thead><tbody>{points.slice(-12).reverse().map(point => <tr key={point.snapshotDate}><td>{point.snapshotDate}</td><td>{fmt(point.totalValue, currency)}</td><td>{fmt(point.investedValue, currency)}</td><td>{fmt(point.cashBalance, currency)}</td><td>{fmt(point.netExternalFlow, currency)}</td><td>{point.completeness.replace("_", " ")}</td></tr>)}</tbody></table></div> : null}
+    {points.length ? <div className="performance-chart-card">
+      <div className="performance-chart-toolbar"><strong>Portfolio value trend</strong><div>{(["1M","3M","6M","1Y","ALL"] as const).map(item=><Button key={item} size="small" variant={range===item?"primary":"secondary"} aria-pressed={range===item} onClick={()=>setRange(item)}>{item}</Button>)}</div></div>
+      {chart&&chartPoints.length>1?<svg className="performance-history-chart" viewBox="0 0 1000 250" role="img" aria-label={currency+" portfolio value history"}><line x1="24" x2="976" y1="224" y2="224" className="performance-chart-axis"/><path d={chart.path} className="performance-chart-line"/></svg>:<p className="muted">Not enough priced snapshots in this range to draw a trend.</p>}
+      <div className="performance-chart-meta"><span>Low {fmt(chart?.min??null,currency)}</span><span>High {fmt(chart?.max??null,currency)}</span><span>{chartPoints.length} priced snapshots</span></div>
+    </div> : null}
+    {points.length ? <div className="ledger-table-wrap"><table className="ledger-table"><thead><tr><th>Date</th><th>Total value</th><th>Invested</th><th>Cash</th><th>External flow</th><th>Completeness</th></tr></thead><tbody>{points.slice(-20).reverse().map(point => <tr key={point.snapshotDate}><td>{point.snapshotDate}</td><td>{fmt(point.totalValue, currency)}</td><td>{fmt(point.investedValue, currency)}</td><td>{fmt(point.cashBalance, currency)}</td><td>{fmt(point.netExternalFlow, currency)}</td><td>{point.completeness.replace("_", " ")}</td></tr>)}</tbody></table></div> : null}
     <p className="ledger-hint">Returns are shown only when the Worker has enough valid snapshots and cash-flow data. Missing values are not treated as zero.</p>
   </Card>;
 }

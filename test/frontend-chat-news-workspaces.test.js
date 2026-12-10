@@ -8,7 +8,8 @@ describe("React AI chat and portfolio news migration",()=>{
   expect(api).toContain("/api/chat");
   expect(api).toContain("session_id: sessionId");
   expect(chat).toContain("portfolio-advisor-session-v1");
-  expect(chat).toContain("Copy all");
+  expect(chat).toContain("copyReply");
+  expect(chat).toContain("Copy reply");
   expect(chat).toContain("Latest news & portfolio decision");
   expect(chat).toContain('["Full portfolio report", "/report"]');
  });
