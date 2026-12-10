@@ -19,26 +19,28 @@ function mean(values:number[]):number|null{return values.length?values.reduce((s
 function sampleStd(values:number[]):number|null{if(values.length<2)return null;const average=mean(values)!;return Math.sqrt(values.reduce((sum,value)=>sum+(value-average)**2,0)/(values.length-1));}
 function returnsByDate(candles:LoserCandle[]):Map<string,number>{
  const result=new Map<string,number>();
- for(let i=1;i<candles.length;i++){const current=candles[i],previous=candles[i-1];if(!current.date||!previous.date||!finite(current.close)||!finite(previous.close)||previous.close<=0)continue;result.set(current.date,current.close/previous.close-1);}
+ for(let i=1;i<candles.length;i++){const current=candles[i],previous=candles[i-1];if(!current.date||!previous.date||!finite(current.close)||current.close<=0||!finite(previous.close)||previous.close<=0)continue;result.set(current.date,current.close/previous.close-1);}
  return result;
 }
 function atrPercent(candles:LoserCandle[]):number|null{
  if(candles.length<15)return null;
- const ranges=candles.slice(-14).map((candle,index)=>{const previousClose=candles[candles.length-14+index-1]?.close;return finite(previousClose)?Math.max(candle.high-candle.low,Math.abs(candle.high-previousClose),Math.abs(candle.low-previousClose)):candle.high-candle.low;});
- const atr=mean(ranges),close=candles[candles.length-1].close;return atr!==null&&finite(close)&&close>0?atr/close:null;
+ const ranges=candles.slice(-14).map((candle,index)=>{const previousClose=candles[candles.length-14+index-1]?.close;if(!finite(candle.high)||!finite(candle.low)||candle.low<=0||candle.high<candle.low||!finite(previousClose)||previousClose<=0)return null;return Math.max(candle.high-candle.low,Math.abs(candle.high-previousClose),Math.abs(candle.low-previousClose));});
+ if(ranges.some(value=>value===null))return null;
+ const atr=mean(ranges as number[]),close=candles[candles.length-1].close;return atr!==null&&finite(close)&&close>0?atr/close:null;
 }
 /** Candle-only drop classification. Missing benchmark/beta never implies a safe decline. */
 export function classifyDropCause(stock:LoserCandle[],benchmark:LoserCandle[]|null):DropCauseResult{
  const empty:DropCauseResult={dropCause:"unclassified",retDay:null,gapPct:null,intradayPct:null,gapShare:null,relVolume:null,beta60:null,marketRetDay:null,residual:null,residualZ:null,drawdown20:null,atrPct:null,benchmarkAvailable:false,reason:"Insufficient candle history or invalid latest candle."};
  if(stock.length<60)return empty;
  const latest=stock[stock.length-1],previous=stock[stock.length-2];
- if(!finite(latest.close)||!finite(previous.close)||previous.close<=0||!finite(latest.high)||!finite(latest.low)||latest.high<latest.low)return empty;
- const retDay=latest.close/previous.close-1,gapPct=finite(latest.open)?latest.open/previous.close-1:null;
- const intradayPct=finite(latest.open)&&latest.open>0?latest.close/latest.open-1:null;
+ if(!finite(latest.close)||latest.close<=0||!finite(previous.close)||previous.close<=0||!finite(latest.high)||latest.high<=0||!finite(latest.low)||latest.low<=0||latest.high<latest.low||latest.close<latest.low||latest.close>latest.high)return empty;
+ const validOpen=finite(latest.open)&&latest.open>0&&latest.open>=latest.low&&latest.open<=latest.high?latest.open:null;
+ const retDay=latest.close/previous.close-1,gapPct=validOpen!==null?validOpen/previous.close-1:null;
+ const intradayPct=validOpen!==null?latest.close/validOpen-1:null;
  const gapShare=gapPct!==null&&retDay<0?clamp01(gapPct/retDay):null;
- const priorVolumes=stock.slice(-21,-1).map(candle=>candle.volume).filter(finite),averageVolume=priorVolumes.length===20?mean(priorVolumes):null;
- const relVolume=averageVolume!==null&&averageVolume>0&&finite(latest.volume)?latest.volume/averageVolume:null;
- const priorHigh=Math.max(...stock.slice(-20).map(candle=>candle.high)),drawdown20=priorHigh>0?latest.close/priorHigh-1:null,atrPct=atrPercent(stock);
+ const priorVolumes=stock.slice(-21,-1).map(candle=>candle.volume).filter(value=>finite(value)&&value>=0),averageVolume=priorVolumes.length===20?mean(priorVolumes):null;
+ const relVolume=averageVolume!==null&&averageVolume>0&&finite(latest.volume)&&latest.volume>=0?latest.volume/averageVolume:null;
+ const priorHighs=stock.slice(-20).map(candle=>candle.high),priorHigh=priorHighs.every(value=>finite(value)&&value>0)?Math.max(...priorHighs):null,drawdown20=priorHigh!==null?latest.close/priorHigh-1:null,atrPct=atrPercent(stock);
  if(benchmark&&benchmark.length>=40){
   const stockReturns=returnsByDate(stock),marketReturns=returnsByDate(benchmark);
   const aligned=[...stockReturns.entries()].filter(([date])=>marketReturns.has(date)).map(([date,stockReturn])=>({stockReturn,marketReturn:marketReturns.get(date)!})).slice(-60);
