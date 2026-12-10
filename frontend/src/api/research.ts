@@ -62,3 +62,9 @@ export async function runLoserResearchBatch(market: "US" | "MY", maxCandidates =
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ market, maxCandidates }),
   });
 }
+
+export async function planLoserBasket(input: { totalBudget: number; budgetCurrency: "USD" | "MYR"; maxNames: number; perNameCapPct: number; tickers: Array<{ market: "US" | "MY"; ticker: string }> }) {
+  return requestJson<Record<string, any>>("/api/opportunities/losers/plan", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
+  });
+}
