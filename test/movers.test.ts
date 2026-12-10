@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { getDailyLosers,calculateLiquidityMetrics,normalizeBursaTradingStatus } from "../src/data/movers";
+import { getDailyLosers,calculateLiquidityMetrics,normalizeBursaTradingStatus,hasPositiveTodayVolume } from "../src/data/movers";
 
 describe("daily losers providers",()=>{
+ it("requires positive current-session volume and treats missing volume as unknown",()=>{expect(hasPositiveTodayVolume(1)).toBe(true);expect(hasPositiveTodayVolume(0)).toBe(false);expect(hasPositiveTodayVolume(null)).toBe(false);expect(hasPositiveTodayVolume(undefined)).toBe(false);expect(hasPositiveTodayVolume(Number.NaN)).toBe(false);expect(hasPositiveTodayVolume(-1)).toBe(false);});
 
  it("normalizes explicit Bursa suspension and halt flags, with a clearly labelled volume fallback",()=>{
   expect(normalizeBursaTradingStatus({is_suspended:true},100)).toBe("suspended");
