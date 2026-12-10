@@ -396,3 +396,870 @@ h1 { max-width: 650px; margin: 12px 0 8px; font-size: clamp(30px, 4vw, 48px); li
 .holding-review-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 @media (max-width: 900px) { .manage-holdings-grid { grid-template-columns: 1fr; } }
 @media (max-width: 560px) { .holding-review-actions .ds-button { width: 100%; } }
+
+/* Position Detail workspace (UI-P0.1) */
+.position-detail-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+.position-tab {
+  display: grid;
+  place-items: center;
+  min-height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  color: var(--color-muted-strong);
+  font-size: 11px;
+  font-weight: 500;
+  background: transparent;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.position-tab:hover {
+  border-color: var(--color-accent);
+  color: var(--color-text);
+}
+.position-tab.active {
+  border-color: var(--color-accent);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+}
+.position-tab-content {
+  display: none;
+}
+.position-tab-content.active {
+  display: block;
+}
+.position-header-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.position-sourcemark {
+  display: block;
+  color: var(--color-muted);
+  font-size: 10px;
+}
+.position-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.position-metrics-column,
+.position-decision-column,
+.position-indicators-column {
+  display: grid;
+  gap: 12px;
+}
+.position-metrics-heading,
+.position-decision-heading {
+  display: block;
+  margin-bottom: 10px;
+  color: var(--color-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.position-metrics-grid {
+  display: grid;
+  gap: 12px;
+}
+.position-metrics-grid div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.position-metrics-grid span {
+  color: var(--color-muted);
+  font-size: 9px;
+}
+.position-metrics-grid strong {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.position-metrics-footnote {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-muted);
+  font-size: 9px;
+  line-height: 1.6;
+}
+.position-decision-grid {
+  display: grid;
+  gap: 12px;
+}
+.position-decision-grid div {
+  display: grid;
+  gap: 3px;
+}
+.position-decision-grid strong {
+  font-size: 12px;
+}
+.position-decision-grid small {
+  color: var(--color-muted);
+  font-size: 9px;
+}
+.position-review-triggers {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.position-review-triggers small {
+  color: var(--color-muted);
+  font-size: 9px;
+}
+.position-indicators-grid {
+  display: grid;
+  gap: 10px;
+}
+.position-indicators-grid div {
+  display: grid;
+  gap: 3px;
+}
+.position-indicators-grid span {
+  color: var(--color-muted);
+  font-size: 9px;
+}
+.position-indicators-grid strong {
+  font-size: 12px;
+}
+.position-indicators-grid small {
+  color: var(--color-muted);
+  font-size: 9px;
+}
+.trade-panel-card {
+  margin-top: 18px;
+}
+.position-tab-content.active .trade-panel-card {
+  margin-top: 18px;
+}
+.trade-panel-heading h3,
+.activity-heading h3 {
+  margin: 5px 0;
+  font-size: 15px;
+}
+.trade-panel-heading .eyebrow {
+  margin: 0 0 4px;
+}
+.activity-heading {
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.activity-heading .eyebrow {
+  margin: 0 0 4px;
+}
+.position-ai-card {
+  margin-top: 12px;
+}
+.position-ai-card .activity-heading {
+  margin-bottom: 12px;
+}
+.position-ai-card .activity-heading h3 {
+  margin: 5px 0;
+  font-size: 15px;
+}
+.position-ai-card .activity-heading .eyebrow {
+  margin: 0 0 4px;
+}
+.saved-analysis {
+  padding: 12px 0;
+  border-top: 1px solid var(--color-border);
+}
+.saved-analysis summary {
+  cursor: pointer;
+  color: var(--color-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+.saved-analysis p {
+  white-space: pre-wrap;
+  color: var(--color-muted-strong);
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 8px 0 0;
+}
+.saved-analysis small {
+  color: var(--color-muted);
+  font-size: 10px;
+}
+
+/* Chart styles within Position Detail */
+.position-chart-container {
+  margin-top: 16px;
+}
+.position-chart-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.position-chart-ticker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.position-chart-nav {
+  display: flex;
+  gap: 6px;
+}
+.position-chart-nav button {
+  padding: 6px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  color: var(--color-muted-strong);
+  font-size: 10px;
+  background: transparent;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.position-chart-nav button:hover,
+.position-chart-nav button.active {
+  border-color: var(--color-accent);
+  color: var(--color-text);
+}
+.position-chart-grid {
+  display: grid;
+  grid-template-columns: 1.8fr 1.2fr;
+  gap: 12px;
+}
+.position-chart-canvas-wrap {
+  min-height: 200px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 11px;
+  background: var(--color-surface-raised);
+  overflow-x: auto;
+}
+.position-chart-canvas-wrap canvas {
+  width: 100% !important;
+  height: auto !important;
+  min-height: 180px;
+}
+.position-chart-legend {
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 11px;
+  background: var(--color-surface-raised);
+}
+.position-chart-legend-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 11px;
+}
+.position-chart-legend-item:last-child {
+  border-bottom: none;
+}
+.position-chart-candle-info {
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 11px;
+  background: var(--color-surface-raised);
+}
+.position-chart-candle-info h4 {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--color-text);
+}
+.position-chart-candle-info p {
+  margin: 4px 0;
+  font-size: 11px;
+  color: var(--color-muted-strong);
+}
+
+/* Accounting V2 section */
+.accounting-v2-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.accounting-v2-card {
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: var(--color-surface-raised);
+}
+.accounting-v2-card h4 {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--color-text);
+}
+.accounting-v2-card p {
+  margin: 4px 0;
+  font-size: 11px;
+  color: var(--color-muted-strong);
+}
+.accounting-v2-card strong {
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Trade ticket specific styles */
+.trade-panel-card .trade-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+.trade-panel-card .trade-form-grid label {
+  display: grid;
+  gap: 7px;
+  color: var(--color-muted-strong);
+  font-size: 10px;
+}
+.trade-panel-card .trade-form-grid input,
+.trade-panel-card .trade-form-grid select {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 11px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  color: var(--color-text);
+  background: var(--color-surface-raised);
+  font-size: 12px;
+}
+.trade-panel-card .fee-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+  margin-top: 14px;
+  color: var(--color-muted);
+  font-size: 9px;
+}
+.trade-panel-card .fee-status [data-tone="caution"] {
+  color: var(--color-caution);
+}
+.trade-panel-card .trade-assumptions {
+  margin: 10px 0 0;
+  color: var(--color-muted);
+  font-size: 9px;
+  line-height: 1.6;
+}
+.trade-panel-card .trade-impact {
+  margin-top: 18px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 11px;
+  background: var(--color-surface-raised);
+}
+.trade-panel-card .trade-impact > .eyebrow {
+  margin-bottom: 14px;
+}
+.trade-panel-card .trade-impact-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px 12px;
+}
+.trade-panel-card .trade-impact-grid div {
+  display: grid;
+  gap: 6px;
+}
+.trade-panel-card .trade-impact-grid span {
+  color: var(--color-muted);
+  font-size: 10px;
+}
+.trade-panel-card .trade-impact-grid strong {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.trade-panel-card .trade-impact-grid [data-tone="positive"] {
+  color: var(--color-positive);
+}
+.trade-panel-card .trade-impact-grid [data-tone="negative"] {
+  color: var(--color-negative);
+}
+.trade-panel-card .trade-impact-grid [data-tone="neutral"] {
+  color: var(--color-muted);
+}
+.trade-panel-card .trade-message {
+  margin: 14px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.trade-panel-card .trade-message [data-tone="negative"] {
+  color: var(--color-negative);
+}
+.trade-panel-card .trade-message [data-tone="positive"] {
+  color: var(--color-positive);
+}
+.trade-panel-card .trade-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+/* Position Detail hint */
+.position-detail-hint {
+  padding: 14px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 11px;
+  background: var(--color-surface-raised);
+}
+.position-detail-hint .muted {
+  font-size: 11px;
+  line-height: 1.6;
+}
+.position-detail-hint .muted strong {
+  color: var(--color-text);
+}
+.position-detail-hint .ds-button {
+  margin-left: auto;
+}
+
+/* Decorative unused seekng class - keep for compatibility */
+.seekng:
+@media (max-width: 980px) {
+  .position-overview-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .position-overview-grid {
+    grid-template-columns: 1fr;
+  }
+  .position-chart-grid {
+    grid-template-columns: 1fr;
+  }
+  .trade-panel-card .trade-form-grid {
+    grid-template-columns: 1fr;
+  }
+  .trade-panel-card .trade-impact-grid {
+    grid-template-columns: 1fr;
+  }
+  .trade-panel-card .trade-actions {
+    flex-direction: column;
+  }
+  .trade-panel-card .trade-actions .ds-button {
+    width: 100%;
+    justify-content: center;
+  }
+  .position-tab {
+    padding: 0 10px;
+    font-size: 10px;
+  }
+}
+@media (max-width: 480px) {
+  .position-detail-tabs {
+    gap: 4px;
+  }
+  .position-tab {
+    padding: 0 8px;
+    min-height: 28px;
+    font-size: 9px;
+  }
+  .accounting-v2-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Analysis Visibility P1 components */
+.analysis-visibility-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* P1.1: Attention Alert */
+.attention-alert {
+  padding: 14px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 11px;
+  background: linear-gradient(135deg, rgba(240, 209, 139, 0.1), var(--color-surface-raised));
+}
+.attention-alert-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.attention-alert-note {
+  color: var(--color-muted);
+  font-size: 10px;
+}
+.attention-alert-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.attention-alert-item {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 9px;
+  background: var(--color-surface);
+  transition: all 0.2s ease;
+}
+.attention-alert-item:hover {
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-strong);
+}
+.attention-item-info strong {
+  font-size: 12px;
+}
+.attention-item-info small {
+  color: var(--color-muted);
+  font-size: 9px;
+}
+.attention-item-status {
+  display: flex;
+  gap: 6px;
+}
+.attention-item-status [data-tone="caution"] {
+  font-size: 9px;
+}
+.attention-item-value strong {
+  color: var(--color-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Allocation Bars */
+.allocation-card {
+  overflow-x: hidden;
+}
+.allocation-header {
+  margin-bottom: 12px;
+}
+.allocation-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.allocation-bar-item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 9px;
+  background: var(--color-surface);
+  transition: all 0.2s ease;
+}
+.allocation-bar-item:hover {
+  background: var(--color-surface-raised);
+}
+.allocation-bar-name {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-text);
+}
+.allocation-bar-weight {
+  font-size: 10px;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.allocation-bar-track {
+  height: 8px;
+  background: var(--color-surface-raised);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.allocation-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.3s ease;
+}
+
+/* Triggers Summary */
+.triggers-summary-card .card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.triggers-summary-card .card-heading h3 {
+  margin: 5px 0;
+  font-size: 14px;
+}
+.triggers-summary-card .card-heading .eyebrow {
+  margin: 0 0 4px;
+}
+.triggers-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.triggers-facts > div {
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  text-align: center;
+}
+.triggers-facts span {
+  display: block;
+  color: var(--color-muted);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.triggers-facts strong {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+.unseen-triggers,
+.active-triggers {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+.unseen-triggers h4,
+.active-triggers h4 {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--color-text);
+}
+.triggers-list {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.triggers-list article {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+}
+.triggers-list article > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.triggers-list article strong {
+  font-size: 11px;
+}
+.triggers-list article p {
+  margin: 0;
+  font-size: 11px;
+  color: var(--color-muted-strong);
+}
+.triggers-list article small {
+  color: var(--color-muted);
+  font-size: 10px;
+}
+
+/* Data Quality Centre */
+.data-quality-card .card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.data-quality-card .card-heading h3 {
+  margin: 5px 0;
+  font-size: 14px;
+}
+.data-quality-card .card-heading .eyebrow {
+  margin: 0 0 4px;
+}
+.data-quality-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.data-quality-facts > div {
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+}
+.data-quality-facts span {
+  display: block;
+  color: var(--color-muted);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.data-quality-facts strong {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+.data-quality-hint {
+  margin: 8px 0;
+  color: var(--color-muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+.missing-items {
+  margin-top: 12px;
+}
+.missing-items h4 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--color-text);
+}
+.missing-items-list {
+  display: grid;
+  gap: 8px;
+}
+.missing-item {
+  display: grid;
+  grid-template-columns: auto auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: var(--color-surface);
+  transition: all 0.2s ease;
+}
+.missing-item:hover {
+  background: var(--color-surface-raised);
+}
+.missing-item-name {
+  font-size: 11px;
+}
+.missing-item-status {
+  font-size: 9px;
+}
+.missing-item-issue {
+  font-size: 9px;
+  color: var(--color-muted);
+}
+
+/* Risk Panels */
+.risk-panels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.risk-concentration-card,
+.risk-bracket-card,
+.risk-warning-card {
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 11px;
+  background: var(--color-surface-raised);
+}
+.risk-concentration-card .card-heading,
+.risk-bracket-card .card-heading,
+.risk-warning-card .card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.risk-concentration-card .card-heading > div,
+.risk-bracket-card .card-heading > div,
+.risk-warning-card .card-heading > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.risk-concentration-card .card-heading .eyebrow,
+.risk-bracket-card .card-heading .eyebrow,
+.risk-warning-card .card-heading .eyebrow {
+  margin: 0;
+}
+.risk-concentration-card .card-heading h3,
+.risk-bracket-card .card-heading h3,
+.risk-warning-card .card-heading h3 {
+  margin: 5px 0;
+  font-size: 14px;
+}
+.risk-items {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.risk-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: var(--color-surface);
+  transition: all 0.2s ease;
+}
+.risk-item:hover {
+  background: var(--color-surface-raised);
+}
+.risk-item-info strong {
+  font-size: 12px;
+}
+.risk-item-info [data-tone="negative"] {
+  color: var(--color-negative);
+}
+.risk-item-issue {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--color-muted);
+}
+.risk-good {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 20px;
+  text-align: center;
+}
+.risk-warning-card {
+  text-align: center;
+}
+.risk-warning-card .card-heading h3 {
+  font-size: 14px;
+}
+@media (max-width: 980px) {
+  .risk-panels {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 760px) {
+  .triggers-facts,
+  .data-quality-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .triggers-facts > div,
+  .data-quality-facts > div {
+    grid-column: span 2;
+    text-align: left;
+  }
+  .allocation-bar-item {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .attention-alert-item {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+}
+@media (max-width: 480px) {
+  .triggers-facts,
+  .data-quality-facts {
+    grid-template-columns: 1fr;
+  }
+  .triggers-facts > div,
+  .data-quality-facts > div {
+    grid-column: span 1;
+  }
+}

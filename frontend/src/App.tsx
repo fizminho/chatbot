@@ -11,9 +11,11 @@ import { DiagnosticsWorkspace } from "./diagnostics/DiagnosticsWorkspace";
 import { HistoricalResearchWorkspace } from "./research/HistoricalResearchWorkspace";
 import { HistoricalSimulationWorkspace } from "./research/HistoricalSimulationWorkspace";
 import { PortfolioDataWorkspace } from "./data/PortfolioDataWorkspace";
+import { PositionDetail } from "./position";
 
 const sections = [
   { id: "overview", label: "Portfolio" },
+  { id: "position-detail", label: "Position Detail" },
   { id: "analyser", label: "Analyser" },
   { id: "opportunities", label: "Opportunities" },
   { id: "activity", label: "Activity" },
@@ -28,7 +30,10 @@ const sections = [
 ];
 export function App() {
   const [active, setActive] = useState("overview");
+  const [positions, setPositions] = useState<any[]>([]);
+
   const screen = active === "overview" ? <Dashboard />
+    : active === "position-detail" ? (positions.length > 0 ? <PositionDetail positions={positions} refreshPositions={() => {}} /> : <div><Card><p className="dashboard-feedback">Loading portfolio for position detail…</p></Card></div>)
     : active === "analyser" ? <Analyser />
     : active === "opportunities" ? <Opportunities />
     : active === "activity" ? <ActivityWorkspace />
@@ -39,6 +44,7 @@ export function App() {
     : active === "simulation" ? <HistoricalSimulationWorkspace />
     : active === "data" ? <PortfolioDataWorkspace />
     : active === "diagnostics" ? <DiagnosticsWorkspace /> : <ChatWorkspace />;
+
   return <div className="preview-shell">
     <header className="topbar">
       <a className="brand" href="#overview" aria-label="Sembang dashboard home">
@@ -53,11 +59,12 @@ export function App() {
           {sections.map((section, index) => <button type="button"
             className={"nav-link" + (active === section.id ? " active" : "")}
             aria-current={active === section.id ? "page" : undefined}
-            key={section.id} onClick={() => setActive(section.id)}>
+            key={section.id} onClick={() => setActive(section.id)}
+            data-position-link={section.id === "position-detail"}>
             <span className="nav-index">{String(index + 1).padStart(2, "0")}</span>{section.label}
           </button>)}
         </nav>
-        <p className="sidebar-note">Portfolio overview, research and management.</p>
+        <p className="sidebar-note">Portfolio overview, position detail, research and management.</p>
       </aside>
       <div className="main-content" id="main-content">{screen}</div>
     </div>

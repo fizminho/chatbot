@@ -8,6 +8,7 @@ import { Button, Card, EmptyState, SectionHeading, StatusBadge } from "../compon
 
 type FeeState = { status: "idle" | "loading" | "error" | "ready"; data?: TradeFeeEstimateResponse; message?: string };
 type ActivityState = { status: "loading" | "error" | "ready"; data?: ActivityResponse; message?: string };
+type NavToPositionDetail = (ticker: string) => void;
 
 const formatMoney = (value: number | null | undefined, currency: string) =>
   value === null || value === undefined || !Number.isFinite(value)
@@ -18,9 +19,11 @@ const formatQuantity = (value: number) => new Intl.NumberFormat("en-MY", { maxim
 
 export function HoldingsWorkspace({
   positions, onTradeSaved,
+  onNavigateToPositionDetail,
 }: {
   positions: ComputedReportPosition[];
   onTradeSaved: () => void;
+  onNavigateToPositionDetail?: (ticker: string) => void;
 }) {
   const [ticker, setTicker] = useState(positions[0]?.portfolio.ticker ?? "");
   const [side, setSide] = useState<"buy" | "sell">("buy");
@@ -230,6 +233,15 @@ export function HoldingsWorkspace({
           </div>
         ) : null}
       </div>
+      
+      {/* Add a hint to navigate to position detail when a holding is already selected */}
+      {position && (
+        <div className="position-detail-hint" style={{ marginTop: "12px", padding: "10px", background: "var(--color-surface-raised)", borderRadius: "9px" }}>
+          <p className="muted" style={{ marginBottom: "6px" }}><strong>Position Detail:</strong> This view shows comprehensive position information including chart, brackets, indicators, AI reviews and trade history.</p>
+          <Button variant="secondary" size="small" onClick={() => onNavigateToPositionDetail?.(selectedTicker)}>Open full Position Detail</Button>
+        </div>
+      )}
+      
       <HoldingManager positions={positions} selectedTicker={selectedTicker} onChanged={onTradeSaved} />
     </section>
   );
