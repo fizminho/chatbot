@@ -155,3 +155,56 @@ h1 { max-width: 650px; margin: 12px 0 8px; font-size: clamp(30px, 4vw, 48px); li
   .dashboard-footer { flex-direction: column; }
 }
 @media (max-width: 480px) { .dashboard-metrics { grid-template-columns: 1fr; } }
+
+/* Holdings and trade workspace */
+.holdings-layout { display: grid; grid-template-columns: minmax(190px, .62fr) minmax(0, 1.8fr); gap: 14px; align-items: start; }
+.holdings-list-card { position: sticky; top: 88px; }
+.holdings-list-heading, .activity-heading, .trade-panel-heading, .holding-detail-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.holdings-list-heading { padding: 2px 3px 12px; color: var(--color-muted); font-size: 9px; font-weight: 700; letter-spacing: .12em; }
+.holdings-list { display: grid; gap: 5px; }
+.holding-select { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 58px; padding: 9px 10px; border: 1px solid transparent; border-radius: 9px; color: var(--color-text); background: transparent; text-align: left; cursor: pointer; }
+.holding-select:hover, .holding-select[data-selected="true"] { border-color: var(--color-border-strong); background: var(--color-surface-raised); }
+.holding-select-main, .holding-select-value { display: grid; gap: 4px; min-width: 0; }
+.holding-select-main strong { font-size: 11px; }
+.holding-select-main small, .holding-select-value small { overflow: hidden; color: var(--color-muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.holding-select-value { text-align: right; }
+.holding-select-value strong { font-size: 10px; font-variant-numeric: tabular-nums; }
+.holding-detail-column { display: grid; gap: 12px; min-width: 0; }
+.holding-detail-heading h3, .trade-panel-heading h3, .activity-heading h3 { margin: 5px 0; font-size: 15px; }
+.holding-detail-heading .muted { font-size: 10px; }
+.holding-detail-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 12px; margin-top: 22px; }
+.holding-detail-metrics div { display: grid; gap: 6px; min-width: 0; }
+.holding-detail-metrics span, .trade-impact-grid span { color: var(--color-muted); font-size: 10px; }
+.holding-detail-metrics strong, .trade-impact-grid strong { overflow-wrap: anywhere; color: var(--color-text); font-size: 12px; font-variant-numeric: tabular-nums; }
+.holding-detail-metrics [data-tone="positive"], .trade-impact-grid [data-tone="positive"] { color: var(--color-positive); }
+.holding-detail-metrics [data-tone="negative"], .trade-impact-grid [data-tone="negative"] { color: var(--color-negative); }
+.holding-detail-metrics [data-tone="neutral"] { color: var(--color-muted); }
+.holding-detail-footnote { margin: 18px 0 0; color: var(--color-muted); font-size: 9px; }
+.trade-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+.trade-form-grid label { display: grid; gap: 7px; color: var(--color-muted-strong); font-size: 10px; }
+.trade-form-grid input, .trade-form-grid select { width: 100%; min-height: 42px; padding: 0 11px; border: 1px solid var(--color-border-strong); border-radius: 8px; color: var(--color-text); background: var(--color-surface-raised); font-size: 12px; }
+.fee-status { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 14px; color: var(--color-muted); font-size: 9px; }
+.fee-status [data-tone="caution"] { color: var(--color-caution); }
+.trade-assumptions { margin: 10px 0 0; color: var(--color-muted); font-size: 9px; line-height: 1.6; }
+.trade-impact { margin-top: 18px; padding: 16px; border: 1px solid var(--color-border); border-radius: 11px; background: var(--color-surface-raised); }
+.trade-impact > .eyebrow { margin-bottom: 14px; }
+.trade-impact-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px 12px; }
+.trade-impact-grid div { display: grid; gap: 6px; }
+.trade-actions { display: flex; justify-content: flex-end; margin-top: 18px; }
+.trade-message { margin: 14px 0 0; font-size: 11px; line-height: 1.5; }
+.trade-message[data-tone="negative"] { color: var(--color-negative); }
+.trade-message[data-tone="positive"] { color: var(--color-positive); }
+.activity-heading { margin-bottom: 14px; }
+.activity-table-wrap { overflow-x: auto; }
+.activity-table { width: 100%; border-collapse: collapse; white-space: nowrap; text-align: right; font-size: 10px; }
+.activity-table th { padding: 10px 8px; color: var(--color-muted); font-size: 8px; letter-spacing: .06em; text-transform: uppercase; }
+.activity-table td { padding: 11px 8px; border-top: 1px solid var(--color-border); font-variant-numeric: tabular-nums; }
+.activity-table th:first-child, .activity-table td:first-child { text-align: left; }
+@media (max-width: 900px) { .holdings-layout { grid-template-columns: 1fr; } .holdings-list-card { position: static; } .holdings-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) {
+  .holdings-list { grid-template-columns: 1fr; }
+  .holding-detail-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .trade-form-grid { grid-template-columns: 1fr; }
+  .trade-impact-grid { grid-template-columns: 1fr 1fr; }
+  .trade-actions .ds-button { width: 100%; }
+}
