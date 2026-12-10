@@ -128,8 +128,8 @@ const scheduledHandlers = {
 };
 
 export default {
-  fetch(request: Request, env: Env): Promise<Response> {
-    return workerApp.fetch(request, env);
+  async fetch(request: Request, env: Env): Promise<Response> {
+    return await workerApp.fetch(request, env);
   },
 
   scheduled(
