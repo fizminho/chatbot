@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { analyseOpportunity, loadLoserQueueStatus, loadLoserResearchBatch, loadLosers, type LoserMarket } from "../api/research";
-import { Button, Card, EmptyState, SectionHeading, StatusBadge } from "../components/ui";
+import { Button, Card, EmptyState, SectionHeading, StatusBadge } from "../components/ui";\nimport "./losers-v2.css";
 const money=(v:number|null|undefined,c:string)=>v==null||!Number.isFinite(v)?"N/A":new Intl.NumberFormat("en-MY",{style:"currency",currency:c,maximumFractionDigits:2}).format(v);
 export function Opportunities(){
  const [markets,setMarkets]=useState<LoserMarket[]>([]),[busy,setBusy]=useState<"US"|"MY"|null>(null),[v2Busy,setV2Busy]=useState<"US"|"MY"|null>(null),[status,setStatus]=useState(""),[error,setError]=useState("");
