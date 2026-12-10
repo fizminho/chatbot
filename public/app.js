@@ -840,10 +840,10 @@ function updateResearchProgress(market,{mode,done=0,total=0,failed=0,rejected=0,
  detail.textContent=mode+" · "+complete+"/"+count+" completed · "+Math.round(pct)+"% · "+failed+" failed · "+rejected+" rejected · "+deferred+" deferred";
  ticker.textContent=current||"No candidate in progress";
  status.textContent=state||(complete>=count&&count>0?"Completed":mode+" processing");
- card.dataset.mode=mode.toLowerCase();card.dataset.manual="true";
+ card.dataset.mode=mode.toLowerCase();card.dataset.manualActive=!["completed","stopped early","time limit reached","failed"].includes(String(state||"").toLowerCase())&&!(complete>=count&&count>0);
 }
 function updateLoserMarketProgress(market,stats,heartbeat){
- const card=document.querySelector('[data-market-progress="'+market+'"]');if(!card||card.dataset.manual==="true")return;
+ const card=document.querySelector('[data-market-progress="'+market+'"]');if(!card||card.dataset.manualActive==="true")return;
  const progress=card.querySelector("progress"),detail=card.querySelector("[data-progress-detail]"),state=card.querySelector("[data-progress-status]"),ticker=card.querySelector("[data-progress-current]");
  if(!stats){progress.value=0;detail.textContent="V2 queue · no provider session yet";state.textContent="Waiting for provider refresh";ticker.textContent="No active candidate";return}
  const total=Math.max(0,Number(stats.total)||0),done=Math.min(total,(Number(stats.processed)||0)+(Number(stats.rejected)||0));
