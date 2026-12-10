@@ -42,12 +42,8 @@ export function renderLoserMarkets(markets,analyseLoserMarket){
   const section=el("section","loser-market");section.dataset.market=market.market;
   const heading=el("div","loser-market-heading");
   const title=el("h3","",market.market==="US"?"United States · USD":"Bursa Malaysia · MYR");
-  const actions=el("div","loser-market-actions");
-  actions.append(el("span","muted",market.source));
-  const refresh=el("button","secondary-button","Refresh V1 analysis");refresh.type="button";refresh.dataset.market=market.market;
-   const refreshV2=el("button","secondary-button","Refresh V2 assessment");refreshV2.type="button";refreshV2.addEventListener("click",()=>{const target=$(market.market==="US"?"#losers-us-v2-refresh":"#losers-my-v2-refresh");target?.click()});
-  refresh.addEventListener("click",()=>void analyseLoserMarket(market,refresh));
-  actions.append(refresh,refreshV2);heading.append(title,actions);section.append(heading);
+  const source=el("span","muted",market.source);
+  heading.append(title,source);section.append(heading);
   if(market.error){section.append(el("p","form-warning",market.error));root.append(section);continue}
   const selection=market.selection||{},processing=market.processing||{};
   const meta=el("p","muted","Fetched "+new Date(market.fetchedAt).toLocaleString("en-MY")+(market.asOf?" · Provider timestamp "+market.asOf:"")+" · Provider pool "+(processing.providerCandidates??selection.poolSize??market.candidates.length)+" · Eligible "+(processing.eligibleCandidates??selection.eligibleCount??"N/A")+" · Assessed "+(processing.assessedCandidates??"N/A")+" · Potential setups "+(processing.potentialSetups??market.candidates.length)+""+(market.historyBudget?" · Yahoo history budget "+market.historyBudget.used+"/"+market.historyBudget.limit+(market.historyBudget.deferred?" · "+market.historyBudget.deferred+" deferred":""):"")+(market.analysisBudget?" · Last analysis budget "+money(market.analysisBudget,loserCurrency(market)):""));
