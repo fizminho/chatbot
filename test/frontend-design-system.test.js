@@ -7,7 +7,7 @@ describe("Sembang frontend design system", () => {
   const components = read("../frontend/src/components/ui.tsx");
   const componentStyles = read("../frontend/src/components/components.css");
   const tokens = read("../frontend/src/styles.css");
-  const preview = read("../frontend/src/App.tsx");
+  const dashboard = read("../frontend/src/dashboard/Dashboard.tsx");
 
   it("provides reusable primitives for actions, surfaces, status, metrics and empty states", () => {
     for (const name of ["Button", "Card", "StatusBadge", "MetricCard", "SectionHeading", "EmptyState"]) {
@@ -29,9 +29,10 @@ describe("Sembang frontend design system", () => {
     expect(tokens).toContain(":focus-visible");
   });
 
-  it("keeps the design preview disconnected from live portfolio APIs", () => {
-    expect(preview).toContain("No live portfolio data or actions are connected");
-    expect(preview).not.toContain("fetch(");
-    expect(preview).not.toContain("/api/");
+  it("uses the design system in the read-only dashboard", () => {
+    for (const component of ["Button", "Card", "EmptyState", "MetricCard", "SectionHeading", "StatusBadge"]) {
+      expect(dashboard).toContain(component);
+    }
+    expect(dashboard).toContain("Position snapshot");
   });
 });
