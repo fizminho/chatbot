@@ -28,7 +28,7 @@ describe("Diagnostics, historical research and portfolio data workspaces", () =>
     expect(api).toContain("/api/import/confirm");
     expect(ui).toContain("Download CSV template");
     expect(ui).toContain("Confirm import");
-    expect(ui).toContain("zero quantity");
+    expect(ui).toContain("zero-quantity");
   });
   it("requires validated backup preview and exact restore confirmation", () => {
     const api = read("../frontend/src/api/portfolio-data.ts");
