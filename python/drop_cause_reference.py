@@ -6,17 +6,19 @@ def _valid(value):
 def classify_drop_cause(stock,benchmark):
     if len(stock)<60:return {"drop_cause":"unclassified","residual_z":None,"benchmark_available":False}
     latest,previous=stock[-1],stock[-2]
-    if not all(_valid(latest.get(key)) for key in ("close","high","low")) or not _valid(previous.get("close")) or previous["close"]<=0:
+    if not all(_valid(latest.get(key)) and latest[key]>0 for key in ("close","high","low")) or not _valid(previous.get("close")) or previous["close"]<=0 or latest["high"]<latest["low"] or not latest["low"]<=latest["close"]<=latest["high"]:
         return {"drop_cause":"unclassified","residual_z":None,"benchmark_available":False}
     ret_day=latest["close"]/previous["close"]-1
-    gap_pct=latest["open"]/previous["close"]-1 if _valid(latest.get("open")) else None
-    intraday_pct=latest["close"]/latest["open"]-1 if _valid(latest.get("open")) and latest["open"]>0 else None
+    valid_open=latest.get("open") if _valid(latest.get("open")) and latest["open"]>0 and latest["low"]<=latest["open"]<=latest["high"] else None
+    gap_pct=valid_open/previous["close"]-1 if valid_open is not None else None
+    intraday_pct=latest["close"]/valid_open-1 if valid_open is not None else None
     gap_share=max(0.0,min(1.0,gap_pct/ret_day)) if gap_pct is not None and ret_day<0 else None
-    volumes=[row["volume"] for row in stock[-21:-1] if _valid(row.get("volume"))]
+    volumes=[row["volume"] for row in stock[-21:-1] if _valid(row.get("volume")) and row["volume"]>=0]
     avg_volume=mean(volumes) if len(volumes)==20 else None
-    rel_volume=latest["volume"]/avg_volume if avg_volume and avg_volume>0 and _valid(latest.get("volume")) else None
-    prior_high=max(row["high"] for row in stock[-20:])
-    drawdown20=latest["close"]/prior_high-1 if prior_high>0 else None
+    rel_volume=latest["volume"]/avg_volume if avg_volume and avg_volume>0 and _valid(latest.get("volume")) and latest["volume"]>=0 else None
+    highs=[row.get("high") for row in stock[-20:]]
+    prior_high=max(highs) if all(_valid(value) and value>0 for value in highs) else None
+    drawdown20=latest["close"]/prior_high-1 if prior_high is not None else None
     ranges=[]
     if len(stock)>=15:
         for index in range(len(stock)-14,len(stock)):
@@ -26,7 +28,7 @@ def classify_drop_cause(stock,benchmark):
     if benchmark and len(benchmark)>=40:
         def returns(rows):
             return {rows[i]["date"]:rows[i]["close"]/rows[i-1]["close"]-1 for i in range(1,len(rows))
-                    if rows[i].get("date") and rows[i-1].get("date") and _valid(rows[i]["close"]) and _valid(rows[i-1]["close"]) and rows[i-1]["close"]>0}
+                    if rows[i].get("date") and rows[i-1].get("date") and _valid(rows[i]["close"]) and rows[i]["close"]>0 and _valid(rows[i-1]["close"]) and rows[i-1]["close"]>0}
         sr,mr=returns(stock),returns(benchmark)
         aligned=[(sr[date],mr[date]) for date in sr if date in mr][-60:]
         current_market=mr.get(latest.get("date"))
