@@ -37,6 +37,6 @@ describe("Activity, cash and performance React workspaces", () => {
     expect(app).toContain("ActivityWorkspace");
     expect(app).toContain("CashWorkspace");
     expect(app).toContain("PerformanceWorkspace");
-    expect(app).toContain("React migration preview");
+    expect(app).toContain("Portfolio advisor");
   });
 });
