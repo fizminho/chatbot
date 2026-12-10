@@ -18,7 +18,7 @@ This document records implementation, deployment and production evidence separat
 | Supporting coverage | Complete | Activity, Cash, Performance; Diagnostics, historical research, historical price simulation and Portfolio Data import/export/restore. |
 | UI-6 Hono route structure | Complete | Every API route is an explicit Hono registration; `src/routes/api.ts` and legacy dispatchers are deleted; `test/api-routing.test.ts` proves all 36 documented routes are registered once. |
 | UI-7 React production cutover | **Complete** | Production assets now come from `dist/frontend`. PR #253 merged as `d7dae38f7090dc2006b0b450e66995c615cb5b77`; its production CI/deploy run #48502018667 passed. Legacy `public/` files remain in the repository but are not the deployed asset directory, preserving a straightforward rollback path. |
-| UI-8 Final production validation | **Automated gates complete; live acceptance partially verified** | PR #254 fixed the production JSX runtime and merged as `ed71bb207d1b5d6e0d807957a780e1d26d745189`. Validate run #48504412939 and CI/deploy run #48504413086 passed. The user confirmed the production app now works. Remaining direct checks are listed below; do not label them production-verified until their evidence is recorded. |
+| UI-8 Final production validation | **Release automation and Access boundary verified; authenticated UI acceptance partially verified** | PR #254 fixed the production JSX runtime. Release run #48506576362 passed CI, deployment and the new post-deploy URL smoke test. The production app is confirmed working by the user. Cloudflare Access correctly blocks unauthenticated health, API and app-shell requests. Authenticated endpoint/asset checks still need an Access service token in GitHub Actions. |
 
 ## Screen and flow parity inventory
 
@@ -58,8 +58,11 @@ No legacy screen or flow is being retired in this candidate. The old asset tree 
 - UI-7 cutover production run: [#48502018667](https://github.com/fizminho/chatbot/actions/runs/48502018667), CI and Deploy jobs both successful.
 - React runtime fix production run: [#48504413086](https://github.com/fizminho/chatbot/actions/runs/48504413086), CI and Deploy jobs both successful.
 - Full Validate run: [#48504412939](https://github.com/fizminho/chatbot/actions/runs/48504412939), including npm audit, Worker build, React/Vite build, browser-module syntax checks, Vitest, Python unit tests, generated ICM checks and Wrangler dry-run.
-- The production deployment job completed `npm run cf:deploy`, including pending remote D1 migrations and Wrangler deployment.
-- User confirmed the production app works after the React JSX-runtime correction.
+- The production deployment job completed `npm run cf:deploy`; Wrangler reported no pending D1 migrations, uploaded the React asset bundle, and deployed Worker version `63ba927a-515a-472b-86cc-a28a39794586`.
+- Deployment output confirmed the production `DB`, `CACHE`, `ASSETS` and version-metadata bindings plus all three configured cron schedules (`30 0 * * 1-5`, `30 9 * * 1-5`, `* * * * *`).
+- Post-deploy smoke test in run #48506576362 reached production and confirmed `/health`, `/api/dashboard` and `/` all return HTTP 302 behind Cloudflare Access. This verifies the unauthenticated boundary, not the authenticated payloads.
+- The user confirmed the production app works after the React JSX-runtime correction.
+- The deployment run's Vitest suite passed 135 files / 859 tests; Validate also passed npm audit, TypeScript/React builds, Python unit tests, ICM checks and Wrangler dry-run.
 
 **Automated checks passed on the release candidate**
 
@@ -71,18 +74,17 @@ No legacy screen or flow is being retired in this candidate. The old asset tree 
 - [x] Asset cutover contract confirms production serves `dist/frontend`, not `public/`.
 - [x] Production JSX runtime regression test; no browser-global React dependency is expected.
 - [x] Wrangler deployment dry-run and production deploy job.
+- [x] Post-deploy production URL smoke test verifies the Access boundary: health, dashboard API and app shell all return HTTP 302 when no Access service token is supplied.
 
 **Live checks still requiring authenticated production access or direct Worker observation**
 
-- [ ] Record a direct production `/health` response with deployment metadata.
-- [ ] Verify a real Cloudflare Access session and authenticated API reads for dashboard, holdings, opportunities, news and chat.
-- [ ] Confirm D1 and KV runtime reads from the deployed Worker, including saved analyses and cash/activity views.
-- [ ] Record a live scheduled-job heartbeat/status, not only the cron configuration and unit tests.
+- [ ] Add GitHub production-environment secrets `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` to enable authenticated health, dashboard API and React asset/security-header checks in the post-deploy smoke step. The current run intentionally skipped these authenticated checks because the secrets are not configured.
+- [ ] Verify authenticated reads across dashboard, holdings, activity, cash, opportunities, news and chat. User confirmed the deployed app works, but the workflow did not inspect authenticated payloads.
+- [ ] Record a live scheduled-job heartbeat/status, not only the deployed cron configuration and passing dispatch tests.
 - [ ] Complete a workspace-by-workspace browser smoke test covering key previews and mutations.
 - [ ] Complete narrow iPhone and tablet checks for navigation, forms, tables and touch interaction.
-- [ ] Record production asset/security response headers.
 
-The user-confirmed app load is a useful production smoke test, but it does not by itself prove every authenticated API, scheduled job or workspace. The current execution environment could not directly reach the production hostname, so no live endpoint response is claimed.
+The live Access boundary is verified. The app itself is user-confirmed working. Do not claim authenticated endpoint payloads, live cron heartbeat or every workspace/mobile interaction as independently tested until those checks are recorded.
 
 ## Rollback
 
