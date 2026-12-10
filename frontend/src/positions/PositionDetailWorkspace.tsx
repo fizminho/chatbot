@@ -118,16 +118,19 @@ export function PositionDetailWorkspace({ ticker, onBack, onOpenAnalyser }: {
   }, [chartState, range]);
 
   const selectedCandle = selectedIndex === null ? null : visibleCandles[selectedIndex] ?? null;
+  const chartLevels = chartState.status === "ready" ? chartState.data.levels : null;
+  const trailingStop = state.status === "ready" ? state.position.trailing?.effectiveStop ?? null : null;
   const chartGeometry = useMemo(() => {
     if (!visibleCandles.length) return null;
-    const values = visibleCandles.flatMap(candle => [candle.high, candle.low, candle.close]);
+    const levelValues = chartLevels ? [chartLevels.averageCost, chartLevels.latestClose, chartLevels.stopLoss, chartLevels.takeProfit1, chartLevels.takeProfit2, trailingStop].filter((value): value is number => value !== null && Number.isFinite(value) && value > 0) : [];
+    const values = [...visibleCandles.flatMap(candle => [candle.high, candle.low, candle.close]), ...levelValues];
     const min = Math.min(...values), max = Math.max(...values);
     const padding = Math.max((max - min) * 0.08, Math.abs(max) * 0.002, 0.000001);
     const low = min - padding, high = max + padding, span = high - low;
     const x = (index: number) => visibleCandles.length === 1 ? 500 : 24 + index * 952 / (visibleCandles.length - 1);
     const y = (value: number) => 224 - ((value - low) / span) * 200;
     return { x, y, path: visibleCandles.map((candle, index) => (index ? "L" : "M") + x(index).toFixed(2) + "," + y(candle.close).toFixed(2)).join(" "), low, high };
-  }, [visibleCandles]);
+  }, [visibleCandles, chartLevels, trailingStop]);
 
   return <main className="dashboard-main position-detail-screen">
     <div className="dashboard-heading">
@@ -143,7 +146,7 @@ export function PositionDetailWorkspace({ ticker, onBack, onOpenAnalyser }: {
       const chart = chartState.status === "ready" ? chartState.data : null;
       return <>
         <section className="dashboard-section">
-          <SectionHeading eyebrow="01 / Position identity" title={position.name} description={p.ticker + " · " + p.currency + " · " + position.assetType.toUpperCase()} action={<StatusBadge tone={tone}>{position.freshness.status}</StatusBadge>} />
+          <SectionHeading eyebrow="01 / Position identity" title={position.name} description={p.ticker + " · " + p.currency + " · " + position.assetType.toUpperCase()} action={<div className="position-status-stack"><StatusBadge tone={position.management.status === "stop_breached" || position.management.status === "review_risk" ? "negative" : position.management.status === "stop_watch" || position.management.status === "limited_history" || position.management.status === "ipo_early_stage" || position.management.status === "insufficient_data" ? "caution" : "positive"}>{position.management.title}</StatusBadge><StatusBadge tone={tone}>Data {position.freshness.status}</StatusBadge></div>} />
           <div className="dashboard-metrics">
             <MetricCard label="Quantity" value={quantity(p.quantity)} detail="Units held" />
             <MetricCard label="Average cost" value={money(p.averageCost, p.currency)} detail="Ledger cost basis" />
@@ -164,16 +167,28 @@ export function PositionDetailWorkspace({ ticker, onBack, onOpenAnalyser }: {
                 <div><strong>{chart.ticker}</strong><small>{chart.source} · {chart.asOf ?? "Undated"}</small></div>
                 <div className="position-range-controls" aria-label="Chart date range">{(["1M","3M","6M","1Y","ALL"] as const).map(item=><Button key={item} size="small" variant={range===item?"primary":"secondary"} aria-pressed={range===item} onClick={()=>{setRange(item);setSelectedIndex(null)}}>{item}</Button>)}</div>
               </div>
+              <div className="position-chart-decision">
+                <div className="position-chart-decision-heading">
+                  <div><span className="position-chart-kicker">HOLDING STATUS</span><strong>{position.management.title}</strong></div>
+                  <StatusBadge tone={position.management.actionLabel === "Exit Review" ? "negative" : position.management.actionLabel === "Reduce Risk" ? "caution" : "info"}>{position.management.actionLabel}</StatusBadge>
+                </div>
+                <p>{position.management.action}</p>
+                {position.management.reasons.length ? <ul>{position.management.reasons.map((reason,index)=><li key={index}>{reason}</li>)}</ul> : <p className="muted">No additional management flags were returned.</p>}
+                <small>Rule-based portfolio assessment · review only, no order is placed automatically.</small>
+              </div>
               {chartGeometry ? <div className="position-chart-wrap">
                 <svg className="position-price-chart" viewBox="0 0 1000 250" role="img" aria-label={chart.ticker + " historical closing prices"}>
                   <line x1="24" x2="976" y1="224" y2="224" className="position-chart-axis" />
                   {chart.levels.averageCost > 0 ? <line x1="24" x2="976" y1={chartGeometry.y(chart.levels.averageCost)} y2={chartGeometry.y(chart.levels.averageCost)} className="position-chart-average" /> : null}
                   {chart.levels.stopLoss !== null ? <line x1="24" x2="976" y1={chartGeometry.y(chart.levels.stopLoss)} y2={chartGeometry.y(chart.levels.stopLoss)} className="position-chart-stop" /> : null}
+                  {trailingStop !== null ? <line x1="24" x2="976" y1={chartGeometry.y(trailingStop)} y2={chartGeometry.y(trailingStop)} className="position-chart-trailing" /> : null}
                   {chart.levels.takeProfit1 !== null ? <line x1="24" x2="976" y1={chartGeometry.y(chart.levels.takeProfit1)} y2={chartGeometry.y(chart.levels.takeProfit1)} className="position-chart-target" /> : null}
+                  {chart.levels.takeProfit2 !== null ? <line x1="24" x2="976" y1={chartGeometry.y(chart.levels.takeProfit2)} y2={chartGeometry.y(chart.levels.takeProfit2)} className="position-chart-target position-chart-target-secondary" /> : null}
+                  {chart.levels.latestClose !== null ? <line x1="24" x2="976" y1={chartGeometry.y(chart.levels.latestClose)} y2={chartGeometry.y(chart.levels.latestClose)} className="position-chart-current" /> : null}
                   <path d={chartGeometry.path} className="position-chart-line" />
                   {visibleCandles.map((candle,index)=><circle key={candle.timestamp} cx={chartGeometry.x(index)} cy={chartGeometry.y(candle.close)} r={selectedIndex===index?6:3.2} className={selectedIndex===index?"position-chart-point selected":"position-chart-point"} tabIndex={0} role="button" aria-label={dateLabel(candle.date)+" close "+money(candle.close,chart.currency)} onClick={()=>setSelectedIndex(index)} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();setSelectedIndex(index)}}} />)}
                 </svg>
-                <div className="position-chart-legend"><span><i className="legend-close"/>Close</span><span><i className="legend-cost"/>Average cost</span><span><i className="legend-stop"/>Stop loss</span><span><i className="legend-target"/>TP1</span></div>
+                <div className="position-chart-legend"><span><i className="legend-close"/>Historical close</span><span><i className="legend-current"/>Latest close {money(chart.levels.latestClose,chart.currency)}</span><span><i className="legend-cost"/>Average cost {money(chart.levels.averageCost,chart.currency)}</span><span><i className="legend-stop"/>Stop loss {money(chart.levels.stopLoss,chart.currency)}</span>{trailingStop !== null ? <span><i className="legend-trailing"/>Trailing stop {money(trailingStop,chart.currency)}</span> : null}<span><i className="legend-target"/>TP1 {money(chart.levels.takeProfit1,chart.currency)}</span><span><i className="legend-target-secondary"/>TP2 {money(chart.levels.takeProfit2,chart.currency)}</span></div>
               </div> : null}
               <div className="position-candle-detail" aria-live="polite">
                 {selectedCandle ? <><strong>{dateLabel(selectedCandle.date)}</strong><span>High {money(selectedCandle.high,chart.currency)}</span><span>Low {money(selectedCandle.low,chart.currency)}</span><span>Close {money(selectedCandle.close,chart.currency)}</span></>
