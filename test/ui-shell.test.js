@@ -145,11 +145,11 @@ describe("transaction action modal", () => {
 describe("Daily Losers full-universe potential setup screen",()=>{
  it("keeps the existing US and Bursa providers and removes the top-20 presentation",()=>{
   for(const id of ["losers-us-refresh","losers-my-refresh","losers-status","losers-results","losers-run-baseline"])expect(html).toContain(`id="${id}"`);
-  expect(html).toContain("Refresh US list");
-  expect(html).toContain("Refresh Bursa list");
+  expect(html).toContain("Refresh US list + V1");
+  expect(html).toContain("Refresh Bursa list + V1");
   expect(html).toContain("Potential Setups");
   expect(html).toContain("Potential buys and confirmed setups");
-  expect(html).toContain("Process remaining queue");
+  expect(html).toContain("Process all remaining V2 queue");
   expect(html).not.toContain("Top 20 Losers");
   expect(html).toContain('id="losers-us-budget"');
   expect(appJs).toContain("/api/opportunities/losers");
@@ -182,8 +182,12 @@ describe("Daily Losers full-universe potential setup screen",()=>{
   expect(appJs).not.toContain("candidate.symbolResolutionError||!candidate.yahooSymbol");
   expect(appJs).toContain("candidate.analysisResult=");
   expect(appJs).toContain("await runLegacyV1Market(updated)");
+  const v1Refresh=appJs.slice(appJs.indexOf("async function refreshLoserList("),appJs.indexOf("async function refreshLoserV2("));
+  expect(v1Refresh).not.toContain("drainLoserQueue");
+  expect(v1Refresh).toContain("V2 queue processing is separate");
   expect(appJs).toContain('fetchLoserList(market,"assessments")');
-  expect(opportunityJs).toContain('el("button","secondary-button","Refresh V1 analysis")');
+  expect(html).toContain('id="losers-us-v2-refresh"');
+  expect(html).toContain('id="losers-my-v2-refresh"');
   expect(opportunityJs).toContain('candidate.analysisResult.verdict==="potential_setup"');
   expect(opportunityJs).toContain('candidate.losersV2?.plan?.losersVerdict==="candidate_stabilising"');
   expect(opportunityJs).toContain('renderSavedLoserResult(v1Cell,candidate.analysisResult,market)');
@@ -392,7 +396,7 @@ describe("Daily Losers live queue progress",()=>{
   expect(appJs).toContain("data.markets?.[market]");
   expect(appJs).toContain("startLoserQueuePolling");
   expect(appJs).toContain("60000");
-  expect(appJs).toContain("waiting for retry");
+  expect(appJs).toContain("deferred");
   expect(appJs).toContain("no recent heartbeat");
   expect(html).toContain('data-market-progress="US"');
   expect(html).toContain('data-market-progress="MY"');
