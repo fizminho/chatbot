@@ -8,6 +8,7 @@ describe("isolated React/Vite migration shell", () => {
   const html = read("../frontend/index.html");
   const app = read("../frontend/src/App.tsx");
   const dashboard = read("../frontend/src/dashboard/Dashboard.tsx");
+  const holdings = read("../frontend/src/dashboard/HoldingsWorkspace.tsx");
   const client = read("../frontend/src/api/dashboard.ts");
   const packageJson = JSON.parse(read("../package.json"));
 
