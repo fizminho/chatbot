@@ -36,7 +36,7 @@ describe("Diagnostics, historical research and portfolio data workspaces", () =>
     expect(api).toContain("/api/export");
     expect(api).toContain("/api/restore/preview");
     expect(api).toContain("/api/restore/confirm");
-    expect(ui).toContain("RESTORE PORTFOLIO");
+    expect(ui).toContain("restorePreviewData.confirmation");
     expect(ui).toContain("window.confirm");
     expect(ui).toContain("atomic database batch");
   });
