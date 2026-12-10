@@ -4,6 +4,8 @@ import type { ActivityResponse, DashboardResponse, HoldingAnalysisRecord } from 
 import { loadDashboard } from "../api/dashboard";
 import { createHoldingAnalysis, loadHoldingAnalyses, loadPositionChart, loadPositionNews, type PositionChartResponse } from "../api/research";
 import { loadActivity } from "../api/activity";
+import { ExitProjectionPanel } from "./ExitProjectionPanel";
+import { PositionDiagnosticsPanel } from "./PositionDiagnosticsPanel";
 import { Button, Card, EmptyState, MetricCard, SectionHeading, StatusBadge } from "../components/ui";
 import "./position-detail.css";
 
@@ -223,8 +225,10 @@ export function PositionDetailWorkspace({ ticker, onBack, onOpenAnalyser }: {
             <div className="position-detail-actions"><Button onClick={onOpenAnalyser}>Open saved news and AI analysis</Button></div>
           </Card>
         </section>
+        <ExitProjectionPanel position={position} />
+ <PositionDiagnosticsPanel position={position} />
         <section className="dashboard-section">
-          <SectionHeading eyebrow="05 / Position history" title="Recorded transactions" description="Ledger records for this holding. Older records can be loaded from Activity." />
+          <SectionHeading eyebrow="06 / Position history" title="Recorded transactions" description="Ledger records for this holding. Older records can be loaded from Activity." />
           <Card>
             {history.status === "loading" ? <p className="dashboard-feedback" role="status">Loading position transactions…</p>
               : history.status === "error" ? <EmptyState title="Transaction history unavailable" description={history.message ?? "History could not be loaded."} />
@@ -236,7 +240,7 @@ export function PositionDetailWorkspace({ ticker, onBack, onOpenAnalyser }: {
           </Card>
         </section>
         <section className="dashboard-section">
-          <SectionHeading eyebrow="06 / Saved research" title="Holding news and AI reviews" description="News is discovery context, not verified fact. AI commentary does not change deterministic levels or decisions." />
+          <SectionHeading eyebrow="07 / Saved research" title="Holding news and AI reviews" description="News is discovery context, not verified fact. AI commentary does not change deterministic levels or decisions." />
           <Card>
             <div className="position-research-toolbar">
               <div><strong>News coverage</strong><small>{research.news?.positions?.find((item: any) => item.ticker === ticker)?.newsStatus ?? (research.status === "loading" ? "Loading saved news…" : "No coverage status")}</small></div>

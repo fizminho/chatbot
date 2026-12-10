@@ -402,6 +402,10 @@ export function computeReport(input: ComputeReportInput): ComputedReport {
           currentPrice: result.marketPrice,
           priceIsFresh: source.asOf !== null && (source.source === "yahoo" || source.source === "cache") && assessMarketFreshness(source.asOf, source.exchangeTimezone, now).status === "fresh",
           sellable: instrumentConfig.sellable,
+          averageCost: source.avgCost,
+          currency: source.currency,
+          assetType: source.assetType === "etf" ? "etf" : "equity",
+          usdMyrRate: input.usdMyrRate ?? null,
         });
       })(),
     };
