@@ -270,3 +270,12 @@ body{background:radial-gradient(ellipse at 50% -24%,rgba(48,91,119,.24),transpar
 
 /* Per-market Daily Losers research progress */
 .losers-progress{display:grid;grid-template-columns:1fr;gap:9px;margin:12px 0}.losers-progress-card{min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:11px;background:rgba(12,23,38,.58)}.losers-progress-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}.losers-progress-heading strong{font-size:11px}.losers-progress-heading .muted,.losers-progress-card small{font-size:10px;color:var(--muted)}.losers-progress-card progress{display:block;width:100%;height:8px;border:0;border-radius:99px;overflow:hidden;background:#26384b;accent-color:var(--accent)}.losers-progress-card progress::-webkit-progress-bar{background:#26384b;border-radius:99px}.losers-progress-card progress::-webkit-progress-value{background:var(--accent);border-radius:99px}.losers-progress-card progress::-moz-progress-bar{background:var(--accent);border-radius:99px}.losers-progress-card small{display:block;margin-top:6px;font-variant-numeric:tabular-nums}@media(min-width:620px){.losers-progress{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Paired market refresh controls keep the V1/V2 actions visually consistent. */
+.loser-refresh-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch;margin:12px 0}
+.loser-refresh-market{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px;border:1px solid var(--border-color,#d8dee8);border-radius:12px;min-width:0}
+.loser-refresh-market>strong{flex:1 0 100%}
+.loser-refresh-market button{flex:1 1 130px;min-width:0}
+#losers-run-baseline{grid-column:1/-1}
+@media(max-width:640px){.loser-refresh-controls{grid-template-columns:1fr}.loser-refresh-market button{flex:1 1 100%}}
