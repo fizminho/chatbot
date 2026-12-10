@@ -1,3 +1,5 @@
+import {classifyResidualDropCause} from "./residual-classification";
+
 export interface LoserCandle {
   date?: string;
   open?: number;
@@ -52,11 +54,9 @@ export function classifyDropCause(stock:LoserCandle[],benchmark:LoserCandle[]|nu
     const residuals=historical.map(pair=>pair.stockReturn-beta60*pair.marketReturn),residualStd=sampleStd(residuals);
     const residual=retDay-beta60*currentMarket,residualZ=residualStd!==null&&residualStd>0?residual/residualStd:null;
     if(residualZ!==null&&Number.isFinite(residualZ)){
-     let dropCause:DropCause="unclassified",reason="Residual decline does not meet a defined cause threshold.";
-     if(residualZ> -1.5){dropCause="market_wide";reason="Benchmark movement explains most of the daily decline.";}
-     else if(residualZ<=-2&&gapShare!==null&&gapShare>=0.7&&relVolume!==null&&relVolume>=2){dropCause="gap_event";reason="A large opening gap and elevated volume explain most of the decline.";}
-     else if(residualZ<=-2&&relVolume!==null&&relVolume>=3&&latest.high>latest.low&&(latest.close-latest.low)/(latest.high-latest.low)<=0.25){dropCause="capitulation";reason="Exceptional relative decline, volume spike and close near the day's low.";}
-     else if(residualZ<=-2&&gapShare!==null&&gapShare<0.5&&relVolume!==null&&relVolume<1.5){dropCause="drift_selloff";reason="A residual decline developed without a dominant opening gap or volume spike.";}
+     const closeInLowerQuarter=latest.high>latest.low&&(latest.close-latest.low)/(latest.high-latest.low)<=0.25;
+     const dropCause:DropCause=classifyResidualDropCause({residualZ,gapShare,relVolume,closeInLowerQuarter});
+     const reason=dropCause==="market_wide"?"Benchmark movement explains most of the daily decline.":dropCause==="gap_event"?"A large opening gap and elevated volume explain most of the decline.":dropCause==="capitulation"?"Exceptional relative decline, volume spike and close near the day's low.":dropCause==="drift_selloff"?"A residual decline developed without a dominant opening gap or volume spike.":"Residual decline does not meet a defined cause threshold.";
      return {dropCause,retDay,gapPct,intradayPct,gapShare,relVolume,beta60,marketRetDay:currentMarket,residual,residualZ,drawdown20,atrPct,benchmarkAvailable:true,reason};
     }
    }
