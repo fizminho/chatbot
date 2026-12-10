@@ -908,7 +908,7 @@ async function refreshLoserV2(market){
   persistLoserSnapshot();renderLoserMarkets(loserMarkets,analyseLoserMarket);
   await refreshLoserQueueStatus();
   const done=totals.processed+totals.rejected,total=Math.max(expected,done+totals.deferred);
-  updateResearchProgress(market,{mode:"V2",done,total,failed:totals.errors,rejected:totals.rejected,deferred:totals.deferred,current:totals.lastError?"Stopped after batch errors":"V2 refresh finished",state:totals.lastError?"Stopped early":totals.stoppedEarly?"Time limit reached":"Completed"});
+  updateResearchProgress(market,{mode:"V2",done,total,failed:totals.errors,rejected:totals.rejected,deferred:totals.deferred,current:totals.lastError?"Stopped after batch errors":"V2 refresh finished",state:totals.lastError?"Stopped early":totals.stoppedEarly?"Time limit reached":totals.deferred>0?"Some work deferred":"Completed"});
   status.textContent=market+" V2 refresh completed · "+totals.processed+" assessed · "+totals.rejected+" rejected · "+totals.deferred+" deferred · "+(updated.v2Performance.durationMs/1000).toFixed(1)+"s · "+updated.v2Performance.batches+" batch requests."+(totals.lastError?" Stopped early: "+totals.lastError:"");
  }catch(error){updateResearchProgress(market,{mode:"V2",done:0,total:expected,failed:1,current:"Refresh failed",state:"Failed"});status.textContent=market+" V2 refresh failed: "+(error instanceof Error?error.message:"Please retry.");}
  finally{button.disabled=false;button.textContent=market==="US"?"Refresh US V2":"Refresh Bursa V2"}
