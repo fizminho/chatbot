@@ -41,7 +41,7 @@ function parsePositionCsv(text: string): ImportPosition[] {
     return row;
   });
 }
-const template = "ticker,name,assetType,currency,yahooSymbol,volClass\n0480,Example Bursa Holding,equity,MYR,,normal\nNVDA,NVIDIA Corporation,equity,USD,NVDA,high\n";
+const template = "ticker,name,assetType,currency,yahooSymbol,volClass\n";
 export function PortfolioDataWorkspace() {
   const [positions, setPositions] = useState<ImportPosition[]>([]);
   const [importPreviewData, setImportPreviewData] = useState<ImportPreview | null>(null);
