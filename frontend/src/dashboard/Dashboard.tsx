@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { HoldingsWorkspace } from "./HoldingsWorkspace";
 import type { DashboardResponse } from "../api/contracts";
 import { loadDashboard } from "../api/dashboard";
-import { Button, Card, EmptyState, MetricCard, SectionHeading, StatusBadge } from "../components/ui";\nimport "./overview-parity.css";
+import { Button, Card, EmptyState, MetricCard, SectionHeading, StatusBadge } from "../components/ui";
+import "./overview-parity.css";
 
 type LoadState =
   | { status: "loading" }
@@ -142,7 +143,8 @@ export function Dashboard({ onOpenPosition }: { onOpenPosition: (ticker: string)
         </Card> : <Card><EmptyState title="No allocation data" description="The Worker returned no combined position weights." /></Card>
           : <Card><EmptyState title="Combined allocation unavailable" description="A complete valuation and validated FX rate are required before showing cross-currency portfolio weights." /></Card>}
       </section>
-\n      <HoldingsWorkspace positions={report.positions} onTradeSaved={() => setRefreshKey(value => value + 1)} onOpenPosition={onOpenPosition} />
+
+      <HoldingsWorkspace positions={report.positions} onTradeSaved={() => setRefreshKey(value => value + 1)} onOpenPosition={onOpenPosition} />
 
       <footer className="dashboard-footer">
         <span>Report generated {new Date(generatedAt).toLocaleString("en-MY")}</span>
