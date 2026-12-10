@@ -1,24 +1,24 @@
 # Workstream B: status against the agent migration guide
 
 **Reference plan:** `docs/WORKSTREAM_B_AGENT_MIGRATION_GUIDE.md`
-**Current candidate:** UI-7 React production asset cutover, branch `feat/ui7-react-production-cutover`.
+**Current production candidate:** `main` at `ed71bb207d1b5d6e0d807957a780e1d26d745189`.
 
-This document records what is implemented, what is verified, and which gates remain open. Workstream B remains **in progress** until production validation and legacy retirement are complete.
+This document records implementation, deployment and production evidence separately. The React production cutover is live. Automated release gates and deployment passed; the remaining UI-8 items are live checks that require an authenticated production session or direct access to the deployed Worker.
 
 ## Stage status
 
 | Stage | State | Evidence |
 |---|---|---|
 | UI-0 Audit frontend and API contracts | Complete | `docs/WORKSTREAM_B_API_CONTRACT_INVENTORY.md` catalogues all 36 API routes plus `/health` with auth, origin, rate-limit and error conventions. Field-level read contracts live in `frontend/src/api/contracts.ts` with `docs/WORKSTREAM_B_READ_API_CONTRACTS.md`. |
-| UI-1 Vite and React foundation | Complete | `frontend/`, `tsconfig.frontend.json`, `vite.config.ts`; `npm run ui:build` builds to `dist/frontend`, outside `public/`, and both CI workflows build it. |
+| UI-1 Vite and React foundation | Complete | `frontend/`, `tsconfig.frontend.json`, `vite.config.ts`; `npm run ui:build` builds to `dist/frontend`, outside `public/`. |
 | UI-2 Shared design system | Complete | `frontend/src/components/ui.tsx` and `components.css`; `test/frontend-design-system.test.js`. |
 | UI-3 Dashboard and Portfolio | Complete | Portfolio overview, holdings detail, trade ticket, activity, plus holding maintenance. `docs/WORKSTREAM_B_DASHBOARD_OVERVIEW.md`, `docs/WORKSTREAM_B_HOLDINGS_TRADING.md`. |
 | UI-4 Analyser and Opportunities | Complete | Analyser, Daily Losers with independent US/Bursa caches, basket planning. `docs/WORKSTREAM_B_ANALYSER_OPPORTUNITIES.md`. |
 | UI-5 AI Chat and News | Complete | Chat with the existing session key, portfolio news, saved per-holding analyses. Contracts in `frontend/src/api/assistant.ts` and `docs/WORKSTREAM_B_READ_API_CONTRACTS.md`. |
 | Supporting coverage | Complete | Activity, Cash, Performance; Diagnostics, historical research, historical price simulation and Portfolio Data import/export/restore. |
-| UI-6 Hono route structure | Complete | Every API route is an explicit Hono registration; `src/routes/api.ts` and legacy dispatchers are deleted; `test/api-routing.test.ts` proves 36-route parity. |
-| UI-7 Remove legacy frontend | **In progress** | React production asset cutover is prepared in this candidate. `wrangler.toml` points at `dist/frontend`; deploy/dev scripts build the React assets first. Legacy `public/` files are deliberately retained for rollback until UI-8 validation confirms the React app is stable. |
-| UI-8 Final production validation | **Pending cutover deployment** | Repository checks passed on the previous production commit. The candidate must be deployed and checked for Access, same-origin, D1/KV, cron, health, authenticated API, browser and mobile behaviour before legacy files are removed. |
+| UI-6 Hono route structure | Complete | Every API route is an explicit Hono registration; `src/routes/api.ts` and legacy dispatchers are deleted; `test/api-routing.test.ts` proves all 36 documented routes are registered once. |
+| UI-7 React production cutover | **Complete** | Production assets now come from `dist/frontend`. PR #253 merged as `d7dae38f7090dc2006b0b450e66995c615cb5b77`; its production CI/deploy run #48502018667 passed. Legacy `public/` files remain in the repository but are not the deployed asset directory, preserving a straightforward rollback path. |
+| UI-8 Final production validation | **Automated gates complete; live acceptance partially verified** | PR #254 fixed the production JSX runtime and merged as `ed71bb207d1b5d6e0d807957a780e1d26d745189`. Validate run #48504412939 and CI/deploy run #48504413086 passed. The user confirmed the production app now works. Remaining direct checks are listed below; do not label them production-verified until their evidence is recorded. |
 
 ## Screen and flow parity inventory
 
@@ -52,18 +52,37 @@ No legacy screen or flow is being retired in this candidate. The old asset tree 
 
 ## UI-8 production validation checklist
 
-Record the tested commit SHA and exact workflow/deployment IDs for each item:
+**Release evidence**
 
-- [ ] Production `/health` returns the expected healthy payload and deployment metadata.
-- [ ] Cloudflare Access login protects the app and authenticated APIs.
-- [ ] Same-origin checks and endpoint-specific rate limits remain enforced.
-- [ ] D1 and KV are reachable; dashboard, holdings, activity, cash and saved analyses load.
-- [ ] Scheduled jobs remain configured and a safe status/heartbeat check confirms operation.
-- [ ] Authenticated API smoke tests cover dashboard, holdings, opportunities, news and chat.
-- [ ] Browser smoke test covers every workspace and key mutations/previews.
-- [ ] Mobile checks cover narrow iPhone and tablet widths, navigation, forms and tables.
-- [ ] Security headers and production asset responses are correct.
-- [ ] No critical regression; legacy rollback remains possible.
+- Tested production candidate: `ed71bb207d1b5d6e0d807957a780e1d26d745189`.
+- UI-7 cutover production run: [#48502018667](https://github.com/fizminho/chatbot/actions/runs/48502018667), CI and Deploy jobs both successful.
+- React runtime fix production run: [#48504413086](https://github.com/fizminho/chatbot/actions/runs/48504413086), CI and Deploy jobs both successful.
+- Full Validate run: [#48504412939](https://github.com/fizminho/chatbot/actions/runs/48504412939), including npm audit, Worker build, React/Vite build, browser-module syntax checks, Vitest, Python unit tests, generated ICM checks and Wrangler dry-run.
+- The production deployment job completed `npm run cf:deploy`, including pending remote D1 migrations and Wrangler deployment.
+- User confirmed the production app works after the React JSX-runtime correction.
+
+**Automated checks passed on the release candidate**
+
+- [x] Worker TypeScript build and React type-check/Vite production build.
+- [x] Full Vitest suite, including all 36 API route-parity cases and Hono fallback behaviour.
+- [x] Access boundary regression test rejects unauthenticated dashboard API reads.
+- [x] Health payload, version metadata, no-store and baseline security-header contract tests.
+- [x] Scheduled portfolio snapshot and Daily Losers cron dispatch contract tests.
+- [x] Asset cutover contract confirms production serves `dist/frontend`, not `public/`.
+- [x] Production JSX runtime regression test; no browser-global React dependency is expected.
+- [x] Wrangler deployment dry-run and production deploy job.
+
+**Live checks still requiring authenticated production access or direct Worker observation**
+
+- [ ] Record a direct production `/health` response with deployment metadata.
+- [ ] Verify a real Cloudflare Access session and authenticated API reads for dashboard, holdings, opportunities, news and chat.
+- [ ] Confirm D1 and KV runtime reads from the deployed Worker, including saved analyses and cash/activity views.
+- [ ] Record a live scheduled-job heartbeat/status, not only the cron configuration and unit tests.
+- [ ] Complete a workspace-by-workspace browser smoke test covering key previews and mutations.
+- [ ] Complete narrow iPhone and tablet checks for navigation, forms, tables and touch interaction.
+- [ ] Record production asset/security response headers.
+
+The user-confirmed app load is a useful production smoke test, but it does not by itself prove every authenticated API, scheduled job or workspace. The current execution environment could not directly reach the production hostname, so no live endpoint response is claimed.
 
 ## Rollback
 
