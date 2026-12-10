@@ -34,7 +34,7 @@ export interface LoserCandidate {
   ticker: string; name: string; price: number | null; changePercent: number | null; volume: number | null; tradedValue: number | null;
   avgDailyTradedValue20d?: number | null; liquidityStatus?: string; yahooSymbol?: string | null;
   analysisResult?: { status: string; verdict?: string } | null;
-  losersV2?: { plan?: { losersVerdict?: string } } | null;
+  losersV2?: { plan?: { losersVerdict?: string; trigger?: number | null; stopLoss?: number | null; target?: number | null; riskReward?: number | null; reasons?: string[] }; drop?: { dropCause?: string | null }; trend?: { trendContext?: string | null; stabilisationCount?: number; requiredStabilisationCount?: number }; news?: { status?: string } } | null;
 }
 export interface LoserMarket {
   market: "US" | "MY"; source: string; fetchedAt: string; asOf?: string | null; candidates: LoserCandidate[];
@@ -45,4 +45,20 @@ export async function loadLosers(market: "US" | "MY", refresh: "0" | "1" | "asse
 }
 export async function analyseOpportunity(input: { ticker: string; assetType: "equity" | "etf"; currency: "USD" | "MYR"; volatilityClass: "auto" | "low" | "normal" | "high"; quantity: number | null; spend: number | null }) {
   return requestJson<Record<string, any>>("/api/opportunities/analyse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) });
+}
+
+export interface LoserQueueStatus {
+  status: string; checkedAt: string; mode: string; policyVersion: string;
+  queue: { tableExists: boolean; total: number; pending: number; eligiblePending: number; processed: number; rejected: number; exhaustedPending: number; maxAttempts: number; oldestPendingAt: string | null; nextRetryAt: string | null };
+  markets: Partial<Record<"US" | "MY", { sessionDate: string; total: number; processed: number; rejected: number; ready: number; deferred: number; pending: number; olderPending: number; totalPending: number; lastQueueChangeAt: string | null }>>;
+  heartbeat: { status?: string; startedAt?: string | null; completedAt?: string | null } | null;
+  note: string;
+}
+export async function loadLoserQueueStatus(signal?: AbortSignal) {
+  return requestJson<LoserQueueStatus>("/api/opportunities/losers/queue-status", { signal });
+}
+export async function runLoserResearchBatch(market: "US" | "MY", maxCandidates = 2) {
+  return requestJson<{ baselineQueueClaimed?: number; baselineQueueProcessed?: number; baselineQueueRejected?: number; baselineQueueDeferred?: number; queueRemaining?: number; baselineQueueErrors?: number }>("/api/opportunities/losers/run-research", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ market, maxCandidates }),
+  });
 }
