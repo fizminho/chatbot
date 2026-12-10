@@ -279,3 +279,5 @@ body{background:radial-gradient(ellipse at 50% -24%,rgba(48,91,119,.24),transpar
 .loser-refresh-market button{flex:1 1 130px;min-width:0}
 #losers-run-baseline{grid-column:1/-1}
 @media(max-width:640px){.loser-refresh-controls{grid-template-columns:1fr}.loser-refresh-market button{flex:1 1 100%}}
+
+.losers-progress-card .losers-progress-current{padding-top:5px;color:#c1d0df;overflow-wrap:anywhere}.losers-progress-card[data-mode="v1"] progress{accent-color:var(--green)}.losers-progress-card[data-mode="v1"] progress::-webkit-progress-value{background:var(--green)}.losers-progress-card[data-mode="v1"] progress::-moz-progress-bar{background:var(--green)}
