@@ -40,6 +40,9 @@ jobs:
       - name: Check browser ES modules
         run: for file in public/modules/*.js; do node --check "$file"; done
 
+      - name: Check production smoke script syntax
+        run: bash -n ./scripts/ui8-production-smoke.sh
+
       - name: Unit tests
         run: npm test
 
