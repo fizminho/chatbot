@@ -2,7 +2,7 @@
 
 ## Goal
 
-Introduce a React/Vite frontend foundation and a clearer backend route structure without changing Sემბang's financial calculations, report contracts, authentication, or production behaviour.
+Introduce a React/Vite frontend foundation and a clearer backend route structure without changing Sembang's financial calculations, report contracts, authentication, or production behaviour.
 
 The current production application remains served from `public/` by the Cloudflare Worker. The current API is already split into domain route modules under `src/routes/`; the Worker entry point delegates to those modules through the existing dispatcher. Hono is not yet part of the runtime.
 
