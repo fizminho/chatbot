@@ -25,6 +25,7 @@ export function ExitProjectionPanel({ position }: { position: ComputedReportPosi
               <div><span>TP1 allocation</span><strong>{pct(plan.tp1ActualFraction === null ? null : plan.tp1ActualFraction * 100)}</strong><small>{plan.tp1Quantity === null ? "Unavailable" : quantity(plan.tp1Quantity) + " units"}</small></div>
               <div><span>Remaining after TP1</span><strong>{plan.tp1Remaining === null ? "Unavailable" : quantity(plan.tp1Remaining)}</strong><small>{plan.tp1AlreadyFilled ? "TP1 already recorded" : "Held for TP2"}</small></div>
               <div><span>TP2 allocation</span><strong>{pct(projection?.tp2.sellPctOfCurrent)}</strong><small>{plan.tp2QuantityAfterTp1 === null ? "Unavailable" : quantity(plan.tp2QuantityAfterTp1) + " units · after TP1"}</small></div>
+              <div><span>Combined P/L at TP2</span><strong>{pnl(projection?.tp2CumulativeNetPnl,currency)}</strong><small>Gross {pnl(projection?.tp2CumulativeGrossPnl,currency)} · fees {money(projection?.tp2CumulativeEstimatedFees ?? null,currency)}</small></div>
             </div>
             <div className="activity-table-wrap">
               <table className="activity-table exit-projection-table">
