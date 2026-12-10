@@ -39,7 +39,7 @@ export function HistoricalResearchWorkspace() {
     </Card>
     {result ? <>
       <Card>
-        <div className="tools-panel-heading"><div><h3>Research summary</h3><p className="muted">{result.fromDate} to {result.toDate}</p></div><StatusBadge tone={result.status === "available" ? "positive" : result.status === "partial" ? "warning" : "negative"}>{result.status}</StatusBadge></div>
+        <div className="tools-panel-heading"><div><h3>Research summary</h3><p className="muted">{result.fromDate} to {result.toDate}</p></div><StatusBadge tone={result.status === "available" ? "positive" : result.status === "partial" ? "caution" : "negative"}>{result.status}</StatusBadge></div>
         <div className="tools-facts"><div><span>Tickers successful</span><strong>{result.successfulTickerCount} / {result.requestedTickerCount}</strong></div><div><span>Snapshots evaluated</span><strong>{result.totalSnapshotsEvaluated}</strong></div><div><span>Legacy signal snapshots</span><strong>{result.legacySignalSnapshots}</strong></div><div><span>V2 technical scores</span><strong>{result.v2ScoreSnapshots}</strong></div></div>
       </Card>
       <Card>
