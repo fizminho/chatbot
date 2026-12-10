@@ -1,0 +1,4 @@
+.research-market-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.loser-v1-result,.loser-v2-result{font-size:10px;line-height:1.4}
+.loser-v1-result{color:var(--color-muted)}
+.loser-v2-result{color:var(--color-accent)}
