@@ -8,6 +8,8 @@ export interface LoserNewsCandidate {
   market: "US" | "MY";
   dropCause: DropCause;
   residualZ: number | null;
+  /** Deterministic technical research score; higher-priority candidates use the limited news budget first. */
+  researchScore?: number;
 }
 
 export interface LoserNewsAssessment {
@@ -63,8 +65,22 @@ function emptyAssessment(candidate: LoserNewsCandidate, status: LoserNewsAssessm
 }
 
 /**
- * News is a bounded evidence overlay only. Provider order is preserved, so callers
- * must pass each market's deterministic shortlist in descending research priority.
+ * Rank news-eligible names by the same deterministic research score used by the basket planner.
+ * Missing scores sort last; ticker and market provide stable tie-breakers.
+ */
+export function rankLoserNewsCandidates(candidates: LoserNewsCandidate[]): LoserNewsCandidate[] {
+  const score = (candidate: LoserNewsCandidate): number =>
+    typeof candidate.researchScore === "number" && Number.isFinite(candidate.researchScore)
+      ? candidate.researchScore
+      : Number.NEGATIVE_INFINITY;
+  return [...candidates].sort((a, b) =>
+    score(b) - score(a) || a.ticker.localeCompare(b.ticker) || a.market.localeCompare(b.market)
+  );
+}
+
+/**
+ * News is a bounded evidence overlay only. It checks the highest-ranked eligible names,
+ * up to ten per market, and never creates or upgrades a candidate verdict.
  */
 export async function loadLoserNews(
   candidates: LoserNewsCandidate[],
@@ -75,7 +91,7 @@ export async function loadLoserNews(
   const selected: LoserNewsCandidate[] = [];
   const counts: Record<"US" | "MY", number> = { US: 0, MY: 0 };
   let skippedMarketWide = 0;
-  for (const candidate of candidates) {
+  for (const candidate of rankLoserNewsCandidates(candidates)) {
     if (!NEWS_CAUSES.has(candidate.dropCause)) {
       if (candidate.dropCause === "market_wide") skippedMarketWide++;
       continue;
