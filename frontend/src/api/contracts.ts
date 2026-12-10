@@ -161,8 +161,8 @@ export interface PortfolioHistoryResponse {
     completeness: "complete" | "incomplete" | "manual_data";
   } | null;
   performance: {
-    twr: { value: number | null; status: string; observations?: number; note?: string } | null;
-    xirr: { value: number | null; status: string; observations?: number; note?: string } | null;
+    twr: { status: string; annualizedReturnPct: number | null; totalReturnPct: number | null; observationCount: number; startDate: string | null; endDate: string | null };
+    xirr: { status: string; annualizedReturnPct: number | null; totalReturnPct: number | null; observationCount: number; startDate: string | null; endDate: string | null };
   };
 }
 export interface DecisionOutcomeMetricRow {
