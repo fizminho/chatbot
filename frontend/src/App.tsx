@@ -11,7 +11,8 @@ import { DiagnosticsWorkspace } from "./diagnostics/DiagnosticsWorkspace";
 import { HistoricalResearchWorkspace } from "./research/HistoricalResearchWorkspace";
 import { HistoricalSimulationWorkspace } from "./research/HistoricalSimulationWorkspace";
 import { PortfolioDataWorkspace } from "./data/PortfolioDataWorkspace";
-import { PositionDetailWorkspace } from "./positions/PositionDetailWorkspace";\nimport { RiskEvidenceWorkspace } from "./risk/RiskEvidenceWorkspace";
+import { PositionDetailWorkspace } from "./positions/PositionDetailWorkspace";
+import { RiskEvidenceWorkspace } from "./risk/RiskEvidenceWorkspace";
 
 const sections = [
   { id: "overview", label: "Portfolio" },
