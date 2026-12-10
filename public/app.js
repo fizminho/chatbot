@@ -807,7 +807,7 @@ async function drainLoserQueue(market,onProgress){
    let data;
    try{
     const response=await fetch("/api/opportunities/losers/run-research",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(market?{maxCandidates:batch,market}:{maxCandidates:batch}),cache:"no-store"});
-    data=await response.json();
+    totals.batchRequests++;data=await response.json();
     if(!response.ok)throw new Error(data.message||data.error||"Research batch failed.");
    }catch(error){totals.errors++;if(totals.errors>=3){totals.lastError=error instanceof Error?error.message:"Research batch failed.";return}continue}
    totals.processed+=data.baselineQueueProcessed||0;totals.rejected+=data.baselineQueueRejected||0;totals.deferred+=data.baselineQueueDeferred||0;totals.claimed+=data.baselineQueueClaimed||0;
