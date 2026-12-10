@@ -5,6 +5,7 @@ const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 
 describe("React dashboard overview", () => {
   const dashboard = read("../frontend/src/dashboard/Dashboard.tsx");
+  const holdings = read("../frontend/src/dashboard/HoldingsWorkspace.tsx");
   const client = read("../frontend/src/api/dashboard.ts");
   const app = read("../frontend/src/App.tsx");
 
@@ -23,9 +24,11 @@ describe("React dashboard overview", () => {
   });
 
   it("renders a read-only holding snapshot with loading, error and empty states", () => {
-    for (const text of ["Loading portfolio dashboard", "Dashboard unavailable", "No holdings yet", "Position snapshot", "Refresh"]) {
+    for (const text of ["Loading portfolio dashboard", "Dashboard unavailable", "Refresh"]) {
       expect(dashboard).toContain(text);
     }
+    expect(holdings).toContain("No holdings yet");
+    expect(holdings).toContain("Holdings and trades");
     expect(dashboard).not.toContain('method: "POST"');
     expect(dashboard).not.toContain("tradePosition");
     expect(app).toContain("<Dashboard />");
