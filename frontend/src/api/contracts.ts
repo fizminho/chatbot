@@ -146,7 +146,7 @@ export interface PortfolioHistoryPoint {
   pricedPositions: number;
   unpricedPositions: number;
   completeness: "complete" | "incomplete" | "manual_data";
-  cumulativeExternalFlow: number;
+  cumulativeExternalFlow: number | null;
   changeExcludingExternalFlows: number | null;
 }
 export interface PortfolioHistoryResponse {
@@ -156,7 +156,7 @@ export interface PortfolioHistoryResponse {
   summary: {
     latestValue: number | null;
     latestDate: string;
-    netExternalFlowSinceBaseline: number;
+    netExternalFlowSinceBaseline: number | null;
     changeExcludingExternalFlows: number | null;
     completeness: "complete" | "incomplete" | "manual_data";
   } | null;
