@@ -86,6 +86,8 @@ describe("configured fractional exit sizing", () => {
     expect(plan.projection?.tp2.sellPctOfCurrent).toBe(70);
     expect(plan.projection?.tp2.sellPctOfRemaining).toBe(100);
     expect(plan.projection?.tp2.grossPnl).toBe(280);
+    expect(plan.projection?.tp2CumulativeGrossPnl).toBe(340);
+    expect(plan.projection?.tp2CumulativeNetPnl).toBeLessThan(340);
     expect(plan.projection?.stop.quantity).toBe(100);
     expect(plan.projection?.stop.sellPctOfCurrent).toBe(100);
     expect(plan.projection?.stop.grossPnl).toBe(-200);
