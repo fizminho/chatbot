@@ -45,23 +45,23 @@ export function registerPortfolioRoutes(app: Hono<{ Bindings: Env }>, handlers: 
  app.post("/api/positions", c => portfolioCall(c, handlers, "createPosition"));
 
  app.post("/api/positions/:ticker/trades", c => {
-  const ticker = rawTicker(c, /^\\/api\\/positions\\/([^/]+)\\/trades$/);
+  const ticker = rawTicker(c, new RegExp("^/api/positions/([^/]+)/trades$"));
   return ticker instanceof Response ? ticker : portfolioCall(c, handlers, "tradePosition", ticker);
  });
  app.put("/api/positions/:ticker/nav", c => {
-  const ticker = rawTicker(c, /^\\/api\\/positions\\/([^/]+)\\/nav$/);
+  const ticker = rawTicker(c, new RegExp("^/api/positions/([^/]+)/nav$"));
   return ticker instanceof Response ? ticker : portfolioCall(c, handlers, "updatePositionNav", ticker);
  });
  app.delete("/api/positions/:ticker", c => {
-  const ticker = rawTicker(c, /^\\/api\\/positions\\/([^/]+)$/);
+  const ticker = rawTicker(c, new RegExp("^/api/positions/([^/]+)$"));
   return ticker instanceof Response ? ticker : portfolioCall(c, handlers, "deletePosition", ticker);
  });
  app.patch("/api/positions/:ticker", c => {
-  const ticker = rawTicker(c, /^\\/api\\/positions\\/([^/]+)$/);
+  const ticker = rawTicker(c, new RegExp("^/api/positions/([^/]+)$"));
   return ticker instanceof Response ? ticker : portfolioCall(c, handlers, "updatePositionMetadata", ticker);
  });
  app.get("/api/positions/:ticker/chart", c => {
-  const ticker = rawTicker(c, /^\\/api\\/positions\\/([^/]+)\\/chart$/);
+  const ticker = rawTicker(c, new RegExp("^/api/positions/([^/]+)/chart$"));
   return ticker instanceof Response ? ticker : portfolioCall(c, handlers, "positionChart", ticker);
  });
 }
