@@ -68,3 +68,8 @@ export async function planLoserBasket(input: { totalBudget: number; budgetCurren
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
   });
 }
+
+
+export async function loadLoserEvaluation(signal?: AbortSignal) {
+  return requestJson<Record<string, any>>("/api/opportunities/losers/evaluation", { signal });
+}

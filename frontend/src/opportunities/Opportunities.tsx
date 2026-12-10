@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { analyseOpportunity, loadLoserQueueStatus, runLoserResearchBatch, loadLosers, planLoserBasket, type LoserMarket } from "../api/research";
+import { analyseOpportunity, loadLoserQueueStatus, runLoserResearchBatch, loadLosers, loadLoserEvaluation, planLoserBasket, type LoserMarket } from "../api/research";
 import { Button, Card, EmptyState, SectionHeading, StatusBadge } from "../components/ui";
+import "./losers-operations.css";
 import "./basket-planner.css";
 import "./losers-v2.css";
 const money=(v:number|null|undefined,c:string)=>v==null||!Number.isFinite(v)?"N/A":new Intl.NumberFormat("en-MY",{style:"currency",currency:c,maximumFractionDigits:2}).format(v);
@@ -8,9 +9,21 @@ export function Opportunities(){
  const [markets,setMarkets]=useState<LoserMarket[]>([]),[busy,setBusy]=useState<"US"|"MY"|null>(null),[v2Busy,setV2Busy]=useState<"US"|"MY"|null>(null),[status,setStatus]=useState(""),[error,setError]=useState("");
  const [usBudget,setUsBudget]=useState("500"),[myBudget,setMyBudget]=useState("500");
  const [ticker,setTicker]=useState(""),[currency,setCurrency]=useState<"USD"|"MYR">("MYR"),[spend,setSpend]=useState("500"),[result,setResult]=useState<Record<string,any>|null>(null);
+ const [queueStatus,setQueueStatus]=useState<Record<string,any>|null>(null),[queueError,setQueueError]=useState(""),[evaluation,setEvaluation]=useState<Record<string,any>|null>(null),[evaluationBusy,setEvaluationBusy]=useState(false),[evaluationError,setEvaluationError]=useState("");
  const [basketBudget,setBasketBudget]=useState("500"),[basketCurrency,setBasketCurrency]=useState<"USD"|"MYR">("MYR"),[basketMaxNames,setBasketMaxNames]=useState("3"),[basketCap,setBasketCap]=useState("25"),[basketSelected,setBasketSelected]=useState<string[]>([]),[basketResult,setBasketResult]=useState<Record<string,any>|null>(null),[basketBusy,setBasketBusy]=useState(false),[basketError,setBasketError]=useState("");
- useEffect(()=>{const c=new AbortController();Promise.all([loadLosers("US","0",c.signal),loadLosers("MY","0",c.signal)]).then(rows=>setMarkets(rows.flatMap(r=>r.markets))).catch(e=>{if(!c.signal.aborted)setError(e.message||"Saved lists unavailable")});return()=>c.abort()},[]);
+ useEffect(()=>{const c=new AbortController();Promise.all([loadLosers("US","0",c.signal),loadLosers("MY","0",c.signal)]).then(rows=>setMarkets(rows.flatMap(r=>r.markets))).catch(e=>{if(!c.signal.aborted)setError(e.message||"Saved lists unavailable")});loadLoserQueueStatus(c.signal).then(setQueueStatus).catch(e=>{if(!c.signal.aborted)setQueueError(e.message||"Queue status unavailable")});return()=>c.abort()},[]);
  function updateMarket(market:"US"|"MY",updated:LoserMarket){setMarkets(rows=>[...rows.filter(x=>x.market!==market),updated].sort((a,b)=>a.market==="US"?-1:1))}
+ async function refreshQueueStatus(){
+  setQueueError("");
+  try{setQueueStatus(await loadLoserQueueStatus());}
+  catch(error){setQueueError(error instanceof Error?error.message:"Queue status unavailable.");}
+ }
+ async function refreshEvaluation(){
+  setEvaluationBusy(true);setEvaluationError("");
+  try{setEvaluation(await loadLoserEvaluation());}
+  catch(error){setEvaluationError(error instanceof Error?error.message:"Live evaluation unavailable.");}
+  finally{setEvaluationBusy(false);}
+ }
  async function runV1(market:"US"|"MY",data:LoserMarket){
   const budget=Number(market==="US"?usBudget:myBudget),ccy=market==="US"?"USD":"MYR";
   if(!Number.isFinite(budget)||budget<=0)throw new Error("Enter a positive "+ccy+" V1 assessment budget.");
@@ -112,6 +125,44 @@ export function Opportunities(){
    </div>:null}
   </Card>
  </section>
+
+ <section className="dashboard-section">
+  <SectionHeading eyebrow="04 / Research operations" title="V2 queue progress" description="Per-market baseline processing and scheduled background progress. Queue counts are scoped to each market's latest provider session." action={<Button size="small" variant="secondary" onClick={()=>void refreshQueueStatus()}>Refresh queue</Button>}/>
+  {queueError?<p className="form-warning" role="alert">{queueError}</p>:null}
+  {queueStatus?.status==="ready"?<>
+   <div className="research-market-grid">{(["US","MY"] as const).map(m=>{
+    const q=queueStatus.markets?.[m];const total=q?.total??0,done=(q?.processed??0)+(q?.rejected??0),progress=total?Math.min(100,done/total*100):0;
+    return <Card key={m}><div className="research-actions"><strong>{m==="US"?"United States · USD":"Bursa Malaysia · MYR"}</strong><StatusBadge>{q?.sessionDate??"No session"}</StatusBadge></div>
+     <div className="queue-progress-copy"><strong>{done}/{total} assessed</strong><span>{progress.toFixed(0)}%</span></div><progress max="100" value={progress} aria-label={m+" V2 queue progress"}/>
+     <div className="queue-progress-stats"><span>Ready {q?.ready??0}</span><span>Pending {q?.pending??0}</span><span>Rejected {q?.rejected??0}</span><span>Deferred {q?.deferred??0}</span><span>Older sessions {q?.olderPending??0}</span></div>
+     <small className="muted">Last queue change {q?.lastQueueChangeAt?new Date(q.lastQueueChangeAt).toLocaleString("en-MY"):"Not supplied"}</small>
+    </Card>;
+   })}</div>
+   <Card><div className="queue-progress-copy"><strong>Background worker</strong><StatusBadge tone={queueStatus.heartbeat?.status==="error"?"caution":queueStatus.heartbeat?.status==="running"?"info":"neutral"}>{queueStatus.heartbeat?.status??"No heartbeat"}</StatusBadge></div>
+    <p className="muted">Last started {queueStatus.heartbeat?.startedAt?new Date(queueStatus.heartbeat.startedAt).toLocaleString("en-MY"):"Not supplied"} · Last completed {queueStatus.heartbeat?.completedAt?new Date(queueStatus.heartbeat.completedAt).toLocaleString("en-MY"):"Not supplied"}</p>
+    <p className="muted">{queueStatus.note}</p>
+   </Card>
+  </>:<Card><EmptyState title="Queue status unavailable" description="The saved candidate lists remain available. Queue diagnostics could not be retrieved."/></Card>}
+ </section>
+ <section className="dashboard-section">
+  <SectionHeading eyebrow="05 / Outcome measurement" title="Daily Losers evaluation history" description="Live journal outcomes only. This is not a backtest or a guarantee of future performance." action={<Button size="small" variant="secondary" disabled={evaluationBusy} onClick={()=>refreshEvaluation()}>{evaluationBusy?"Loading…":"Load evaluation"}</Button>}/>
+  {evaluationError?<p className="form-warning" role="alert">{evaluationError}</p>:null}
+  {evaluation?<Card><div className="evaluation-summary"><StatusBadge>{evaluation.status??"Evaluation"}</StatusBadge><span>{evaluation.rowsRead??0} outcome rows · Minimum sample {evaluation.minimumSample??30}</span></div>
+   {evaluation.buckets?.length?<div className="risk-quality-table-wrap"><table className="activity-table"><thead><tr><th>Market</th><th>Horizon</th><th>V2 verdict</th><th>Sample</th><th>Mean excess</th><th>Hit rate</th><th>Stop hit</th></tr></thead><tbody>
+    {evaluation.buckets.map((bucket:any,index:number)=><tr key={index}><td>{bucket.market}</td><td>{bucket.horizonDays} sessions</td><td>{String(bucket.verdict).replaceAll("_"," ")}</td><td>{bucket.n}</td><td>{bucket.status==="ready"&&bucket.meanExcessPct!=null?bucket.meanExcessPct.toFixed(2)+"%":"Insufficient sample"}</td><td>{bucket.status==="ready"&&bucket.hitRatePct!=null?bucket.hitRatePct.toFixed(2)+"%":"Unavailable"}</td><td>{bucket.status==="ready"&&bucket.stopHitRatePct!=null?bucket.stopHitRatePct.toFixed(2)+"%":"Unavailable"}</td></tr>)}
+   </tbody></table></div>:<EmptyState title="No completed outcome cohorts" description="No completed benchmark outcomes are available yet."/>}
+   <p className="muted">{evaluation.note}</p>
+  </Card>:<Card><EmptyState title="Evaluation not loaded" description="Load the live journal evaluation to review outcome cohorts and sample sizes."/></Card>}
+ </section>
+ <section className="dashboard-section">
+  <SectionHeading eyebrow="06 / Watch and trigger states" title="V2 monitoring candidates" description="These are saved assessment states from the current provider lists, not a separate order list or a claim of a persistent user watchlist."/>
+  <Card>
+   {markets.flatMap(m=>(m.candidates??[]).filter(c=>["watch_trigger_pending","watch_only"].includes(c.losersV2?.plan?.losersVerdict??"")).map(c=>({market:m.market,candidate:c}))).length?
+    markets.flatMap(m=>(m.candidates??[]).filter(c=>["watch_trigger_pending","watch_only"].includes(c.losersV2?.plan?.losersVerdict??"")).map(c=>({market:m.market,candidate:c}))).map(({market,candidate})=><div className="v2-watch-row" key={market+":"+candidate.ticker}><div><strong>{candidate.ticker}</strong><small>{market==="US"?"US":"Bursa"} · {candidate.losersV2?.trend?.trendContext??"Trend context unavailable"}</small></div><StatusBadge>{String(candidate.losersV2?.plan?.losersVerdict).replaceAll("_"," ")}</StatusBadge><span>{(candidate.losersV2?.plan?.reasons??[]).join(" ")||"No additional reason supplied."}</span></div>)
+    :<EmptyState title="No saved watch or trigger-pending candidates" description="Run V2 assessment to refresh these monitoring states."/>}
+  </Card>
+ </section>
+
 
  <section className="dashboard-section"><SectionHeading eyebrow="03 / Potential buy analysis" title="Analyse a ticker" description="The Worker resolves Bursa Yahoo symbols and calculates fees, combined USD + MYR buying power, portfolio fit and hypothetical risk levels."/><Card><div className="research-form"><label>Ticker<input value={ticker} onChange={e=>setTicker(e.target.value)} placeholder="e.g. 0480"/></label><label>Currency<select value={currency} onChange={e=>setCurrency(e.target.value as "USD"|"MYR")}><option value="MYR">MYR · Bursa</option><option value="USD">USD · US</option></select></label><label>Budget ({currency})<input type="number" min="0.01" step="any" value={spend} onChange={e=>setSpend(e.target.value)}/></label><Button disabled={!ticker.trim()||!(Number(spend)>0)} onClick={analyse}>Analyse opportunity</Button></div>{result&&<div className="research-result"><StatusBadge>{String(result.analysis?.verdict??"Unavailable").replaceAll("_"," ")}</StatusBadge><h3>{result.name??ticker} · {result.ticker}</h3><p className="muted">{result.yahooSymbol} · {result.asOf} · {result.freshness?.status}</p><dl className="dashboard-definition-list">{[["Combined buying power",result.cash?.complete?money(result.cash.available,currency):"Unverified"],["Estimated spend",money(result.analysis?.estimatedSpend,currency)],["Estimated quantity",result.analysis?.estimatedQuantity??"N/A"],["Stop loss",money(result.bracket?.stopLoss,currency)],["Take profit 1",money(result.bracket?.takeProfit1,currency)],["Projected average cost",money(result.analysis?.projectedAverageCost,currency)]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p className="muted">Hypothetical only. No holding, cash movement or order is created.</p></div>}</Card></section>
  {error&&<p className="form-warning" role="alert">{error}</p>}</main>;
