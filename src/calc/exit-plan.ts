@@ -1,4 +1,5 @@
 import type { InstrumentConfig } from "./instrument-config";
+import { estimateMoomooMySellFees, type FeeEstimate } from "./fees";
 
 export interface ExitPolicy {
   tp1Fraction: number;
@@ -11,6 +12,23 @@ export interface ExitPolicy {
 }
 export type ExitDecisionStatus = "sell_tp1_partial" | "sell_tp2_remaining" | "sell_all_stop" | "hold" | "unavailable";
 export interface ExitDecision { status: ExitDecisionStatus; quantity: number | null; triggerPrice: number | null; reason: string; }
+export interface ExitProjectionLeg {
+  quantity: number | null;
+  sellPctOfCurrent: number | null;
+  sellPctOfRemaining: number | null;
+  grossProceeds: number | null;
+  estimatedFees: FeeEstimate | null;
+  netProceeds: number | null;
+  grossPnl: number | null;
+  netPnl: number | null;
+}
+export interface ExitProjection {
+  tp1: ExitProjectionLeg;
+  tp2: ExitProjectionLeg;
+  stop: ExitProjectionLeg;
+  basis: "average_cost";
+  note: string;
+}
 export interface ExitPlan {
   decision: ExitDecision;
   configured: boolean;
@@ -29,6 +47,7 @@ export interface ExitPlan {
   tp1EstimatedProceeds: number | null;
   tp2EstimatedProceedsAfterTp1: number | null;
   slEstimatedProceeds: number | null;
+  projection?: ExitProjection | null;
   notes: string[];
 }
 const valid=(v:number)=>Number.isFinite(v)&&v>0;
@@ -99,8 +118,24 @@ export function calculateExitPlan(input:{
   priceIsFresh?:boolean;
   sellable?:boolean;
   policySource?:"automatic";
+  averageCost?:number|null;
+  currency?:"USD"|"MYR";
+  assetType?:"equity"|"etf";
+  usdMyrRate?:number|null;
 }):ExitPlan {
   const quantity=valid(input.quantity)?input.quantity:0;
+  const projectLeg=(qty:number|null,price:number|null,sellPctOfCurrent:number|null,sellPctOfRemaining:number|null):ExitProjectionLeg=>{
+    if(qty===null||qty<=0||price===null||!valid(price)||input.averageCost===null||input.averageCost===undefined||!valid(input.averageCost)||!input.currency||!input.assetType)
+      return {quantity:qty,sellPctOfCurrent,sellPctOfRemaining,grossProceeds:null,estimatedFees:null,netProceeds:null,grossPnl:null,netPnl:null};
+    let fees:FeeEstimate|null=null;
+    try { fees=estimateMoomooMySellFees({market:input.currency==="USD"?"US":"MY",instrument:input.assetType==="etf"?"etf":"equity",quantity:qty,price,usdMyr:input.usdMyrRate??null}); } catch { fees=null; }
+    const grossProceeds=qty*price,grossPnl=(price-input.averageCost)*qty;
+    return {quantity:qty,sellPctOfCurrent,sellPctOfRemaining,grossProceeds,estimatedFees:fees,netProceeds:fees?.netProceeds??null,grossPnl,netPnl:fees?.netProceeds===null||fees===null?null:fees.netProceeds-input.averageCost*qty};
+  };
+  const buildProjection=(tp1Qty:number|null,tp2Qty:number|null,stopQty:number|null):ExitProjection=>{
+    const pct=(qty:number|null)=>qty===null||quantity<=0?null:qty/quantity*100;
+    return {tp1:projectLeg(tp1Qty,input.tp1Price,pct(tp1Qty),null),tp2:projectLeg(tp2Qty,input.tp2Price,pct(tp2Qty),tp2Qty!==null&&tp2Qty>0?100:null),stop:projectLeg(stopQty,input.stopPrice,pct(stopQty),null),basis:"average_cost",note:"Gross P/L is price movement against average cost. Net P/L deducts estimated Moomoo sell fees. US net P/L is withheld when USD/MYR stamp-duty conversion is unavailable."};
+  };
   if(!input.policy||!Number.isFinite(input.policy.tp1Fraction)||input.policy.tp1Fraction<=0||input.policy.tp1Fraction>=1||!valid(input.policy.lotSize)){
     const stopPrice=valid(input.stopPrice??Number.NaN)?input.stopPrice!:null;
     const currentPrice=valid(input.currentPrice??Number.NaN)?input.currentPrice!:null;
@@ -114,6 +149,7 @@ export function calculateExitPlan(input:{
       tp1Quantity:null,tp1Remaining:null,tp2QuantityAfterTp1:null,slQuantity:quantity>0?quantity:null,
       tp1EstimatedProceeds:null,tp2EstimatedProceedsAfterTp1:null,
       slEstimatedProceeds:stopPrice!==null&&quantity>0?quantity*stopPrice:null,
+      projection:buildProjection(null,null,stopPrice!==null&&quantity>0?quantity:null),
       notes:["The full TP ladder is unavailable because a clean target or valid instrument increment is missing. The protective stop remains active independently; no TP percentage is fabricated."],
     };
   }
@@ -148,6 +184,7 @@ export function calculateExitPlan(input:{
     tp1EstimatedProceeds:tp1AlreadyFilled||input.tp1Price===null?null:tp1Quantity*input.tp1Price,
     tp2EstimatedProceedsAfterTp1:input.tp2Price===null?null:tp2QuantityAfterTp1*input.tp2Price,
     slEstimatedProceeds:input.stopPrice===null?null:quantity*input.stopPrice,
+    projection:buildProjection(tp1AlreadyFilled?0:tp1Quantity,tp2QuantityAfterTp1,quantity>0&&input.stopPrice!==null?quantity:null),
     notes,
   };
 }
