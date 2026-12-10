@@ -26,6 +26,9 @@ export interface ExitProjection {
   tp1: ExitProjectionLeg;
   tp2: ExitProjectionLeg;
   stop: ExitProjectionLeg;
+  tp2CumulativeGrossPnl: number | null;
+  tp2CumulativeNetPnl: number | null;
+  tp2CumulativeEstimatedFees: number | null;
   basis: "average_cost";
   note: string;
 }
@@ -132,9 +135,15 @@ export function calculateExitPlan(input:{
     const grossProceeds=qty*price,grossPnl=(price-input.averageCost)*qty;
     return {quantity:qty,sellPctOfCurrent,sellPctOfRemaining,grossProceeds,estimatedFees:fees,netProceeds:fees?.netProceeds??null,grossPnl,netPnl:fees?.netProceeds===null||fees===null?null:fees.netProceeds-input.averageCost*qty};
   };
-  const buildProjection=(tp1Qty:number|null,tp2Qty:number|null,stopQty:number|null):ExitProjection=>{
+  const buildProjection=(tp1Qty:number|null,tp2Qty:number|null,stopQty:number|null,includeTp1InCumulative=false):ExitProjection=>{
     const pct=(qty:number|null)=>qty===null||quantity<=0?null:qty/quantity*100;
-    return {tp1:projectLeg(tp1Qty,input.tp1Price,pct(tp1Qty),null),tp2:projectLeg(tp2Qty,input.tp2Price,pct(tp2Qty),tp2Qty!==null&&tp2Qty>0?100:null),stop:projectLeg(stopQty,input.stopPrice,pct(stopQty),null),basis:"average_cost",note:"Gross P/L is price movement against average cost. Net P/L deducts estimated Moomoo sell fees. US net P/L is withheld when USD/MYR stamp-duty conversion is unavailable."};
+    const tp1=projectLeg(tp1Qty,input.tp1Price,pct(tp1Qty),null);
+    const tp2=projectLeg(tp2Qty,input.tp2Price,pct(tp2Qty),tp2Qty!==null&&tp2Qty>0?100:null);
+    const stop=projectLeg(stopQty,input.stopPrice,pct(stopQty),null);
+    const tp2CumulativeGrossPnl=tp2.grossPnl===null||(includeTp1InCumulative&&tp1.grossPnl===null)?null:tp2.grossPnl+(includeTp1InCumulative?tp1.grossPnl!:0);
+    const tp2CumulativeNetPnl=tp2.netPnl===null||(includeTp1InCumulative&&tp1.netPnl===null)?null:tp2.netPnl+(includeTp1InCumulative?tp1.netPnl!:0);
+    const tp2CumulativeEstimatedFees=tp2.estimatedFees===null||(includeTp1InCumulative&&tp1.estimatedFees===null)?null:tp2.estimatedFees.totalKnownFees+(includeTp1InCumulative?tp1.estimatedFees!.totalKnownFees:0);
+    return {tp1,tp2,stop,tp2CumulativeGrossPnl,tp2CumulativeNetPnl,tp2CumulativeEstimatedFees,basis:"average_cost",note:"Gross P/L is price movement against average cost. Net P/L deducts estimated Moomoo sell fees. The cumulative TP2 result combines TP1 and TP2 only when both partial exits are planned in this cycle; if TP1 was already recorded, historical TP1 P/L is not reconstructed. US net P/L is withheld when USD/MYR stamp-duty conversion is unavailable."};
   };
   if(!input.policy||!Number.isFinite(input.policy.tp1Fraction)||input.policy.tp1Fraction<=0||input.policy.tp1Fraction>=1||!valid(input.policy.lotSize)){
     const stopPrice=valid(input.stopPrice??Number.NaN)?input.stopPrice!:null;
@@ -184,7 +193,7 @@ export function calculateExitPlan(input:{
     tp1EstimatedProceeds:tp1AlreadyFilled||input.tp1Price===null?null:tp1Quantity*input.tp1Price,
     tp2EstimatedProceedsAfterTp1:input.tp2Price===null?null:tp2QuantityAfterTp1*input.tp2Price,
     slEstimatedProceeds:input.stopPrice===null?null:quantity*input.stopPrice,
-    projection:buildProjection(tp1AlreadyFilled?0:tp1Quantity,tp2QuantityAfterTp1,quantity>0&&input.stopPrice!==null?quantity:null),
+    projection:buildProjection(tp1AlreadyFilled?0:tp1Quantity,tp2QuantityAfterTp1,quantity>0&&input.stopPrice!==null?quantity:null,!tp1AlreadyFilled&&tp1Quantity>0),
     notes,
   };
 }
