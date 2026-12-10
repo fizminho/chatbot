@@ -17,8 +17,8 @@ function HistoryPanel({ currency, state }: { currency: "MYR" | "USD"; state: Loa
     {summary ? <div className="ledger-metrics compact">
       <MetricCard label="Latest value" value={fmt(summary.latestValue, currency)} detail={summary.latestDate} />
       <MetricCard label="Change excluding flows" value={fmt(summary.changeExcludingExternalFlows, currency)} detail="Absolute currency change, not a return percentage" />
-      <MetricCard label="Time-weighted return" value={pct(state.data?.performance.twr.annualizedReturnPct)} detail={state.data?.performance.twr.status ?? "Unavailable"} />
-      <MetricCard label="XIRR" value={pct(state.data?.performance.xirr.annualizedReturnPct)} detail={state.data?.performance.xirr.status ?? "Unavailable"} />
+      <MetricCard label="Time-weighted return" value={pct(state.data?.performance.twr.annualizedReturnPct ?? state.data?.performance.twr.totalReturnPct)} detail={(state.data?.performance.twr.status ?? "Unavailable") + (state.data?.performance.twr.annualizedReturnPct === null ? " · total return shown" : " · annualised")} />
+      <MetricCard label="XIRR" value={pct(state.data?.performance.xirr.annualizedReturnPct)} detail={(state.data?.performance.xirr.status ?? "Unavailable") + " · annualised"} />
     </div> : null}
     {points.length ? <div className="ledger-table-wrap"><table className="ledger-table"><thead><tr><th>Date</th><th>Total value</th><th>Invested</th><th>Cash</th><th>External flow</th><th>Completeness</th></tr></thead><tbody>{points.slice(-12).reverse().map(point => <tr key={point.snapshotDate}><td>{point.snapshotDate}</td><td>{fmt(point.totalValue, currency)}</td><td>{fmt(point.investedValue, currency)}</td><td>{fmt(point.cashBalance, currency)}</td><td>{fmt(point.netExternalFlow, currency)}</td><td>{point.completeness.replace("_", " ")}</td></tr>)}</tbody></table></div> : null}
     <p className="ledger-hint">Returns are shown only when the Worker has enough valid snapshots and cash-flow data. Missing values are not treated as zero.</p>
