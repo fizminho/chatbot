@@ -1,0 +1,12 @@
+.risk-quality-table-wrap{overflow-x:auto}
+.risk-quality-table-wrap small{display:block;color:var(--color-muted);font-size:10px;margin-top:3px}
+.risk-evidence-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+.risk-evidence-grid>div{display:grid;gap:5px;padding:10px;border:1px solid var(--color-border);border-radius:8px;min-width:0}
+.risk-evidence-grid span{font-size:10px;color:var(--color-muted)}
+.risk-evidence-grid strong{font-size:13px;overflow-wrap:anywhere}
+.risk-cluster-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--color-border)}
+.risk-cluster-row:last-child{border-bottom:0}
+.risk-cluster-row span{font-size:11px;color:var(--color-muted)}
+.risk-incomplete{color:var(--color-warning);font-size:11px}
+.risk-currency-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(max-width:760px){.risk-evidence-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.risk-currency-grid{grid-template-columns:1fr}}
