@@ -111,4 +111,50 @@ describe("configured fractional exit sizing", () => {
     expect(plan.projection?.tp1.netPnl).toBeNull();
   });
 
+  it("projects TP1, TP2 and stop P/L after Moomoo sell fees", () => {
+    const plan = calculateExitPlan({
+      quantity: 100,
+      policy: { tp1Fraction: 0.30, lotSize: 1 },
+      tp1Price: 12,
+      tp2Price: 14,
+      stopPrice: 8,
+      currentPrice: 10,
+      priceIsFresh: true,
+      averageCost: 10,
+      currency: "MYR",
+      assetType: "equity",
+    });
+    expect(plan.projection?.tp1.quantity).toBe(30);
+    expect(plan.projection?.tp1.sellPctOfCurrent).toBe(30);
+    expect(plan.projection?.tp1.grossPnl).toBe(60);
+    expect(plan.projection?.tp1.netPnl).toBeLessThan(60);
+    expect(plan.projection?.tp2.quantity).toBe(70);
+    expect(plan.projection?.tp2.sellPctOfCurrent).toBe(70);
+    expect(plan.projection?.tp2.sellPctOfRemaining).toBe(100);
+    expect(plan.projection?.tp2.grossPnl).toBe(280);
+    expect(plan.projection?.stop.quantity).toBe(100);
+    expect(plan.projection?.stop.sellPctOfCurrent).toBe(100);
+    expect(plan.projection?.stop.grossPnl).toBe(-200);
+    expect(plan.projection?.stop.netPnl).toBeLessThan(-200);
+  });
+
+  it("withholds US net P/L when the USD/MYR stamp-duty rate is missing", () => {
+    const plan = calculateExitPlan({
+      quantity: 2,
+      policy: { tp1Fraction: 0.5, lotSize: 1 },
+      tp1Price: 20,
+      tp2Price: 22,
+      stopPrice: 8,
+      currentPrice: 10,
+      priceIsFresh: true,
+      averageCost: 10,
+      currency: "USD",
+      assetType: "equity",
+      usdMyrRate: null,
+    });
+    expect(plan.projection?.tp1.grossPnl).toBe(10);
+    expect(plan.projection?.tp1.estimatedFees?.completeness).toBe("partial");
+    expect(plan.projection?.tp1.netPnl).toBeNull();
+  });
+
 });
