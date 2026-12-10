@@ -72,7 +72,7 @@ export function Opportunities(){
   if(!Number.isFinite(budget)||budget<=0||!Number.isInteger(maxNames)||maxNames<1||maxNames>10||!Number.isFinite(perNameCapPct)||perNameCapPct<=0||perNameCapPct>100){setBasketError("Enter a positive budget, 1–10 maximum names and a per-name cap up to 100%.");return;}
   if(!selected.length){setBasketError("Select at least one V2 candidate_stabilising name.");return;}
   setBasketBusy(true);setBasketError("");setBasketResult(null);
-  try{setBasketResult(await planLoserBasket({totalBudget:budget,budgetCurrency,maxNames,perNameCapPct,tickers:selected}));}
+  try{setBasketResult(await planLoserBasket({totalBudget:budget,budgetCurrency:basketCurrency,maxNames,perNameCapPct,tickers:selected}));}
   catch(error){setBasketError(error instanceof Error?error.message:"Basket planning is unavailable.");}
   finally{setBasketBusy(false);}
  }
