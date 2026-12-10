@@ -546,13 +546,13 @@ export async function opportunityLosersEndpoint(request:Request,env:Env):Promise
      const suspensionUnknown=market==="MY"&&suspensionStatus==="unknown";
      const tickToPriceRatioPct=market==="MY"?getBursaEquityTickToPriceRatioPct(candidate.price):null;
      const tickRatioStatus=market!=="MY"?"not_applicable":tickToPriceRatioPct===null?"unavailable":tickToPriceRatioPct<=BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct?"pass":"fail";
-     const deferredReasons=market==="MY"?[
-      ...(candidate.tradedValue===null||candidate.tradedValue<BURSA_LIQUIDITY_RULES.todayTradedValue?["today traded value below RM100,000"]:[]),
+     const deferredReasons=[
+      ...(market==="MY"&&(candidate.tradedValue===null||candidate.tradedValue<BURSA_LIQUIDITY_RULES.todayTradedValue)?["today traded value below RM100,000"]:[]),
       ...(candidate.volume===0?["zero trading volume today"]:candidate.volume===null?["today volume unavailable"]:[]),
-      ...(tickToPriceRatioPct===null?["Bursa tick-to-price ratio unavailable"]:tickToPriceRatioPct>BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct?["tick-to-price ratio exceeds 1.5%"]:[]),
-      ...(suspensionBlocked?["security is explicitly marked "+suspensionStatus+" by provider"]:[]),
-      ...(suspensionUnknown?["provider did not report trading status and no positive current-volume evidence is available"]:[])
-     ]:[];
+      ...(market==="MY"&&tickToPriceRatioPct===null?["Bursa tick-to-price ratio unavailable"]:market==="MY"&&tickToPriceRatioPct!==null&&tickToPriceRatioPct>BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct?["tick-to-price ratio exceeds 1.5%"]:[]),
+      ...(market==="MY"&&suspensionBlocked?["security is explicitly marked "+suspensionStatus+" by provider"]:[]),
+      ...(market==="MY"&&suspensionUnknown?["provider did not report trading status and no positive current-volume evidence is available"]:[])
+     ];
      const immediateFailure=(market==="MY"&&((candidate.tradedValue??0)<BURSA_LIQUIDITY_RULES.todayTradedValue||(tickToPriceRatioPct!==null&&tickToPriceRatioPct>BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct)||suspensionBlocked))||candidate.volume===0;
      return {...candidate,yahooSymbol,providerAsOf:candidate.providerAsOf??(market==="MY"?source.asOf:null),suspensionStatus,avgDailyTradedValue20d:null,tradingSessions20d:0,activeTradingDays20d:0,liquidityStatus:immediateFailure?"illiquid" as const:"insufficient_data" as const,tickToPriceRatioPct,tickRatioStatus,liquidityReasons:[...deferredReasons,"Yahoo history deferred by the per-market request budget; refresh this market to continue"],historyStatus:"deferred_by_budget" as const,dataFreshnessStatus:"unavailable" as const,dataSkewSessions:null,dataProviderSessionDate:null,dataYahooSessionDate:null,liquidityDataAsOf:null,losersV2:null};
     }
