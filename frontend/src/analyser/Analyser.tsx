@@ -3,7 +3,7 @@ import type { ComputedReportPosition } from "../../../src/calc/report";
 import type { HoldingAnalysisRecord } from "../api/contracts";
 import { loadDashboard } from "../api/dashboard";
 import { createHoldingAnalysis, loadHoldingAnalyses, loadPositionChart, loadPositionNews, type PositionChartResponse } from "../api/research";
-import { Button, Card, EmptyState, SectionHeading, StatusBadge } from "../components/ui";
+import { Button, Card, EmptyState, SectionHeading } from "../components/ui";
 const money = (v: number | null | undefined, c: string) => v == null || !Number.isFinite(v) ? "Unavailable" : new Intl.NumberFormat("en-MY", { style: "currency", currency: c, maximumFractionDigits: 3 }).format(v);
 export function Analyser() {
  const [positions,setPositions]=useState<ComputedReportPosition[]>([]),[ticker,setTicker]=useState(""),[chart,setChart]=useState<PositionChartResponse|null>(null);
