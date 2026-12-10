@@ -144,6 +144,10 @@ export function PositionDetailWorkspace({ ticker, onBack, onOpenAnalyser }: {
       const p = position.portfolio;
       const tone = position.freshness.status === "fresh" ? "positive" : position.freshness.status === "stale" ? "caution" : "neutral";
       const chart = chartState.status === "ready" ? chartState.data : null;
+      const exitPlan = position.exitPlan ?? null;
+      const exitProjection = exitPlan?.projection ?? null;
+      const pct = (value: number | null | undefined) => value == null || !Number.isFinite(value) ? "Unavailable" : value.toFixed(1) + "%";
+      const exitPnl = (value: number | null | undefined) => value == null || !Number.isFinite(value) ? "Unavailable" : (value > 0 ? "+" : "") + money(value, p.currency);
       return <>
         <section className="dashboard-section">
           <SectionHeading eyebrow="01 / Position identity" title={position.name} description={p.ticker + " · " + p.currency + " · " + position.assetType.toUpperCase()} action={<div className="position-status-stack"><StatusBadge tone={position.management.status === "stop_breached" || position.management.status === "review_risk" ? "negative" : position.management.status === "stop_watch" || position.management.status === "limited_history" || position.management.status === "ipo_early_stage" || position.management.status === "insufficient_data" ? "caution" : "positive"}>{position.management.title}</StatusBadge><StatusBadge tone={tone}>Data {position.freshness.status}</StatusBadge></div>} />
@@ -224,7 +228,47 @@ export function PositionDetailWorkspace({ ticker, onBack, onOpenAnalyser }: {
           </Card>
         </section>
         <section className="dashboard-section">
-          <SectionHeading eyebrow="05 / Position history" title="Recorded transactions" description="Ledger records for this holding. Older records can be loaded from Activity." />
+          <SectionHeading eyebrow="05 / Exit planning" title="Projected exit outcomes" description="Deterministic average-cost scenarios using the current TP1, TP2 and protective stop. TP2 assumes TP1 has filled first." />
+          <Card>
+            {position.assetType === "mmf" || !position.sellable ? <EmptyState title="Exit ladder not applicable" description="This instrument is not eligible for equity-style partial exit planning." />
+              : !exitPlan?.configured ? <EmptyState title="Partial exit sizing unavailable" description={exitPlan?.decision.reason ?? "A clean target ladder or verified trading increment is required before TP allocations can be calculated."} />
+              : <div className="exit-projection-wrap">
+                <div className="exit-projection-summary">
+                  <div><span>TP1 allocation</span><strong>{pct(exitPlan.tp1ActualFraction === null ? null : exitPlan.tp1ActualFraction * 100)}</strong><small>{exitPlan.tp1Quantity === null ? "Unavailable" : quantity(exitPlan.tp1Quantity) + " units"}</small></div>
+                  <div><span>Remaining after TP1</span><strong>{exitPlan.tp1Remaining === null ? "Unavailable" : quantity(exitPlan.tp1Remaining)}</strong><small>{exitPlan.tp1AlreadyFilled ? "TP1 already recorded" : "Held for TP2"}</small></div>
+                  <div><span>TP2 allocation</span><strong>{pct(exitProjection?.tp2.sellPctOfCurrent)}</strong><small>{exitPlan.tp2QuantityAfterTp1 === null ? "Unavailable" : quantity(exitPlan.tp2QuantityAfterTp1) + " units · after TP1"}</small></div>
+                </div>
+                <div className="activity-table-wrap">
+                  <table className="activity-table exit-projection-table">
+                    <thead><tr><th>Scenario</th><th>Price</th><th>Units</th><th>Sell %</th><th>Gross P/L</th><th>Est. fees</th><th>Net P/L</th></tr></thead>
+                    <tbody>
+                      {([
+                        ["TP1", position.bracket.takeProfit1, exitProjection?.tp1],
+                        ["TP2 after TP1", position.bracket.takeProfit2, exitProjection?.tp2],
+                        ["Stop", position.bracket.stopLoss, exitProjection?.stop],
+                      ] as const).map(([label, price, leg]) => <tr key={label}>
+                        <td><strong>{label}</strong></td>
+                        <td>{money(price,p.currency)}</td>
+                        <td>{leg?.quantity == null ? "Unavailable" : quantity(leg.quantity)}</td>
+                        <td>{pct(leg?.sellPctOfCurrent)}</td>
+                        <td>{exitPnl(leg?.grossPnl)}</td>
+                        <td>{leg?.estimatedFees ? money(leg.estimatedFees.totalKnownFees,leg.estimatedFees.currency) + (leg.estimatedFees.completeness === "partial" ? " · partial" : "") : "Unavailable"}</td>
+                        <td>{exitPnl(leg?.netPnl)}</td>
+                      </tr>)}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="exit-projection-notes">
+                  <p>{exitProjection?.note ?? "Projected P/L is calculated by the Worker, not by AI."}</p>
+                  {exitPlan.notes.map((note,index)=><small key={index}>{note}</small>)}
+                  {exitProjection?.tp2.sellPctOfRemaining !== null && exitProjection?.tp2.sellPctOfRemaining !== undefined ? <small>TP2 is {pct(exitProjection.tp2.sellPctOfRemaining)} of the post-TP1 remainder, and {pct(exitProjection.tp2.sellPctOfCurrent)} of the currently recorded holding.</small> : null}
+                  <small>Hypothetical gross and net P/L are measured against the current average cost. Net P/L deducts estimated sell fees. A US net estimate is withheld if the required USD/MYR stamp-duty conversion is unavailable. This is a read-only scenario, not an order.</small>
+                </div>
+              </div>}
+          </Card>
+        </section>
+        <section className="dashboard-section">
+          <SectionHeading eyebrow="06 / Position history" title="Recorded transactions" description="Ledger records for this holding. Older records can be loaded from Activity." />
           <Card>
             {history.status === "loading" ? <p className="dashboard-feedback" role="status">Loading position transactions…</p>
               : history.status === "error" ? <EmptyState title="Transaction history unavailable" description={history.message ?? "History could not be loaded."} />
@@ -236,7 +280,7 @@ export function PositionDetailWorkspace({ ticker, onBack, onOpenAnalyser }: {
           </Card>
         </section>
         <section className="dashboard-section">
-          <SectionHeading eyebrow="06 / Saved research" title="Holding news and AI reviews" description="News is discovery context, not verified fact. AI commentary does not change deterministic levels or decisions." />
+          <SectionHeading eyebrow="07 / Saved research" title="Holding news and AI reviews" description="News is discovery context, not verified fact. AI commentary does not change deterministic levels or decisions." />
           <Card>
             <div className="position-research-toolbar">
               <div><strong>News coverage</strong><small>{research.news?.positions?.find((item: any) => item.ticker === ticker)?.newsStatus ?? (research.status === "loading" ? "Loading saved news…" : "No coverage status")}</small></div>
