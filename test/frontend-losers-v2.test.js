@@ -13,7 +13,7 @@ describe("Daily Losers V2 parity",()=>{
  it("uses the existing queue status and run-research Worker endpoints",()=>{
   expect(api).toContain("/api/opportunities/losers/queue-status");
   expect(api).toContain("/api/opportunities/losers/run-research");
-  expect(ui).toContain("loadLoserResearchBatch(m,2)");
+  expect(ui).toContain("runLoserResearchBatch(m,2)");
  });
  it("shows V1 and V2 verdicts separately",()=>{
   expect(ui).toContain("loser-v1-result");
