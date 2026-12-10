@@ -1,0 +1,18 @@
+.basket-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.basket-controls label{display:grid;gap:6px;font-size:11px;color:var(--color-muted)}
+.basket-controls input,.basket-controls select{width:100%;min-width:0}
+.basket-candidate-selection{margin-top:16px}
+.basket-selection-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;font-size:11px}
+.basket-selection-heading span{color:var(--color-muted)}
+.basket-selection-heading button{margin-left:auto}
+.basket-candidate{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--color-border);cursor:pointer}
+.basket-candidate input{width:16px;height:16px}
+.basket-candidate span{display:grid;gap:3px}
+.basket-candidate small{font-size:10px;color:var(--color-muted)}
+.basket-plan-actions{margin-top:14px}
+.basket-plan-result{margin-top:18px;padding-top:14px;border-top:1px solid var(--color-border)}
+.basket-allocation{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--color-border);font-size:11px}
+.basket-allocation small{grid-column:1/-1;color:var(--color-muted)}
+.basket-excluded{margin-top:12px;font-size:11px}
+.basket-excluded p{color:var(--color-muted)}
+@media(max-width:760px){.basket-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
