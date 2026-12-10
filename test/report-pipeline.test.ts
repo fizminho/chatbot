@@ -79,6 +79,22 @@ describe("report pipeline: one engine end to end", () => {
     vi.mocked(mod.getYahooDailyData).mockImplementation(async (symbol: string) => yahoo(symbol));
   });
 
+  it("counts a live USD/MYR Yahoo refresh against the shared 12-symbol budget", async () => {
+    const fx = await import("../src/data/fx");
+    const benchmarks = await import("../src/data/benchmarks");
+    vi.mocked(fx.getUsdMyrRate).mockResolvedValue({
+      symbol: "MYR=X", rate: 4.2, asOf: "2026-12-04", source: "yahoo",
+      fetchedAt: "2026-12-05T00:00:00.000Z",
+    });
+    vi.mocked(benchmarks.remainingYahooRefreshSlots).mockClear();
+
+    const { db } = fakeDb();
+    await report(db);
+
+    expect(benchmarks.remainingYahooRefreshSlots).toHaveBeenCalledWith(1);
+    expect(benchmarks.remainingYahooRefreshSlots(1)).toBe(11);
+  });
+
   it("uses the structural levels, the persisted trailing stop and the decision engine for a mature position", async () => {
     const { db, runs } = fakeDb();
     const { report: result, text } = await report(db);
