@@ -26,7 +26,7 @@ describe("responsive and accessibility parity",()=>{
   expect(css).not.toContain("touch-action:pan-y");
  });
  it("retains legacy assets until parity review and tracks the phased PR sequence",()=>{
-  expect(plan).toContain("Legacy DOM assets are retained");
+  expect(plan).toContain("Legacy DOM assets remain");
   expect(plan).toContain("| UI-P0.1 | #259 | Merged |");
   expect(plan).toContain("| UI-P3.1 | #268 | Merged |");
   expect(plan).toContain("| UI-P4.1 | #269 | This PR |");
