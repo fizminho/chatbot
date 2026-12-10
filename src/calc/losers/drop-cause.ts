@@ -40,7 +40,7 @@ export function classifyDropCause(stock:LoserCandle[],benchmark:LoserCandle[]|nu
  const gapShare=gapPct!==null&&retDay<0?clamp01(gapPct/retDay):null;
  const priorVolumes=stock.slice(-21,-1).map(candle=>candle.volume).filter(value=>finite(value)&&value>=0),averageVolume=priorVolumes.length===20?mean(priorVolumes):null;
  const relVolume=averageVolume!==null&&averageVolume>0&&finite(latest.volume)&&latest.volume>=0?latest.volume/averageVolume:null;
- const priorHighs=stock.slice(-20).map(candle=>candle.high),priorHigh=priorHighs.every(value=>finite(value)&&value>0)?Math.max(...priorHighs):null,drawdown20=priorHigh!==null?latest.close/priorHigh-1:null,atrPct=atrPercent(stock);
+ const priorHighs=stock.slice(-20).map(candle=>candle.high).filter((value):value is number=>finite(value)&&value>0),priorHigh=priorHighs.length===20?Math.max(...priorHighs):null,drawdown20=priorHigh!==null?latest.close/priorHigh-1:null,atrPct=atrPercent(stock);
  if(benchmark&&benchmark.length>=40){
   const stockReturns=returnsByDate(stock),marketReturns=returnsByDate(benchmark);
   const aligned=[...stockReturns.entries()].filter(([date])=>marketReturns.has(date)).map(([date,stockReturn])=>({stockReturn,marketReturn:marketReturns.get(date)!})).slice(-60);
