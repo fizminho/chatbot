@@ -17,6 +17,7 @@ import { calculateTimeWeightedReturnV2, calculateXirrFromSnapshotsV2 } from "../
 import type { Env } from "../types";
 import type { Context, Hono } from "hono";
 import type { ApiRouteHandlers } from "./types";
+import { dispatchApiRoute } from "./api";
 
 type WorkerContext = Context<{ Bindings: Env }>;
 type PortfolioRouteName = keyof ApiRouteHandlers;
@@ -37,7 +38,7 @@ export function registerPortfolioRoutes(app: Hono<{ Bindings: Env }>, handlers: 
  app.get("/api/portfolio-history", c => portfolioCall(c, handlers, "portfolioHistory"));
  app.post("/api/positions", c => portfolioCall(c, handlers, "createPosition"));
 
- app.all("/api/positions/*", c => {
+ app.all("/api/positions/*", async c => {
   const path = new URL(c.req.url).pathname;
   const method = c.req.method;
   const match = method === "POST" ? path.match(new RegExp("^/api/positions/([^/]+)/trades$"))
@@ -45,7 +46,7 @@ export function registerPortfolioRoutes(app: Hono<{ Bindings: Env }>, handlers: 
     : method === "DELETE" || method === "PATCH" ? path.match(new RegExp("^/api/positions/([^/]+)$"))
     : method === "GET" ? path.match(new RegExp("^/api/positions/([^/]+)/chart$"))
     : null;
-  if (!match) return json({ error: "not_found" }, 404);
+  if (!match) return (await dispatchApiRoute(c.req.raw, c.env, handlers, json)) ?? json({ error: "not_found" }, 404);
   let ticker: string;
   try { ticker = decodeURIComponent(match[1]); }
   catch { return json({ error: "invalid_ticker" }, 400); }
