@@ -875,8 +875,7 @@ async function refreshLoserQueueStatus(){
 }
 async function refreshLoserList(market){
  const button=$(market==="US"?"#losers-us-refresh":"#losers-my-refresh"),status=$("#losers-status"),label=market==="US"?"US":"Bursa";
- if(loserBackground[market]){status.textContent=label+" V2 queue is being processed. V1 refresh can run independently.";return}
- button.disabled=true;button.textContent="Refreshing "+label+"…";
+  button.disabled=true;button.textContent="Refreshing "+label+"…";
  status.textContent="Fetching the latest "+label+" provider universe, then running direct V1 analysis. V2 queue processing is separate.";
  try{
   const updated=await fetchLoserList(market);
@@ -890,7 +889,7 @@ async function refreshLoserList(market){
 async function refreshLoserV2(market){
  const button=$(market==="US"?"#losers-us-v2-refresh":"#losers-my-v2-refresh"),status=$("#losers-status");
  if(loserBackground[market]){status.textContent=market+" V2 queue is already being processed.";return}
- button.disabled=true;button.textContent="Refreshing V2…";
+ button.disabled=true;button.textContent="Refreshing V2…";loserBackground[market]=true;
  const started=performance.now();let expected=0;
  try{
   const initial=await refreshLoserQueueStatus();
@@ -911,7 +910,7 @@ async function refreshLoserV2(market){
   updateResearchProgress(market,{mode:"V2",done,total,failed:totals.errors,rejected:totals.rejected,deferred:totals.deferred,current:totals.lastError?"Stopped after batch errors":"V2 refresh finished",state:totals.lastError?"Stopped early":totals.stoppedEarly?"Time limit reached":totals.deferred>0?"Some work deferred":"Completed"});
   status.textContent=market+" V2 refresh completed · "+totals.processed+" assessed · "+totals.rejected+" rejected · "+totals.deferred+" deferred · "+(updated.v2Performance.durationMs/1000).toFixed(1)+"s · "+updated.v2Performance.batches+" batch requests."+(totals.lastError?" Stopped early: "+totals.lastError:"");
  }catch(error){updateResearchProgress(market,{mode:"V2",done:0,total:expected,failed:1,current:"Refresh failed",state:"Failed"});status.textContent=market+" V2 refresh failed: "+(error instanceof Error?error.message:"Please retry.");}
- finally{button.disabled=false;button.textContent=market==="US"?"Refresh US V2":"Refresh Bursa V2"}
+ finally{loserBackground[market]=false;button.disabled=false;button.textContent=market==="US"?"Refresh US V2":"Refresh Bursa V2"}
 }
 async function runLoserBaselineBatch(){
  const button=$("#losers-run-baseline"),status=$("#losers-status");
