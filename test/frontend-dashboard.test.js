@@ -31,6 +31,6 @@ describe("React dashboard overview", () => {
     expect(holdings).toContain("Holdings and trades");
     expect(dashboard).not.toContain('method: "POST"');
     expect(dashboard).not.toContain("tradePosition");
-    expect(app).toContain("<Dashboard />");
+    expect(app).toContain("<Dashboard onOpenPosition={openPosition} />");
   });
 });
