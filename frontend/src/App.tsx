@@ -44,7 +44,7 @@ export function App() {
       <a className="brand" href="#overview" aria-label="Sembang dashboard home">
         <span className="brand-mark">S</span><span><strong>Sembang</strong><small>Portfolio workspace</small></span>
       </a>
-      <span className="preview-status">React migration preview</span>
+      <span className="preview-status">Portfolio advisor</span>
     </header>
     <div className="workspace">
       <aside className="sidebar">
@@ -57,7 +57,7 @@ export function App() {
             <span className="nav-index">{String(index + 1).padStart(2, "0")}</span>{section.label}
           </button>)}
         </nav>
-        <p className="sidebar-note">React migration preview. Existing production screens remain unchanged.</p>
+        <p className="sidebar-note">Portfolio overview, research and management.</p>
       </aside>
       <div className="main-content" id="main-content">{screen}</div>
     </div>
