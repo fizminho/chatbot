@@ -840,7 +840,7 @@ function updateResearchProgress(market,{mode,done=0,total=0,failed=0,rejected=0,
  detail.textContent=mode+" · "+complete+"/"+count+" completed · "+Math.round(pct)+"% · "+failed+" failed · "+rejected+" rejected · "+deferred+" deferred";
  ticker.textContent=current||"No candidate in progress";
  status.textContent=state||(complete>=count&&count>0?"Completed":mode+" processing");
- card.dataset.mode=mode.toLowerCase();card.dataset.manualActive=!["completed","stopped early","time limit reached","failed"].includes(String(state||"").toLowerCase())&&!(complete>=count&&count>0);
+ card.dataset.mode=mode.toLowerCase();card.dataset.manualActive=!["completed","some work deferred","stopped early","time limit reached","failed"].includes(String(state||"").toLowerCase())&&!(complete>=count&&count>0);
 }
 function updateLoserMarketProgress(market,stats,heartbeat){
  const card=document.querySelector('[data-market-progress="'+market+'"]');if(!card||card.dataset.manualActive==="true")return;
