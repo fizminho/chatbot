@@ -38,6 +38,19 @@ describe("native-currency portfolio calculations", () => {
     expect(result.positions[0].realizedPnl).toBeCloseTo(58.7);
   });
 
+  it("shows realized P/L from matched sales when the open holding does not reconcile", () => {
+    const result = calculatePortfolio(
+      [{ ticker: "nvda", currency: "USD", qty: 8, avgCost: 105, marketPrice: 130 }],
+      [],
+      [
+        { id: 1, ticker: "NVDA", side: "buy", qty: 10, price: 100, fee: 10 },
+        { id: 2, ticker: "NVDA", side: "sell", qty: 4, price: 120, fee: 4 },
+      ],
+    );
+    expect(result.positions[0].realizedHistoryComplete).toBe(false);
+    expect(result.positions[0].realizedPnl).toBeCloseTo(72);
+  });
+
   it("does not invent realized P/L for imported or incomplete transaction history", () => {
     const result = calculatePortfolio(
       [{ ticker: "NVDA", currency: "USD", qty: 2, avgCost: 120, marketPrice: 130 }],
