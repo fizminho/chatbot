@@ -1,7 +1,5 @@
-@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap");
-
 :root {
-  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  font-family: "system-ui", ui-sans-serif, system-ui, sans-serif;
   color: #edf3fa;
   background: #0b1420;
   font-synthesis: none;
@@ -27,10 +25,10 @@ button, input { font: inherit; }
 .brand { display: inline-flex; align-items: center; gap: 11px; }
 .brand-mark {
   display: grid; width: 36px; height: 36px; place-items: center; border-radius: 11px;
-  color: #0b1420; background: var(--accent); font: 800 18px Manrope, sans-serif;
+  color: #0b1420; background: var(--accent); font: 800 18px system-ui, sans-serif;
 }
 .brand strong, .brand small { display: block; }
-.brand strong { font: 700 14px Manrope, sans-serif; letter-spacing: -.02em; }
+.brand strong { font: 700 14px system-ui, sans-serif; letter-spacing: -.02em; }
 .brand small { margin-top: 2px; color: var(--muted); font-size: 10px; }
 .preview-status, .status-pill, .stage-state {
   border: 1px solid var(--line); border-radius: 999px; padding: 7px 11px;
@@ -46,7 +44,7 @@ button, input { font: inherit; }
 .sidebar-note { margin: 34px 8px 0; color: #71869b; font-size: 10px; line-height: 1.65; }
 .main-content { min-width: 0; padding: clamp(26px, 5vw, 64px); }
 .page-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
-h1, h2 { font-family: Manrope, "DM Sans", sans-serif; letter-spacing: -.045em; }
+h1, h2 { font-family: system-ui, "system-ui", sans-serif; letter-spacing: -.045em; }
 h1 { max-width: 650px; margin: 12px 0 8px; font-size: clamp(30px, 4vw, 48px); line-height: 1.08; }
 .muted { max-width: 620px; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.7; }
 .status-pill { flex: 0 0 auto; margin-top: 4px; color: var(--accent); border-color: rgba(129, 216, 196, .25); }
@@ -58,7 +56,7 @@ h1 { max-width: 650px; margin: 12px 0 8px; font-size: clamp(30px, 4vw, 48px); li
 .intro-copy { max-width: 590px; }
 .intro-copy h2 { margin: 12px 0 8px; font-size: clamp(20px, 2.5vw, 28px); }
 .intro-copy p:last-child { margin: 0; color: #a8bacb; font-size: 12px; line-height: 1.7; }
-.intro-mark { color: rgba(129, 216, 196, .13); font: 800 clamp(70px, 12vw, 130px) Manrope, sans-serif; line-height: 1; }
+.intro-mark { color: rgba(129, 216, 196, .13); font: 800 clamp(70px, 12vw, 130px) system-ui, sans-serif; line-height: 1; }
 .preview-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
 .stage-card { min-width: 0; padding: 19px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
 .stage-number { color: var(--accent); font-size: 10px; font-weight: 700; letter-spacing: .1em; }
