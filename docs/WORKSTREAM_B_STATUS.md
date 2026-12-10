@@ -40,7 +40,7 @@ This document records implementation, deployment and production evidence separat
 | Historical price simulation | `research/HistoricalSimulationWorkspace.tsx` |
 | Portfolio data, CSV import, backup export, restore | `data/PortfolioDataWorkspace.tsx` |
 
-No legacy screen or flow is being retired in this candidate. The old asset tree remains available until the new production app passes UI-8.
+The React app is the production UI. Legacy `public/` assets are retained only as a rollback source in the repository and are not included in the deployed `dist/frontend` asset bundle. Do not delete them until authenticated production and full workspace/mobile acceptance are recorded.
 
 ## Checks before cutover
 
