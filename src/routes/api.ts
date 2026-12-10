@@ -11,6 +11,5 @@ export async function dispatchApiRoute(request: Request, env: Env, handlers: Api
  return await dispatchResearchRoutes(context)
   ?? await dispatchDecisionRoutes(context)
   ?? await dispatchAssistantRoutes(context)
-  ?? await dispatchOpportunityRoutes(context)
-  ;
+  ?? await dispatchOpportunityRoutes(context);
 }
