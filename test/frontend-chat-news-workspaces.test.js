@@ -15,7 +15,7 @@ describe("React AI chat and portfolio news migration",()=>{
  it("uses the existing portfolio news endpoint and exposes coverage limitations",()=>{
   expect(api).toContain("/api/news");
   expect(api).toContain("?refresh=1");
-  expect(news).toContain("news.coverage");
+  expect(news).toContain("const coverage=news?.coverage");
   expect(news).toContain("news.limitations");
   expect(news).toContain("Headlines do not change stops, targets or deterministic decisions.");
  });
