@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { analyseOpportunity, loadLoserQueueStatus, runLoserResearchBatch, loadLosers, planLoserBasket, type LoserMarket } from "../api/research";
+import { analyseOpportunity, loadLoserQueueStatus, runLoserResearchBatch, loadLosers, loadLoserEvaluation, planLoserBasket, type LoserMarket } from "../api/research";
 import { Button, Card, EmptyState, SectionHeading, StatusBadge } from "../components/ui";
 import "./losers-operations.css";
 import "./basket-planner.css";
