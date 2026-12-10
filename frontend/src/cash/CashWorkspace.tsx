@@ -16,7 +16,8 @@ export function CashWorkspace() {
   const [ticker, setTicker] = useState("");
   const [gross, setGross] = useState("");
   const [tax, setTax] = useState("0");
-  const [saving, setSaving] = useState(false);\n  const [loadingMore, setLoadingMore] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -43,7 +44,14 @@ export function CashWorkspace() {
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Cash movement could not be recorded."); }
     finally { setSaving(false); }
   }
-  const movements = data?.movements ?? [];\n  async function loadMore() {\n    if (!data?.nextCursor || loadingMore) return;\n    setLoadingMore(true);\n    try { const next = await loadCashMovements(data.nextCursor); setData(current => current ? { ...current, movements: [...current.movements, ...next.movements], nextCursor: next.nextCursor } : current); }\n    catch (reason) { setError(reason instanceof Error ? reason.message : "Older cash movements could not be loaded."); }\n    finally { setLoadingMore(false); }\n  }
+  const movements = data?.movements ?? [];
+  async function loadMore() {
+    if (!data?.nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    try { const next = await loadCashMovements(data.nextCursor); setData(current => current ? { ...current, movements: [...current.movements, ...next.movements], nextCursor: next.nextCursor } : current); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "Older cash movements could not be loaded."); }
+    finally { setLoadingMore(false); }
+  }
   return <section className="ledger-workspace">
     <SectionHeading eyebrow="07 / Cash" title="Cash movements" description="Track deposits, withdrawals, dividends, interest, fees and adjustments in each wallet." action={<Button variant="secondary" onClick={() => setRefresh(value => value + 1)}>Refresh</Button>} />
     <div className="ledger-metrics">
