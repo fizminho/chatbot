@@ -10,6 +10,21 @@ vi.mock("../src/auth",()=>({isAccessConfigured:()=>true,authenticateAccess:vi.fn
 vi.mock("../src/data/movers",async()=>{
  const actual=await vi.importActual<typeof import("../src/data/movers")>("../src/data/movers");
  return {...actual,getDailyLosers:vi.fn()};
+ it("does not journal a provider decliner when Yahoo and provider sessions are skewed",async()=>{
+  const dailyCandles=Array.from({length:60},(_,i)=>({timestamp:Math.floor(Date.parse("2026-12-04T12:00:00Z")/1000)-(59-i)*86400,date:new Date(Date.UTC(2026,0,1+i)).toISOString().slice(0,10),high:11+i*.01,low:9+i*.01,close:10+i*.01,volume:500000}));
+  const daily=(symbol:string)=>({symbol,currency:"USD" as const,exchangeTimezone:"America/New_York",exchangeName:"NMS",fullExchangeName:"NasdaqGS",regularMarketPrice:null,regularMarketTime:null,candles:dailyCandles,source:"cache" as const,fetchedAt:new Date().toISOString(),splits:[]});
+  vi.mocked(getDailyLosers).mockResolvedValueOnce(usSource([{ticker:"SKEWED",price:10,volume:500000,tradedValue:5000000,providerAsOf:"2026-11-25T12:00:00Z"}]));
+  vi.mocked(getYahooDailyData).mockResolvedValueOnce(daily("^GSPC")).mockResolvedValueOnce(daily("SKEWED"));
+  const state=fakeD1();
+  const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers?market=US"),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud",LOSERS_PIPELINE_V2:"on",DB:state.db} as Env);
+  expect(response.status).toBe(200);
+  const body=await response.json() as {markets:Array<{candidates:Array<{ticker:string;liquidityStatus:string;dataFreshnessStatus:string;losersV2:unknown}>;journal:{rowsUpserted:number}} >};
+  const candidate=body.markets[0].candidates.find(item=>item.ticker==="SKEWED")!;
+  expect(candidate).toMatchObject({liquidityStatus:"insufficient_data",dataFreshnessStatus:"stale",losersV2:null});
+  expect(body.markets[0].journal.rowsUpserted).toBe(0);
+  expect(state.batches.some(batch=>batch.some(row=>row.sql.includes("INSERT INTO loser_candidate_journal")))).toBe(false);
+ });
+
 });
 vi.mock("../src/data/yahoo",()=>({
  getYahooDailyData:vi.fn(async(symbol:string)=>({
