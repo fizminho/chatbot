@@ -19,3 +19,21 @@
 - Existing provider shortlist, liquidity filters, Yahoo history budgets, Bursa symbol resolver, combined-currency buying power, Moomoo fees and portfolio-fit calculations remain authoritative.
 - Opportunity analysis is hypothetical and never creates a holding, cash movement or trade.
 - The frontend imports Worker domain types where available; opportunity results are displayed as returned, not recalculated in the browser.
+
+## Workstream B: AI Chat and Portfolio News
+
+### AI Chat
+- `GET /api/history?session_id=:uuid`: response `{ messages }`. This reads the existing short-lived Worker cache. The frontend reuses the existing `portfolio-advisor-session-v1` browser key to retain session continuity; it does not create a new chat-history database or persistent message store.
+- `POST /api/chat`: request `{ message, session_id }`, with message length and UUID validated by the Worker; response `{ reply, session_id, meta: { source, as_of } }`.
+- Chat renders the existing safe Markdown subset (headings, lists, links, emphasis, inline code and tables) without injecting HTML. External links are HTTPS-only.
+- The current portfolio review and position-planning prompt suggestions are retained, including the `/report` command. Assistant replies have a Copy all action.
+
+### Portfolio News
+- `GET /api/news`: response `{ generatedAt, news }`, where `news` is `PortfolioNewsContext` with provider, retrievedAt, coverage, positions and limitations.
+- `GET /api/news?refresh=1`: explicit provider refresh. The default request reuses the existing Worker/KV news cache. A ticker-scoped request remains supported by the same endpoint.
+- The React view shows per-ticker retrieval status, headline publisher/date, keyword triage labels, partial/unavailable coverage and the source/interpretation limitations. Headlines are clearly presented as unverified discovery, not facts or deterministic decision overrides.
+- Retry refreshes use the existing all-portfolio news refresh path. No additional API route or browser-side news classification is introduced.
+
+### Boundaries
+- No Worker routes, D1 schema, AI prompts/provider routing, chat cache semantics, news retrieval/cache policy, production `public/` assets or deployment changed.
+- No trade, holding or cash mutations are made by Chat or News.
