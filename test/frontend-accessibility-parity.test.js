@@ -6,6 +6,7 @@ describe("responsive and accessibility parity",()=>{
  const css=read("../frontend/src/accessibility-parity.css");
  const plan=read("../docs/UI_FEATURE_PARITY_RESTORATION_PLAN.md");
  it("provides a keyboard skip link and focusable main content",()=>{
+  expect(app).toContain('import "./accessibility-parity.css"');
   expect(app).toContain('href="#main-content"');
   expect(app).toContain('id="main-content" tabIndex={-1}');
   expect(css).toContain(".skip-link:focus");
@@ -19,6 +20,8 @@ describe("responsive and accessibility parity",()=>{
  it("supports horizontally scrollable touch navigation on mobile",()=>{
   expect(css).toContain("overflow-x:auto");
   expect(css).toContain("scroll-snap-type:x proximity");
+  expect(css).toContain(".nav-link:focus-visible");
+  expect(css).toContain("scroll-snap-align:start");
   expect(css).toContain("min-height:44px");
   expect(css).not.toContain("touch-action:pan-y");
  });
