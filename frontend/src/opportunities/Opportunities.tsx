@@ -87,7 +87,7 @@ export function Opportunities(){
     <label>Total basket budget<input type="number" min="0.01" step="any" value={basketBudget} onChange={e=>setBasketBudget(e.target.value)}/></label>
     <label>Budget currency<select value={basketCurrency} onChange={e=>setBasketCurrency(e.target.value as "USD"|"MYR")}><option value="MYR">MYR</option><option value="USD">USD</option></select></label>
     <label>Maximum names<input type="number" min="1" max="10" step="1" value={basketMaxNames} onChange={e=>setBasketMaxNames(e.target.value)}/></label>
-    <label>Per-name cap (% NAV)<input type="number" min="0.1" max="100" step="0.1" value={basketCap} onChange={e=>setBasketCap(e.target.value)}/></label>
+    <label>Per-name cap (% basket budget)<input type="number" min="0.1" max="100" step="0.1" value={basketCap} onChange={e=>setBasketCap(e.target.value)}/></label>
    </div>
    <div className="basket-candidate-selection">
     <div className="basket-selection-heading"><strong>Qualified V2 candidates</strong><span>{basketSelected.length} selected</span><Button size="small" variant="secondary" onClick={()=>setBasketSelected(markets.flatMap(m=>(m.candidates??[]).filter(c=>c.losersV2?.plan?.losersVerdict==="candidate_stabilising").map(c=>m.market+":"+c.ticker)).slice(0,20))}>Select up to 20 qualified</Button></div>
@@ -106,6 +106,7 @@ export function Opportunities(){
     <p className="muted">As of {basketResult.asOfDate} · Portfolio evidence {basketResult.portfolioAsOf??"unavailable"} · FX {basketResult.fxAsOf??"unavailable"}</p>
     {basketResult.plan.allocations?.length?<div className="basket-allocation-list">{basketResult.plan.allocations.map((item:any)=><div className="basket-allocation" key={item.ticker}><strong>{item.ticker}</strong><span>{item.quantity} units</span><span>{money(item.cashRequired,item.currency)}</span><small>Projected weight {item.projectedWeightPct?.toFixed?.(2)??"N/A"}% · stop exposure {money(item.stopRiskMyr,"MYR")}</small></div>)}</div>:<p className="muted">No allocation passed the Worker portfolio-fit constraints.</p>}
     {basketResult.plan.excluded?.length?<div className="basket-excluded"><strong>Excluded by portfolio-fit rules</strong>{basketResult.plan.excluded.map((item:any)=><p key={item.ticker}>{item.ticker}: {(item.reasons??[]).join(" ")}</p>)}</div>:null}
+    {basketResult.excludedForMissingEvidence?.length?<div className="basket-excluded"><strong>Excluded for missing or stale evidence</strong>{basketResult.excludedForMissingEvidence.map((ticker:string)=><p key={ticker}>{ticker}: current-session trigger, stop or target evidence is incomplete.</p>)}</div>:null}
     {basketResult.plan.cashAfter?<p className="muted">Cash after plan: USD {money(basketResult.plan.cashAfter.USD,"USD")} · MYR {money(basketResult.plan.cashAfter.MYR,"MYR")} · aggregate stop exposure {money(basketResult.plan.aggregateStopExposureMyr,"MYR")}</p>:null}
     <p className="muted">Hypothetical planning only. No holding, cash movement or order is created.</p>
    </div>:null}

@@ -23,6 +23,8 @@ describe("Daily Losers shared-budget basket planner",()=>{
   expect(ui).toContain("basketResult.plan.excluded.map");
   expect(ui).toContain("projectedWeightPct");
   expect(ui).toContain("aggregateStopExposureMyr");
+  expect(ui).toContain("excludedForMissingEvidence");
+  expect(ui).toContain("Per-name cap (% basket budget)");
   expect(ui).toContain("No holding, cash movement or order is created.");
  });
 });
