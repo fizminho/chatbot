@@ -81,7 +81,7 @@ export function Dashboard() {
         </div>
       </div>
 
-      <section className="dashboard-section" aria-label="Combined portfolio summary">
+      <section id="overview" className="dashboard-section" aria-label="Combined portfolio summary">
         <SectionHeading eyebrow="01 / Combined portfolio" title="MYR overview" description="USD and MYR positions and cash are combined only when the report has a complete valuation and validated FX." />
         <div className="dashboard-metrics">
           <MetricCard label="Combined portfolio value" value={combinedReady ? money(combined.totalValueMyr, "MYR") : "Unavailable"} detail={combinedReady ? "Combined NAV in MYR" : "A holding price or required FX value is missing"} />
@@ -91,7 +91,7 @@ export function Dashboard() {
         </div>
       </section>
 
-      <section className="dashboard-section">
+      <section id="wallets" className="dashboard-section">
         <SectionHeading eyebrow="02 / Wallets" title="Native currency balances" description="Balances remain in their original currency. No wallet conversion or transfer is implied." />
         <div className="dashboard-wallets">
           {currencies.map(item => (
@@ -108,7 +108,7 @@ export function Dashboard() {
         </div>
       </section>
 
-      <section className="dashboard-section">
+      <section id="holdings" className="dashboard-section">
         <SectionHeading eyebrow="03 / Holdings" title="Position snapshot" description="Read-only values from the deterministic dashboard report." />
         {report.positions.length === 0 ? (
           <Card><EmptyState title="No holdings yet" description="Positions will appear here when they are present in the portfolio report." /></Card>
