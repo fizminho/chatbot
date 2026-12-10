@@ -1,6 +1,6 @@
 import { routeCall, type RouteContext } from "./types";
 import { requireAccess } from "../middleware";
-import { getDailyLosers, calculateLiquidityMetrics, BURSA_LIQUIDITY_RULES, US_LIQUIDITY_RULES } from "../data/movers";
+import { getDailyLosers, calculateLiquidityMetrics, BURSA_LIQUIDITY_RULES, US_LIQUIDITY_RULES, hasPositiveTodayVolume } from "../data/movers";
 import { resolveBursaYahooSymbol } from "../data/yahoo-symbol";
 import { selectTradedValueShortlist } from "../ai/shortlist";
 import { loadLoserAssessments, saveLoserAssessments, resolveLoserResultTtlMs, providerSessionDate as loserProviderSessionDate, loserProviderSnapshotFingerprint, type StoredLoserAssessment } from "../calc/losers/assessment-store";
@@ -548,11 +548,12 @@ export async function opportunityLosersEndpoint(request:Request,env:Env):Promise
      const tickRatioStatus=market!=="MY"?"not_applicable":tickToPriceRatioPct===null?"unavailable":tickToPriceRatioPct<=BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct?"pass":"fail";
      const deferredReasons=market==="MY"?[
       ...(candidate.tradedValue===null||candidate.tradedValue<BURSA_LIQUIDITY_RULES.todayTradedValue?["today traded value below RM100,000"]:[]),
+      ...(candidate.volume===0?["zero trading volume today"]:candidate.volume===null?["today volume unavailable"]:[]),
       ...(tickToPriceRatioPct===null?["Bursa tick-to-price ratio unavailable"]:tickToPriceRatioPct>BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct?["tick-to-price ratio exceeds 1.5%"]:[]),
       ...(suspensionBlocked?["security is explicitly marked "+suspensionStatus+" by provider"]:[]),
       ...(suspensionUnknown?["provider did not report trading status and no positive current-volume evidence is available"]:[])
      ]:[];
-     const immediateFailure=market==="MY"&&((candidate.tradedValue??0)<BURSA_LIQUIDITY_RULES.todayTradedValue||(tickToPriceRatioPct!==null&&tickToPriceRatioPct>BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct)||suspensionBlocked);
+     const immediateFailure=(market==="MY"&&((candidate.tradedValue??0)<BURSA_LIQUIDITY_RULES.todayTradedValue||(tickToPriceRatioPct!==null&&tickToPriceRatioPct>BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct)||suspensionBlocked))||candidate.volume===0;
      return {...candidate,yahooSymbol,providerAsOf:candidate.providerAsOf??(market==="MY"?source.asOf:null),suspensionStatus,avgDailyTradedValue20d:null,tradingSessions20d:0,activeTradingDays20d:0,liquidityStatus:immediateFailure?"illiquid" as const:"insufficient_data" as const,tickToPriceRatioPct,tickRatioStatus,liquidityReasons:[...deferredReasons,"Yahoo history deferred by the per-market request budget; refresh this market to continue"],historyStatus:"deferred_by_budget" as const,dataFreshnessStatus:"unavailable" as const,dataSkewSessions:null,dataProviderSessionDate:null,dataYahooSessionDate:null,liquidityDataAsOf:null,losersV2:null};
     }
     if(needsYahooNetwork)marketYahooSymbolsUsed++;
@@ -581,6 +582,7 @@ export async function opportunityLosersEndpoint(request:Request,env:Env):Promise
       ...(liquidity.activeTradingDays20d<BURSA_LIQUIDITY_RULES.minimumActiveDays?["fewer than 15 active sessions in the last 20"]:[]),
       ...(candidate.tradedValue===null?["today traded value unavailable"]:candidate.tradedValue<BURSA_LIQUIDITY_RULES.todayTradedValue?["today traded value below RM100,000"]:[]),
       ...(tickToPriceRatioPct===null?["Bursa tick-to-price ratio unavailable"]:tickToPriceRatioPct>BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct?["tick-to-price ratio exceeds 1.5%"]:[]),
+      ...(candidate.volume===0?["zero trading volume today"]:candidate.volume===null?["today volume unavailable"]:[]),
       ...(suspensionBlocked?["security is explicitly marked "+suspensionStatus+" by provider"]:[]),
       ...(suspensionUnknown?["provider did not report trading status and no positive current-volume evidence is available"]:[]),
       ...freshnessReasons
@@ -590,11 +592,12 @@ export async function opportunityLosersEndpoint(request:Request,env:Env):Promise
       ...(liquidity.tradingSessions20d<US_LIQUIDITY_RULES.lookbackSessions?["fewer than 20 Yahoo trading sessions available"]:[]),
       ...(liquidity.avgDailyTradedValue20d===null?["20-session average traded value unavailable"]:liquidity.avgDailyTradedValue20d<US_LIQUIDITY_RULES.averageDailyTradedValue20d?["20-session average daily traded value below USD5,000,000"]:[]),
       ...(liquidity.activeTradingDays20d<US_LIQUIDITY_RULES.minimumActiveDays?["fewer than 15 active sessions in the last 20"]:[]),
+      ...(candidate.volume===0?["zero trading volume today"]:candidate.volume===null?["today volume unavailable"]:[]),
       ...freshnessReasons
      ];
-     const hardLiquidityFailure=market==="MY"&&(liquidity.liquidityStatus==="illiquid"||(candidate.tradedValue??0)<BURSA_LIQUIDITY_RULES.todayTradedValue||(tickToPriceRatioPct!==null&&tickToPriceRatioPct>BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct)||suspensionBlocked);
-     const usHardFailure=market==="US"&&(candidate.price<US_LIQUIDITY_RULES.minimumPrice||(liquidity.tradingSessions20d>=US_LIQUIDITY_RULES.lookbackSessions&&liquidity.activeTradingDays20d<US_LIQUIDITY_RULES.minimumActiveDays)||(liquidity.avgDailyTradedValue20d!==null&&liquidity.avgDailyTradedValue20d<US_LIQUIDITY_RULES.averageDailyTradedValue20d));
-     const usInsufficient=market==="US"&&(daily.candles.length<US_LIQUIDITY_RULES.minimumCandles||liquidity.tradingSessions20d<US_LIQUIDITY_RULES.lookbackSessions||liquidity.avgDailyTradedValue20d===null||freshness.status!=="pass");
+     const hardLiquidityFailure=market==="MY"&&(liquidity.liquidityStatus==="illiquid"||(candidate.tradedValue??0)<BURSA_LIQUIDITY_RULES.todayTradedValue||candidate.volume===0||(tickToPriceRatioPct!==null&&tickToPriceRatioPct>BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct)||suspensionBlocked);
+     const usHardFailure=market==="US"&&(candidate.price<US_LIQUIDITY_RULES.minimumPrice||candidate.volume===0||(liquidity.tradingSessions20d>=US_LIQUIDITY_RULES.lookbackSessions&&liquidity.activeTradingDays20d<US_LIQUIDITY_RULES.minimumActiveDays)||(liquidity.avgDailyTradedValue20d!==null&&liquidity.avgDailyTradedValue20d<US_LIQUIDITY_RULES.averageDailyTradedValue20d));
+     const usInsufficient=market==="US"&&(daily.candles.length<US_LIQUIDITY_RULES.minimumCandles||liquidity.tradingSessions20d<US_LIQUIDITY_RULES.lookbackSessions||liquidity.avgDailyTradedValue20d===null||!hasPositiveTodayVolume(candidate.volume)||freshness.status!=="pass");
      const liquidityStatus=market==="MY"?(hardLiquidityFailure?"illiquid":freshness.status!=="pass"||tickToPriceRatioPct===null||suspensionUnknown?"insufficient_data":liquidity.liquidityStatus):usHardFailure?"illiquid":usInsufficient?"insufficient_data":"liquid";
      const previousRegimeInput=pipelineEnabled&&env.DB&&freshness.latestSessionDate
       ?await getPreviousLoserRegimeInput(env.DB,market,candidate.ticker,freshness.latestSessionDate).catch(()=>null)
@@ -696,8 +699,8 @@ export async function opportunityLosersEndpoint(request:Request,env:Env):Promise
       const suspensionBlocked=suspensionStatus==="suspended"||suspensionStatus==="halted";
       const suspensionUnknown=market==="MY"&&suspensionStatus==="unknown";
       const hardPass=market==="US"
-       ?candidate.price>=US_LIQUIDITY_RULES.minimumPrice&&daily.candles.length>=US_LIQUIDITY_RULES.minimumCandles&&liquidity.tradingSessions20d>=US_LIQUIDITY_RULES.lookbackSessions&&liquidity.activeTradingDays20d>=US_LIQUIDITY_RULES.minimumActiveDays&&liquidity.avgDailyTradedValue20d!==null&&liquidity.avgDailyTradedValue20d>=US_LIQUIDITY_RULES.averageDailyTradedValue20d&&freshness.status==="pass"
-       :liquidity.liquidityStatus==="liquid"&&freshness.status==="pass"&&
+       ?candidate.price>=US_LIQUIDITY_RULES.minimumPrice&&hasPositiveTodayVolume(candidate.volume)&&daily.candles.length>=US_LIQUIDITY_RULES.minimumCandles&&liquidity.tradingSessions20d>=US_LIQUIDITY_RULES.lookbackSessions&&liquidity.activeTradingDays20d>=US_LIQUIDITY_RULES.minimumActiveDays&&liquidity.avgDailyTradedValue20d!==null&&liquidity.avgDailyTradedValue20d>=US_LIQUIDITY_RULES.averageDailyTradedValue20d&&freshness.status==="pass"
+       :hasPositiveTodayVolume(candidate.volume)&&liquidity.liquidityStatus==="liquid"&&freshness.status==="pass"&&
         (candidate.tradedValue??0)>=BURSA_LIQUIDITY_RULES.todayTradedValue&&
         tickToPriceRatioPct!==null&&tickToPriceRatioPct<=BURSA_LIQUIDITY_RULES.maxTickToPriceRatioPct&&
         !suspensionBlocked&&!suspensionUnknown;
