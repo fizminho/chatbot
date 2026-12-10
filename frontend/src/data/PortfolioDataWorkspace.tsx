@@ -2,6 +2,7 @@ import { useState } from "react";
 import { confirmImport, confirmRestore, exportPortfolioBackup, previewImport, previewRestore } from "../api/portfolio-data";
 import type { ImportPosition, ImportPreview, RestorePreview } from "../api/portfolio-data";
 import { Button, Card, EmptyState, SectionHeading, StatusBadge } from "../components/ui";
+import "../workspace-parity.css";
 
 function parseCsv(text: string): string[][] {
   const rows: string[][] = []; let row: string[] = [], cell = "", quoted = false;
@@ -65,6 +66,7 @@ export function PortfolioDataWorkspace() {
   }
   async function submitImport() {
     if (!importPreviewData?.valid || !positions.length || busy) return;
+    if (!window.confirm("Import " + positions.length + " zero-quantity position drafts? Existing tickers will not be overwritten.")) return;
     setBusy("import-confirm"); setError(""); setNotice("");
     try { const result = await confirmImport(positions); setNotice(result.message); setPositions([]); setImportPreviewData(null); }
     catch (reason) { setError(reason instanceof Error ? reason.message : "Import failed. Refresh the preview."); }
