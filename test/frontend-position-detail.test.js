@@ -40,3 +40,28 @@ describe("position detail evidence workspace", () => {
     expect(styles).toContain("@media(max-width:760px)");
   });
 });
+
+describe("position chart decision context", () => {
+  const workspace = read("../frontend/src/positions/PositionDetailWorkspace.tsx");
+  const styles = read("../frontend/src/positions/position-detail.css");
+
+  it("distinguishes holding management status from market-data freshness", () => {
+    expect(workspace).toContain("position.management.title");
+    expect(workspace).toContain("Data {position.freshness.status}");
+    expect(workspace).toContain("position.management.actionLabel");
+    expect(workspace).toContain("position.management.reasons.map");
+  });
+
+  it("labels current price, average cost, stop, trailing stop and both targets on the chart", () => {
+    for (const label of ["Latest close", "Average cost", "Stop loss", "Trailing stop", "TP1", "TP2"]) {
+      expect(workspace).toContain(label);
+    }
+    expect(workspace).toContain("chart.levels.takeProfit2");
+    expect(workspace).toContain("position.trailing?.effectiveStop");
+    expect(styles).toContain(".position-chart-decision");
+  });
+
+  it("explains that recommendations are read-only and do not place orders", () => {
+    expect(workspace).toContain("no order is placed automatically");
+  });
+});
