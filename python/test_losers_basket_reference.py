@@ -24,6 +24,26 @@ class LosersBasketTests(unittest.TestCase):
     def test_aggregate_stop_cap(self):
         data=base([candidate("A",currency="MYR",price=10,stop_loss=9)]);data["current_stop_exposure_myr"]=5000;result=plan_losers_basket(data)
         self.assertEqual(len(result["allocations"]),0)
+    def test_cumulative_cash_and_budget_never_go_negative(self):
+        data=base([candidate("A",research_score=100),candidate("B",research_score=90)])
+        data["cash_by_currency"]={"USD":15,"MYR":0}
+        data["total_budget"]=100
+        data["budget_currency"]="USD"
+        result=plan_losers_basket(data)
+        self.assertLessEqual(len(result["allocations"]),1)
+        self.assertGreaterEqual(result["cash_after"]["USD"],0)
+        self.assertGreaterEqual(result["cash_after"]["MYR"],0)
+        self.assertGreaterEqual(result["combined_cash_after_myr"],0)
+        self.assertGreaterEqual(result["budget_remaining_myr"],0)
+    def test_tied_scores_have_deterministic_ticker_order(self):
+        data=base([candidate("B",research_score=90),candidate("A",research_score=90)])
+        result=plan_losers_basket(data)
+        self.assertEqual([row["ticker"] for row in result["allocations"]],["A","B"])
+    def test_invalid_candidate_is_excluded_without_corrupting_cash(self):
+        data=base([candidate("BAD",price=float("nan")),candidate("GOOD")])
+        result=plan_losers_basket(data)
+        self.assertEqual([row["ticker"] for row in result["allocations"]],["GOOD"])
+        self.assertGreaterEqual(result["cash_after"]["USD"],0)
     def test_max_names_and_per_idea_risk(self):
         data=base([candidate("A",research_score=100),candidate("B",research_score=90),candidate("C",research_score=80),candidate("D",research_score=70)])
         data["max_names"]=2;result=plan_losers_basket(data)
