@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ComputedReportPosition } from "../../../src/calc/report";
-import type { DashboardResponse } from "../api/contracts";
+import type { ActivityResponse, DashboardResponse, HoldingAnalysisRecord } from "../api/contracts";
 import { loadDashboard } from "../api/dashboard";
-import { loadPositionChart, type PositionChartResponse } from "../api/research";
+import { createHoldingAnalysis, loadHoldingAnalyses, loadPositionChart, loadPositionNews, type PositionChartResponse } from "../api/research";
+import { loadActivity } from "../api/activity";
 import { Button, Card, EmptyState, MetricCard, SectionHeading, StatusBadge } from "../components/ui";
 import "./position-detail.css";
 
 type State = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; position: ComputedReportPosition; generatedAt: string };
 type ChartState = { status: "idle" | "loading" } | { status: "error"; message: string } | { status: "ready"; data: PositionChartResponse };
 type Range = "1M" | "3M" | "6M" | "1Y" | "ALL";
+type HistoryState = { status: "loading" | "error" | "ready"; data?: ActivityResponse; message?: string };
+type ResearchState = { status: "loading" | "error" | "ready"; analyses: HoldingAnalysisRecord[]; news: any; message?: string };
 const money = (value: number | null | undefined, currency: string) => value == null || !Number.isFinite(value)
   ? "Unavailable" : new Intl.NumberFormat("en-MY", { style: "currency", currency, maximumFractionDigits: 3 }).format(value);
 const quantity = (value: number) => new Intl.NumberFormat("en-MY", { maximumFractionDigits: 6 }).format(value);
@@ -24,6 +27,9 @@ export function PositionDetailWorkspace({ ticker, onBack, onOpenAnalyser }: {
   const [range, setRange] = useState<Range>("6M");
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [refresh, setRefresh] = useState(0);
+  const [history, setHistory] = useState<HistoryState>({ status: "loading" });
+  const [research, setResearch] = useState<ResearchState>({ status: "loading", analyses: [], news: null });
+  const [researchBusy, setResearchBusy] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -53,6 +59,54 @@ export function PositionDetailWorkspace({ ticker, onBack, onOpenAnalyser }: {
     });
     return () => controller.abort();
   }, [ticker, state.status === "ready" ? state.position.assetType : "pending", refresh]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setHistory({ status: "loading" });
+    loadActivity(ticker, controller.signal).then(data => {
+      if (!controller.signal.aborted) setHistory({ status: "ready", data });
+    }).catch(error => {
+      if (!controller.signal.aborted) setHistory({ status: "error", message: error instanceof Error ? error.message : "Position history is unavailable." });
+    });
+    setResearch({ status: "loading", analyses: [], news: null });
+    Promise.all([loadHoldingAnalyses(ticker, controller.signal), loadPositionNews(ticker, false, controller.signal)])
+      .then(([analysisData, news]) => {
+        if (!controller.signal.aborted) setResearch({ status: "ready", analyses: analysisData.analyses, news });
+      }).catch(error => {
+        if (!controller.signal.aborted) setResearch({ status: "error", analyses: [], news: null, message: error instanceof Error ? error.message : "Saved research is unavailable." });
+      });
+    return () => controller.abort();
+  }, [ticker, refresh]);
+
+  async function refreshPositionNews() {
+    setResearchBusy(true);
+    try {
+      const news = await loadPositionNews(ticker, true);
+      setResearch(current => ({ ...current, status: "ready", news }));
+    } catch (error) {
+      setResearch(current => ({ ...current, message: error instanceof Error ? error.message : "News refresh failed." }));
+    } finally {
+      setResearchBusy(false);
+    }
+  }
+
+  async function runHoldingReview() {
+    setResearchBusy(true);
+    try {
+      const analysis = await createHoldingAnalysis(ticker);
+      const news = await loadPositionNews(ticker);
+      setResearch(current => ({ ...current, status: "ready", news, analyses: [analysis, ...current.analyses.filter(item => item.id !== analysis.id)] }));
+    } catch (error) {
+      setResearch(current => ({ ...current, message: error instanceof Error ? error.message : "AI review failed." }));
+    } finally {
+      setResearchBusy(false);
+    }
+  }
+
+  const safeNewsUrl = (value: string) => {
+    try { const url = new URL(value); return url.protocol === "https:" ? url.toString() : undefined; }
+    catch { return undefined; }
+  };
 
   const visibleCandles = useMemo(() => {
     if (chartState.status !== "ready") return [];
@@ -152,6 +206,47 @@ export function PositionDetailWorkspace({ ticker, onBack, onOpenAnalyser }: {
             </div>
             <p className="position-management-note">{position.management.reasons.join(" ")}</p>
             <div className="position-detail-actions"><Button onClick={onOpenAnalyser}>Open saved news and AI analysis</Button></div>
+          </Card>
+        </section>
+        <section className="dashboard-section">
+          <SectionHeading eyebrow="05 / Position history" title="Recorded transactions" description="Ledger records for this holding. Older records can be loaded from Activity." />
+          <Card>
+            {history.status === "loading" ? <p className="dashboard-feedback" role="status">Loading position transactions…</p>
+              : history.status === "error" ? <EmptyState title="Transaction history unavailable" description={history.message ?? "History could not be loaded."} />
+              : !history.data?.transactions.length ? <EmptyState title="No recorded transactions" description="No buy or sell ledger entries were returned for this holding." />
+              : <div className="activity-table-wrap"><table className="activity-table"><thead><tr><th>Date</th><th>Side</th><th>Quantity</th><th>Price</th><th>Fee</th><th>Total</th></tr></thead><tbody>
+                {history.data.transactions.map(row => { const currency = row.currency ?? p.currency; const total = row.qty * row.price + (row.side === "buy" ? row.fee : -row.fee); return <tr key={row.id}><td>{new Date(row.ts).toLocaleString("en-MY")}</td><td><StatusBadge tone={row.side === "buy" ? "info" : "caution"}>{row.side}</StatusBadge></td><td>{quantity(row.qty)}</td><td>{money(row.price,currency)}</td><td>{money(row.fee,currency)}</td><td>{money(total,currency)}</td></tr>; })}
+              </tbody></table></div>}
+            <div className="position-detail-actions"><Button size="small" variant="secondary" onClick={onBack}>Return to trade ticket and full ledger</Button></div>
+          </Card>
+        </section>
+        <section className="dashboard-section">
+          <SectionHeading eyebrow="06 / Saved research" title="Holding news and AI reviews" description="News is discovery context, not verified fact. AI commentary does not change deterministic levels or decisions." />
+          <Card>
+            <div className="position-research-toolbar">
+              <div><strong>News coverage</strong><small>{research.news?.positions?.find((item: any) => item.ticker === ticker)?.newsStatus ?? (research.status === "loading" ? "Loading saved news…" : "No coverage status")}</small></div>
+              <Button size="small" variant="secondary" disabled={researchBusy} onClick={() => void refreshPositionNews()}>{researchBusy ? "Working…" : "Refresh news"}</Button>
+            </div>
+            {research.news?.positions?.find((item: any) => item.ticker === ticker)?.articles?.length
+              ? research.news.positions.find((item: any) => item.ticker === ticker).articles.map((article: any, index: number) => {
+                const href = typeof article.url === "string" ? safeNewsUrl(article.url) : undefined;
+                return <div className="position-news-item" key={article.url || index}>
+                  {href ? <a href={href} target="_blank" rel="noopener noreferrer">{article.title}</a> : <strong>{article.title}</strong>}
+                  <small>{article.publisher ?? "Publisher unavailable"} · {article.publishedAt ? new Date(article.publishedAt).toLocaleDateString("en-MY") : "Undated"}</small>
+                </div>;
+              })
+              : <p className="muted">No saved headlines were returned. An empty result does not mean no material news exists.</p>}
+          </Card>
+          <Card>
+            <div className="position-research-toolbar">
+              <div><strong>Saved AI analysis</strong><small>{research.analyses.length ? research.analyses.length + " saved review(s)" : "No saved review yet"}</small></div>
+              <Button size="small" disabled={researchBusy} onClick={() => void runHoldingReview()}>{researchBusy ? "Analysing…" : research.analyses.length ? "Refresh AI review" : "Analyse with AI"}</Button>
+            </div>
+            {research.analyses.length ? research.analyses.map((analysis,index) => <details className="position-saved-analysis" key={analysis.id} open={index===0}>
+              <summary>{index===0 ? "Latest" : "Previous"} · {new Date(analysis.createdAt).toLocaleString("en-MY")} · {analysis.provider}/{analysis.model}</summary>
+              <p>{analysis.text}</p><small>News snapshot: {analysis.newsRetrievedAt} · Portfolio report: {analysis.reportGeneratedAt}</small>
+            </details>) : <p className="muted">Saved provider/model metadata and review text will appear here after an analysis is run.</p>}
+            {research.message ? <p className="form-warning" role="alert">{research.message}</p> : null}
           </Card>
         </section>
         <p className="ledger-hint">Portfolio snapshot generated {new Date(state.generatedAt).toLocaleString("en-MY")}. All accounting and decision values are supplied by the Worker; this screen does not recalculate portfolio values or decisions.</p>
