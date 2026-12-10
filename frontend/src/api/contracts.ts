@@ -57,3 +57,40 @@ export function isApiError(value: unknown): value is ApiError {
   if (typeof value !== "object" || value === null || !("error" in value)) return false;
   return typeof (value as { error?: unknown }).error === "string";
 }
+
+
+export interface ActivityTransaction {
+  id: number;
+  ticker: string;
+  side: "buy" | "sell";
+  qty: number;
+  price: number;
+  fee: number;
+  ts: string;
+  currency: "USD" | "MYR" | null;
+  usd_myr_rate: number | null;
+}
+
+export interface ActivityResponse {
+  transactions: ActivityTransaction[];
+  nextCursor: number | null;
+}
+
+export interface TradeMutationResponse {
+  message: string;
+  ticker: string;
+  side: "buy" | "sell";
+}
+
+export interface TradeFeeEstimateResponse {
+  ticker: string;
+  side: "buy" | "sell";
+  currency: "USD" | "MYR";
+  estimate: import("../../../src/calc/fees").FeeEstimate | null;
+  wallets: { USD: number; MYR: number };
+  combinedMyr: number | null;
+  buyingPower: number | null;
+  usdMyrRate: number | null;
+  fxAsOf: string | null;
+  buyingPowerCurrency: "USD" | "MYR";
+}
