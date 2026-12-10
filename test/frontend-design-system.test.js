@@ -8,6 +8,7 @@ describe("Sembang frontend design system", () => {
   const componentStyles = read("../frontend/src/components/components.css");
   const tokens = read("../frontend/src/styles.css");
   const dashboard = read("../frontend/src/dashboard/Dashboard.tsx");
+  const holdings = read("../frontend/src/dashboard/HoldingsWorkspace.tsx");
 
   it("provides reusable primitives for actions, surfaces, status, metrics and empty states", () => {
     for (const name of ["Button", "Card", "StatusBadge", "MetricCard", "SectionHeading", "EmptyState"]) {
@@ -33,6 +34,6 @@ describe("Sembang frontend design system", () => {
     for (const component of ["Button", "Card", "EmptyState", "MetricCard", "SectionHeading", "StatusBadge"]) {
       expect(dashboard).toContain(component);
     }
-    expect(dashboard).toContain("Position snapshot");
+    expect(holdings).toContain("Holdings and trades");
   });
 });
