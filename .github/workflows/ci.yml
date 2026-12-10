@@ -40,6 +40,9 @@ jobs:
       - name: Check browser ES modules
         run: for file in public/modules/*.js; do node --check "$file"; done
 
+      - name: Check production smoke script syntax
+        run: bash -n ./scripts/ui8-production-smoke.sh
+
       - name: Unit tests
         run: npm test
 
@@ -82,3 +85,9 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Smoke-test production URL
+        run: bash ./scripts/ui8-production-smoke.sh
+        env:
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
