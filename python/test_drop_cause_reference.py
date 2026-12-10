@@ -1,5 +1,5 @@
 import unittest
-from drop_cause_reference import classify_drop_cause
+from drop_cause_reference import classify_drop_cause, classify_residual_drop_cause
 def fixture(kind):
     stock,benchmark=[],[];close=market_close=100.0
     for i in range(80):
@@ -24,6 +24,18 @@ class DropCauseReferenceTests(unittest.TestCase):
         stock,benchmark=fixture("drift");self.assertEqual(classify_drop_cause(stock,benchmark)["drop_cause"],"drift_selloff")
     def test_capitulation(self):
         stock,benchmark=fixture("capitulation");self.assertEqual(classify_drop_cause(stock,benchmark)["drop_cause"],"capitulation")
+    def test_residual_cause_severity_is_monotonic(self):
+        z_values=(0,-1,-1.49,-1.5,-1.75,-1.99,-2,-2.5,-3,-4)
+        cases=((.8,2.5,False),(.2,1.2,False),(None,3.5,True),(None,.8,False))
+        severity=lambda cause: 0 if cause=="market_wide" else 1 if cause=="unclassified" else 2
+        for gap_share,rel_volume,lower_quarter in cases:
+            prior=-1
+            for z in z_values:
+                current=severity(classify_residual_drop_cause(z,gap_share,rel_volume,lower_quarter))
+                self.assertGreaterEqual(current,prior);prior=current
+    def test_missing_or_nonfinite_residual_is_unclassified(self):
+        self.assertEqual(classify_residual_drop_cause(None,1,5,True),"unclassified")
+        self.assertEqual(classify_residual_drop_cause(float("nan"),1,5,True),"unclassified")
     def test_missing_benchmark_fails_closed(self):
         stock,_=fixture("drift");result=classify_drop_cause(stock,None)
         self.assertFalse(result["benchmark_available"]);self.assertIsNone(result["residual_z"])
