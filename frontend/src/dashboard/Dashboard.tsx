@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { HoldingsWorkspace } from "./HoldingsWorkspace";
 import type { DashboardResponse } from "../api/contracts";
 import { loadDashboard } from "../api/dashboard";
-import { Button, Card, EmptyState, MetricCard, SectionHeading, StatusBadge } from "../components/ui";
+import { Button, Card, EmptyState, MetricCard, SectionHeading, StatusBadge } from "../components/ui";\nimport "./overview-parity.css";
 
 type LoadState =
   | { status: "loading" }
