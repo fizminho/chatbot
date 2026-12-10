@@ -111,9 +111,12 @@ describe("Hono Worker HTTP boundary", () => {
     const valid = await state.app.fetch(new Request("https://sembang.test/api/positions/ABC%2EKL/trades", { method: "POST" }), state.env);
     expect(valid.status).toBe(200);
     expect(state.calls).toContain("tradePosition:ABC.KL");
-    const invalid = await state.app.fetch(new Request("https://sembang.test/api/positions/ABC%2FDEF/trades", { method: "POST" }), state.env);
-    expect(invalid.status).toBe(400);
-    expect(await invalid.json()).toEqual({ error: "invalid_ticker" });
+    const encodedSlash = await state.app.fetch(new Request("https://sembang.test/api/positions/ABC%2FDEF/trades", { method: "POST" }), state.env);
+    expect(encodedSlash.status).toBe(200);
+    expect(state.calls).toContain("tradePosition:ABC/DEF");
+    const malformed = await state.app.fetch(new Request("https://sembang.test/api/positions/%E0%A4%A/chart"), state.env);
+    expect(malformed.status).toBe(400);
+    expect(await malformed.json()).toEqual({ error: "invalid_ticker" });
   });
 
   it("does not pass migrated portfolio paths through the legacy domain dispatcher", async () => {
