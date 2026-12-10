@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { HoldingsWorkspace } from "./HoldingsWorkspace";
 import type { DashboardResponse } from "../api/contracts";
 import { loadDashboard } from "../api/dashboard";
 import { Button, Card, EmptyState, MetricCard, SectionHeading, StatusBadge } from "../components/ui";
@@ -108,30 +109,7 @@ export function Dashboard() {
         </div>
       </section>
 
-      <section id="holdings" className="dashboard-section">
-        <SectionHeading eyebrow="03 / Holdings" title="Position snapshot" description="Read-only values from the deterministic dashboard report." />
-        {report.positions.length === 0 ? (
-          <Card><EmptyState title="No holdings yet" description="Positions will appear here when they are present in the portfolio report." /></Card>
-        ) : (
-          <Card padding="compact">
-            <div className="dashboard-table-wrap">
-              <table className="dashboard-table">
-                <thead><tr><th>Holding</th><th>Quantity</th><th>Last price</th><th>Market value</th><th>Unrealised P/L</th><th>Data</th></tr></thead>
-                <tbody>{report.positions.map(position => (
-                  <tr key={position.portfolio.ticker}>
-                    <td><strong>{position.portfolio.ticker}</strong><small>{position.name} · {position.portfolio.currency}</small></td>
-                    <td>{new Intl.NumberFormat("en-MY", { maximumFractionDigits: 4 }).format(position.portfolio.quantity)}</td>
-                    <td>{money(position.portfolio.marketPrice, position.portfolio.currency)}</td>
-                    <td>{money(position.portfolio.marketValue, position.portfolio.currency)}</td>
-                    <td data-tone={position.portfolio.unrealizedPnl === null ? "neutral" : position.portfolio.unrealizedPnl >= 0 ? "positive" : "negative"}>{signedMoney(position.portfolio.unrealizedPnl, position.portfolio.currency)}</td>
-                    <td><StatusBadge tone={position.source === "yahoo" ? "positive" : position.source === "cache" ? "info" : "caution"}>{position.source}</StatusBadge></td>
-                  </tr>
-                ))}</tbody>
-              </table>
-            </div>
-          </Card>
-        )}
-      </section>
+      <HoldingsWorkspace positions={report.positions} onTradeSaved={() => setRefreshKey(value => value + 1)} />
 
       <footer className="dashboard-footer">
         <span>Report generated {new Date(generatedAt).toLocaleString("en-MY")}</span>
