@@ -8,6 +8,7 @@ describe("isolated React/Vite migration shell", () => {
   const html = read("../frontend/index.html");
   const app = read("../frontend/src/App.tsx");
   const dashboard = read("../frontend/src/dashboard/Dashboard.tsx");
+  const client = read("../frontend/src/api/dashboard.ts");
   const packageJson = JSON.parse(read("../package.json"));
 
   it("builds outside the production Worker asset directory", () => {
@@ -19,7 +20,7 @@ describe("isolated React/Vite migration shell", () => {
   it("keeps the migration read-only and does not change production assets", () => {
     expect(html).toContain("/src/main.tsx");
     expect(app).toContain("<Dashboard />");
-    expect(dashboard).toContain('fetch("/api/dashboard"');
+    expect(client).toContain('fetch("/api/dashboard"');
     expect(dashboard).not.toContain('method: "POST"');
     expect(dashboard).not.toContain("tradePosition");
   });
