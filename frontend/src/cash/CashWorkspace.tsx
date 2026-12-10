@@ -16,7 +16,7 @@ export function CashWorkspace() {
   const [ticker, setTicker] = useState("");
   const [gross, setGross] = useState("");
   const [tax, setTax] = useState("0");
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState(false);\n  const [loadingMore, setLoadingMore] = useState(false);
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -43,7 +43,7 @@ export function CashWorkspace() {
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Cash movement could not be recorded."); }
     finally { setSaving(false); }
   }
-  const movements = data?.movements ?? [];
+  const movements = data?.movements ?? [];\n  async function loadMore() {\n    if (!data?.nextCursor || loadingMore) return;\n    setLoadingMore(true);\n    try { const next = await loadCashMovements(data.nextCursor); setData(current => current ? { ...current, movements: [...current.movements, ...next.movements], nextCursor: next.nextCursor } : current); }\n    catch (reason) { setError(reason instanceof Error ? reason.message : "Older cash movements could not be loaded."); }\n    finally { setLoadingMore(false); }\n  }
   return <section className="ledger-workspace">
     <SectionHeading eyebrow="07 / Cash" title="Cash movements" description="Track deposits, withdrawals, dividends, interest, fees and adjustments in each wallet." action={<Button variant="secondary" onClick={() => setRefresh(value => value + 1)}>Refresh</Button>} />
     <div className="ledger-metrics">
@@ -71,7 +71,7 @@ export function CashWorkspace() {
       {status === "error" ? <p className="workspace-error" role="alert">{error}</p> : null}
       {status === "ready" && !movements.length ? <EmptyState title="No cash movements yet" description="Opening balances and later cash entries will appear here." /> : null}
       {movements.length ? <div className="ledger-table-wrap"><table className="ledger-table"><thead><tr><th>Date</th><th>Type</th><th>Description</th><th>Reference</th><th>Amount</th></tr></thead><tbody>{movements.map(row => <tr key={row.id}><td>{new Date(row.ts).toLocaleDateString("en-MY")}</td><td>{row.movement_type.replace("_", " ")}</td><td>{row.description}</td><td>{row.reference_ticker ?? "—"}</td><td data-tone={row.amount < 0 ? "negative" : "positive"}>{fmt(row.amount, row.currency)}</td></tr>)}</tbody></table></div> : null}
-      {data?.nextCursor ? <p className="ledger-hint">Older cash entries are available through the existing cursor API. This view currently shows the latest 50.</p> : null}
+      {data?.nextCursor ? <div className="ledger-more"><Button variant="secondary" onClick={loadMore} disabled={loadingMore}>{loadingMore ? "Loading…" : "Load older movements"}</Button></div> : null}
     </Card>
   </section>;
 }
