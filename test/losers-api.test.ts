@@ -335,9 +335,9 @@ describe("GET /api/opportunities/losers Bursa tick hard gate",()=>{
   const state=fakeD1();
   const response=await worker.fetch(new Request("https://sembang.example/api/opportunities/losers?market=US"),{ACCESS_TEAM_DOMAIN:"team.example",ACCESS_AUD:"aud",LOSERS_PIPELINE_V2:"on",DB:state.db} as Env);
   expect(response.status).toBe(200);
-  const body=await response.json() as {markets:Array<{candidates:Array<{ticker:string;liquidityStatus:string;dataFreshnessStatus:string;losersV2:unknown}>;journal:{rowsUpserted:number}} >};
+  const body=await response.json() as {markets:Array<{candidates:Array<{ticker:string;liquidityStatus:string;dataFreshnessStatus:string;losersV2:{plan:{losersVerdict:string}}|null}>;journal:{rowsUpserted:number}} >};
   const candidate=body.markets[0].candidates.find(item=>item.ticker==="SKEWED")!;
-  expect(candidate).toMatchObject({liquidityStatus:"insufficient_data",dataFreshnessStatus:"stale",losersV2:null});
+  expect(candidate).toMatchObject({liquidityStatus:"insufficient_data",dataFreshnessStatus:"stale",losersV2:{plan:{losersVerdict:"blocked_liquidity"}}});
   expect(body.markets[0].journal.rowsUpserted).toBe(0);
   expect(state.batches.some(batch=>batch.some(row=>row.sql.includes("INSERT INTO loser_candidate_journal")))).toBe(false);
  });
