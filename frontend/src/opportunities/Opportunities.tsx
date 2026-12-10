@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { analyseOpportunity, loadLoserQueueStatus, loadLoserResearchBatch, loadLosers, type LoserMarket } from "../api/research";
+import { analyseOpportunity, loadLoserQueueStatus, runLoserResearchBatch, loadLosers, type LoserMarket } from "../api/research";
 import { Button, Card, EmptyState, SectionHeading, StatusBadge } from "../components/ui";
 import "./losers-v2.css";
 const money=(v:number|null|undefined,c:string)=>v==null||!Number.isFinite(v)?"N/A":new Intl.NumberFormat("en-MY",{style:"currency",currency:c,maximumFractionDigits:2}).format(v);
@@ -47,7 +47,7 @@ export function Opportunities(){
    const expected=Math.max(0,initial.markets[m]?.ready??0);
    let processed=0,rejected=0,deferred=0,batches=0,errors=0;
    for(let i=0;i<30;i++){
-    const batch=await loadLoserResearchBatch(m,2);batches++;
+    const batch=await runLoserResearchBatch(m,2);batches++;
     const claimed=batch.baselineQueueClaimed??0;
     processed+=batch.baselineQueueProcessed??0;rejected+=batch.baselineQueueRejected??0;deferred+=batch.baselineQueueDeferred??0;
     setStatus(m+" V2 progress: "+(processed+rejected)+"/"+expected+" processed · "+rejected+" rejected · "+deferred+" deferred · "+batches+" batches.");
