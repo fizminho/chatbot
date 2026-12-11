@@ -64,7 +64,8 @@ function replayTrades(ticker: string, trades: TradeInput[]) {
   let averageCost = 0;
   let realizedPnl = 0;
   let valid = true;
-  const ordered = trades.filter(t => t.ticker === ticker).slice().sort((a, b) => a.id - b.id);
+  let matchedSellQuantity = 0;
+  const ordered = trades.filter(t => t.ticker.trim().toUpperCase() === ticker.trim().toUpperCase()).slice().sort((a, b) => a.id - b.id);
   for (const t of ordered) {
     if (![t.qty, t.price, t.fee].every(validNonNegative) || t.qty <= 0) {
       valid = false;
@@ -75,11 +76,12 @@ function replayTrades(ticker: string, trades: TradeInput[]) {
       averageCost = nextQty > 0 ? ((qty * averageCost) + (t.qty * t.price) + t.fee) / nextQty : 0;
       qty = nextQty;
     } else {
-      if (t.qty > qty + EPSILON) {
-        valid = false;
-        break;
+      const matchedQty = Math.min(t.qty, qty);
+      if (matchedQty > EPSILON) {
+        realizedPnl += (matchedQty * (t.price - averageCost)) - (t.fee * matchedQty / t.qty);
+        matchedSellQuantity += matchedQty;
       }
-      realizedPnl += (t.qty * (t.price - averageCost)) - t.fee;
+      if (t.qty > qty + EPSILON) valid = false;
       qty = Math.max(0, qty - t.qty);
       if (qty <= EPSILON) {
         qty = 0;
@@ -87,7 +89,7 @@ function replayTrades(ticker: string, trades: TradeInput[]) {
       }
     }
   }
-  return { qty, averageCost, realizedPnl: roundMoney(realizedPnl), valid, hasTrades: ordered.length > 0 };
+  return { qty, averageCost, realizedPnl: roundMoney(realizedPnl), valid, hasTrades: ordered.length > 0, matchedSellQuantity };
 }
 
 /**
@@ -128,7 +130,7 @@ export function calculatePortfolio(
       marketValue: marketValue === null ? null : roundMoney(marketValue),
       unrealizedPnl: marketValue === null ? null : roundMoney(marketValue - costBasis),
       unrealizedReturnPct: marketValue === null || costBasis === 0 ? null : roundMoney(((marketValue - costBasis) / costBasis) * 100),
-      realizedPnl: historyMatches ? replay.realizedPnl : null,
+      realizedPnl: replay.matchedSellQuantity > EPSILON ? replay.realizedPnl : historyMatches ? 0 : null,
       realizedHistoryComplete: historyMatches,
       weightPct: null,
     };

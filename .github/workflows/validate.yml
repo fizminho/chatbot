@@ -2,9 +2,9 @@ name: Validate
 
 on:
   push:
-    branches: [main, master, "feature/**", "feat/**"]
+    branches: [main, master, "feature/**", "feat/**", "fix/**"]
   pull_request:
-    branches: [main, master, "feature/**", "feat/**"]
+    branches: [main, master]
   workflow_dispatch:
 
 permissions:

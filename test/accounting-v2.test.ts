@@ -82,6 +82,21 @@ describe("accounting V2 FIFO replay",()=>{
     expect(mismatch.totalReturnPnlNative).toBeNull();
   });
 
+  it("retains matched FIFO realised P/L when current quantity does not reconcile",()=>{
+    const result=replayFifoTradesV2({
+      ticker:"abc",currency:"MYR",asOfDate:"2025-03-01",currentQuantity:20,currentPrice:130,
+      trades:[
+        {id:1,ticker:"ABC",side:"buy",qty:10,price:100,fee:10,ts:"2025-01-01"},
+        {id:2,ticker:"ABC",side:"sell",qty:4,price:120,fee:4,ts:"2025-02-01"},
+      ],
+    });
+    expect(result.historyComplete).toBe(false);
+    expect(result.matchedSellQuantity).toBe(4);
+    expect(result.realizedPnlNative).toBe(72);
+    expect(result.unrealizedPnlNative).toBeNull();
+    expect(result.notes).toContain("Replayed FIFO quantity does not match the current holding quantity.");
+  });
+
   it("keeps native PnL but withholds FX decomposition when a USD trade rate is missing",()=>{
     const result=replayFifoTradesV2({
       ticker:"ABC",currency:"USD",asOfDate:"2025-03-01",currentQuantity:6,currentPrice:130,currentFxRate:4.7,

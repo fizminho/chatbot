@@ -605,7 +605,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
   const dividendByTicker=new Map(dividendSummary.byTicker.map(row=>[row.currency+":"+row.ticker,row]));
   const accountingPositions=computedReport.positions.map(position=>{
    const ticker=position.portfolio.ticker,currency=position.portfolio.currency;
-   const tradeRows=(transactions.results??[]).filter(trade=>trade.ticker===ticker).map(trade=>({
+   const tradeRows=(transactions.results??[]).filter(trade=>trade.ticker.trim().toUpperCase()===ticker.trim().toUpperCase()).map(trade=>({
     id:trade.id,ticker:trade.ticker,side:trade.side,qty:trade.qty,price:trade.price,fee:trade.fee,
     ts:trade.ts,currency:trade.currency??currency,usdMyrRate:trade.usd_myr_rate??null,
    }));
@@ -726,7 +726,7 @@ export async function executeCommand(db:D1Database,command:Command,cache?:KVName
  for(const p of computedReport.positions){if(p.assetType==="mmf")continue;lines.push(p.portfolio.ticker+" | "+p.source+" | "+(p.asOf??"N/A")+" | "+(p.freshness.exchangeTimezone??"Unknown")+" | "+(p.freshness.ageCalendarDays??"N/A")+" | "+(p.freshness.missedTradingSessions??"N/A")+" | "+p.freshness.status);}
  if(computedReport.positions.some(p=>p.assetType!=="mmf"&&p.freshness.status==="unknown"))lines.push("- Undated or unavailable market observations cannot be confirmed fresh; manual fallback prices are shown as undated.");
  lines.push("","","### Positions","","Ticker | Sellability | CCY | Qty | Avg cost | Cost basis | Price | Market value | Unrealised P/L | Realised P/L | Weight of combined MYR portfolio","--- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---:");
- for(const p of computedReport.positions){const v=p.portfolio;const combinedWeight=computedReport.combinedPortfolio.positions.find(item=>item.ticker===v.ticker)?.weightPct??null;lines.push(v.ticker+" | "+(p.sellable?"Sellable":"NON-SELLABLE")+" | "+v.currency+" | "+v.quantity+" | "+v.averageCost.toFixed(4)+" | "+v.costBasis.toFixed(2)+" | "+(v.marketPrice===null?"N/A":v.marketPrice.toFixed(4))+" | "+(v.marketValue===null?"N/A":v.marketValue.toFixed(2))+" | "+(v.unrealizedPnl===null?"N/A":v.unrealizedPnl.toFixed(2))+" | "+(v.realizedHistoryComplete?(v.realizedPnl??0).toFixed(2):"History incomplete")+" | "+(combinedWeight===null?"N/A":combinedWeight.toFixed(2)+"%"));}
+ for(const p of computedReport.positions){const v=p.portfolio;const combinedWeight=computedReport.combinedPortfolio.positions.find(item=>item.ticker===v.ticker)?.weightPct??null;lines.push(v.ticker+" | "+(p.sellable?"Sellable":"NON-SELLABLE")+" | "+v.currency+" | "+v.quantity+" | "+v.averageCost.toFixed(4)+" | "+v.costBasis.toFixed(2)+" | "+(v.marketPrice===null?"N/A":v.marketPrice.toFixed(4))+" | "+(v.marketValue===null?"N/A":v.marketValue.toFixed(2))+" | "+(v.unrealizedPnl===null?"N/A":v.unrealizedPnl.toFixed(2))+" | "+(v.realizedPnl===null?"N/A":v.realizedPnl.toFixed(2)+(v.realizedHistoryComplete?"":" (partial; reconciliation warning)"))+" | "+(combinedWeight===null?"N/A":combinedWeight.toFixed(2)+"%"));}
  for(const c of report.currencies){
    if(c.cash>0){const rate=computedReport.combinedPortfolio.usdMyrRate;const cashMyr=c.currency==="USD"?(rate===null?null:c.cash*rate):c.cash;const cashWeight=cashMyr===null||computedReport.combinedPortfolio.totalValueMyr===null?null:cashMyr/computedReport.combinedPortfolio.totalValueMyr*100;lines.push("Cash | "+c.currency+" | - | - | - | - | "+c.cash.toFixed(2)+" | - | - | "+(cashWeight===null?"N/A":cashWeight.toFixed(2)+"%"));}
  }

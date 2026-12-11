@@ -36,6 +36,7 @@ export interface FifoReplayResult {
   quantityReplayed: number;
   splitAdjustedTradeCount: number;
   realizedPnlNative: number | null;
+  matchedSellQuantity: number;
   unrealizedPnlNative: number | null;
   totalReturnPnlNative: number | null;
   realizedPriceEffectMyr: number | null;
@@ -88,13 +89,13 @@ export function replayFifoTradesV2(input:FifoReplayInput):FifoReplayResult {
   const notes:string[]=[];
   const splitEvents=(input.splits??[]).filter(s=>s.date<=input.asOfDate).slice().sort((a,b)=>a.date.localeCompare(b.date));
   let splitHistoryComplete=splitEvents.every(s=>validDate(s.date)&&finite(s.ratio)&&s.ratio>0);
-  const trades=input.trades.filter(t=>t.ticker===input.ticker).slice().sort((a,b)=>{
+  const trades=input.trades.filter(t=>t.ticker.trim().toUpperCase()===input.ticker.trim().toUpperCase()).slice().sort((a,b)=>{
     const da=dateOf(a.ts),db=dateOf(b.ts);
     if(da&&db&&da!==db)return da.localeCompare(db);
     return a.id-b.id;
   });
   const lots:MutableLot[]=[];
-  let realizedPnl=0,realizedPrice=0,realizedFx=0,realizedSellFees=0;
+  let realizedPnl=0,realizedPrice=0,realizedFx=0,realizedSellFees=0,matchedSellQuantity=0;
   let realizedPriceAvailable=true,realizedFxAvailable=true,realizedSellFeesAvailable=true;
   let validTrades=trades.length>0,splitAdjustedTradeCount=0;
   for(const trade of trades){
@@ -123,6 +124,7 @@ export function replayFifoTradesV2(input:FifoReplayInput):FifoReplayResult {
     while(remaining>EPSILON&&lots.length){
       const lot=lots[0],matched=Math.min(lot.quantity,remaining);
       const grossAfterBuyCost=(price-lot.costPrice)*matched;
+      matchedSellQuantity+=matched;
       realizedPnl+=grossAfterBuyCost-feePerShare*matched;
       if(input.currency==="MYR"){
         realizedPrice+=grossAfterBuyCost;
@@ -164,19 +166,21 @@ export function replayFifoTradesV2(input:FifoReplayInput):FifoReplayResult {
       }else unrealizedFxAvailable=false;
     }
   }
-  const allRealized=historyComplete;
-  const realizedNative=allRealized?round(realizedPnl):null;
-  const unrealizedNative=allRealized&&unrealizedPnl!==null?round(unrealizedPnl):null;
+  // Matched sale lots remain useful even when the open quantity does not reconcile.
+  // Do not invent zero realised P/L when an incomplete history has no matched sales.
+  const realizedKnown=matchedSellQuantity>EPSILON||historyComplete;
+  const realizedNative=realizedKnown?round(realizedPnl):null;
+  const unrealizedNative=historyComplete&&unrealizedPnl!==null?round(unrealizedPnl):null;
   const totalReturn=realizedNative!==null&&unrealizedNative!==null?round(realizedNative+unrealizedNative):null;
   const fxEffectAvailable=input.currency==="MYR"||
     (historyComplete&&realizedPriceAvailable&&realizedFxAvailable&&realizedSellFeesAvailable&&unrealizedPriceAvailable&&unrealizedFxAvailable);
   return {
     ticker:input.ticker,currency:input.currency,historyComplete,quantityReplayed:round(quantityReplayed,8),
-    splitAdjustedTradeCount:splitAdjustedTradeCount,realizedPnlNative:realizedNative,unrealizedPnlNative:unrealizedNative,
+    splitAdjustedTradeCount:splitAdjustedTradeCount,realizedPnlNative:realizedNative,matchedSellQuantity:round(matchedSellQuantity,8),unrealizedPnlNative:unrealizedNative,
     totalReturnPnlNative:totalReturn,
-    realizedPriceEffectMyr:historyComplete&&realizedPriceAvailable?round(realizedPrice):null,
-    realizedFxEffectMyr:historyComplete&&realizedFxAvailable?round(realizedFx):null,
-    realizedSellFeesMyr:historyComplete&&realizedSellFeesAvailable?round(realizedSellFees):null,
+    realizedPriceEffectMyr:realizedKnown&&realizedPriceAvailable?round(realizedPrice):null,
+    realizedFxEffectMyr:realizedKnown&&realizedFxAvailable?round(realizedFx):null,
+    realizedSellFeesMyr:realizedKnown&&realizedSellFeesAvailable?round(realizedSellFees):null,
     unrealizedPriceEffectMyr:historyComplete&&unrealizedPriceAvailable&&unrealizedPnl!==null?round(unrealizedPrice):null,
     unrealizedFxEffectMyr:historyComplete&&unrealizedFxAvailable&&unrealizedPnl!==null?round(unrealizedFx):null,
     fxEffectAvailable,openLots:historyComplete?lots.map(({currency:_,...lot})=>({...lot,quantity:round(lot.quantity,8)})):[],
