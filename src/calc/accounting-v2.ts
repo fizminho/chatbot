@@ -170,7 +170,7 @@ export function replayFifoTradesV2(input:FifoReplayInput):FifoReplayResult {
   // Do not invent zero realised P/L when an incomplete history has no matched sales.
   const realizedKnown=matchedSellQuantity>EPSILON||historyComplete;
   const realizedNative=realizedKnown?round(realizedPnl):null;
-  const unrealizedNative=allRealized&&unrealizedPnl!==null?round(unrealizedPnl):null;
+  const unrealizedNative=historyComplete&&unrealizedPnl!==null?round(unrealizedPnl):null;
   const totalReturn=realizedNative!==null&&unrealizedNative!==null?round(realizedNative+unrealizedNative):null;
   const fxEffectAvailable=input.currency==="MYR"||
     (historyComplete&&realizedPriceAvailable&&realizedFxAvailable&&realizedSellFeesAvailable&&unrealizedPriceAvailable&&unrealizedFxAvailable);
