@@ -53,7 +53,9 @@ export function evaluateDecisionGates(input: DecisionInput): GateAssessment {
     block("invalid_or_insufficient_position_data");
   }
   if (input.managementStatus === "stop_breached") {
-    gate("stop_breached", "REDUCE_RISK");
+    // A breached stop outranks stale-data, score, news and every softer gate.
+    gatesTriggered.push("stop_breached");
+    forcedAction = "EXIT_REVIEW";
     blockAdd = true;
     block("stop_breached");
   }
