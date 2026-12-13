@@ -21,7 +21,7 @@ export interface ManagementInput {
   takeProfit1: number | null;
   takeProfit2: number | null;
   stopAboveCost: boolean;
-  bracketStatus: "ready" | "weak_reward_risk" | "no_valid_bracket" | "cash_equivalent" | "insufficient_data";
+  bracketStatus: "ready" | "weak_reward_risk" | "stop_breached" | "no_valid_bracket" | "cash_equivalent" | "insufficient_data";
   signal: "Positive" | "Neutral" | "Negative" | null;
   rsi14: number | null;
   analysisMode?: "standard" | "limited_history" | "ipo_early_stage";
