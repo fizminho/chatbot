@@ -130,7 +130,10 @@ export function calculatePositionSizing(
       const currentStopExposureMyr = combinedMode && currentStopExposure !== null ? toMyr(currentStopExposure, currency) : null;
       const perShareRiskMyr = combinedMode && perShareRisk !== null ? toMyr(perShareRisk, currency) : null;
       const riskCurrency: SizingCurrency = combinedMode ? "MYR" : currency;
-      const blockReason = !complete
+      const stopBreached = price !== null && stop !== null && valid(price) && valid(stop) && price <= stop;
+      const blockReason = stopBreached
+        ? "Stop-loss breached: additional buying and averaging down are blocked. Review exiting the existing position."
+        : !complete
         ? combinedMode
           ? "Sizing withheld: combined MYR NAV, FX, cash or a fresh valid stop for every holding is incomplete."
           : "Sizing withheld: native-currency NAV, cash or a fresh valid stop for every holding is incomplete."
