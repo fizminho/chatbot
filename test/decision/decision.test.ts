@@ -63,8 +63,10 @@ describe("Decision Engine v2", () => {
   it("applies hard gates before the score", () => {
     expect(decidePosition(base({ quantity: 0 })).action).toBe("WAIT_DATA");
     const breached = decidePosition(base({ managementStatus: "stop_breached" }));
-    expect(breached.action).toBe("REDUCE_RISK");
-    expect(breached.legacyNewsDecision).toBe("reduce_risk");
+    expect(breached.action).toBe("EXIT_REVIEW");
+    expect(breached.legacyActionLabel).toBe("Exit Review");
+    expect(breached.legacyNewsDecision).toBe("review_thesis");
+    expect(breached.addBlockers).toContain("stop_breached");
     expect(decidePosition(base({ freshness: "stale" })).action).toBe("WAIT");
     expect(decidePosition(base({ freshness: "stale" })).legacyNewsDecision).toBe("wait");
     expect(decidePosition(base({ freshness: "unknown" })).action).toBe("WAIT");
@@ -166,10 +168,10 @@ describe("Decision Engine v2", () => {
   });
   it("lets a stop-breach gate escalate from a prior wait state", () => {
     const result = applyDecisionHysteresis({
-      candidate: "REDUCE_RISK", score: 0, entryQualityMet: false, forcedByGate: true,
+      candidate: "EXIT_REVIEW", score: 0, entryQualityMet: false, forcedByGate: true,
       previousDecisions: [{ action: "WAIT", score: null, asOfDate: "2026-11-30" }],
     });
-    expect(result).toEqual({ action: "REDUCE_RISK", transition: "escalated" });
+    expect(result).toEqual({ action: "EXIT_REVIEW", transition: "escalated" });
   });
   it("does not downgrade an existing defensive action when a softer gate appears", () => {
     const result = applyDecisionHysteresis({
@@ -235,7 +237,7 @@ describe("Decision Engine v2", () => {
       { expected: "HOLD_NO_ADD", result: decidePosition(base({ combinedWeightPct: 26 })) },
       { expected: "WATCH", result: decidePosition(base({ features: { ...features, researchComposite: 0 } })) },
       { expected: "TRIM_REVIEW", result: decidePosition(base({ negativeMaterialNews: true })) },
-      { expected: "REDUCE_RISK", result: decidePosition(base({ managementStatus: "stop_breached" })) },
+      { expected: "EXIT_REVIEW", result: decidePosition(base({ managementStatus: "stop_breached" })) },
       { expected: "EXIT_REVIEW", result: decidePosition(base({
         features: { ...features, researchComposite: -0.8 },
         previousDecisions: [{ action: "HOLD", score: -0.2, asOfDate: "2026-11-30" }],
@@ -263,7 +265,7 @@ describe("Decision Engine v2", () => {
   it("keeps hard gates above a strong score and news context", () => {
     const stop = decidePosition(base({ managementStatus: "stop_breached" }));
     expect(stop.score).toBe(0.6);
-    expect(stop.action).toBe("REDUCE_RISK");
+    expect(stop.action).toBe("EXIT_REVIEW");
     const stale = decidePosition(base({ freshness: "stale" }));
     expect(stale.score).toBe(0.6);
     expect(stale.action).toBe("WAIT");
