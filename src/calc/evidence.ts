@@ -53,7 +53,7 @@ export interface PositionEvidenceInput {
   trendBasis?: "standard" | "provisional" | "pending";
   rsi: number | null;
   freshness: "fresh" | "stale" | "unknown" | "not_applicable";
-  bracketStatus: "ready" | "weak_reward_risk" | "no_valid_bracket" | "cash_equivalent" | "insufficient_data";
+  bracketStatus: "ready" | "weak_reward_risk" | "stop_breached" | "no_valid_bracket" | "cash_equivalent" | "insufficient_data";
   bracketNote?: string;
   assessedAt?: string;
   source?: "yahoo" | "cache" | "manual" | "unavailable";
@@ -174,12 +174,12 @@ export function assessPositionEvidence(input: PositionEvidenceInput): PositionEv
   const rr1 = risk !== null && risk > 0 && input.takeProfit1 !== null && input.takeProfit1 > price! ? (input.takeProfit1 - price!) / risk : null;
   const rr2 = risk !== null && risk > 0 && input.takeProfit2 !== null && input.takeProfit2 > price! ? (input.takeProfit2 - price!) / risk : null;
 
-  const exitLevel: EvidenceLevel = !levelsValid || input.bracketStatus === "no_valid_bracket" || input.bracketStatus === "insufficient_data" || rr1 === null
+  const exitLevel: EvidenceLevel = !levelsValid || input.bracketStatus === "stop_breached" || input.bracketStatus === "no_valid_bracket" || input.bracketStatus === "insufficient_data" || rr1 === null
     ? "missing" : rr1 < 1 ? "limited" : "adequate";
   const exitPoints = exitLevel === "missing" ? 0 : exitLevel === "limited" ? 10 : 20;
   const bracketStatusMismatch = input.bracketStatus === "weak_reward_risk" && rr1 !== null && rr1 >= 1;
   add({ key: "exit_structure", label: "Exit structure", level: exitLevel, points: exitPoints, maxPoints: 20,
-    detail: exitLevel === "missing" ? "A valid stop below price, an untriggered TP1 and a coherent TP2 ladder are required."
+    detail: exitLevel === "missing" ? "The effective stop has been reached or breached, or a valid stop below price and coherent target ladder are unavailable."
       : exitLevel === "limited" ? "TP1 provides " + rr1!.toFixed(2) + "R against the effective stop, below the 1.0R minimum. " + (input.bracketNote || "The target does not provide enough reward for the current stop distance.")
       : "A positive stop reference and coherent TP1/TP2 ladder are available; TP1 provides " + rr1!.toFixed(2) + "R against the effective stop, meeting the 1.0R minimum." + (bracketStatusMismatch ? " The supplied bracket status still flags weak reward/risk, so it is inconsistent with the effective-stop calculation." : "") });
   if (exitLevel === "missing") nextEvidence.push("Wait for a validated stop below the latest close and a coherent TP1/TP2 ladder.");
