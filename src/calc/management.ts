@@ -66,7 +66,8 @@ export function advisePosition(input: ManagementInput): ManagementAdvice {
     : recoveryCount === recoveryChecks.length ? "confirmed"
     : recoveryCount >= 2 ? "building" : "weak";
   const actionFor = (status: ManagementStatus): ManagementAdvice["actionLabel"] => {
-    if (status === "stop_breached" || status === "stop_watch") return "Reduce Risk";
+    if (status === "stop_breached") return "Exit Review";
+    if (status === "stop_watch") return "Reduce Risk";
     if (status === "review_risk") return "Exit Review";
     if (status === "monitor" || status === "protect_gains" || status === "tp1_reached" || status === "tp2_reached" || status === "cash_equivalent") return "Hold";
     if (status === "limited_history" || status === "ipo_early_stage" || status === "insufficient_data") return "Wait";
