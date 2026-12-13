@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeReport, type ComputeReportInput } from "../src/calc/report";
+import { computeReport, v2BracketAsLegacy, type ComputeReportInput } from "../src/calc/report";
 import { calculateIndicatorsV2 } from "../src/calc/indicators-v2";
 import { classifyRegime, regimeInputFromIndicators } from "../src/calc/regime";
 import { calculateV2Features } from "../src/calc/features";
@@ -57,6 +57,45 @@ function legacyReportJson(report: ReturnType<typeof computeReport>): string {
   delete root.accountingV2;
   return JSON.stringify(legacy);
 }
+
+describe("effective stop breach reporting", () => {
+  const structural = {
+    status: "ready" as const, stopLoss: 138.5, stopBasis: "structure" as const, lossCapBinding: false,
+    volatilityClass: "normal" as const, atrMultiplier: 2.5, tickSize: 0.01, tickSource: "test",
+    tickNote: null, takeProfit1: 161.03, takeProfit2: 172.55, riskReward1: 2, riskReward2: 3,
+    targetMethod: "structure" as const, target2Method: "measured_move" as const,
+    resistanceCandidates: [161.03, 172.55], recentHigherLow: null,
+    breakevenWinRateGross: 1/3, breakevenWinRateNet: null, feeEstimateComplete: false,
+    feeNote: null, note: "Structural bracket",
+  };
+  const trailing = {
+    highestHigh: 160, highWatermarkHighDate: "2026-11-20", watermarkMode: "high" as const,
+    watermarkValue: 160, candidateChandelier: 139.01, effectiveStop: 139.01,
+    previousStop: 138, atrMultiplier: 2.5, lotProtectiveStop: null,
+    timeStopAdvisory: false, intradayStopBreachPossible: false, resetReason: null,
+  };
+
+  it("marks a close below the effective ratcheted stop as stop_breached, not ready", () => {
+    const result = v2BracketAsLegacy(bracket, structural, 127.53, trailing, 132.234);
+    expect(result.stopLoss).toBe(139.01);
+    expect(result.status).toBe("stop_breached");
+    expect(result.riskReward1).toBeNull();
+    expect(result.note).toContain("latest daily close is at or below the effective stop");
+  });
+
+  it("retains ready status when the latest close remains above the effective stop", () => {
+    const result = v2BracketAsLegacy(bracket, structural, 145, trailing, 132.234);
+    expect(result.status).toBe("ready");
+    expect(result.riskReward1).toBeGreaterThan(0);
+  });
+
+  it("prioritises a breached effective stop when V2 has no clean target", () => {
+    const noTarget = { ...structural, status: "no_clean_target" as const, takeProfit1: null, takeProfit2: null,
+      riskReward1: null, riskReward2: null, targetMethod: null, target2Method: null };
+    const result = v2BracketAsLegacy(bracket, noTarget, 127.53, trailing, 132.234);
+    expect(result.status).toBe("stop_breached");
+  });
+});
 
 describe("computeReport deterministic orchestration", () => {
   it("returns structured position metrics, native-currency totals, brackets, advice and risk", () => {
