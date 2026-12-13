@@ -91,7 +91,8 @@ export function v2BracketAsLegacy(
   const status: BracketResult["status"] = v2.status === "cash_equivalent" ? "cash_equivalent"
     : v2.status === "insufficient_data" ? "insufficient_data"
     : v2.status === "no_valid_bracket" ? "no_valid_bracket"
-    : v2.status === "no_clean_target" ? "weak_reward_risk"
+    : v2.status === "no_clean_target" ? (stopLoss !== null && last !== null && last <= stopLoss ? "stop_breached" : "weak_reward_risk")
+    : stopLoss !== null && last !== null && last <= stopLoss ? "stop_breached"
     : riskReward1 !== null && riskReward1 < 1 ? "weak_reward_risk" : "ready";
   const pct = (value: number | null, baseValue: number): number | null =>
     value !== null && baseValue > 0 ? ((value / baseValue) - 1) * 100 : null;
@@ -116,7 +117,7 @@ export function v2BracketAsLegacy(
     profitLockPctFromLast: null,
     takeProfit1PctFromAverageCost: pct(v2.takeProfit1, averageCost),
     takeProfit2PctFromAverageCost: pct(v2.takeProfit2, averageCost),
-    note: v2.note + " V2 structural levels and its ratcheted high-watermark stop are authoritative for this mature position.",
+    note: v2.note + " V2 structural levels and its ratcheted high-watermark stop are authoritative for this mature position." + (status === "stop_breached" ? " The latest daily close is at or below the effective stop; the stop is breached." : ""),
     targetMethod,
     takeProfit1Method: targetMethod,
     takeProfit1Reference: v2.resistanceCandidates[0] ?? null,
