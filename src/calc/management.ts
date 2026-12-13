@@ -99,7 +99,7 @@ export function advisePosition(input: ManagementInput): ManagementAdvice {
     );
   }
   if (input.atr14 === null || !Number.isFinite(input.atr14) || input.atr14 <= 0 ||
-      input.stopLoss === null || (input.bracketStatus !== "weak_reward_risk" && (input.takeProfit1 === null || input.takeProfit2 === null))) {
+      input.stopLoss === null || (input.bracketStatus !== "weak_reward_risk" && input.bracketStatus !== "stop_breached" && (input.takeProfit1 === null || input.takeProfit2 === null))) {
     return empty("insufficient_data", "Insufficient data", "No position-management view is available until a valid ATR and protective stop are available.");
   }
 
