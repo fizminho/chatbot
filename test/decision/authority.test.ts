@@ -41,7 +41,7 @@ describe("Decision v2 authoritative action mapping", () => {
   });
 
   it.each([
-    ["stop_breached", "Reduce Risk"],
+    ["stop_breached", "Exit Review"],
     ["stop_watch", "Reduce Risk"],
     ["ipo_early_stage", "Wait"],
     ["limited_history", "Wait"],
