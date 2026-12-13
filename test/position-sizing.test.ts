@@ -67,6 +67,15 @@ describe("automatic position risk sizing", () => {
     expect(result.recommendedAdditionalQuantity).toBe(6600);
   });
 
+  it("blocks additional buying when the latest price is at or below the stop", () => {
+    const breached = { ...base, currentPrice: 85, stopLoss: 90 };
+    const [result] = calculatePositionSizing([breached], totals);
+    expect(result.status).toBe("blocked");
+    expect(result.reason).toContain("Stop-loss breached");
+    expect(result.recommendedAdditionalQuantity).toBeNull();
+    expect(result.maximumAdditionalQuantity).toBeNull();
+  });
+
   it("blocks all new sizing in a currency when another holding has stale or missing stop data", () => {
     const incomplete = { ...base, ticker: "UNKNOWN", stopLoss: null };
     const result = calculatePositionSizing([base, incomplete], totals);
