@@ -1,6 +1,6 @@
 import type { Currency, VolClass } from "../commands";
 
-export type BracketStatus = "ready" | "weak_reward_risk" | "no_valid_bracket" | "cash_equivalent" | "insufficient_data";
+export type BracketStatus = "ready" | "weak_reward_risk" | "stop_breached" | "no_valid_bracket" | "cash_equivalent" | "insufficient_data";
 
 export interface BracketInput {
   assetType: "equity" | "etf" | "mmf";
