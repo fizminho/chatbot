@@ -17,7 +17,10 @@ export function applyDecisionAuthority(
 ): ManagementAdvice {
   if (!decision) return management;
 
-  if (management.status === "stop_breached" || management.status === "stop_watch") {
+  if (management.status === "stop_breached") {
+    return { ...management, title: "Stop-loss breached", action: "The latest daily close is at or below the effective stop. Review exiting the position; do not add or average down.", actionLabel: "Exit Review" };
+  }
+  if (management.status === "stop_watch") {
     return { ...management, actionLabel: "Reduce Risk" };
   }
   if (management.status === "review_risk" && analysisMode !== "standard") {
