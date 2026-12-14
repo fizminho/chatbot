@@ -13,3 +13,5 @@ Read `antislop.md` first. Then load the matching skill from `.agents/skills/`:
 Do not apply antislop to backend, data, infrastructure, or test-only tasks unless cleaning code comments. Follow the core skill's Two Usage Modes and mandatory Delivery Gate. The rules are a filter, not a design system; preserve Sembang's existing product direction and verify that every proposed change serves a real user need.
 
 For repository architecture, dependency tracing, and change-impact work, start with [map/AGENTS.md](map/AGENTS.md); source code remains authoritative.
+
+For any commit, push, branch or pull request on this repository from a BoxCompute sandbox — and whenever a GitHub tool reports missing auth — load `.agents/skills/boxcompute-github/SKILL.md` first. The GitHub App holds the token, not the sandbox: never ask the user for a PAT, SSH key or password, and never run `gh auth login`.
