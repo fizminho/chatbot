@@ -44,7 +44,7 @@ Workers Builds: production branch `main`, root directory repository root, build 
 3. Continue 5/20/60-session outcome collection, paired V1/V2 comparisons and action-flip monitoring after release. Treat this as operational quality monitoring and a rollback signal, not a release gate.
 4. Keep the structured AI output format and numeric-evidence validator enabled: the chat router explicitly selects `outputFormat: structured` and `validationMode: on`. The optional LLM news classifier remains separately controlled by `AI_NEWS_CLASSIFIER`.
 
-Phase 4b Daily Losers V2 is activated by operator choice. The V2 verdict is authoritative while its flag is on; the multi-week baseline evaluation in §16.11 remains incomplete. See `AGENT_IMPROVEMENT_BRIEFv2.md` and `docs/DAILY_LOSERS.md` for acceptance criteria and rollout constraints.
+Phase 4b Daily Losers V2 is activated by operator choice. The V2 verdict is authoritative while its flag is on; the multi-week baseline evaluation in §16.11 remains incomplete. See `docs/DAILY_LOSERS.md` for acceptance criteria and rollout constraints.
 
 ## External prerequisites
 
