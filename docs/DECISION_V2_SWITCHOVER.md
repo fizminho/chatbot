@@ -17,4 +17,4 @@ There is no runtime switch. To revert behaviour, revert the release commit that 
 
 ## Release gate and evidence
 
-The evidence gate in `docs/DECISION_V2_NOTES.md` still applies. The December 5, 2026 journal snapshot has 12 rows across four tickers, six paired decisions, zero resolved 5/20/60-bar outcomes and only two observed transitions per policy. Its lower V2 flip rate is an early descriptive observation, not sufficient evidence of improved returns, and no predictive edge is claimed. Continue collecting journal evidence over the required multi-week period. Thresholds and weights are documented starting defaults, not backtested or calibrated values.
+The evidence gate still applies. The December 5, 2026 journal snapshot has 12 rows across four tickers, six paired decisions, zero resolved 5/20/60-bar outcomes and only two observed transitions per policy. Its lower V2 flip rate is an early descriptive observation, not sufficient evidence of improved returns, and no predictive edge is claimed. Continue collecting journal evidence over the required multi-week period. Thresholds and weights are documented starting defaults, not backtested or calibrated values.
